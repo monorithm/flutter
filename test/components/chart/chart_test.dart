@@ -1,3 +1,6 @@
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +49,86 @@ void main() {
       expect(nodes.single.getSemanticsData().flagsCollection.isButton, isTrue);
     });
 
+    testWidgets('chart/focus: a point that a screen reader reads scrolls into view', (tester) async {
+      await tester.pumpChart(_regions, around: const Around(size: Windows.narrow, textSize: 2));
+      expect(tester.plot.scrolls, isTrue);
+      final scroll = tester.texts.scroll;
+      final plot = tester.getRect(find.byType(ChartPlot));
+      SemanticsNode node(String region) => tester.pointNode('Trips, $region, ');
+      expect(node('Alder valley').getSemanticsData().flagsCollection.isHidden, isFalse);
+      expect(node('Willow coast').getSemanticsData().flagsCollection.isHidden, isTrue);
+      await tester.act(node('Willow coast'), SemanticsAction.showOnScreen);
+      expect(tester.pointAt(0, 11).dx, inInclusiveRange(plot.left, plot.right));
+      expect(node('Willow coast').getSemanticsData().flagsCollection.isHidden, isFalse);
+      expect(node('Alder valley').getSemanticsData().flagsCollection.isHidden, isTrue);
+      // A press on a point that is out of view also shows it.
+      await tester.act(node('Alder valley'), SemanticsAction.tap);
+      expect(scroll.offset, 0);
+      expect(tester.marks.state.selected, (series: 0, index: 0));
+    });
+
+    testWidgets('chart/focus: a point below the edge of the window scrolls the page', (tester) async {
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      await tester.pumpMono(
+        SingleChildScrollView(
+          controller: page,
+          child: Column(children: [const SizedBox(height: 700), trips(), const SizedBox(height: 700)]),
+        ),
+        alignment: null,
+      );
+      final node = tester.pointNode('Train, January 2026, ');
+      expect(node.getSemanticsData().flagsCollection.isHidden, isTrue);
+      await tester.act(node, SemanticsAction.showOnScreen);
+      expect(page.offset, greaterThan(0));
+      expect(tester.getRect(plotFinder).bottom, greaterThan(tester.pointAt(1, 0).dy));
+      expect(tester.pointAt(1, 0).dy, lessThan(Windows.phone.height));
+    });
+
+    testWidgets('chart/role: with more than 60 points, each series is one adjustable element', (tester) async {
+      final selected = <MonoChartPoint?>[];
+      await tester.pumpChart(trips(categories: MonoChartCategories.dates(days(30)), series: letters(2, length: 30)));
+      expect(tester.heard.where((text) => text.startsWith(RegExp('[AB], '))).length, 60);
+      final moments = await tester.pumpChart(
+        trips(
+          variant: MonoChartVariant.bar,
+          categories: MonoChartCategories.dates(days(90)),
+          series: letters(3, length: 90),
+          projectedFrom: 88,
+          onSelectedChanged: selected.add,
+        ),
+      );
+      SemanticsData series(String name) =>
+          find.semantics.byLabel(RegExp('^$name\$')).evaluate().single.getSemanticsData();
+      expect(find.semantics.byLabel(RegExp('^[ABC],')).evaluate(), isEmpty);
+      // chart/point-name: the name is the series, and the value tells the point.
+      expect(plain(series('A').value), 'September 1, 2026, 10 trips');
+      expect(plain(series('C').value), 'September 1, 2026, 30 trips');
+      expect(plain(series('A').increasedValue), 'September 2, 2026, 11 trips');
+      expect(series('A').hasAction(SemanticsAction.decrease), isFalse);
+      Future<void> act(String name, SemanticsAction action) =>
+          tester.act(find.semantics.byLabel(RegExp('^$name\$')).evaluate().single, action);
+      await act('A', SemanticsAction.increase);
+      expect(tester.activePoint, '0:1');
+      expect(tester.valueLabel.first, 'A \u00b7 September 2, 2026');
+      expect(moments, [_select]);
+      // The other series is at the same category.
+      expect(plain(series('B').value), 'September 2, 2026, 21 trips');
+      await act('B', SemanticsAction.decrease);
+      expect(tester.activePoint, '1:0');
+      await act('B', SemanticsAction.tap);
+      expect(selected, [const MonoChartPoint(series: 'B', index: 0)]);
+      expect(series('B').flagsCollection.isSelected, Tristate.isTrue);
+      // The plot scrolls to the point.
+      for (var i = 0; i < 89; i++) {
+        await act('B', SemanticsAction.increase);
+      }
+      expect(plain(series('B').value), 'November 29, 2026, 109 trips, Projected');
+      expect(series('B').hasAction(SemanticsAction.increase), isFalse);
+      expect(tester.texts.scroll.offset, greaterThan(0));
+      expect(tester.valueLabel, isNotEmpty);
+    });
+
     testWidgets('chart/both: the plot and the table have one title', (tester) async {
       await tester.pumpChart(trips(initialView: MonoChartView.both), around: _desktop);
       expect(find.text('Table'), findsNothing);
@@ -85,6 +168,29 @@ void main() {
         ),
         'The highest value is 9 trips: South. The lowest value is 3 trips: North. Goal: 8 trips.',
       );
+    });
+
+    testWidgets('a name from right to left does not move the texts next to it', (tester) async {
+      const name = '\u05d9\u05e2\u05d3';
+      await tester.pumpChart(
+        trips(
+          series: const [
+            MonoChartSeries(label: name, values: [10000, 14000, 13000, 19000, 21000, 26000, 30000]),
+            MonoChartSeries(label: 'Train', values: [9000, 8000, 7000, 6000, 5000, 4000, 3000]),
+          ],
+          count: 7,
+          goal: const MonoChartGoal(label: name, value: 24000),
+        ),
+        around: _desktop,
+      );
+      final parts = tester.partsOf('highest value', ['highest', '30,000 trips', name, 'July', name, '24,000 trips']);
+      for (var i = 1; i < parts.length; i++) {
+        final isNext = parts[i].left >= parts[i - 1].right || parts[i].top >= parts[i - 1].bottom;
+        expect(isNext, isTrue, reason: '$i: ${parts[i - 1]} ${parts[i]}');
+      }
+      // A screen reader gets the text without the marks for the direction.
+      final marks = RegExp('[\u2066-\u2069]');
+      expect(tester.spoken().where((text) => text.contains('highest value') && text.contains(marks)), isEmpty);
     });
 
     testWidgets('chart/stacked-total: stacked bars tell the totals', (tester) async {
@@ -218,6 +324,19 @@ void main() {
       final plot = tester.getRect(find.byType(ChartPlot));
       expect(tester.pointAt(2, 59).dx, inInclusiveRange(plot.left, plot.right));
       expect(tester.focusedPoint, '0:59');
+    });
+
+    testWidgets('chart/focus: in a low window, the page scrolls to the point with the focus', (tester) async {
+      await tester.pumpChart(
+        Column(children: [const SizedBox(height: 300), trips(), const SizedBox(height: 600)]),
+        around: const Around(size: Size(844, 260), density: MonoDensity.pointer),
+      );
+      await tester.tab(times: 3);
+      for (final key in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.end, LogicalKeyboardKey.arrowUp]) {
+        await tester.type(key);
+        final at = tester.marks.state.focused!;
+        expect(tester.pointAt(at.series, at.index).dy, inInclusiveRange(5, 255), reason: '$at');
+      }
     });
   });
 
@@ -563,4 +682,26 @@ MonoChart _bars(int count) => trips(
   variant: MonoChartVariant.bar,
   categories: MonoChartCategories.dates(days(count)),
   series: letters(3, length: count),
+);
+
+/// More names than a phone has the space for.
+final MonoChart _regions = trips(
+  variant: MonoChartVariant.bar,
+  categories: const MonoChartCategories.names([
+    'Alder valley',
+    'Birch hills',
+    'Cedar plains',
+    'Elm shore',
+    'Fir island',
+    'Hazel lakes',
+    'Juniper bay',
+    'Larch fields',
+    'Maple ridge',
+    'Oak meadows',
+    'Pine forest',
+    'Willow coast',
+  ]),
+  series: [
+    MonoChartSeries(label: 'Trips', values: [for (var i = 0; i < 12; i++) 20.0 + 7 * i % 5]),
+  ],
 );

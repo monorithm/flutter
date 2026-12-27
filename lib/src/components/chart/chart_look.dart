@@ -103,14 +103,17 @@ class ChartLook {
   ][slot];
 
   /// The measured text [data]. Its box is as wide as its longest line. The owner disposes it.
+  ///
+  /// [isValue] is a number: with no letter, it reads from left to right in each layout. Thus its sign is before it.
   TextPainter text(
     String data,
     TextStyle style, {
     double maxWidth = double.infinity,
     int? maxLines,
     bool center = false,
+    bool isValue = false,
   }) {
-    final own = directionOf(data, direction);
+    final own = directionOf(data, isValue ? TextDirection.ltr : direction);
     return TextPainter(
       text: TextSpan(text: data, style: style),
       textDirection: own,

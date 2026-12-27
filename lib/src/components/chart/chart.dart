@@ -393,7 +393,8 @@ class _MonoChartState extends State<MonoChart> {
             style: body.copyWith(color: mono.color.fgStrong, fontWeight: mono.fontWeight.strong),
           ),
         ),
-        if (isReady && !model.isEmpty && summary.isNotEmpty) DirectedText(summary, style: body),
+        if (isReady && !model.isEmpty && summary.isNotEmpty)
+          DirectedText(summary, style: body, semanticLabel: withoutMarks(summary)),
         // The place of the summary while the data loads.
         if (isLoading)
           FractionallySizedBox(
@@ -462,7 +463,7 @@ class _MonoChartState extends State<MonoChart> {
     final plot = ChartPlot(
       model: model,
       title: widget.title,
-      summary: summary,
+      summary: withoutMarks(summary),
       axisTitle: axisTitle,
       isPhone: isPhone,
       selected: selected,

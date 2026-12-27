@@ -175,6 +175,15 @@ class ChartModel {
   double? valueAt(PointAt at) =>
       at.series < series.length && at.index >= 0 && at.index < count ? series[at.series].values[at.index] : null;
 
+  /// The points in the reading order: the categories, and in each category the series.
+  Iterable<PointAt> get points sync* {
+    for (var index = 0; index < count; index++) {
+      for (final (s, line) in series.indexed) {
+        if (line.values[index] != null) yield (series: s, index: index);
+      }
+    }
+  }
+
   /// The end of the mark of a point: for a part of a stacked bar, the end of the part.
   double endOf(PointAt at) => ends?[at.series][at.index].to ?? positions.series[at.series][at.index]!;
 
@@ -194,6 +203,22 @@ class ChartModel {
     value: text(series[at.series].values[at.index]!),
     isProjected: at.index >= projectedFrom,
   );
+
+  /// The name of a point without its series, for a screen reader.
+  String placeOf(PointAt at) => texts.place(
+    series: series[at.series].label,
+    category: categories[at.index].name,
+    value: text(series[at.series].values[at.index]!),
+    isProjected: at.index >= projectedFrom,
+  );
+
+  /// The description of a point for a screen reader: its change, and the total of a stacked bar. The value label has the same
+  /// facts.
+  String? descriptionOf(PointAt at) {
+    final total = totals?[at.index];
+    final parts = [?changeOf(at), if (total != null) '${texts.total} ${text(total)}'];
+    return parts.isEmpty ? null : withoutMarks(parts.reduce(texts.words.commonJoin));
+  }
 
   /// The change from the previous value, on a time axis only.
   String? changeOf(PointAt at) {

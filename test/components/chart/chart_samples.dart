@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,8 +111,37 @@ MonoChart stacks({
   projectedFrom: projectedFrom,
 );
 
+/// True when a line of the values goes through [box], a place in the plot.
+bool isCrossed(PlotLayout layout, Rect box) {
+  for (final ys in layout.model.positions.series) {
+    for (var i = 1; i < ys.length; i++) {
+      final (a, b) = (ys[i - 1], ys[i]);
+      if (a == null || b == null) continue;
+      final (start, end) = (layout.xOf(i - 1), layout.xOf(i));
+      final from = math.max(start, box.left), to = math.min(end, box.right);
+      if (from >= to) continue;
+      double y(double x) => (a + (b - a) * (x - start) / (end - start)) / 100 * layout.plot.height;
+      if (math.max(y(from), y(to)) > box.top && math.min(y(from), y(to)) < box.bottom) return true;
+    }
+  }
+  return false;
+}
+
 /// The label, the value, and the hint of a text without the marks for the direction.
 String plain(String text) => text.replaceAll(RegExp('[\u2066-\u2069\u200e\u200f]'), '');
+
+/// The places of [parts] in [text]. Each part comes after the part before it.
+List<Rect> placesIn(String text, List<String> parts, List<TextBox> Function(TextSelection selection) boxesFor) {
+  var from = 0;
+  return [
+    for (final part in parts)
+      () {
+        final start = text.indexOf(part, from);
+        from = start + part.length;
+        return boxesFor(TextSelection(baseOffset: start, extentOffset: from)).first.toRect();
+      }(),
+  ];
+}
 
 final Finder plotFinder = find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is MarksPainter);
 final Finder labelFinder = find.byType(ValueLabel);
@@ -177,6 +209,27 @@ extension ChartTester on WidgetTester {
   Future<void> type(LogicalKeyboardKey key) async {
     await sendKeyEvent(key);
     await pump();
+  }
+
+  /// The places on the screen of the parts of a text, one after the other.
+  List<Rect> partsOf(String text, List<String> parts) {
+    final box = renderObjectList<RenderParagraph>(find.byType(RichText))
+        .firstWhere((box) => plain(box.text.toPlainText(includeSemanticsLabels: false)).contains(text));
+    return placesIn(
+      box.text.toPlainText(includeSemanticsLabels: false),
+      parts,
+      box.getBoxesForSelection,
+    ).map((rect) => rect.shift(box.localToGlobal(Offset.zero))).toList();
+  }
+
+  /// The node of the point whose name starts with [name].
+  SemanticsNode pointNode(String name) =>
+      find.semantics.byPredicate((node) => plain(node.label).startsWith(name)).evaluate().single;
+
+  /// An action of a screen reader.
+  Future<void> act(SemanticsNode node, SemanticsAction action) async {
+    binding.performSemanticsAction(SemanticsActionEvent(type: action, viewId: view.viewId, nodeId: node.id));
+    await pumpAndSettle();
   }
 
   /// The message of the live region of the app.
