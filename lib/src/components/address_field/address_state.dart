@@ -30,8 +30,19 @@ class MonoAddressFieldController {
   void reset() => _state?.reset();
 
   void _attach(AddressState state) {
-    assert(_state == null || _state == state, 'A MonoAddressFieldController can control only one address field.');
+    final before = _state;
     _state = state;
+    assert(() {
+      if (before == null || before == state) return true;
+      // An address with a different key starts before the old one ends.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        assert(
+          !before.mounted || before.widget.controller != this,
+          'A MonoAddressFieldController can control only one address field.',
+        );
+      });
+      return true;
+    }());
   }
 
   void _detach(AddressState state) {
@@ -103,6 +114,7 @@ abstract class AddressState extends State<MonoAddressField> {
   int source = 0;
 
   /// The phone field has a text that is not a complete number.
+  bool get isPhonePartial => _isPhonePartial;
   bool _isPhonePartial = false;
 
   /// The address now, with its country.
@@ -184,6 +196,7 @@ abstract class AddressState extends State<MonoAddressField> {
       ..dispose();
     widget.controller?._detach(this);
     _stopSearches();
+    inside.dispose();
     super.dispose();
   }
 
@@ -230,6 +243,14 @@ abstract class AddressState extends State<MonoAddressField> {
         _told = null;
         _forget();
         source++;
+        // An answer for the old address is late.
+        _stopSearches();
+        _searches.clear();
+        _entered.clear();
+        if (_inside case final part?) _entered[part] = now.textOf(part);
+        // The phone field follows a number of the app. With no number, a new field takes the place of the old one.
+        _isPhonePartial = false;
+        if (now.textOf(phonePart).isEmpty) phoneRound++;
         _isComplete = wrongOf(now).isEmpty;
       }
     }
@@ -283,21 +304,29 @@ abstract class AddressState extends State<MonoAddressField> {
   void changeCountry(String country) {
     final before = value;
     if (!widget.enabled || country == before.country) return;
-    _kept[before.country] = (before.values, before.location);
+    // An autofill gives more than one text in a frame, and the country can be the last one. Its texts are for the new country.
+    final MonoAddressFieldValue(values: old, location: place) = _together.isEmpty ? before : _frameStart;
+    _kept[before.country] = (old, place);
     if (before.textOf(phonePart).isEmpty && !_isPhonePartial) phoneRound++;
-    for (final part in before.values.keys.where(isPersonal)) {
+    // An empty text also counts: the user removed the name.
+    for (final part in {
+      ...before.values.keys,
+      for (final one in _formatOf(before.country)?.parts ?? const <MonoAddressFieldPart>[]) one.part,
+    }.where(isPersonal)) {
       _personal[part] = before.textOf(part);
     }
     _stopSearches();
     final format = _formatOf(country);
     final (values, location) = _kept[country] ?? (const <String, String>{}, null);
+    final news = {..._personal, for (final part in _together) part: before.textOf(part)}
+      ..removeWhere((part, text) => text.isEmpty || format?.partOf(part) == null);
     _tell(
       MonoAddressFieldValue(
         country: country,
         values: {
-          ...values,
-          for (final MapEntry(:key, :value) in _personal.entries)
-            if (format?.partOf(key) != null) key: value,
+          for (final MapEntry(:key, :value) in values.entries)
+            if (!isPersonal(key)) key: value,
+          ...news,
         },
         location: location,
       ),
@@ -315,6 +344,9 @@ abstract class AddressState extends State<MonoAddressField> {
   /// region.
   final Set<String> _together = {};
 
+  /// The address before the first of these changes.
+  MonoAddressFieldValue _frameStart = const MonoAddressFieldValue();
+
   /// The part that the user edits now: from a change with the focus in it, until the focus goes out of it.
   String? _edited;
 
@@ -330,9 +362,22 @@ abstract class AddressState extends State<MonoAddressField> {
     } else {
       _entered[part] = before.textOf(part);
     }
-    if (_together.isEmpty) _afterFrame(_together.clear);
+    if (_together.isEmpty) {
+      _frameStart = before;
+      _afterFrame(_endFrame);
+    }
     _together.add(part);
     _tell(_withTexts(before, {part: text}, _together.contains));
+  }
+
+  /// A postal code of an autofill has no end of an edit, thus its search starts now.
+  void _endFrame() {
+    final came = {..._together};
+    _together.clear();
+    if (!mounted) return;
+    for (final part in came) {
+      if (part != _inside) search(part, came: came);
+    }
   }
 
   /// The address with new texts: a new region removes the city, the parts that the city clears, and the area of the old region. A
@@ -390,8 +435,8 @@ abstract class AddressState extends State<MonoAddressField> {
     }
   }
 
-  /// Finds the texts of the other parts from the text of [part].
-  void search(String part) {
+  /// Finds the texts of the other parts from the text of [part]. The texts that [came] together with it stay.
+  void search(String part, {Set<String> came = const {}}) {
     final MonoAddressFieldValue(:country, :values) = value;
     final spec = _formatOf(country)?.partOf(part);
     final fill = spec?.fill;
@@ -412,7 +457,8 @@ abstract class AddressState extends State<MonoAddressField> {
         final now = value;
         final found = answer ?? const <String, String>{};
         // The text that the user typed during the search stays.
-        bool isTyped(String other) => now.textOf(other) != (values[other] ?? '');
+        bool isTyped(String other) =>
+            now.textOf(other) != (values[other] ?? '') || (came.contains(other) && now.textOf(other).isNotEmpty);
         final news = {
           for (final MapEntry(:key, :value) in found.entries)
             if (!isTyped(key) && value != now.textOf(key)) key: value,
@@ -494,6 +540,8 @@ abstract class AddressState extends State<MonoAddressField> {
     final words = MonoLocalizations.of(context);
     if (part == countryPart) return format == null ? words.addressFieldMissingOption : null;
     if (part == locationPart) return wrongOf(value).contains(part) ? words.addressFieldMissingLocation : null;
+    // The phone field tells by itself that its number is not complete.
+    if (part == phonePart && _isPhonePartial) return null;
     final spec = format?.partOf(part);
     return spec == null ? null : _textError(spec, value);
   }
@@ -529,6 +577,8 @@ abstract class AddressState extends State<MonoAddressField> {
   /// Removes the errors that are correct now. The parts of a different country are new, thus they show no error. The build calls it.
   void reviewErrors() {
     final now = value;
+    // The app has no field for an address of a country with no format. A form still gets its texts.
+    parts.keep(format == null ? now.values.keys : const []);
     if (_errorsCountry != now.country) {
       _errorsCountry = now.country;
       _visible.clear();
@@ -604,7 +654,9 @@ abstract class AddressState extends State<MonoAddressField> {
   // The focus.
 
   /// The part with the focus, also while the focus is in its list.
-  String? _inside;
+  final ValueNotifier<String?> inside = ValueNotifier(null);
+  String? get _inside => inside.value;
+  set _inside(String? part) => inside.value = part;
 
   /// The function of the group. The build gives it.
   FieldPartFocus? tellGroup;
@@ -637,6 +689,13 @@ abstract class AddressState extends State<MonoAddressField> {
   /// A part with the focus went away, for example because the app gave a different country. The focus goes to the same part of the
   /// new country, or to the country.
   void onPartGone(String part) {
+    // A number that is not complete goes away with its field.
+    if (part == phonePart && _isPhonePartial && parts.fieldOf(phonePart) == null) {
+      _isPhonePartial = false;
+      _afterFrame(() {
+        if (mounted) _tellComplete();
+      });
+    }
     if (_inside != part || !mounted) return;
     _afterFrame(() {
       if (!mounted) return;

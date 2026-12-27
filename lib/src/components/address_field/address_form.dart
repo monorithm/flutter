@@ -24,7 +24,7 @@ final class AddressParts extends FormRegistry {
     if (next == _form) return;
     final before = _form;
     _form = next;
-    for (final entry in _entries) {
+    for (final entry in <FormEntry>[..._entries, ..._saved]) {
       before?.remove(entry);
       next?.add(entry);
     }
@@ -38,6 +38,24 @@ final class AddressParts extends FormRegistry {
     final form = _form;
     if (form == null) return;
     _entries.where((entry) => entry.part == part).forEach(form.changed);
+  }
+
+  /// The texts with no field.
+  final List<_SavedEntry> _saved = [];
+
+  /// Gives also the texts of [names] to the form of the page. The address has no field for them.
+  void keep(Iterable<String> names) {
+    final next = {...names};
+    for (final entry in [..._saved]) {
+      if (next.remove(entry.part)) continue;
+      _saved.remove(entry);
+      _form?.remove(entry);
+    }
+    for (final name in next) {
+      final entry = _SavedEntry(_address, name);
+      _saved.add(entry);
+      _form?.add(entry);
+    }
   }
 
   /// Takes all parts out of the form of the page.
@@ -109,7 +127,11 @@ class _AddressEntry implements FormEntry {
 
   // The phone field tells by itself that its number is not complete.
   @override
-  String? get shownError => _address.errorOf(part) ?? (part == phonePart ? field.shownError : null);
+  String? get shownError => part != phonePart
+      ? _address.errorOf(part)
+      : _address.isPhonePartial
+      ? field.shownError ?? _address.errorOf(part)
+      : _address.errorOf(part) ?? field.shownError;
 
   @override
   BuildContext get context => field.context;
@@ -122,4 +144,41 @@ class _AddressEntry implements FormEntry {
 
   @override
   void takeFocus() => field.takeFocus();
+}
+
+/// A text of a saved address whose country has no format. It has no field and no error: the country has the error.
+class _SavedEntry implements FormEntry {
+  _SavedEntry(this._address, this.part);
+
+  final AddressState _address;
+
+  /// The key of the text.
+  final String part;
+
+  @override
+  String? get name => _address.nameOf(part);
+
+  @override
+  String get label => _address.labelOf(part);
+
+  @override
+  bool get isEnabled => _address.widget.enabled;
+
+  @override
+  Object? get formValue => _address.formValueOf(part);
+
+  @override
+  String? get shownError => null;
+
+  @override
+  BuildContext get context => _address.context;
+
+  @override
+  bool check() => true;
+
+  @override
+  void reset() => _address.reset();
+
+  @override
+  void takeFocus() => _address.parts.fieldOf(countryPart)?.takeFocus();
 }

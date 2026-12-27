@@ -145,8 +145,10 @@ final class MonoAddressFieldLine {
   @override
   int get hashCode => Object.hash(text, locale, textDirection);
 
+  // The text is not in it: an address does not go into a log.
   @override
-  String toString() => 'MonoAddressFieldLine($text, ${locale?.toLanguageTag()}, ${textDirection.name})';
+  String toString() =>
+      'MonoAddressFieldLine(${text.length} characters, ${locale?.toLanguageTag()}, ${textDirection.name})';
 }
 
 /// The format of the addresses of a country. The package has no countries and no address data: the app gives them.
@@ -276,9 +278,10 @@ final RegExp _part = RegExp(
   unicode: true,
 );
 
-/// Signs that only divide two parts. A different sign belongs to its part, for example the postal mark of Japan.
+/// Signs that only divide two parts, at the start of a text. A different sign belongs to its part, for example the postal mark of
+/// Japan.
 final RegExp _divider = RegExp(
-  r'^[\s,;/|\u00b7\u060c\u061b\u2010-\u2015\u2022\u3001\u30fb\uff0c\uff0f\uff1b\uff5c\-]+$',
+  r'^[\s,;/|\u00b7\u060c\u061b\u2010-\u2015\u2022\u3001\u30fb\uff0c\uff0f\uff1b\uff5c\-]+',
   unicode: true,
 );
 
@@ -301,7 +304,7 @@ List<MonoAddressFieldLine> addressLines(
       final inner = isPart ? (values[content] ?? '').trim() : fill(content);
       // An empty part takes the signs before it. At the start of the line, it takes the signs after it.
       if (inner.isEmpty) continue;
-      text += text.isEmpty ? signs.replaceFirst(_divider, '').trimLeft() : signs;
+      text += text.isEmpty ? signs.replaceFirst(_divider, '') : signs;
       if (isPart) {
         text += content == phonePart ? formatPhone(inner, home: home) : inner;
       } else {
