@@ -173,7 +173,7 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
                         text: isolate(category.name),
                         children: [
                           if (index >= model.projectedFrom)
-                            TextSpan(text: '  ${isolate(texts.projected)}', style: head),
+                            TextSpan(text: '  ${isolate(texts.projected)}', style: partStyleOf(context, head)),
                         ],
                       ),
                       style: strong,

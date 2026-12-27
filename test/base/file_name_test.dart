@@ -78,6 +78,21 @@ void main() {
       expect(tester.semanticsOf(find.byType(FileName)).label, _name);
     });
 
+    testWidgets('with the text options of the user, the end of the name shows', (tester) async {
+      tester.useTextOptions();
+      for (final width in [240.0, 180.0, 120.0, 80.0]) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: const FileName(_name, style: style),
+          ),
+        );
+        expect(shown(tester), matches(RegExp(r'^.*\u2026.*\.pdf$')));
+        expect(text(tester).didExceedMaxLines, isFalse, reason: '$width');
+        expect(text(tester).getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(width));
+      }
+    });
+
     testWidgets('it is as wide as its text, also in a parent that asks for its width', (tester) async {
       await tester.pumpMono(const IntrinsicWidth(child: FileName(_name, style: style)));
       expect(shown(tester), _name);

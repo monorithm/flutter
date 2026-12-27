@@ -496,5 +496,21 @@ void main() {
         expect(tester.takeException(), isNull);
       }
     }
+
+    // The options of the user make the word wider, and the space between the letters does not follow the size.
+    tester.useTextOptions();
+    await tester.pumpMono(withLabel('Overview'), around: const Around(textSize: 2));
+    final text = tester.renderObject<RenderParagraph>(label('Overview'));
+    expect(text.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(text.size.width + 0.01));
+    expect(text.textScaler.scale(10), inExclusiveRange(10, 13));
+  });
+
+  testWidgets('tab-bar/height: with a larger line height of the user, one line of text does not make the bar higher', (
+    tester,
+  ) async {
+    tester.useTextOptions();
+    await tester.pumpMono(bar());
+    expect(tester.getSize(label('Home')).height, 22);
+    expect(tester.getSize(find.byType(MonoTabBar)).height, 56);
   });
 }

@@ -867,6 +867,38 @@ void main() {
       }
     });
 
+    testWidgets('date-picker/month, date-picker/density: with the text options of the user, each text has its space', (
+      tester,
+    ) async {
+      tester.useTextOptions();
+      for (final textSize in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 3.0]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          // The longest name of a month.
+          _picker(initialValue: const MonoDate(2026, 9, 14)),
+          around: Around(size: const Size(320, 900), textSize: textSize),
+        );
+        await _open(tester);
+        expect(tester.takeException(), isNull);
+        for (final element in find.descendant(of: _calendar, matching: find.byType(Text)).evaluate()) {
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(of: find.byWidget(element.widget), matching: find.byType(RichText)),
+          );
+          final reason = '$textSize: ${text.text.toPlainText()}';
+          final needed = text.softWrap
+              ? text.getMinIntrinsicWidth(double.infinity)
+              : text.getMaxIntrinsicWidth(double.infinity);
+          expect(needed, lessThanOrEqualTo(text.size.width + 0.01), reason: reason);
+          // The letters are in the middle of the place also when their line is higher than the day.
+          final letters = text
+              .getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.text.toPlainText().length))
+              .map((box) => box.toRect())
+              .reduce((all, box) => all.expandToInclude(box));
+          expect(letters.center.dy, closeTo(text.size.height / 2, 2), reason: reason);
+        }
+      }
+    });
+
     testWidgets('date-picker/system-picker: on a phone, the calendar opens in a sheet, and the user can type', (
       tester,
     ) async {

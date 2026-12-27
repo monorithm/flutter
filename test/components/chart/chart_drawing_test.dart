@@ -121,35 +121,55 @@ Map<String, Rect> _textsOf(PlotLayout layout) {
 }
 
 void main() {
-  testWidgets('chart/text-space: no text is on a different text', (tester) async {
-    for (final MapEntry(key: name, value: chart) in _full.entries) {
-      for (final width in [320.0, 390.0, 834.0]) {
-        for (final textSize in [1.0, 1.3, 2.0, 3.0]) {
-          await tester.pumpMono(const SizedBox());
-          await tester.pumpChart(
-            chart,
-            around: Around(size: Size(width, 844), textSize: textSize),
-          );
-          expect(tester.takeException(), isNull);
-          final layout = tester.plot;
-          final texts = _textsOf(layout).entries.toList();
-          final box = (Offset.zero & Size(layout.width, layout.height)).inflate(17);
-          for (var i = 0; i < texts.length; i++) {
-            final (a, first) = (texts[i].key, texts[i].value);
-            final reason = '$name, $width px, $textSize: $a $first';
-            // The names of a plot that scrolls go out of its box.
-            final isCut = layout.scrolls && a.startsWith('category');
-            expect(first.left >= box.left && first.top >= box.top, isTrue, reason: reason);
-            expect(isCut || first.right <= box.right, isTrue, reason: reason);
-            for (var j = i + 1; j < texts.length; j++) {
-              final both = first.intersect(texts[j].value);
-              expect(both.width > 1 && both.height > 1.5, isFalse, reason: '$reason, ${texts[j]}');
+  for (final options in [false, true]) {
+    testWidgets(
+      'chart/text-space: no text is on a different text${options ? ', with the text options of the user' : ''}',
+      (tester) async {
+        if (options) tester.useTextOptions();
+        for (final MapEntry(key: name, value: chart) in _full.entries) {
+          for (final width in [320.0, 390.0, 834.0]) {
+            for (final textSize in options ? [1.0, 2.0] : [1.0, 1.3, 2.0, 3.0]) {
+              await tester.pumpMono(const SizedBox());
+              await tester.pumpChart(
+                chart,
+                around: Around(size: Size(width, 844), textSize: textSize),
+              );
+              expect(tester.takeException(), isNull);
+              final layout = tester.plot;
+              final texts = _textsOf(layout).entries.toList();
+              final box = (Offset.zero & Size(layout.width, layout.height)).inflate(17);
+              for (var i = 0; i < texts.length; i++) {
+                final (a, first) = (texts[i].key, texts[i].value);
+                final reason = '$name, $width px, $textSize: $a $first';
+                // The names of a plot that scrolls go out of its box.
+                final isCut = layout.scrolls && a.startsWith('category');
+                expect(first.left >= box.left && first.top >= box.top, isTrue, reason: reason);
+                expect(isCut || first.right <= box.right, isTrue, reason: reason);
+                for (var j = i + 1; j < texts.length; j++) {
+                  final both = first.intersect(texts[j].value);
+                  expect(both.width > 1 && both.height > 1.5, isFalse, reason: '$reason, ${texts[j]}');
+                }
+              }
+              if (!options) continue;
+              for (final TextPainter(text: span) in [
+                for (final tick in layout.ticks) tick.text,
+                ...layout.names,
+                ?layout.lastText,
+                ?layout.goalText,
+              ]) {
+                final TextStyle(:height, :letterSpacing, :wordSpacing, :fontWeight) = span!.style!;
+                expect(
+                  (height, letterSpacing, wordSpacing, fontWeight),
+                  (2, 2, 4, FontWeight.bold),
+                  reason: '$name, $span',
+                );
+              }
             }
           }
         }
-      }
-    }
-  });
+      },
+    );
+  }
 
   testWidgets('chart/text-space: the goal and the last value have different places for many shapes', (tester) async {
     for (final textSize in [1.0, 2.0]) {

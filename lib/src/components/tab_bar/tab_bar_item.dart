@@ -85,7 +85,7 @@ class TabBarItem extends StatelessWidget {
       style: textStyleOf(context, MonoTextSize.tabLabel, weight: weight, color: color),
     );
     // The space above the icon in a bar with one line of text. In a higher bar it stays, thus all the icons are on one line.
-    final style = textStyleOf(context, MonoTextSize.tabLabel);
+    final style = shownStyleOf(context, textStyleOf(context, MonoTextSize.tabLabel));
     final line = textScaler.scale(style.fontSize!) * style.height!;
     final space = math.max(
       0.0,

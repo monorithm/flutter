@@ -49,7 +49,7 @@ class VerifiedName extends StatelessWidget {
     final own = directionOf(name);
     final gap = IdentityLineGeometry(mono).verifiedGap;
     final text = Text.rich(
-      TextSpan(text: name, children: [if (verified) _place(style, scaler, own, gap + size)]),
+      TextSpan(text: name, children: [if (verified) _place(context, style, scaler, own, gap + size)]),
       style: style,
       textDirection: own,
       textAlign: sideOf(TextAlign.start, layout),
@@ -66,22 +66,45 @@ class VerifiedName extends StatelessWidget {
     );
   }
 
-  /// Spaces with a sum of [width] or more. A text from right to left ignores the letter spacing, thus it has more than one
-  /// space.
-  static TextSpan _place(TextStyle style, TextScaler scaler, TextDirection direction, double width) {
-    final painter = TextPainter(
-      text: TextSpan(text: _space, style: style),
-      textScaler: scaler,
-      textDirection: direction,
-    )..layout();
-    final one = painter.width;
-    painter.dispose();
+  /// The place for the sign: spaces with a sum of [width].
+  static TextSpan _place(
+    BuildContext context,
+    TextStyle style,
+    TextScaler scaler,
+    TextDirection direction,
+    double width,
+  ) {
+    final size = style.fontSize!;
+    double widthAt(double size) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: _space,
+          style: shownStyleOf(context, style.copyWith(fontSize: size)),
+        ),
+        textScaler: scaler,
+        textDirection: direction,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    const plain = TextStyle(letterSpacing: 0, decoration: TextDecoration.none);
+    final one = math.max<double>(1, widthAt(size));
+    if (direction == TextDirection.ltr && MediaQuery.maybeLetterSpacingOverrideOf(context) == null) {
+      return TextSpan(
+        text: _space,
+        style: plain.copyWith(letterSpacing: width - one),
+      );
+    }
+    // A text from right to left ignores the letter spacing, and the letter space of the user replaces it. Then there are more
+    // spaces, and they are a little smaller than a space of the text. Thus they never need more width than the sign.
+    final count = (width / one).ceil();
+    final half = widthAt(size / 2);
+    final part = (width / count - half) / math.max(0.01, one - half);
     return TextSpan(
-      text: direction == TextDirection.ltr ? _space : _space * math.max(1, (width / math.max(1, one)).ceil()),
-      style: TextStyle(
-        letterSpacing: direction == TextDirection.ltr ? width - one : 0,
-        decoration: TextDecoration.none,
-      ),
+      text: _space * count,
+      style: plain.copyWith(fontSize: size * math.max(0.01, (1 + part) / 2)),
     );
   }
 }
@@ -172,8 +195,9 @@ class _RenderSignAtEnd extends RenderBox
     size = text.size;
     var place = boxOf(_index, _index + 1);
     var left = isLtr ? place.left + _gap : place.right - _gap - sign.size.width;
-    if (_last < _index && place.center.dy > boxOf(_last, _index).bottom) {
-      // The last word fills its line.
+    final end = paragraph.text.toPlainText().length;
+    if (_last < _index && boxOf(end - 1, end).center.dy > boxOf(_last, _index).bottom) {
+      // The line of the last word has too little space for the sign.
       final part = _gap + sign.size.width;
       final room = math.max(0.0, constraints.maxWidth - part);
       text.layout(BoxConstraints(maxWidth: room), parentUsesSize: true);
