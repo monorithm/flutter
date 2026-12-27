@@ -105,52 +105,64 @@ class _ShellState extends State<_Shell> {
   @override
   Widget build(BuildContext context) {
     final search = MonoIconButton(label: 'Search', icon: const MonoIcon(MonoIcons.search), onPressed: () {});
+    final header = MonoAppBar.header(
+      start: const MonoAppShellToggle(),
+      end: [
+        search,
+        MonoAvatarButton(name: 'Alex Kim', onPressed: () {}),
+      ],
+      child: MonoBreadcrumb(
+        items: [
+          MonoBreadcrumbItem('Sales', onPressed: () {}),
+          MonoBreadcrumbItem(_names[_index]),
+        ],
+      ),
+    );
+    void select(int index) => setState(() => _index = index);
+    if (widget.detail) {
+      return MonoAppShell.router(
+        label: 'Sample',
+        contentLabel: widget.window,
+        groups: _groups,
+        currentIndex: _index,
+        onSelected: select,
+        detail: true,
+        header: header,
+        phoneHeader: MonoAppBar.detail(
+          title: 'Order 1047',
+          backTo: 'Orders',
+          onBack: () {},
+          end: [MonoIconButton(label: 'More actions', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
+        ),
+        child: Builder(builder: (context) => _content(context, _index)),
+      );
+    }
     return MonoAppShell(
       label: 'Sample',
       contentLabel: widget.window,
       groups: _groups,
       currentIndex: _index,
-      onSelected: (index) => setState(() => _index = index),
-      detail: widget.detail,
-      header: MonoAppBar.header(
-        start: const MonoAppShellToggle(),
-        end: [
-          search,
-          MonoAvatarButton(name: 'Alex Kim', onPressed: () {}),
-        ],
-        child: MonoBreadcrumb(
-          items: [
-            MonoBreadcrumbItem('Sales', onPressed: () {}),
-            MonoBreadcrumbItem(_names[_index]),
-          ],
-        ),
-      ),
-      phoneHeader: widget.detail
-          ? MonoAppBar.detail(
-              title: 'Order 1047',
-              backTo: 'Orders',
-              onBack: () {},
-              end: [MonoIconButton(label: 'More actions', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
-            )
-          : MonoAppBar.primary(title: _names[_index], end: [search]),
-      builder: (context, index) => MonoPageBody(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: context.mono.space.x4,
-          children: [
-            MonoPageHead(
-              title: _names[index],
-              text: 'One line of text about this page.',
-              actions: [MonoButton(variant: MonoButtonVariant.outline, onPressed: () {}, child: const Text('Export'))],
-            ),
-            MonoKeyValueList(
-              items: [
-                for (var row = 0; row < 24; row++) MonoKeyValueItem('Order ${1048 - row}', '${row % 4 + 2} items'),
-              ],
-            ),
-          ],
-        ),
-      ),
+      onSelected: select,
+      header: header,
+      phoneHeaderBuilder: (context, index) => MonoAppBar.primary(title: _names[index], end: [search]),
+      builder: _content,
     );
   }
+
+  Widget _content(BuildContext context, int index) => MonoPageBody(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.mono.space.x4,
+      children: [
+        MonoPageHead(
+          title: _names[index],
+          text: 'One line of text about this page.',
+          actions: [MonoButton(variant: MonoButtonVariant.outline, onPressed: () {}, child: const Text('Export'))],
+        ),
+        MonoKeyValueList(
+          items: [for (var row = 0; row < 24; row++) MonoKeyValueItem('Order ${1048 - row}', '${row % 4 + 2} items')],
+        ),
+      ],
+    ),
+  );
 }
