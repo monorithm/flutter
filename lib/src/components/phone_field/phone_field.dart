@@ -644,7 +644,8 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
       textInputAction: widget.textInputAction,
       autocorrect: false,
       autofillHints: widget.autofillHints ?? _phoneHints,
-      leading: _button(context),
+      leading: _button,
+      sample: example,
       boxBuilder: (context, box) => FieldSurface(
         controller: _surface,
         source: 'phone-field',
@@ -669,12 +670,16 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
       ? const [AutofillHints.telephoneNumber]
       : const [AutofillHints.telephoneNumberNational, AutofillHints.telephoneNumber];
 
-  Widget _button(BuildContext context) {
+  /// The button of the country, before the number or above it.
+  Widget _button(BuildContext context, {required bool isAbove}) {
     final mono = context.mono;
     final geometry = PhoneFieldGeometry(mono);
     final code = '+${callingCodeOf(_country)}';
-    final corners = BorderRadiusDirectional.horizontal(start: Radius.circular(mono.radius.md - geometry.fieldBorder))
-        .resolve(Directionality.of(context));
+    final border = geometry.fieldBorder;
+    final corner = Radius.circular(mono.radius.md - border);
+    final corners =
+        (isAbove ? BorderRadiusDirectional.vertical(top: corner) : BorderRadiusDirectional.horizontal(start: corner))
+            .resolve(Directionality.of(context));
     final style = textStyleOf(context, MonoTextSize.body, tabular: true);
     return Pressable(
       source: 'phone-field',
@@ -690,7 +695,7 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
       target: false,
       builder: (context, state) => Padding(
         // The fill and the ring are inside the border of the box.
-        padding: EdgeInsetsDirectional.fromSTEB(geometry.fieldBorder, geometry.fieldBorder, 0, geometry.fieldBorder),
+        padding: EdgeInsetsDirectional.fromSTEB(border, border, isAbove ? border : 0, isAbove ? 0 : border),
         child: FocusRing(
           show: state.ring,
           form: FocusRingForm.inside,
@@ -708,7 +713,9 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
                   mainAxisSize: MainAxisSize.min,
                   spacing: geometry.countryGap,
                   children: [
-                    Text('$_country $code', style: style, textDirection: TextDirection.ltr, softWrap: false),
+                    Flexible(
+                      child: Text('$_country $code', style: style, textDirection: TextDirection.ltr),
+                    ),
                     MonoIcon(MonoIcons.chevron, size: geometry.countryChevron, color: mono.color.fgMuted),
                   ],
                 ),
@@ -759,9 +766,11 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
 
   /// A text with a code or a number. In a text from right to left, the number gets the signs that keep its own sequence.
   static String _withNumber(String Function(String Function(String number) number) write) {
-    final text = write((number) => number);
+    // A line does not break in a number.
+    String whole(String number) => number.replaceAll(' ', '\u00a0');
+    final text = write(whole);
     if (directionOf(text, TextDirection.ltr) == TextDirection.ltr) return text;
-    return write((number) => '\u2066$number\u2069');
+    return write((number) => '\u2066${whole(number)}\u2069');
   }
 
   String _wrongText(BuildContext context) {

@@ -1,10 +1,13 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/field_surface.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/base/lead_row.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
+import 'package:monorithm_ui/src/base/text_entry.dart';
 import 'package:monorithm_ui/src/base/option_row.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/combobox/search_box.dart';
@@ -710,11 +713,112 @@ void main() {
       expect(inner.height, outer.height);
       // The line is inside the border of the box.
       final mono = tester.element(_button).mono;
-      final rule = find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color == mono.color.line);
-      expect(tester.getRect(rule), Rect.fromLTRB(inner.right, outer.top + 1, inner.right + 1, outer.bottom - 1));
+      final line = Rect.fromLTRB(inner.width, 1, inner.width + 1, outer.height - 1);
+      expect(find.byType(LeadRow), paints..rect(rect: line, color: mono.color.line));
       final semantics = tester.getSemantics(_button);
       expect(semantics.label, 'Country of the phone number: Ghana, +233. Change the country.');
       expect(semantics.flagsCollection.isButton, isTrue);
+    });
+
+    testWidgets('text/user-size: the button goes above the number when the sample does not fit next to it', (
+      tester,
+    ) async {
+      for (final direction in TextDirection.values) {
+        for (final number in ['', '+4915123456789', '+233241234567']) {
+          for (final (width, size, isAbove) in [
+            (Windows.phone, 1.0, false),
+            (Windows.narrow, 1.0, false),
+            (Windows.narrow, 2.0, true),
+            (Windows.phone, 3.0, true),
+          ]) {
+            final reason = '"$number", $width, $size, $direction';
+            await tester.pumpMono(
+              _phone(key: UniqueKey(), defaultCountry: 'DE', initialValue: number),
+              around: Around(size: width, textSize: size, direction: direction),
+            );
+            await tester.pump();
+            expect(tester.takeException(), isNull, reason: reason);
+            final outer = tester.getRect(find.byType(SmoothBox).first);
+            final button = tester.getRect(_button);
+            final input = tester.getRect(_number);
+            expect(button.bottom <= input.top, isAbove, reason: reason);
+            // The user sees the full number, and also the full sample.
+            expect(tester.state<EditableTextState>(_number).renderEditable.maxScrollExtent, 0, reason: reason);
+            if (number.isEmpty) {
+              final sample = tester.renderObject<RenderParagraph>(
+                find.descendant(of: find.text(exampleNumber('DE')), matching: find.byType(RichText)),
+              );
+              expect(sample.didExceedMaxLines, isFalse, reason: reason);
+            }
+            // The border or the line has 1 px, and the padding of the contract is 10 px.
+            final isLtr = direction == TextDirection.ltr;
+            final space = isLtr
+                ? input.left - (isAbove ? outer.left : button.right)
+                : (isAbove ? outer.right : button.left) - (input.right - TextEntry.caretSpace);
+            expect(space, moreOrLessEquals(11), reason: reason);
+            if (isAbove) {
+              // The text of the button starts at the same place.
+              final name = tester.getRect(find.descendant(of: _button, matching: find.byType(RichText)).first);
+              expect(
+                isLtr ? name.left - outer.left : outer.right - name.right,
+                moreOrLessEquals(space),
+                reason: reason,
+              );
+              expect([button.left, button.top, button.right], [outer.left, outer.top, outer.right], reason: reason);
+              expect(button.height, greaterThanOrEqualTo(44), reason: reason);
+              expect(outer.bottom - button.bottom, greaterThanOrEqualTo(44), reason: reason);
+            } else {
+              expect(button.height, outer.height, reason: reason);
+            }
+          }
+        }
+      }
+    });
+
+    testWidgets('text/user-size: a new text size during the edit keeps the focus and the number', (tester) async {
+      Future<void> pump(double size) => tester.pumpMono(
+        _phone(defaultCountry: 'DE'),
+        around: Around(size: Windows.narrow, textSize: size),
+      );
+      await pump(1);
+      await tester.showKeyboard(_number);
+      await write(tester, '1512 34');
+      final heights = <double>[];
+      for (final size in [1.0, 2.0, 1.0]) {
+        await pump(size);
+        await tester.pumpAndSettle();
+        heights.add(tester.getSize(find.byType(SmoothBox).first).height);
+        expect([text(tester), numberHasFocus(tester)], ['1512 34', isTrue], reason: '$size');
+      }
+      expect([heights.first, heights.last], [44, 44]);
+      expect(heights[1], greaterThan(88));
+      // The list opens from the button above the number.
+      await pump(2);
+      await open(tester);
+      expect(searchHasFocus(tester), isTrue);
+    });
+
+    testWidgets('text/user-size: fields in a narrow row do not go out of it, and the button wraps', (tester) async {
+      for (final (count, size) in [(3, 1.0), (3, 2.0), (5, 1.0), (1, 3.0)]) {
+        await tester.pumpMono(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var index = 0; index < count; index++)
+                Expanded(
+                  child: _phone(label: '$index', help: ''),
+                ),
+            ],
+          ),
+          around: Around(size: Windows.narrow, textSize: size),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: '$count fields, $size');
+        final name = tester.renderObject<RenderParagraph>(
+          find.descendant(of: _button, matching: find.byType(RichText)).first,
+        );
+        expect(name.didExceedMaxLines, isFalse, reason: '$count fields, $size');
+      }
     });
 
     testWidgets('phone-field/country-button: a key opens the list with its character', (tester) async {
@@ -1029,13 +1133,38 @@ void main() {
       expect(form.check(), isTrue);
     });
 
+    testWidgets('phone-field/error-text: a line does not break in the number of an example', (tester) async {
+      await tester.pumpMono(
+        _phone(defaultCountry: 'DE'),
+        around: const Around(size: Windows.narrow, textSize: 2),
+      );
+      await tester.showKeyboard(_number);
+      // The help, and then the error in its place.
+      for (final error in [false, true]) {
+        if (error) {
+          await write(tester, '1');
+          await leave(tester);
+          expect(incomplete, findsOneWidget);
+        }
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.textContaining('3456789.'), matching: find.byType(RichText)),
+        );
+        final written = paragraph.text.toPlainText();
+        final start = written.indexOf('1512');
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: start + '1512 3456789'.length),
+        );
+        expect({for (final box in boxes) box.top}, hasLength(1), reason: written);
+      }
+    });
+
     testWidgets('phone-field/error-text: the digits, an example, the icon, and the colors', (tester) async {
       final semantics = tester.ensureSemantics();
       await tester.pumpMono(_phone(defaultCountry: 'FR'));
       await tester.showKeyboard(_number);
       await write(tester, '6');
       await leave(tester);
-      const message = 'Enter 9 digits after +33. For example, 6 12 34 56 78.';
+      const message = 'Enter 9 digits after +33. For example, 6\u00a012\u00a034\u00a056\u00a078.';
       expect(find.text(message), findsOneWidget);
       final mono = tester.element(_number).mono;
       expect(line(tester), mono.color.danger);
@@ -1046,14 +1175,14 @@ void main() {
       await tester.showKeyboard(_number);
       await leave(tester);
       // Germany has numbers of 4 to 13 digits, thus the sample gives the count.
-      expect(find.text('Enter 11 digits after +49. For example, 1512 3456789.'), findsOneWidget);
+      expect(find.text('Enter 11 digits after +49. For example, 1512\u00a03456789.'), findsOneWidget);
       semantics.dispose();
     });
 
     testWidgets('phone-field/error-text: the error is true for each number of digits', (tester) async {
       for (final (region, digits, message) in [
-        ('GB', '7400 1234', 'Enter 7, 9, or 10 digits after +44. For example, 7400 123456.'),
-        ('BZ', '222 12345', 'Enter 7 or 11 digits after +501. For example, 622 1234.'),
+        ('GB', '7400 1234', 'Enter 7, 9, or 10 digits after +44. For example, 7400\u00a0123456.'),
+        ('BZ', '222 12345', 'Enter 7 or 11 digits after +501. For example, 622\u00a01234.'),
       ]) {
         await tester.pumpMono(_phone(key: UniqueKey(), defaultCountry: region));
         await tester.showKeyboard(_number);
