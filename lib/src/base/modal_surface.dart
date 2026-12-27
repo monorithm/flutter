@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/open_surfaces.dart';
@@ -251,10 +252,22 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> with HoldsBack<T> {
     return closes;
   }
 
+  /// The user can hold Escape down after it closed a surface above this one. This surface then stays open.
+  static KeyEventResult _stopHeldEscape(FocusNode node, KeyEvent event) =>
+      event is KeyRepeatEvent && event.logicalKey == LogicalKeyboardKey.escape
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
       FollowOpener(
         link: link,
-        child: AnnouncerHost(child: Builder(builder: (context) => surfaceBuilder(context, _curve))),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          includeSemantics: false,
+          onKeyEvent: _stopHeldEscape,
+          child: AnnouncerHost(child: Builder(builder: (context) => surfaceBuilder(context, _curve))),
+        ),
       );
 }

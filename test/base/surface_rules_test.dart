@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
@@ -262,6 +263,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(asks, 1);
     expect(find.text('Trigger'), findsOneWidget);
+  });
+
+  testWidgets('a held Escape key closes only the top surface', (tester) async {
+    late BuildContext page;
+    await tester.pumpMono(
+      Builder(
+        builder: (context) {
+          page = context;
+          return const SizedBox();
+        },
+      ),
+    );
+    for (final name in ['First', 'Second']) {
+      unawaited(
+        showModalSurface<void>(
+          context: page,
+          source: 'dialog',
+          motion: _motion(page),
+          builder: (context, _) => Center(child: _button(name, () {})),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tab();
+    }
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    expect(find.text('Second'), findsNothing);
+    expect(find.text('First'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('First'), findsNothing);
   });
 
   fingerAndMouse('in a route of the app, an action closes the surface and then the route', (tester, press) async {
