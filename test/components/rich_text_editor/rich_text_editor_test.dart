@@ -11,7 +11,6 @@ import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
-import 'package:monorithm_ui/src/base/roving.dart';
 import 'package:monorithm_ui/src/components/prose/prose_look.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_text.dart';
@@ -432,15 +431,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Undo'), findsOneWidget);
       await tester.pictureOfWindow('rich-text-editor-more');
-      final item = find.ancestor(of: find.text('Undo'), matching: find.byType(RovingGroup)).first;
-      expect(tester.getSize(item).width, inInclusiveRange(100, 300));
       moments.clear();
       await tester.click(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(values.last, '');
-      expect(moments, contains(moment(MonoMoment.press, 'rich-text-editor')));
+      expect(moments, [moment(MonoMoment.select, 'menu'), moment(MonoMoment.close, 'menu')]);
       expect(textNode(tester).hasFocus, isTrue);
       expect(find.text('Undo'), findsNothing);
+      // The next letter goes to the text, at the caret of before.
+      await tester.type('b');
+      expect(values.last, 'b');
+
+      // The keyboard: from the text to More, to Redo and Undo, and back to the text.
+      await press(tester, LogicalKeyboardKey.escape);
+      await press(tester, LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Redo'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(values.last, '');
+      expect(textNode(tester).hasFocus, isTrue);
+      await press(tester, LogicalKeyboardKey.escape);
+      await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Redo'), findsNothing);
+      expect(textNode(tester).hasFocus, isFalse, reason: 'Escape closes the menu, and the button gets the focus');
+      await toText(tester);
 
       await press(tester, LogicalKeyboardKey.escape);
       await press(tester, LogicalKeyboardKey.end);

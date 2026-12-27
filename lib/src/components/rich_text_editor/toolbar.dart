@@ -1,16 +1,10 @@
-import 'dart:math' as math;
-import 'dart:ui' show SemanticsRole;
-
 import 'package:flutter/widgets.dart';
 
-import '../../base/anchored_surface.dart';
-import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/motion.dart';
 import '../../base/name_tip.dart';
 import '../../base/pressable.dart';
 import '../../base/roving.dart';
-import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icon_data.dart';
@@ -19,6 +13,7 @@ import '../../icons/mono_icon.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../menu/menu.dart';
 import 'document.dart';
 import 'editor_model.dart';
 import 'shortcuts.dart';
@@ -73,12 +68,10 @@ class EditorToolbar extends StatefulWidget {
 /// The state of [EditorToolbar].
 class EditorToolbarState extends State<EditorToolbar> {
   final FocusNode _node = FocusNode(debugLabel: 'formats', canRequestFocus: false, skipTraversal: true);
-  final MonoOverlayController _more = MonoOverlayController();
 
   @override
   void dispose() {
     _node.dispose();
-    _more.dispose();
     super.dispose();
   }
 
@@ -149,13 +142,40 @@ class EditorToolbarState extends State<EditorToolbar> {
       ),
     );
 
+    MonoMenuItem item(String name, MonoIconData icon, EditorShortcut shortcut, VoidCallback? run) => MonoMenuItem(
+      label: name,
+      icon: MonoIcon(icon),
+      shortcut: shortcut.text,
+      onSelected: run == null ? null : () => _step(run),
+    );
+    // The history of a toolbar that is too narrow for its three groups.
+    final more = RovingItem(
+      key: const ValueKey('more'),
+      builder: (context, node, tabStop) => MonoMenu(
+        label: texts.more,
+        // The user stays in the field, also while the window gets smaller.
+        container: MonoOverlayContainer.popover,
+        items: [
+          item(texts.undo, MonoIcons.undo, EditorShortcut.undo, model.canUndo ? model.undo : null),
+          item(texts.redo, MonoIcons.redo, EditorShortcut.redo, model.canRedo ? model.redo : null),
+        ],
+        builder: (context, controller) => EditorButton(
+          name: texts.more,
+          icon: MonoIcons.more,
+          focusNode: node,
+          skipTraversal: !tabStop,
+          onPressed: controller.toggle,
+        ),
+      ),
+    );
+
     Widget bar(BuildContext context, BoxConstraints constraints) {
       // rich-text-editor/overflow: ten buttons, two lines, and the gaps between them.
       final lines = 2 * (geometry.separatorWidth + 2 * geometry.separatorMargin);
       final full = 2 * padding + 10 * side + lines + 11 * geometry.toolbarGap;
       final isNarrow = isField && constraints.maxWidth < full;
       final history = isNarrow
-          ? [_More(key: const ValueKey('more'), controller: _more, model: model, texts: texts, onPressed: _step)]
+          ? [more]
           : [
               step(texts.undo, MonoIcons.undo, EditorShortcut.undo, enabled: model.canUndo, run: model.undo),
               step(texts.redo, MonoIcons.redo, EditorShortcut.redo, enabled: model.canRedo, run: model.redo),
@@ -306,7 +326,6 @@ class EditorButton extends StatelessWidget {
     this.skipTraversal = false,
     this.isQuiet = true,
     this.moment,
-    this.expanded,
     required this.onPressed,
   });
 
@@ -337,9 +356,6 @@ class EditorButton extends StatelessWidget {
   /// The moment of a press.
   final MonoMoment? moment;
 
-  /// The state of a button that opens a menu.
-  final bool? expanded;
-
   /// The action. Null: the button is not available.
   final VoidCallback? onPressed;
 
@@ -355,7 +371,6 @@ class EditorButton extends StatelessWidget {
       label: name,
       selected: on,
       value: state,
-      expanded: expanded,
       focusNode: focusNode,
       canRequestFocus: canRequestFocus,
       skipTraversal: skipTraversal,
@@ -408,127 +423,6 @@ class EditorButton extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// The history of a toolbar that is too narrow for its three groups.
-class _More extends StatelessWidget {
-  const _More({super.key, required this.controller, required this.model, required this.texts, required this.onPressed});
-
-  final MonoOverlayController controller;
-  final EditorModel model;
-  final EditorTexts texts;
-  final void Function(VoidCallback step) onPressed;
-
-  void _run(VoidCallback step) {
-    controller.close();
-    onPressed(step);
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) => AnchoredSurface(
-      controller: controller,
-      source: 'menu',
-      gap: MenuGeometry(context.mono).menuOffset,
-      minWidth: MenuGeometry(context.mono).menuMinWidth,
-      surface: _surface,
-      child: RovingItem(
-        builder: (context, node, tabStop) => EditorButton(
-          name: texts.more,
-          icon: MonoIcons.more,
-          expanded: controller.isOpen,
-          focusNode: node,
-          skipTraversal: !tabStop,
-          onPressed: () => controller.isOpen ? controller.close() : controller.open(),
-        ),
-      ),
-    ),
-  );
-
-  Widget _surface(BuildContext context) {
-    final mono = context.mono;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: mono.color.raised,
-        borderRadius: BorderRadius.circular(mono.radius.md),
-        boxShadow: mono.shadow.overlay,
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(MenuGeometry(mono).menuPadding),
-        child: ListenableBuilder(
-          listenable: model,
-          builder: (context, _) => RovingGroup(
-            axis: Axis.vertical,
-            visitsDisabled: true,
-            child: Semantics(
-              role: SemanticsRole.menu,
-              container: true,
-              explicitChildNodes: true,
-              label: texts.more,
-              // The surface is as wide as its longest item.
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _item(context, texts.undo, MonoIcons.undo, EditorShortcut.undo, model.canUndo ? model.undo : null),
-                    _item(context, texts.redo, MonoIcons.redo, EditorShortcut.redo, model.canRedo ? model.redo : null),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _item(BuildContext context, String name, MonoIconData icon, EditorShortcut shortcut, VoidCallback? step) {
-    final mono = context.mono;
-    final geometry = MenuGeometry(mono);
-    return RovingItem(
-      enabled: step != null,
-      builder: (context, node, tabStop) => Pressable(
-        source: 'rich-text-editor',
-        semanticsRole: SemanticsRole.menuItem,
-        label: name,
-        focusNode: node,
-        skipTraversal: !tabStop,
-        target: false,
-        onPressed: step == null ? null : () => _run(step),
-        builder: (context, press) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: press.pressed
-                ? mono.color.pressed
-                : press.hovered || press.focused
-                ? mono.color.hover
-                : null,
-            borderRadius: BorderRadius.circular(mono.radius.sm),
-          ),
-          child: Opacity(
-            opacity: press.enabled ? 1 : mono.opacity.disabled,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: math.max(mono.size.controlMd, mono.size.targetMin)),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: geometry.itemPadding),
-                child: Row(
-                  children: [
-                    MonoIcon(icon, size: mono.size.icon, color: mono.color.fg2),
-                    SizedBox(width: geometry.iconGap),
-                    Expanded(child: DirectedText(name, style: textStyleOf(context, MonoTextSize.body))),
-                    SizedBox(width: geometry.shortcutGap),
-                    if (mono.density == MonoDensity.pointer)
-                      Text(shortcut.text, style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/bottom_edge.dart';
@@ -234,6 +235,47 @@ void main() {
       expect(widths.first == 390, alignment == CrossAxisAlignment.stretch);
     }
   });
+
+  testWidgets('while a surface moves, the covered part is the part after the movement', (tester) async {
+    final view = GlobalKey();
+    Future<double> covered(double wayUp) async {
+      await tester.pumpMono(
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: _OnItsWay(
+            wayUp: wayUp,
+            child: SizedBox(key: view, width: 100, height: 200),
+          ),
+        ),
+        alignment: null,
+        around: const Around(keyboard: 120),
+      );
+      final place = view.currentContext!;
+      return BottomEdge.coveredOf(place, place.findRenderObject()! as RenderBox);
+    }
+
+    expect(await covered(0), 120);
+    expect(await covered(50), 70);
+    expect(await covered(300), 0);
+    expect(await covered(-30), 150);
+  });
+}
+
+class _OnItsWay extends SingleChildRenderObjectWidget {
+  const _OnItsWay({required this.wayUp, required super.child});
+
+  final double wayUp;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderOnItsWay()..wayUp = wayUp;
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderOnItsWay renderObject) => renderObject.wayUp = wayUp;
+}
+
+class _RenderOnItsWay extends RenderProxyBox implements SurfaceOnItsWay {
+  @override
+  double wayUp = 0;
 }
 
 class _Clock extends StatefulWidget {

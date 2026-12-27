@@ -78,6 +78,9 @@ mixin RichTextEditorWords on CommonWords {
   /// The question before a changed text goes away.
   String get richTextEditorDiscardTitle => 'Discard your changes?';
 
+  /// What occurs when the changed text goes away.
+  String get richTextEditorDiscardDetail => 'Your changes go away. The field keeps the text that it had before.';
+
   /// The answer that removes the changed text.
   String get richTextEditorDiscard => 'Discard';
 

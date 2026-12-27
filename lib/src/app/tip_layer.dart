@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../base/tip_view.dart';
+import '../base/written_text.dart';
 
 /// A control that can show a tip.
 abstract interface class TipOwner {
@@ -149,8 +150,7 @@ class TipLayerState extends State<TipLayer> {
     final tip = _tips.where((tip) => !tip.leaves).firstOrNull;
     if (tip == null) return KeyEventResult.ignored;
     // With an input method, Escape stops the composition of the text.
-    final entry = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>();
-    if (entry?.textEditingValue.composing.isValid ?? false) return KeyEventResult.ignored;
+    if (WrittenText.focused?.isComposing ?? false) return KeyEventResult.ignored;
     tip.owner.dismissTip();
     return KeyEventResult.handled;
   }

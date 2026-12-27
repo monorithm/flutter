@@ -127,9 +127,13 @@ bool _reads(String line, List<ProseRun> runs) =>
     (!line.runes.any((rune) => isSymbol(String.fromCharCode(rune))) ||
         listEquals(readRuns(line, symbols: false), runs));
 
+final Expando<String> _written = Expando();
+
 /// The text of a block. The usual form has the marks that people know. CommonMark cannot read it in some places, for example
 /// when bold text ends with a quotation mark and a letter comes next. Then the strict form replaces the usual form.
-String _writeRuns(List<ProseRun> runs) => [
+///
+/// The runs of a block do not change. Thus each block is written one time, and a letter in a long text is fast.
+String _writeRuns(List<ProseRun> runs) => _written[runs] ??= [
   for (final line in linesOf(runs))
     () {
       final usual = _writeLine(line, strict: false);

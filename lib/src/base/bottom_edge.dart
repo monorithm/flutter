@@ -2,6 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+/// A render object that moves its content up or down to a place that it knows, for example a sheet that goes to Full.
+abstract interface class SurfaceOnItsWay {
+  /// The distance that the surface goes up until it is at rest. It is negative when the surface goes down.
+  double get wayUp;
+}
+
 /// All that covers the bottom edge of the screen: the safe area, the on-screen keyboard, and the bars of the app. Each part
 /// counts one time: the keyboard covers the safe area and the tab bar.
 ///
@@ -30,11 +36,17 @@ class BottomEdge extends StatelessWidget {
       math.max(keyboard, math.max(edge?.bars ?? 0, safe)) + (edge?.barsAboveKeyboard ?? 0);
 
   /// The height at the bottom of [view] that the bars and the keyboard cover. It is not more than the height of [view].
+  ///
+  /// While a surface around [view] moves, for example a sheet, this is the height after the movement. Thus a scroll at the
+  /// same time goes to its last place.
   static double coveredOf(BuildContext context, RenderBox view) {
     final edge = context.getInheritedWidgetOfExactType<_BottomEdgeScope>();
     final media = MediaQuery.of(context);
     final free = media.size.height - _sum(edge, media.viewInsets.bottom, media.viewPadding.bottom);
-    final bottom = view.localToGlobal(Offset(0, view.size.height)).dy;
+    var bottom = view.localToGlobal(Offset(0, view.size.height)).dy;
+    for (RenderObject? part = view; part != null; part = part.parent) {
+      if (part case final SurfaceOnItsWay surface) bottom -= surface.wayUp;
+    }
     return (bottom - free).clamp(0, view.size.height);
   }
 

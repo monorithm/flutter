@@ -15,6 +15,7 @@ import '../../base/motion.dart';
 import '../../base/pressable.dart';
 import '../../base/tab_order.dart';
 import '../../base/text_style.dart';
+import '../../base/written_text.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -171,9 +172,9 @@ class _SheetViewState extends State<SheetView> {
 
   // The focus.
 
-  static EditableTextState? _fieldOf(FocusNode? node) {
-    final field = node?.context?.findAncestorStateOfType<EditableTextState>();
-    return field == null || field.widget.readOnly ? null : field;
+  static WrittenText? _fieldOf(FocusNode? node) {
+    final field = WrittenText.of(node);
+    return field == null || field.isReadOnly ? null : field;
   }
 
   void _focusChanged() {
@@ -197,15 +198,17 @@ class _SheetViewState extends State<SheetView> {
     if (_keyboard > 0) WidgetsBinding.instance.addPostFrameCallback((_) => _centerField());
   }
 
-  /// Above the keyboard, the field goes to the middle of the content. Thus its label and the next field show.
+  /// Above the keyboard, the field goes to the middle of the content. Thus its label and the next field show. In a text
+  /// editor, the line of the caret goes there.
   void _centerField() {
     final frame = mounted ? _frame : null;
     final field = _fieldOf(FocusManager.instance.primaryFocus);
-    final box = field?.context.findRenderObject();
-    if (frame == null || field == null || box is! RenderBox || !box.attached || !frame.hasInContent(box)) return;
+    final box = field?.box;
+    if (frame == null || field == null || box == null || !box.attached || !frame.hasInContent(box)) return;
     final list = _scroll.listAround(field.context);
     if (list == null || widget.engine.isDragged) return;
-    final place = frame.placeInContent(box);
+    final all = frame.placeInContent(box);
+    final place = field.lineOfCaret?.shift(all.topLeft) ?? all;
     final height = frame.contentHeight;
     final double move;
     if (place.height < height / 2) {
@@ -572,7 +575,7 @@ class _DragAreaState extends State<_DragArea> {
     final place = details.globalPosition;
     final parts = widget.isContent || widget.isFooter ? _partsAt(place) : const <HitTestTarget>{};
     // A drag that starts on a text field selects or scrolls. It does not move the sheet.
-    final isOnField = parts.any((part) => part is RenderEditable);
+    final isOnField = WrittenText.isIn(parts);
     if (widget.isFooter && isOnField) return;
     _gesture = _engine.pointerDown(
       place,

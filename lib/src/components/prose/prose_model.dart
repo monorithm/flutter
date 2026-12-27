@@ -287,6 +287,11 @@ final RegExp _blank = RegExp(r'^[ \t]*$');
 /// True for a line with only spaces and tabs. A no-break space is a text.
 bool isBlankLine(String line) => _blank.hasMatch(line);
 
+// The runs of a block do not change. Thus each block gets its normal form one time, and a letter in a long text is fast.
+final Expando<List<ProseRun>> _normal = Expando();
+
+List<ProseRun> _normalRuns(List<ProseRun> runs) => _normal[runs] ??= runsOf(linesOf(runs));
+
 /// The normal form of a text: a block with no text goes away, and each list has its start. The writer uses it, and the
 /// reader gives it.
 List<ProseBlock> cleanBlocks(Iterable<ProseBlock> blocks) {
@@ -300,7 +305,7 @@ List<ProseBlock> cleanBlocks(Iterable<ProseBlock> blocks) {
       continue;
     }
     if (!group.kind.isItem) {
-      final runs = runsOf(linesOf(first.runs));
+      final runs = _normalRuns(first.runs);
       if (runs.isNotEmpty) out.add(ProseBlock(group.kind, runs));
       continue;
     }
@@ -308,8 +313,8 @@ List<ProseBlock> cleanBlocks(Iterable<ProseBlock> blocks) {
     for (final item in group.items) {
       final isFirst = list.isEmpty;
       final start = group.kind == ProseKind.numbers ? group.start : 1;
-      list.add(ProseBlock(group.kind, runsOf(linesOf(item.block.runs)), start: isFirst ? start : null));
-      final second = [for (final sub in item.items) runsOf(linesOf(sub.runs))];
+      list.add(ProseBlock(group.kind, _normalRuns(item.block.runs), start: isFirst ? start : null));
+      final second = [for (final sub in item.items) _normalRuns(sub.runs)];
       if (second.every((runs) => runs.isEmpty)) continue;
       final kind = item.items.first.kind;
       for (var i = 0; i < second.length; i++) {

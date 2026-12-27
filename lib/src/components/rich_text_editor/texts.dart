@@ -63,6 +63,9 @@ class EditorTexts {
   /// The question before a changed text goes away.
   String get discardTitle => _own.discardTitle ?? _words.richTextEditorDiscardTitle;
 
+  /// What occurs when the changed text goes away.
+  String get discardDetail => _own.discardDetail ?? _words.richTextEditorDiscardDetail;
+
   /// The answer that removes the changed text.
   String get discard => _own.discard ?? _words.richTextEditorDiscard;
 
