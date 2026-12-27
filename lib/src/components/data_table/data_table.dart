@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -258,6 +259,9 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> with TellsWhenShown
   final GlobalKey _search = GlobalKey();
   final GlobalKey _place = GlobalKey();
 
+  /// True when the table scrolls by itself in a place with a limited height.
+  bool _isLimited = false;
+
   late MonoDataTableView _ownView = widget.initialView;
   late Set<String> _ownSelected = widget.initialSelected;
   bool _choosing = false;
@@ -325,6 +329,10 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> with TellsWhenShown
       node.dispose();
     }
     super.dispose();
+  }
+
+  void _onLimit(bool isLimited) {
+    if (mounted && isLimited != _isLimited) setState(() => _isLimited = isLimited);
   }
 
   /// The bulk bar covers the toolbar, thus a control of the toolbar gives its focus to the rows. A popup of the toolbar keeps
@@ -894,15 +902,46 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> with TellsWhenShown
         if (!didPop && isList && isChoosing) selected.isEmpty ? setState(() => _choosing = false) : _clear();
       },
       child: scrolls
-          ? LayoutBuilder(
-              // In a place with no limit of the height, the list has its full height, and a part of the app can come below it.
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: EdgeInsets.only(bottom: constraints.hasBoundedHeight ? BottomEdge.of(context) : 0),
+          // In a place with no limit of the height, the table has its full height, and a part of the app can come below it.
+          ? _Limit(
+              onChanged: _onLimit,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(bottom: _isLimited ? BottomEdge.of(context) : 0),
                 child: place,
               ),
             )
           : place,
     );
+  }
+}
+
+/// Tells after the layout if the height of the place has a limit. A `LayoutBuilder` gives an error in a parent that asks for the
+/// size of its child, for example in a dialog of Flutter.
+class _Limit extends SingleChildRenderObjectWidget {
+  const _Limit({required this.onChanged, required super.child});
+
+  final ValueChanged<bool> onChanged;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderLimit(onChanged);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLimit renderObject) => renderObject.onChanged = onChanged;
+}
+
+class _RenderLimit extends RenderProxyBox {
+  _RenderLimit(this.onChanged);
+
+  ValueChanged<bool> onChanged;
+  bool? _told;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final isLimited = constraints.hasBoundedHeight;
+    if (isLimited == _told) return;
+    _told = isLimited;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChanged(isLimited));
   }
 }
 
