@@ -30,6 +30,27 @@ import '../../common/common_tests.dart';
 const _title = 'Sample bag';
 
 void main() {
+  testWidgets(
+    'card/text a text of the app in a card has the body style, also when the app around it has a different one',
+    (tester) async {
+      await tester.pumpMono(
+        const DefaultTextStyle(
+          style: TextStyle(fontFamily: 'Other', fontSize: 11),
+          child: MonoCard(
+            children: [
+              Text('Directly'),
+              MonoCardBody(child: Text('In the body')),
+            ],
+          ),
+        ),
+      );
+      TextStyle styleOf(String text) =>
+          tester.renderObject<RenderParagraph>(find.text(text, findRichText: true)).text.style!;
+      expect(styleOf('Directly'), styleOf('In the body'));
+      expect(styleOf('Directly').fontSize, 16);
+    },
+  );
+
   Finder card() => find.byType(MonoCard);
 
   /// The link or the button of a card.
