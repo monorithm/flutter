@@ -139,7 +139,11 @@ class _MonoPageBodyState extends State<MonoPageBody> {
     final appBar = !isPhone && widget.head != null && (scope?.hasPath ?? false) ? null : widget.appBar;
     final all = MediaQuery.viewPaddingOf(context);
     final safe = appBar == null ? all : all.copyWith(top: 0);
-    final bottom = math.max(safe.bottom, MediaQuery.viewInsetsOf(context).bottom);
+    // A bar of a different package that covers the page gives its height only as padding, for example with `extendBody`.
+    final bottom = math.max(
+      math.max(safe.bottom, MediaQuery.paddingOf(context).bottom),
+      MediaQuery.viewInsetsOf(context).bottom,
+    );
     final isBelowPhoneBar = isPhone && (appBar != null || (scope?.hasPhoneBar ?? true));
     final head = switch (widget.head) {
       null => null,

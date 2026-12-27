@@ -1,3 +1,8 @@
+// The bars of these packages cover a page.
+// ignore: deprecated_member_use
+import 'package:flutter/cupertino.dart' show CupertinoTabBar, CupertinoTabScaffold;
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialApp, Scaffold;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -202,6 +207,56 @@ void main() {
         await tester.pumpAndSettle();
         expect(FocusManager.instance.primaryFocus, same(back), reason: '$width');
         expect(back.context!.mounted, isTrue);
+      }
+    },
+  );
+
+  group(
+    'app-shell/content: the last line of a page shows above a bar of Material or Cupertino that covers the page:',
+    () {
+      const last = MonoPageBody(child: Column(children: [SizedBox(height: 1500), Text('Last line')]));
+      for (final (name, home, bar) in [
+        (
+          'a Scaffold with extendBody',
+          const Scaffold(
+            extendBody: true,
+            bottomNavigationBar: SizedBox(key: ValueKey('bar'), height: 90),
+            body: last,
+          ),
+          find.byKey(const ValueKey('bar')),
+        ),
+        (
+          'a CupertinoTabScaffold',
+          CupertinoTabScaffold(
+            tabBar: CupertinoTabBar(
+              height: 90,
+              items: const [
+                BottomNavigationBarItem(icon: SizedBox(), label: 'Home'),
+                BottomNavigationBarItem(icon: SizedBox(), label: 'Account'),
+              ],
+            ),
+            tabBuilder: (context, index) => last,
+          ),
+          find.byType(CupertinoTabBar),
+        ),
+      ]) {
+        testWidgets(name, (tester) async {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(390, 844)
+            ..padding = const FakeViewPadding(bottom: 34)
+            ..viewPadding = const FakeViewPadding(bottom: 34);
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            MaterialApp(
+              builder: (context, child) => MonoRoot(child: child!),
+              home: home,
+            ),
+          );
+          await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+          await tester.pumpAndSettle();
+          expect(tester.getRect(find.text('Last line')).bottom, lessThanOrEqualTo(tester.getRect(bar).top));
+        });
       }
     },
   );
