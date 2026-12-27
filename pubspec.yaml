@@ -1,7 +1,7 @@
 name: monorithm_ui
 description: "The Flutter package of the Monorithm Experience Language: the tokens and the components of the design for Flutter apps."
 # On main the version is always 0.0.0. The release commit of each version has the real version (tool/release.dart).
-version: 0.0.0
+version: 0.2.0
 repository: https://github.com/monorithm/flutter
 issue_tracker: https://github.com/monorithm/flutter/issues
 topics:
