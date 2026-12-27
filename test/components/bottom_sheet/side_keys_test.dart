@@ -123,6 +123,31 @@ void main() {
     expect(sheet, findsNothing);
   }, variant: TargetPlatformVariant.desktop());
 
+  testWidgets('bottom-sheet/side-sheet: Tab from an open list at the end of the page goes to the sheet', (
+    tester,
+  ) async {
+    await tester.openSheet(
+      const Column(
+        children: [
+          SheetOpener(),
+          SizedBox(
+            width: 300,
+            child: MonoCombobox<int>(
+              label: 'City',
+              options: [MonoComboboxOption(value: 1, label: 'Accra')],
+            ),
+          ),
+        ],
+      ),
+      around: pointer,
+    );
+    await tester.click(find.byType(EditableText));
+    await tester.pumpAndSettle();
+    expect(find.text('Accra'), findsOneWidget);
+    await tester.step();
+    expect((find.text('Accra').evaluate().length, focusedName), (0, 'Close'));
+  }, variant: TargetPlatformVariant.desktop());
+
   testWidgets('bottom-sheet/desktop: the menu of a text in the page gets Escape first, and then the sheet', (
     tester,
   ) async {

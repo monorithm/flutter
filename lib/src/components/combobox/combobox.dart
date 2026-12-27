@@ -10,6 +10,7 @@ import '../../base/last_input.dart';
 import '../../base/option_autofill.dart';
 import '../../base/press_keys.dart';
 import '../../base/spoken.dart';
+import '../../base/tab_steps.dart';
 import '../../base/text_entry.dart';
 import '../../icons/icons.g.dart';
 import '../../l10n/localizations.dart';
@@ -414,6 +415,13 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
     if (active != null && !_search.isStale) _choose(active);
   }
 
+  /// Tab closes the open list, and the focus goes to the next control.
+  bool _onStep({required bool isForward, required bool Function() goOn}) {
+    if (!_surface.isOpen || !fieldFocusNode.hasPrimaryFocus) return goOn();
+    leaveByTab(_surface, fieldFocusNode, forward: isForward);
+    return true;
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !isEnabled) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -427,10 +435,6 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) return _escape(event);
-    if (key == LogicalKeyboardKey.tab && _surface.isOpen && !_usesScreen) {
-      leaveByTab(_surface, fieldFocusNode, forward: !keyboard.isShiftPressed);
-      return KeyEventResult.handled;
-    }
     if (keyboard.isShiftPressed) return KeyEventResult.ignored;
     final isArrow = key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp;
     if (!_surface.isOpen) {
@@ -603,44 +607,47 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
             if (!_surface.isOpen) _open();
           },
           onFocus: fieldFocusNode.requestFocus,
-          child: SearchEntry(
-            entryKey: _entry,
-            controller: _text,
-            focusNode: fieldFocusNode,
-            autofocus: _takesFocus,
-            placeholder: widget.placeholder,
-            enabled: isEnabled,
-            valueLocale: locale,
-            autofillHints: widget.autofillHints,
-            onAutofill: _onAutofill,
-            onChanged: _onText,
-            onKeyEvent: _onKey,
-            onAction: _enter,
-            onTap: () {
-              if (!_surface.isOpen) _open();
-            },
-            frame: (context, entry) => _box(
-              focused: focused,
-              end: [
-                if (isEnabled && _text.text.isNotEmpty)
+          child: TabSteps(
+            onStep: _onStep,
+            child: SearchEntry(
+              entryKey: _entry,
+              controller: _text,
+              focusNode: fieldFocusNode,
+              autofocus: _takesFocus,
+              placeholder: widget.placeholder,
+              enabled: isEnabled,
+              valueLocale: locale,
+              autofillHints: widget.autofillHints,
+              onAutofill: _onAutofill,
+              onChanged: _onText,
+              onKeyEvent: _onKey,
+              onAction: _enter,
+              onTap: () {
+                if (!_surface.isOpen) _open();
+              },
+              frame: (context, entry) => _box(
+                focused: focused,
+                end: [
+                  if (isEnabled && _text.text.isNotEmpty)
+                    SearchBoxButton(
+                      icon: MonoIcons.close,
+                      name: widget.messages.clear ?? words.comboboxClear,
+                      onPressed: _clear,
+                    ),
                   SearchBoxButton(
-                    icon: MonoIcons.close,
-                    name: widget.messages.clear ?? words.comboboxClear,
-                    onPressed: _clear,
+                    icon: MonoIcons.chevron,
+                    name: widget.messages.open ?? words.comboboxOpen,
+                    expanded: _surface.isOpen,
+                    onPressed: isEnabled
+                        ? () {
+                            fieldFocusNode.requestFocus();
+                            _surface.isOpen ? _surface.close() : _open();
+                          }
+                        : null,
                   ),
-                SearchBoxButton(
-                  icon: MonoIcons.chevron,
-                  name: widget.messages.open ?? words.comboboxOpen,
-                  expanded: _surface.isOpen,
-                  onPressed: isEnabled
-                      ? () {
-                          fieldFocusNode.requestFocus();
-                          _surface.isOpen ? _surface.close() : _open();
-                        }
-                      : null,
-                ),
-              ],
-              child: entry,
+                ],
+                child: entry,
+              ),
             ),
           ),
         );
