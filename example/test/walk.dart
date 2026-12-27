@@ -222,7 +222,8 @@ class Walk {
     final stops = <Stop>[];
     while (true) {
       final before = stops.lastOrNull;
-      final stop = await tab(back: back);
+      // The way back examines the first frame, and it waits for the end of the motion only when a rule fails there.
+      final stop = await tab(back: back, isQuick: back);
       _keepException('Tab after $before');
       if (stop == null) {
         add('Tab after $before: no control has the focus');
@@ -234,7 +235,13 @@ class Walk {
         return stops;
       }
       stops.add(stop);
+      final count = defects.length;
       examine(stop);
+      if (back && defects.length > count) {
+        defects.length = count;
+        await settle();
+        examine(current ?? stop);
+      }
       if (before != null) _examineOrder(before, stop, back: back);
       if (stops.length == limit) return stops;
       if (stops.length == 500) {
@@ -441,7 +448,12 @@ class Walk {
     for (final (x, y) in _points) {
       final point = shown.topLeft + Offset(shown.width * x, shown.height * y);
       final result = tester.hitTestOnBinding(point);
-      final hit = result.path.map((entry) => entry.target).whereType<RenderObject>().toList();
+      // A layer above the window can listen to each press, and the press also goes to the control below it.
+      final hit = result.path
+          .map((entry) => entry.target)
+          .whereType<RenderObject>()
+          .skipWhile((target) => target is RenderPointerListener && target.behavior == HitTestBehavior.translucent)
+          .toList();
       if (hit.any((target) => _isIn(target, box) || _isSmall(target, rect) && _isIn(box, target)) ||
           // A point between two parts of the control goes to a part around the control, and not to a bar above it.
           hit.isNotEmpty && _isIn(box, hit.first) && _isInViews(box, point)) {
