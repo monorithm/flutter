@@ -184,4 +184,25 @@ void main() {
       expect(page.positions, hasLength(1), reason: 'with an action bar: $hasActions');
     }
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets(
+    'app-shell/focus-stays: Back in the bar of a page keeps the focus when the window goes over 768 px and back',
+    (tester) async {
+      Future<void> show(double width) => tester.pumpMono(
+        page((bar: true, head: true, actions: false, maxWidth: null, scrolls: true, width: width)),
+        around: Around(size: Size(width, 700), density: MonoDensity.pointer),
+        alignment: null,
+      );
+      await show(800);
+      await tester.tab();
+      final back = FocusManager.instance.primaryFocus!;
+      expect(back.context!.findAncestorWidgetOfExactType<MonoAppBar>(), isNotNull);
+      for (final width in [700.0, 800.0, 1280.0, 390.0]) {
+        await show(width);
+        await tester.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus, same(back), reason: '$width');
+        expect(back.context!.mounted, isTrue);
+      }
+    },
+  );
 }
