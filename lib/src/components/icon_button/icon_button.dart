@@ -159,7 +159,7 @@ class MonoIconButton extends StatelessWidget {
                           child: child!,
                         ),
                         child: IconSize(
-                          size: mono.size.icon,
+                          size: IconSize.maybeOf(context) ?? mono.size.icon,
                           child: IconSwap(
                             id: isOn,
                             pop: shown is MonoIcon && shown.icon == MonoIcons.saveFilled,
