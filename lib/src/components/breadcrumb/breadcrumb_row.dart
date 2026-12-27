@@ -9,9 +9,10 @@ import 'package:flutter/widgets.dart';
 ///
 /// 1. The levels, but each one keeps the start of its name.
 /// 2. The current page, down to the start of its name. It keeps this start.
-/// 3. The levels, down to the minimum target.
+/// 3. The levels, down to the first letter and an ellipsis, but not below the minimum target.
 /// 4. The separators, down to the width of their sign.
-/// 5. The levels again, and then the separators. Thus nothing goes out of the line.
+/// 5. The levels, down to the minimum target. A name then shows its first letters with no ellipsis.
+/// 6. The levels again, and then the separators. Thus nothing goes out of the line.
 class BreadcrumbRow extends MultiChildRenderObjectWidget {
   /// Makes the line. The [children] are the items and then the separators.
   const BreadcrumbRow({
@@ -20,6 +21,7 @@ class BreadcrumbRow extends MultiChildRenderObjectWidget {
     required this.minText,
     required this.minTarget,
     required this.frames,
+    required this.starts,
     required super.children,
   });
 
@@ -35,12 +37,16 @@ class BreadcrumbRow extends MultiChildRenderObjectWidget {
   /// The space of each item for its padding and its icon.
   final List<double> frames;
 
+  /// The width of the first letter of each name and an ellipsis.
+  final List<double> starts;
+
   @override
   RenderBox createRenderObject(BuildContext context) => _RenderBreadcrumb(
     separatorWidth: separatorWidth,
     minText: minText,
     minTarget: minTarget,
     frames: frames,
+    starts: starts,
     direction: Directionality.of(context),
   );
 
@@ -50,6 +56,7 @@ class BreadcrumbRow extends MultiChildRenderObjectWidget {
     ..minText = minText
     ..minTarget = minTarget
     ..frames = frames
+    ..starts = starts
     ..direction = Directionality.of(context)
     ..markNeedsLayout();
 }
@@ -66,6 +73,7 @@ class _RenderBreadcrumb extends RenderBox
     required this.minText,
     required this.minTarget,
     required this.frames,
+    required this.starts,
     required this.direction,
   });
 
@@ -73,6 +81,7 @@ class _RenderBreadcrumb extends RenderBox
   double minText;
   double minTarget;
   List<double> frames;
+  List<double> starts;
   TextDirection direction;
 
   @override
@@ -103,20 +112,24 @@ class _RenderBreadcrumb extends RenderBox
     final free = maxWidth - page;
     final levels = start.take(start.length - 1);
     final least = [for (final width in levels) math.min(width, minTarget)];
-    final more = free - _separators - _sum(least);
-    if (more >= 0) {
-      final part = more / (_sum(levels) - _sum(least));
-      return (
-        [for (final (index, width) in levels.indexed) least[index] + (width - least[index]) * part, page],
-        separatorWidth,
-      );
-    }
+    final readable = [
+      for (final (index, width) in levels.indexed) math.min(width, math.max(frames[index] + starts[index], minTarget)),
+    ];
     final gaps = least.length;
     final sign = math.min(separatorWidth, getChildrenAsList().last.getMaxIntrinsicWidth(double.infinity));
-    final gap = (free - _sum(least)) / gaps;
-    if (gap >= sign) return ([...least, page], gap);
+    if (free - _separators >= _sum(readable)) {
+      return ([..._between(readable, levels, free - _separators), page], separatorWidth);
+    }
+    if (free - gaps * sign >= _sum(readable)) return ([...readable, page], (free - _sum(readable)) / gaps);
+    if (free - gaps * sign >= _sum(least)) return ([..._between(least, readable, free - gaps * sign), page], sign);
     final part = math.max(0, free - gaps * sign) / _sum(least);
     return ([for (final width in least) width * part, page], math.min(sign, free / gaps));
+  }
+
+  /// The widths between [least] and [most] that use the space [free].
+  static List<double> _between(List<double> least, Iterable<double> most, double free) {
+    final part = (free - _sum(least)) / math.max(_sum(most) - _sum(least), 0.001);
+    return [for (final (index, width) in most.indexed) least[index] + (width - least[index]) * math.min(part, 1)];
   }
 
   static double _sum(Iterable<double> values) => values.fold(0, (total, value) => total + value);

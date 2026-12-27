@@ -5,8 +5,8 @@ import '../../l10n/direction.dart';
 
 /// The name of a level on one line. A long name ends with an ellipsis.
 ///
-/// Flutter shows no letter when the first letter and the ellipsis do not fit. The name then takes [minWidth], and its end is
-/// cut, thus its first letter always shows, as in a browser.
+/// Flutter shows no letter when the first letter and the ellipsis do not fit. The name then takes [minWidth], and it shows the
+/// letters that fit, with no ellipsis and no part of one. Thus its first letter always shows.
 class BreadcrumbLabel extends StatelessWidget {
   /// Shows [label].
   const BreadcrumbLabel(this.label, {super.key, required this.minWidth, required this.style});
@@ -73,15 +73,38 @@ class _RenderCut extends RenderShiftedBox {
     markNeedsLayout();
   }
 
-  bool get _showsStart {
+  RenderParagraph? get _paragraph {
     RenderObject? node = child;
     while (node != null && node is! RenderParagraph) {
       RenderObject? next;
       node.visitChildren((child) => next ??= child);
       node = next;
     }
-    final first = TextSelection(baseOffset: 0, extentOffset: start);
-    return node is! RenderParagraph || node.getBoxesForSelection(first).isNotEmpty;
+    return node as RenderParagraph?;
+  }
+
+  /// The place of the letters up to [end]. Null: no letter shows.
+  Rect? _lettersTo(int end) {
+    final boxes = _paragraph?.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: end)) ?? const [];
+    return boxes.map((box) => box.toRect()).fold<Rect?>(null, (all, box) => all?.expandToInclude(box) ?? box);
+  }
+
+  bool get _showsStart => _paragraph == null || _lettersTo(start) != null;
+
+  /// The part of the box with the letters that fit. The first letter shows also when it is too wide.
+  Rect get _letters {
+    final (box, isLeft) = (Offset.zero & size, direction == TextDirection.ltr);
+    var shown = box;
+    var end = 0;
+    for (final letter in (_paragraph?.text.toPlainText() ?? '').characters) {
+      end += letter.length;
+      final width = _lettersTo(end)?.width ?? double.infinity;
+      if (width > size.width + 0.01) break;
+      shown = isLeft
+          ? Offset.zero & Size(width, size.height)
+          : Rect.fromLTWH(size.width - width, 0, width, size.height);
+    }
+    return shown;
   }
 
   @override
@@ -107,10 +130,9 @@ class _RenderCut extends RenderShiftedBox {
   bool get _isCut => child!.size.width > size.width;
 
   @override
-  Rect? describeApproximatePaintClip(RenderObject child) => _isCut ? Offset.zero & size : null;
+  Rect? describeApproximatePaintClip(RenderObject child) => _isCut ? _letters : null;
 
   @override
-  void paint(PaintingContext context, Offset offset) => _isCut
-      ? context.pushClipRect(needsCompositing, offset, Offset.zero & size, super.paint)
-      : super.paint(context, offset);
+  void paint(PaintingContext context, Offset offset) =>
+      _isCut ? context.pushClipRect(needsCompositing, offset, _letters, super.paint) : super.paint(context, offset);
 }

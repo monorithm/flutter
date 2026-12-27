@@ -272,27 +272,58 @@ void main() {
       expect(await ink(tester, 'Wide areas with a long name'), greaterThan(0), reason: 'The scale of Android');
     });
 
-    testWidgets('with no space for a letter and an ellipsis, the first letter of a name shows', (tester) async {
+    testWidgets('the slashes get less space before a name loses its ellipsis', (tester) async {
+      const names = ['Products', 'Clothes', 'Shirts', 'Linen', 'Summer', 'Blue, size M'];
+      for (final around in [_computer, const Around(density: MonoDensity.touch)]) {
+        await tester.pumpMono(path(names, width: 320), around: around);
+        expect(tester.getSize(find.byType(MonoBreadcrumb)).width, closeTo(320, 0.01));
+        for (final name in names) {
+          expect(tester.getSize(find.text(name)).width, lessThanOrEqualTo(shown(tester, name) + 0.01), reason: name);
+          expect(await ink(tester, name), greaterThan(0), reason: name);
+        }
+      }
+    });
+
+    testWidgets('with no space for a letter and an ellipsis, a name shows only full letters', (tester) async {
       const arabic = '\u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0648\u0627\u0644\u062a\u0633\u0644\u064a\u0645';
-      const names = ['Wide areas with a name', arabic, 'A page in the list', 'The current page'];
+      final names = [
+        'Wide areas with a name',
+        arabic,
+        for (var level = 1; level < 6; level++) 'List $level',
+        'The page',
+      ];
       for (final direction in TextDirection.values) {
-        await tester.pumpMono(path(names, width: 320), around: Around(textSize: 2, direction: direction));
+        await tester.pumpMono(
+          path(names, width: 320),
+          around: Around(size: const Size(1200, 800), density: MonoDensity.pointer, direction: direction),
+        );
         expect(tester.getSize(find.byType(MonoBreadcrumb)).width, lessThanOrEqualTo(320 + 0.01));
+        var cuts = 0;
         for (final name in names) {
           expect(await ink(tester, name), greaterThan(0), reason: '$name, ${direction.name}');
-          final place = tester.getRect(box(name)).deflate(8), letters = tester.getRect(find.text(name));
-          if (name == names.last) {
-            expect(shown(tester, name), closeTo(64, 0.01));
-            expect(letters.width, lessThan(64));
-          } else {
-            expect(shown(tester, name), closeTo(44, 0.01));
-            expect(letters.width, greaterThan(44));
+          final letters = text(tester, name), space = shown(tester, name);
+          if (letters.size.width <= space + 0.01) continue;
+          cuts++;
+          RenderObject cut = letters;
+          while (cut.describeApproximatePaintClip(letters) == null) {
+            cut = cut.parent!;
           }
-          // A name starts at the start side of the layout. The start of a name that is cut shows.
-          final isRight = name == arabic || name == names.last && direction == TextDirection.rtl;
-          final (at, start) = isRight ? (letters.right, place.right) : (letters.left, place.left);
-          expect(at, closeTo(start, 0.01), reason: '$name, ${direction.name}');
+          final clip = cut.describeApproximatePaintClip(letters)!;
+          final edges = [
+            for (var end = 1; end <= name.length; end++)
+              letters
+                  .getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: end))
+                  .fold(0.0, (width, box) => width + box.right - box.left),
+          ];
+          expect(clip.width, lessThanOrEqualTo(space + 0.01));
+          expect(
+            edges.any((edge) => (edge - clip.width).abs() < 0.5) || clip.width > space - 0.5,
+            isTrue,
+            reason: name,
+          );
+          expect(name == arabic ? clip.right : clip.left, closeTo(name == arabic ? space : 0, 0.01));
         }
+        expect(cuts, greaterThan(0));
       }
     });
 
