@@ -8,6 +8,7 @@ import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/option_row.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/combobox/search_box.dart';
+import 'package:monorithm_ui/src/components/phone_field/phone_numbers.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 
 import '../../common/common_tests.dart';
@@ -79,8 +80,8 @@ class _Arabic extends MonoLocalizations {
   const _Arabic();
 
   @override
-  String phoneFieldIncompleteRange(String min, String max, {required String code, required String example}) =>
-      '\u0623\u062f\u062e\u0644 $min $max $code $example';
+  String phoneFieldIncomplete(String count, int amount, {required String code, required String example}) =>
+      '\u0623\u062f\u062e\u0644 $count $code $example';
 }
 
 void main() {
@@ -184,6 +185,99 @@ void main() {
       expect([code(tester), text(tester)], ['FR +33', '']);
     });
 
+    testWidgets('phone-field/value: a change to null or to an empty text removes the number', (tester) async {
+      for (final number in ['+4930123456', '+4930', '30 1']) {
+        for (final empty in [null, '']) {
+          await tester.pumpMono(const SizedBox());
+          final told = <Object?>[];
+          Widget page(String? value) => _phone(
+            defaultCountry: 'DE',
+            value: value,
+            onIncompleteChanged: told.add,
+            onCountryChanged: told.add,
+            onChanged: told.add,
+          );
+          await tester.pumpMono(page(number));
+          await tester.showKeyboard(_number);
+          await leave(tester);
+          final wasPartial = number != '+4930123456';
+          expect(
+            [text(tester), told],
+            [
+              isNotEmpty,
+              wasPartial ? [true] : isEmpty,
+            ],
+            reason: number,
+          );
+          expect(find.textContaining('digits after'), wasPartial ? findsOneWidget : findsNothing);
+          told.clear();
+          await tester.pumpMono(page(empty));
+          expect(
+            [text(tester), told],
+            [
+              '',
+              wasPartial ? [false] : isEmpty,
+            ],
+            reason: '$number to $empty',
+          );
+          expect(find.textContaining('digits after'), findsNothing);
+          // Nothing of the old number stays: a different country has nothing to tell.
+          told.clear();
+          await open(tester);
+          await find_(tester, 'france');
+          await tester.tap(_rows.first);
+          await tester.pumpAndSettle();
+          expect(
+            [code(tester), text(tester), told],
+            [
+              'FR +33',
+              '',
+              ['FR'],
+            ],
+            reason: '$number to $empty',
+          );
+        }
+      }
+    });
+
+    testWidgets('phone-field/value: the text of the user stays when the app gives its own answer back', (tester) async {
+      for (final empty in [null, '']) {
+        await tester.pumpMono(const SizedBox());
+        String? value = '+33612345678';
+        Widget page() => _phone(value: value, onChanged: (next) => value = next ?? empty);
+        await tester.pumpMono(page());
+        await tester.showKeyboard(_number);
+        await write(tester, '6 12');
+        await tester.pumpMono(page());
+        expect([value, text(tester)], [empty, '6 12']);
+        await leave(tester);
+        await tester.pumpMono(page());
+        expect(text(tester), '6 12');
+        expect(find.textContaining('digits after'), findsOneWidget);
+        await tester.showKeyboard(_number);
+        await write(tester, '06 98 76 54 32');
+        await tester.pumpMono(page());
+        expect([value, text(tester)], ['+33698765432', '06 98 76 54 32']);
+      }
+    });
+
+    testWidgets('phone-field/value: a different number of the app shows at once, also while the user types', (
+      tester,
+    ) async {
+      await tester.pumpMono(_phone(defaultCountry: 'DE'));
+      await tester.showKeyboard(_number);
+      await write(tester, '30 1');
+      await tester.pumpMono(_phone(defaultCountry: 'DE', value: '+33612345678'));
+      expect([code(tester), text(tester), numberHasFocus(tester)], ['FR +33', '6 12 34 56 78', isTrue]);
+      await write(tester, '6 12');
+      await tester.pumpMono(_phone(defaultCountry: 'DE'));
+      expect([code(tester), text(tester)], ['FR +33', '6 12']);
+      await tester.pumpMono(_phone(defaultCountry: 'DE', value: '+4930'));
+      expect([code(tester), text(tester)], ['FR +33', '+4930']);
+      await tester.pumpMono(_phone(defaultCountry: 'DE', value: '+49301'));
+      expect(text(tester), '+49301');
+    });
+
     testWidgets('phone-field/value: an app that does not take a number keeps its own', (tester) async {
       final changes = <String?>[];
       await tester.pumpMono(_phone(value: '+4930123456', onChanged: changes.add));
@@ -207,6 +301,24 @@ void main() {
       expect(code(tester), 'DE +49');
       await tester.pumpMono(_phone(key: UniqueKey(), countries: ['DE', 'AT']));
       expect(code(tester), 'AT +43');
+      // The country of the app is not in the list, thus the one of the locale comes before the first of the list.
+      await tester.pumpMono(
+        _phone(key: UniqueKey(), countries: ['AT', 'DE', 'CH'], defaultCountry: 'FR', locale: const Locale('de', 'CH')),
+      );
+      expect(code(tester), 'CH +41');
+    });
+
+    testWidgets('phone-field/default-country: a code that no country has tells the developer', (tester) async {
+      for (final field in [
+        _phone(key: UniqueKey(), defaultCountry: 'UK'),
+        _phone(key: UniqueKey(), countries: ['DE', 'UK']),
+      ]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(field);
+        final error = tester.takeException();
+        expect(error, isAssertionError);
+        expect('$error', contains('"Phone number" does not know the country "UK"'));
+      }
     });
 
     testWidgets('phone-field/international: a code at the start goes to the button at once', (tester) async {
@@ -364,6 +476,190 @@ void main() {
       expect([code(tester), text(tester)], ['CA +1', '416 555 0143']);
     });
 
+    testWidgets('phone-field/international: a country that shares its form of the numbers stays', (tester) async {
+      // Their numbers are also numbers of FI, NO, GB, GP, MA, AU, and IT.
+      for (final region in ['AX', 'SJ', 'IM', 'MF', 'EH', 'CX', 'VA']) {
+        for (final countries in [
+          null,
+          [region],
+          ['DE', region],
+        ]) {
+          await tester.pumpMono(const SizedBox());
+          final told = <Object?>[];
+          await tester.pumpMono(
+            _phone(defaultCountry: region, countries: countries, onCountryChanged: told.add, onChanged: told.add),
+          );
+          final sample = exampleNumber(region);
+          await tester.showKeyboard(_number);
+          await write(tester, sample);
+          await leave(tester);
+          expect([code(tester), text(tester)], [startsWith('$region +'), sample], reason: '$region in $countries');
+          expect(told, [e164Of(parsePhone(sample, region)!)], reason: '$region in $countries');
+          expect(
+            find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.error),
+            findsNothing,
+          );
+        }
+      }
+    });
+
+    testWidgets('phone-field/international: a free number of a shared code in a field with some countries', (
+      tester,
+    ) async {
+      for (final (countries, first, after) in [
+        (['CA'], 'CA +1', 'CA +1'),
+        (['CA', 'DE'], 'DE +49', 'CA +1'),
+        (['JM', 'US', 'DE'], 'DE +49', 'US +1'),
+      ]) {
+        await tester.pumpMono(const SizedBox());
+        final changes = <String?>[];
+        await tester.pumpMono(_phone(countries: countries, defaultCountry: 'DE', onChanged: changes.add));
+        expect(code(tester), first);
+        await tester.showKeyboard(_number);
+        await write(tester, '+1 800 234 5678');
+        await leave(tester);
+        expect(
+          [code(tester), text(tester), changes],
+          [
+            after,
+            '800 234 5678',
+            ['+18002345678'],
+          ],
+        );
+      }
+    });
+
+    testWidgets('phone-field/international: a new list of the countries applies to the number', (tester) async {
+      const german = '+4930123456';
+      for (final isControlled in [false, true]) {
+        await tester.pumpMono(const SizedBox());
+        final form = TestForm();
+        final told = <Object?>[];
+        String? value = german;
+        Widget page(List<String>? countries) => FormScope(
+          registry: form,
+          child: _phone(
+            name: 'phone',
+            defaultCountry: 'AT',
+            value: isControlled ? value : null,
+            initialValue: isControlled ? null : german,
+            countries: countries,
+            onCountryChanged: told.add,
+            onIncompleteChanged: told.add,
+            onChanged: (next) => told.add(value = next),
+          ),
+        );
+        await tester.pumpMono(page(null));
+        // The country of the number is in the new list.
+        await tester.pumpMono(page(['CH', 'DE']));
+        await tester.pump();
+        expect([code(tester), text(tester), told], ['DE +49', '30 123456', isEmpty]);
+        // It is not in the list. The number stays the same number, but the form does not send it.
+        await tester.pumpMono(page(['AT', 'CH']));
+        await tester.pump();
+        expect(
+          [code(tester), text(tester), told],
+          [
+            'AT +43',
+            '+49 30 123456',
+            ['AT', true, null],
+          ],
+        );
+        expect(form.check(), isFalse);
+        await tester.pumpMono(page(['AT', 'CH']));
+        expect(
+          [text(tester), form.values],
+          [
+            '+49 30 123456',
+            {'phone': null},
+          ],
+        );
+        expect(find.text(const MonoLocalizations().phoneFieldOtherCountry), findsOneWidget);
+        // It is in the list again.
+        told.clear();
+        await tester.pumpMono(page(['DE', 'CH']));
+        await tester.pump();
+        expect(
+          [code(tester), text(tester), told],
+          [
+            'DE +49',
+            '30 123456',
+            ['DE', false, german],
+          ],
+        );
+        expect(form.check(), isTrue);
+        expect(
+          [form.values, find.text(const MonoLocalizations().phoneFieldOtherCountry)],
+          [
+            {'phone': german},
+            findsNothing,
+          ],
+        );
+      }
+    });
+
+    testWidgets('phone-field/international: a new list of the countries, for an empty field and a part of a number', (
+      tester,
+    ) async {
+      final told = <Object?>[];
+      Widget page(List<String>? countries) => _phone(
+        defaultCountry: 'FR',
+        countries: countries,
+        onCountryChanged: told.add,
+        onIncompleteChanged: told.add,
+        onChanged: told.add,
+      );
+      await tester.pumpMono(page(null));
+      await tester.pumpMono(page(['CH', 'DE']));
+      await tester.pump();
+      // The locale of the test is en_US, thus the first country of the list comes.
+      expect(
+        [code(tester), text(tester), told],
+        [
+          'DE +49',
+          '',
+          ['DE'],
+        ],
+      );
+      await tester.pumpMono(page(['CH', 'FR']));
+      await tester.pump();
+      expect(
+        [code(tester), told],
+        [
+          'FR +33',
+          ['DE', 'FR'],
+        ],
+      );
+      await tester.showKeyboard(_number);
+      await write(tester, '6 12');
+      told.clear();
+      await tester.pumpMono(page(['CH', 'DE']));
+      await tester.pump();
+      expect(
+        [code(tester), text(tester), told],
+        [
+          'DE +49',
+          '+33 6 12',
+          ['DE'],
+        ],
+      );
+      await tester.pumpMono(page(null));
+      await tester.pump();
+      expect(
+        [code(tester), text(tester), told],
+        [
+          'FR +33',
+          '612',
+          ['DE', 'FR'],
+        ],
+      );
+      // The value and the list are new in the same build.
+      told.clear();
+      await tester.pumpMono(_phone(countries: ['CH'], value: '+41446681800', onChanged: told.add));
+      await tester.pump();
+      expect([code(tester), text(tester), told], ['CH +41', '44 668 18 00', isEmpty]);
+    });
+
     testWidgets('phone-field/international: a country that the app does not accept', (tester) async {
       final changes = <String?>[];
       await tester.pumpMono(_phone(countries: ['DE', 'AT'], onChanged: changes.add));
@@ -476,6 +772,18 @@ void main() {
         ('+ 233', 'Ghana'),
         ('\u0662\u0663\u0663', 'Ghana'),
         ('cote', 'C\u00f4te d\u2019Ivoire'),
+        ('cote divoire', 'C\u00f4te d\u2019Ivoire'),
+        ("cote d'ivoire", 'C\u00f4te d\u2019Ivoire'),
+        // The names that people type, and that do not show.
+        ('Ivory Coast', 'C\u00f4te d\u2019Ivoire'),
+        ('Turkey', 'T\u00fcrkiye'),
+        ('czech republic', 'Czechia'),
+        ('Trinidad and Tobago', 'Trinidad & Tobago'),
+        ('bosnia and h', 'Bosnia & Herzegovina'),
+        ('Saint Lucia', 'St. Lucia'),
+        ('st lucia', 'St. Lucia'),
+        ('US Virgin Islands', 'U.S. Virgin Islands'),
+        ('Saint Vincent and the Grenadines', 'St. Vincent & Grenadines'),
       ]) {
         await find_(tester, query);
         expect(names(tester).first, first, reason: query);
@@ -723,8 +1031,46 @@ void main() {
       await tester.pumpMono(_phone(key: UniqueKey(), defaultCountry: 'DE', initialValue: '3'));
       await tester.showKeyboard(_number);
       await leave(tester);
-      expect(find.textContaining(RegExp(r'^Enter \d+ to 13 digits after \+49')), findsOneWidget);
+      // Germany has numbers of 4 to 13 digits, thus the sample gives the count.
+      expect(find.text('Enter 11 digits after +49. For example, 1512 3456789.'), findsOneWidget);
       semantics.dispose();
+    });
+
+    testWidgets('phone-field/error-text: the error is true for each number of digits', (tester) async {
+      for (final (region, digits, message) in [
+        ('GB', '7400 1234', 'Enter 7, 9, or 10 digits after +44. For example, 7400 123456.'),
+        ('BZ', '222 12345', 'Enter 7 or 11 digits after +501. For example, 622 1234.'),
+      ]) {
+        await tester.pumpMono(_phone(key: UniqueKey(), defaultCountry: region));
+        await tester.showKeyboard(_number);
+        await write(tester, digits);
+        await leave(tester);
+        expect(find.textContaining('Enter '), findsOneWidget);
+        expect(tester.widget<Text>(find.textContaining('Enter ')).data, message);
+      }
+    });
+
+    testWidgets('phone-field/error-text: a part of a number with the shared code of an accepted country', (
+      tester,
+    ) async {
+      await tester.pumpMono(_phone(countries: ['DE', 'CA'], defaultCountry: 'DE'));
+      await tester.showKeyboard(_number);
+      await write(tester, '+1 416 555');
+      await leave(tester);
+      expect([code(tester), text(tester)], ['CA +1', '416555']);
+      expect(find.textContaining('Enter 7 or 10 digits after +1.'), findsOneWidget);
+      // The first digits are only of a country that is not in the list.
+      await write(tester, '+1 268 555');
+      await leave(tester);
+      expect([code(tester), text(tester)], ['CA +1', '+1 268 555']);
+      expect(find.text(const MonoLocalizations().phoneFieldOtherCountry), findsOneWidget);
+      // The first digits are of Finland, but also of the Aland Islands.
+      await tester.pumpMono(_phone(key: UniqueKey(), countries: ['AX', 'DE'], defaultCountry: 'DE'));
+      await tester.showKeyboard(_number);
+      await write(tester, '+358 41');
+      await leave(tester);
+      expect([code(tester), text(tester)], ['AX +358', '41']);
+      expect(find.textContaining('digits after +358.'), findsOneWidget);
     });
   });
 
@@ -1193,6 +1539,43 @@ void main() {
         ],
       );
     });
+  });
+
+  testWidgets('phone-field/reset: a field with a value of the app, and a first number that is not complete', (
+    tester,
+  ) async {
+    final form = TestForm();
+    String? value;
+    Widget page() => FormScope(
+      registry: form,
+      child: _phone(name: 'phone', value: value, defaultCountry: 'GB', onChanged: (next) => value = next),
+    );
+    await tester.pumpMono(page());
+    await tester.showKeyboard(_number);
+    await write(tester, '+33 6 12 34 56 78');
+    await tester.pumpMono(page());
+    expect([code(tester), value], ['FR +33', '+33612345678']);
+    form.reset();
+    await tester.pumpMono(page());
+    await tester.pump();
+    expect([code(tester), text(tester), value], ['GB +44', '', null]);
+    await tester.pumpMono(
+      FormScope(
+        registry: form,
+        child: _phone(key: UniqueKey(), initialValue: '+4930'),
+      ),
+    );
+    await tester.showKeyboard(_number);
+    await write(tester, '24 123 4567');
+    form.reset();
+    await tester.pump();
+    expect(text(tester), '+4930');
+  });
+
+  testWidgets('phone-field: the number gets the focus at the start when the app asks for it', (tester) async {
+    await tester.pumpMono(const MonoPhoneField(label: 'Phone number', autofocus: true));
+    await tester.pump();
+    expect([numberHasFocus(tester), tester.testTextInput.isVisible], [isTrue, isTrue]);
   });
 
   testWidgets('phone-field: a text of the app with no digits stays', (tester) async {

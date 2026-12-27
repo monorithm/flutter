@@ -96,6 +96,23 @@ void main() {
     );
   });
 
+  test('an apostrophe changes nothing, in each of its forms', () {
+    const ivory = 'C\u00f4te d\u2019Ivoire';
+    for (final query in ['cote divoire', "cote d'ivoire", 'c\u00f4te d\u2019ivoire', 'cote d\u00b4ivoire']) {
+      expect(matchText(ivory, query)?.rank, TextMatchRank.full, reason: query);
+      expect(_marked(ivory, query), ['C\u00f4te', 'd\u2019Ivoire'], reason: query);
+    }
+    // The part after the apostrophe is also the start of a word.
+    expect(matchText(ivory, 'ivoire')?.rank, TextMatchRank.wordStart);
+    expect(_marked(ivory, 'ivoire'), ['Ivoire']);
+    final options = [_option('Sorbrien'), _option('Alex Obrien'), _option("Sam O'Brien"), _option('Kim', "O'Brien")];
+    expect(_find(options, 'obrien'), ['Alex Obrien', "Sam O'Brien", 'Kim']);
+    expect(_find(options, 'brien'), ["Sam O'Brien", 'Sorbrien', 'Alex Obrien', 'Kim']);
+    expect(_find(options, "'"), options.map((option) => option.name));
+    // The words can also come from a different search, with their apostrophe.
+    expect(matchRanges("O'Brien", [foldText('O\u2019Br')]).map((range) => (range.start, range.end)), [(0, 4)]);
+  });
+
   test('a sign that does not show, and a wide letter, change nothing', () {
     final (hong, kong) = ('\u0647\u0646\u06af', '\u06a9\u0646\u06af');
     final options = [_option('$hong\u200c$kong'), _option('India')];

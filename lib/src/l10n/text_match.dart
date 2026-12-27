@@ -17,11 +17,21 @@ String foldText(String text) {
   return result.toString();
 }
 
-/// The words of a query, in the form of [foldText].
+/// The words of a query, in the form of [foldText] and with no apostrophe.
 List<String> queryWords(String query) => [
-  for (final word in foldText(query).split(_spaces))
+  for (final word in _searched(query).split(_spaces))
     if (word.isNotEmpty) word,
 ];
+
+/// The form of a text for a search: "obrien" finds each name with an apostrophe, and so does each sign that people use for it.
+String _searched(String text) =>
+    foldText(String.fromCharCodes(text.runes.where((rune) => !_apostrophes.contains(rune))));
+
+/// The apostrophe, the quotation marks and the accents that people type in its place, the prime, and the letters that look like it.
+const Set<int> _apostrophes = {
+  ...{0x27, 0x60, 0xb4, 0x2b9, 0x2bb, 0x2bc, 0x5f3},
+  ...{0x2018, 0x2019, 0x201b, 0x2032, 0xff07},
+};
 
 /// The quality of a match. The best one is first, thus the index gives the sequence of the results.
 enum TextMatchRank {
@@ -55,7 +65,7 @@ class TextMatch {
 
 /// Finds each word of [query] in [text]. Null: a word is not there.
 ///
-/// Case, accents, and strokes do not change the result, as in [foldText]. [others] are the texts that belong to the name and that the
+/// Case, accents, strokes, and apostrophes do not change the result. [others] are the texts that belong to the name and that the
 /// search also reads, for example the detail of an option. [names] are other names, for example "UK": they count as the full name when
 /// they are equal to the query. The ranges mark only [text]. An empty query finds each text and marks nothing.
 TextMatch? matchText(
@@ -67,17 +77,17 @@ TextMatch? matchText(
   final words = queryWords(query);
   if (words.isEmpty) return const TextMatch(TextMatchRank.inside);
   final folded = _FoldedText(text);
-  final more = [for (final other in others) foldText(other), for (final name in names) foldText(name)];
+  final more = [for (final other in others) _searched(other), for (final name in names) _searched(name)];
   bool isIn(String word) => folded.text.contains(word) || more.any((other) => other.contains(word));
   if (!words.every(isIn)) return null;
   return TextMatch(
-    names.any((name) => _isEqual(queryWords(name), words)) ? TextMatchRank.full : _rank(folded.text, words),
+    names.any((name) => _isEqual(queryWords(name), words)) ? TextMatchRank.full : _rank(text, folded.text, words),
     folded.ranges(words),
   );
 }
 
 /// The parts of [text] to mark for the [words] of [queryWords], or for other texts in the form of [foldText].
-List<TextRange> matchRanges(String text, Iterable<String> words) => _FoldedText(text).ranges(words);
+List<TextRange> matchRanges(String text, Iterable<String> words) => _FoldedText(text).ranges(words.map(_searched));
 
 /// The items that match, in the sequence of their ranks. The items with the same rank keep their sequence.
 List<(T, TextMatch)> rankedMatches<T>(Iterable<T> items, TextMatch? Function(T item) match) {
@@ -89,7 +99,7 @@ List<(T, TextMatch)> rankedMatches<T>(Iterable<T> items, TextMatch? Function(T i
   return [for (final items in byRank) ...items];
 }
 
-TextMatchRank _rank(String folded, List<String> query) {
+TextMatchRank _rank(String text, String folded, List<String> query) {
   final words = [
     for (final word in folded.split(_spaces))
       if (word.isNotEmpty) word,
@@ -97,11 +107,11 @@ TextMatchRank _rank(String folded, List<String> query) {
   if (_isEqual(words, query)) return TextMatchRank.full;
   if (words.join(' ').startsWith(query.join(' '))) return TextMatchRank.start;
   if (!folded.contains(query.first)) return TextMatchRank.other;
+  // A word can start after a sign, for example "brien" in "O'Brien". The query can also have the sign: "co-op".
   final starts = [
-    for (final word in folded.split(_wordEnds))
+    for (final word in foldText(text).split(_wordEnds))
       if (word.isNotEmpty) word,
   ];
-  // A word of the query can have a sign in it, for example "o'brien".
   bool isStart(String word) => starts.any((one) => one.startsWith(word)) || words.any((one) => one.startsWith(word));
   return query.every(isStart) ? TextMatchRank.wordStart : TextMatchRank.inside;
 }
@@ -113,7 +123,7 @@ final RegExp _spaces = RegExp(r'\s+');
 /// The characters between two words: all characters that are not letters, marks, or digits.
 final RegExp _wordEnds = RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true);
 
-/// A folded text, with the place in the original text for each of its characters.
+/// A text in the form for a search, with the place in the original text for each of its characters.
 class _FoldedText {
   factory _FoldedText(String original) {
     final text = StringBuffer();
@@ -122,7 +132,7 @@ class _FoldedText {
     // The characters that a reader sees: a letter with its marks. Thus a mark is not alone on one side of the match.
     for (final character in original.characters) {
       for (final rune in character.runes) {
-        _fold(rune, text);
+        if (!_apostrophes.contains(rune)) _fold(rune, text);
       }
       while (places.length < text.length) {
         places.add(place);
