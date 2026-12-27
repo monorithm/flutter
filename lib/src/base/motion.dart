@@ -73,7 +73,7 @@ class SpringValue extends StatefulWidget {
   /// The distance to the target at which the motion ends. The default is correct for a value from 0 to 1.
   final double precision;
 
-  /// Called when the value is at its target.
+  /// Called when the value is at its target, never during a build. A new target in the middle of the motion does not call it.
   final VoidCallback? onEnd;
 
   /// Builds the widget for the value of this frame.
@@ -94,12 +94,26 @@ class _SpringValueState extends State<SpringValue> with SingleTickerProviderStat
   );
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The user turns on reduced motion in the middle of a motion.
+    if (reducedMotionOf(context) && _controller.isAnimating) _jump();
+  }
+
+  void _jump() {
+    _controller.value = widget.value;
+    if (widget.onEnd == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onEnd?.call();
+    });
+  }
+
+  @override
   void didUpdateWidget(SpringValue oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) return;
     if (reducedMotionOf(context)) {
-      _controller.value = widget.value;
-      widget.onEnd?.call();
+      _jump();
     } else {
       springTo(
         _controller,
