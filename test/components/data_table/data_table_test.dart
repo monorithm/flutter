@@ -26,6 +26,7 @@ import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/app/mono_page_route.dart';
+import 'package:monorithm_ui/src/theme/mono_theme.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -808,6 +809,34 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
       handle.dispose();
+    });
+
+    testWidgets('data-table/bulk an action that removes data has its color in the menu too', (tester) async {
+      for (final (actions, width) in [
+        (_actions(), 390.0),
+        (
+          [
+            MonoDataTableBulkAction(
+              label: 'Delete the selected orders of this month',
+              destructive: true,
+              onSelected: (_) {},
+            ),
+          ],
+          320.0,
+        ),
+      ]) {
+        await tester.pumpMono(
+          _inPage(_table(bulkActions: actions, initialSelected: {'N-100'})),
+          around: Around(size: Size(width, 844)),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(_iconButton('More actions'));
+        await tester.pumpAndSettle();
+        final label = find.text(actions.last.label);
+        final color = tester.renderObject<RenderParagraph>(label).text.style!.color;
+        expect(color, tester.element(label).mono.color.dangerText, reason: '$width');
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('data-table/bulk an action with the focus that goes into the menu gives the focus to the menu', (
