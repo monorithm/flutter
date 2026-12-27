@@ -82,7 +82,7 @@ final class MonoComposerMessages {
 /// field. For each other value, use a text field.
 ///
 /// The field grows up when the parent holds the bottom edge of the composer, for example the footer of a sheet. Give the
-/// composer of each conversation its own key.
+/// composer of each conversation its own key or its own [controller]: a text that goes out then stays in its conversation.
 class MonoComposer extends StatefulWidget {
   /// Makes a composer for [label].
   const MonoComposer({
@@ -107,7 +107,8 @@ class MonoComposer extends StatefulWidget {
     this.onFocusChange,
     this.onKeyEvent,
   }) : assert(controller == null || initialValue == null, 'Give a controller or a first text'),
-       assert(maxLines >= 1, 'The field shows one line or more');
+       assert(maxLines >= 1, 'The field shows one line or more'),
+       assert(limit == null || limit > 0, 'The limit is 1 character or more');
 
   /// What the user writes, for example "Add a comment". It is the name of the field, and it shows in the empty field.
   final String label;
@@ -128,6 +129,11 @@ class MonoComposer extends StatefulWidget {
   ///
   /// With no future, the field is empty at once. While a future runs, the text stays in the field, and Send shows the
   /// activity. After an exception, the text stays, and a message tells it. To tell the cause, also set [error].
+  ///
+  /// The app can also empty its [controller] at the start of the send, for example to show the comment in its list at once.
+  /// Then the user can write and send the next text during the wait. A message tells each text that does not go out, but the
+  /// text comes back only into an empty field. Thus the app keeps each text until its answer, and shows a text that did not
+  /// go out with an action such as "Try again".
   final FutureOr<void> Function(String text) onSend;
 
   /// An error of the app, for example the cause why it refuses the text. It stays until the app removes it.
@@ -177,9 +183,17 @@ class MonoComposer extends StatefulWidget {
 
 /// A text on its way to the app.
 class _Task {
-  const _Task(this.text);
+  _Task(this.text, this.controller);
 
   final String text;
+
+  /// The field of the text. The result goes only to it, also when the app gives the composer the controller of a different
+  /// conversation during the wait.
+  final TextEditingController controller;
+
+  /// True until the field gets a different text, for example when the app empties it at the start. After it, the same words are
+  /// a new text of the user.
+  bool isInField = true;
 }
 
 class _MonoComposerState extends State<MonoComposer> with FieldValue<String, MonoComposer> {
@@ -200,20 +214,26 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
   /// The text of the last change by the user, until the controller tells it.
   String? _typed;
 
-  /// The text that goes out now. A reset drops it.
-  _Task? _task;
+  /// The texts that go out now. A reset drops them.
+  final Set<_Task> _tasks = {};
 
-  /// The last text did not go out.
-  bool _failed = false;
+  /// The fields with a text that did not go out.
+  final Set<TextEditingController> _failures = {};
+
+  /// True while the composer itself writes in the field.
+  bool _isWriting = false;
 
   /// The error that gave its moment.
   bool _showedProblem = false;
 
-  /// The text before a composition: the counter does not change during it.
+  bool _isComposing = false;
+
+  /// The text before a composition: the counter does not change during it. On Android, each word is a composition, thus the
+  /// counter counts it.
   String? _counted;
   bool _toldOver = false;
 
-  /// True when the last pointer in the composer is a finger.
+  /// True when the last pointer in the composer is a finger or a pen.
   bool _byTouch = switch (defaultTargetPlatform) {
     TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => true,
     _ => false,
@@ -242,23 +262,34 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
   @override
   String get firstValue => widget.initialValue ?? _first;
 
-  bool get _isSending => _task != null && _task!.text == _controller.text;
+  /// The text of the field goes out now.
+  bool get _isSending => _tasks.any((task) => task.isInField && task.controller == _controller);
+
+  /// The text of the last send or a text from before it did not go out.
+  bool get _failed => _failures.contains(_controller);
 
   String get _clean => _text.trim();
 
-  /// The error of the app wins over the message of a failure. While the text goes out again, no error shows.
+  /// The error of the app wins over the message of a failure.
   String? get _problem {
-    if (!widget.enabled || _isSending) return null;
+    if (!widget.enabled) return null;
     return shownError ?? (_failed ? widget.messages.failed ?? MonoLocalizations.of(context).composerFailed : null);
   }
 
-  /// The error of the app or of the form. A text that did not go out does not stop the form.
+  /// The error of the app or of the form. It does not show while the text goes out again. A text that did not go out does not
+  /// stop the form.
   @override
   String? get shownError => _isSending ? null : super.shownError;
 
+  /// Also a text that goes out, and one that did not go out, stay in a lazy list.
+  @override
+  bool get mustStay => super.mustStay || _tasks.isNotEmpty || _failures.isNotEmpty;
+
   int get _count => (_counted ?? _text).characters.length;
 
-  int get _over => widget.limit == null || !widget.enabled ? 0 : math.max(0, _count - widget.limit!);
+  int get _over => _overOf(_count);
+
+  int _overOf(int count) => widget.limit == null || !widget.enabled ? 0 : math.max(0, count - widget.limit!);
 
   MonoFormats get _formats => MonoFormats.of(context, locale: widget.locale);
 
@@ -281,8 +312,8 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void followForm() {
+    super.followForm();
     _tellProblem();
   }
 
@@ -291,7 +322,7 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) _changeController(oldWidget.controller);
     if (oldWidget.focusNode != widget.focusNode) _changeNode(oldWidget.focusNode);
-    if (widget.error != null) _failed = false;
+    if (widget.error != null) _failures.remove(_controller);
     if (oldWidget.enabled != widget.enabled) {
       _setFocusable();
       final reason = widget.disabledReason;
@@ -304,13 +335,15 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
     (old ?? _ownController)!.removeListener(_onController);
     final own = _ownController;
     _ownController = widget.controller == null ? TextEditingController(text: _text) : null;
-    if (own != null) WidgetsBinding.instance.addPostFrameCallback((_) => own.dispose());
-    _controller.addListener(_onController);
-    if (_controller.text != _text) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _onController();
-      });
+    if (own != null) {
+      _tasks.removeWhere((task) => task.controller == own);
+      _failures.remove(own);
+      WidgetsBinding.instance.addPostFrameCallback((_) => own.dispose());
     }
+    _controller.addListener(_onController);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onController();
+    });
   }
 
   void _changeNode(FocusNode? old) {
@@ -353,16 +386,17 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
 
   void _onController() {
     final TextEditingValue(:text, :composing) = _controller.value;
-    final isComposing = composing.isValid && !composing.isCollapsed;
-    if (isComposing && _counted == null) {
-      setState(() => _counted = _text);
-    } else if (!isComposing && _counted != null) {
-      setState(() => _counted = null);
-    }
+    _isComposing = composing.isValid && !composing.isCollapsed;
+    final counted = _isComposing && defaultTargetPlatform != TargetPlatform.android ? _counted ?? _text : null;
+    if (counted != _counted) setState(() => _counted = counted);
     if (text != _text) {
       setState(() {
         _text = text;
-        if (_clean.isEmpty) _failed = false;
+        for (final task in _tasks) {
+          if (task.controller == _controller && task.text != text) task.isInField = false;
+        }
+        // The user or the app removed the text. After a send, the message can be about a different text.
+        if (_clean.isEmpty && !_isWriting) _failures.remove(_controller);
       });
       text == _typed ? change(text) : takeValue(text);
     }
@@ -385,40 +419,54 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
       emitMoment(context, MonoMoment.error, source: _source);
     }
     _showedProblem = shows;
+    updateStay();
   }
 
   @override
   void reset() {
-    _task = null;
-    _failed = false;
+    _tasks.removeWhere((task) => task.controller == _controller);
+    _failures.remove(_controller);
     super.reset();
-    _write(firstValue);
+    _write(_controller, firstValue);
     _tellProblem();
   }
 
   /// Writes a text of the composer itself.
-  void _write(String text) {
-    if (_controller.text == text) return;
-    _controller.value = TextEditingValue(
+  void _write(TextEditingController controller, String text) {
+    if (controller.text == text || !_isAlive(controller)) return;
+    _isWriting = true;
+    controller.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
+    _isWriting = false;
+  }
+
+  /// False for the controller of a conversation that the app closed. Only a debug build knows it, and only there a disposed
+  /// controller gives an error.
+  static bool _isAlive(TextEditingController controller) {
+    try {
+      return ChangeNotifier.debugAssertNotDisposed(controller);
+    } on FlutterError {
+      return false;
+    }
   }
 
   // The send.
 
   void _send() {
-    final over = _over;
+    // The counter can wait for the end of a composition, but the full text goes out.
+    final over = _overOf(_text.characters.length);
     if (over > 0) announce(context, _overText(over));
     final clean = _clean;
     if (!widget.enabled || _isSending || clean.isEmpty || over > 0) return;
     emitMoment(context, MonoMoment.send, source: _source);
     // The user can write the next text at once.
     if (_area.hasFocus) _node.requestFocus();
-    final task = _Task(_controller.text);
+    final task = _Task(_controller.text, _controller);
     setState(() {
-      _task = task;
-      _failed = false;
+      _tasks.add(task);
+      _failures.remove(_controller);
     });
     _tellProblem();
     FutureOr<void> answer;
@@ -441,27 +489,40 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
     if (error is Error) {
       FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'monorithm_ui'));
     }
+    if (!mounted) return;
     // The old message goes away for one frame, thus a screen reader reads the same words again.
+    if (_failures.contains(task.controller)) {
+      setState(() => _failures.remove(task.controller));
+      _tellProblem();
+    }
     WidgetsBinding.instance
       ..addPostFrameCallback((_) => _finish(task, isSent: false))
       ..ensureVisualUpdate();
   }
 
   void _finish(_Task task, {required bool isSent}) {
-    if (!mounted || _task != task) return;
-    // The app put a different text in the field: it stays.
-    final isOther = _controller.text != task.text && _controller.text.trim().isNotEmpty;
+    if (!mounted || !_tasks.remove(task)) return;
+    final _Task(:text, :controller) = task;
+    final isShown = controller == _controller;
     setState(() {
-      _task = null;
-      _failed = !isSent && !isOther && widget.error == null;
+      if (!isSent && widget.error == null) _failures.add(controller);
     });
-    if (!isOther) {
-      final next = isSent ? '' : task.text;
-      if (_controller.text != next) {
-        _write(next);
-        widget.onChanged?.call(next);
-      }
-      if (isSent) announce(context, widget.messages.sent ?? MonoLocalizations.of(context).composerSent);
+    // A different text of the user or of the app stays.
+    final next = switch (controller.text) {
+      final now when isSent && task.isInField && now == text => '',
+      final now when !isSent && now.trim().isEmpty => text,
+      _ => null,
+    };
+    if (next != null && next != controller.text) {
+      // The text of the user comes back, thus it is a change of the user.
+      final isOfUser = !isSent && isShown && isEnabled;
+      if (isOfUser) _typed = next;
+      _write(controller, next);
+      if (isShown && !isOfUser) widget.onChanged?.call(next);
+    }
+    if (isSent && isShown) {
+      if (_text.isEmpty) forgetChange();
+      announce(context, widget.messages.sent ?? MonoLocalizations.of(context).composerSent);
     }
     _tellProblem();
   }
@@ -473,9 +534,10 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
     if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) return result;
     final keys = HardwareKeyboard.instance;
     if (keys.isShiftPressed || keys.isAltPressed) return result;
-    // Enter confirms the text of an input method editor.
-    if (_counted != null) return result;
-    if (!keys.isControlPressed && !keys.isMetaPressed && _byTouch) return result;
+    final isCommand = keys.isControlPressed || keys.isMetaPressed;
+    // Enter confirms the text of an input method editor. On Android, each word is such a text.
+    if (_isComposing && !(isCommand && defaultTargetPlatform == TargetPlatform.android)) return result;
+    if (!isCommand && _byTouch) return result;
     if (event is KeyDownEvent) _send();
     return KeyEventResult.handled;
   }
@@ -529,7 +591,10 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
             ),
           );
     return Listener(
-      onPointerDown: (event) => _byTouch = event.kind == PointerDeviceKind.touch,
+      onPointerDown: (event) => _byTouch = switch (event.kind) {
+        PointerDeviceKind.mouse || PointerDeviceKind.trackpad => false,
+        _ => true,
+      },
       child: Focus(
         focusNode: _area,
         includeSemantics: false,

@@ -32,6 +32,7 @@ import 'field_case.dart';
 const _label = 'Add a comment';
 const _failed = 'Not sent. Try again.';
 const _computer = Around(size: Size(1024, 800), density: MonoDensity.pointer);
+const _android = TargetPlatformVariant({TargetPlatform.android});
 const _hour = Duration(hours: 1);
 
 class _Refused implements Exception {}
@@ -54,6 +55,26 @@ void main() {
       box.decoration as BoxDecoration,
   ];
   Color? edge(WidgetTester tester) => looks(tester).map((it) => it.border?.top.color).nonNulls.firstOrNull;
+
+  /// Writes a text with an input method editor, or with the keyboard of an Android phone.
+  Future<void> compose(WidgetTester tester, String text, TextRange composing) async {
+    await tester.showKeyboard(entry);
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+        composing: composing,
+      ),
+    );
+    await tester.pump();
+  }
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key, {required LogicalKeyboardKey withKey}) async {
+    await tester.sendKeyDownEvent(withKey);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(withKey);
+  }
+
   Rect box(WidgetTester tester) => tester.getRect(
     find
         .descendant(
@@ -296,28 +317,45 @@ void main() {
       final texts = <String>[];
       await tester.pumpMono(composer(onSend: texts.add, limit: 3), around: _computer);
       await tester.click(entry);
-      await tester.showKeyboard(entry);
-      void write(String text, TextRange composing) => tester.testTextInput.updateEditingValue(
-        TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: text.length),
-          composing: composing,
-        ),
-      );
-      write('nih', const TextRange(start: 0, end: 3));
-      await tester.pump();
+      await compose(tester, 'nih', const TextRange(start: 0, end: 3));
       expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await press(tester, LogicalKeyboardKey.enter, withKey: LogicalKeyboardKey.controlLeft);
       expect(texts, isEmpty);
       // The counter has the count of the text before the composition.
       expect(find.text('3 / 3'), findsNothing);
-      write('\u4f60\u597d', TextRange.empty);
-      await tester.pump();
+      await compose(tester, '\u4f60\u597d', TextRange.empty);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       expect(texts, ['\u4f60\u597d']);
       await tester.pump(_hour);
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.macOS}));
+
+    testWidgets(
+      'composer/composition composer/enter: on Android, each word is a composition: only the control key sends it',
+      (tester) async {
+        final texts = <String>[];
+        await tester.pumpMono(composer(onSend: texts.add), around: _computer);
+        await tester.click(entry);
+        await compose(tester, 'Hello', const TextRange(start: 0, end: 5));
+        expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+        expect(texts, isEmpty);
+        await press(tester, LogicalKeyboardKey.enter, withKey: LogicalKeyboardKey.controlLeft);
+        expect(texts, ['Hello']);
+        await tester.pump(_hour);
+      },
+      variant: _android,
+    );
+
+    testWidgets('composer/enter: after a tap with a pen, Enter makes a new line', (tester) async {
+      final texts = <String>[];
+      await tester.pumpMono(
+        composer(onSend: texts.add),
+        around: const Around(size: Windows.tablet),
+      );
+      await tester.click(entry);
+      await tester.tap(entry, kind: PointerDeviceKind.stylus);
+      await tester.enterText(entry, 'One');
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+      expect(texts, isEmpty);
     });
 
     testWidgets('composer: the app gets each key first', (tester) async {
@@ -494,6 +532,167 @@ void main() {
       expect(find.text(_failed), findsOneWidget);
     });
 
+    group('an app that empties the field at once,', () {
+      late TextEditingController controller;
+      late List<Completer<void>> answers;
+      setUp(() {
+        controller = TextEditingController();
+        answers = [];
+      });
+      tearDown(() => controller.dispose());
+
+      MonoComposer quick() => composer(
+        controller: controller,
+        onSend: (_) {
+          controller.clear();
+          answers.add(Completer());
+          return answers.last.future;
+        },
+      );
+      Future<void> write(WidgetTester tester, String text, {bool sends = true}) async {
+        await tester.enterText(entry, text);
+        await tester.pump();
+        if (sends) await tester.tap(send);
+        await tester.pump();
+      }
+
+      Iterable<MonoMoment> errors(List<MonoMomentEvent> moments) =>
+          moments.map((it) => it.moment).where((it) => it == MonoMoment.error);
+
+      testWidgets('composer/failure: the message also shows when the user wrote the next text', (tester) async {
+        final moments = await tester.pumpMono(quick());
+        await write(tester, 'First');
+        await write(tester, 'Second', sends: false);
+        answers.single.completeError(_Refused());
+        await tester.pumpAndSettle();
+        expect(controller.text, 'Second');
+        expect(find.text(_failed), findsOneWidget);
+        expect(errors(moments), hasLength(1));
+        // The next send takes the message away.
+        await write(tester, 'Second');
+        expect(find.text(_failed), findsNothing);
+      });
+
+      testWidgets('composer/failure: a later text that goes out keeps the message, and each failure is told', (
+        tester,
+      ) async {
+        final moments = await tester.pumpMono(quick());
+        for (final text in ['First', 'Second', 'Third']) {
+          await write(tester, text);
+        }
+        await write(tester, 'Fourth', sends: false);
+        answers.first.completeError(_Refused());
+        await tester.pumpAndSettle();
+        expect(find.text(_failed), findsOneWidget);
+        answers.last.complete();
+        await tester.pumpAndSettle();
+        expect(await told(tester), ['Sent']);
+        expect(find.text(_failed), findsOneWidget);
+        answers[1].completeError(_Refused());
+        await tester.pump();
+        await tester.pump();
+        expect(find.text(_failed), findsNothing, reason: 'A screen reader reads the same words again');
+        await tester.pumpAndSettle();
+        expect(find.text(_failed), findsOneWidget);
+        expect(errors(moments), hasLength(2));
+        expect(controller.text, 'Fourth');
+      });
+
+      testWidgets('composer/sending: the same words again are a new text', (tester) async {
+        await tester.pumpMono(quick());
+        await write(tester, 'Yes');
+        await write(tester, 'Yes', sends: false);
+        expect(isActive(tester), isTrue);
+        await write(tester, 'Yes, please', sends: false);
+        expect(controller.text, 'Yes, please');
+        await write(tester, 'Yes', sends: false);
+        answers.single.complete();
+        await tester.pump(_hour);
+        expect(controller.text, 'Yes');
+      });
+    });
+
+    group('a controller for each conversation:', () {
+      late TextEditingController sam, alex;
+      late Completer<void> answer;
+      final changes = <String>[];
+      setUp(() {
+        sam = TextEditingController(text: 'For Sam');
+        alex = TextEditingController();
+        changes.clear();
+      });
+      MonoComposer page(TextEditingController controller) =>
+          composer(controller: controller, onSend: (_) => answer.future, onChanged: changes.add);
+
+      /// Sends the text for Sam and goes to the conversation with Alex.
+      Future<List<MonoMomentEvent>> leave(WidgetTester tester) async {
+        addTearDown(alex.dispose);
+        answer = Completer();
+        await tester.pumpMono(page(sam));
+        await tester.tap(send);
+        await tester.pump();
+        final moments = await tester.pumpMono(page(alex), settle: false);
+        await tester.pump();
+        expect(isActive(tester), isFalse);
+        expect(find.byType(Spinner), findsNothing);
+        return moments;
+      }
+
+      testWidgets('composer/failure: a text that does not go out stays in its conversation', (tester) async {
+        addTearDown(() => sam.dispose());
+        final moments = await leave(tester);
+        sam.clear();
+        answer.completeError(_Refused());
+        await tester.pumpAndSettle();
+        expect((sam.text, alex.text), ('For Sam', ''));
+        expect(find.text(_failed), findsNothing);
+        expect(moments, isEmpty);
+        await tester.pumpMono(page(sam));
+        expect(find.text(_failed), findsOneWidget);
+        await tester.pumpMono(page(alex));
+        expect(find.text(_failed), findsNothing);
+        expect(changes, isEmpty);
+      });
+
+      testWidgets('composer/sending: a text that goes out leaves only its conversation', (tester) async {
+        addTearDown(() => sam.dispose());
+        await leave(tester);
+        alex.text = 'For Alex';
+        answer.complete();
+        await tester.pumpAndSettle();
+        expect((sam.text, alex.text), ('', 'For Alex'));
+        expect(await told(tester), isEmpty);
+        expect(changes, isEmpty);
+      });
+
+      testWidgets('composer/sending: a conversation that comes back still waits for its answer', (tester) async {
+        addTearDown(() => sam.dispose());
+        await leave(tester);
+        await tester.pumpMono(page(sam), settle: false);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(Spinner), findsOneWidget);
+        await tester.enterText(entry, 'For Sam and more');
+        expect(sam.text, 'For Sam');
+        answer.complete();
+        await tester.pump(_hour);
+        expect(sam.text, '');
+      });
+
+      for (final isSent in [true, false]) {
+        testWidgets('a conversation that the app closed gives no error (${isSent ? 'sent' : 'not sent'})', (
+          tester,
+        ) async {
+          await leave(tester);
+          if (!isSent) sam.clear();
+          sam.dispose();
+          isSent ? answer.complete() : answer.completeError(_Refused());
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(alex.text, '');
+        });
+      }
+    });
+
     testWidgets('composer/error: the error of the app wins, and it does not show while the text goes out', (
       tester,
     ) async {
@@ -641,6 +840,35 @@ void main() {
       await tester.pump();
       expect(edge(tester), isNull);
       expect(isActive(tester), isTrue);
+    });
+
+    testWidgets('composer/limit: on Android, the counter also counts the word that the user writes', (tester) async {
+      final texts = <String>[];
+      await tester.pumpMono(composer(limit: 10, onSend: texts.add));
+      await compose(tester, 'Hello ', TextRange.empty);
+      await compose(tester, 'Hello wonderful', const TextRange(start: 6, end: 15));
+      expect(find.text('15 / 10'), findsOneWidget);
+      expect(isActive(tester), isFalse);
+      await tester.tap(send);
+      await press(tester, LogicalKeyboardKey.enter, withKey: LogicalKeyboardKey.controlLeft);
+      expect(texts, isEmpty);
+    }, variant: _android);
+
+    testWidgets('composer/limit: a text over the limit does not go out before the end of its composition', (
+      tester,
+    ) async {
+      final texts = <String>[];
+      await tester.pumpMono(composer(limit: 3, onSend: texts.add));
+      await compose(tester, 'nihao', const TextRange(start: 0, end: 5));
+      expect(find.text('5 / 3'), findsNothing);
+      await tester.tap(send);
+      expect(texts, isEmpty);
+      expect(await told(tester), ['2 characters over the limit']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+    test('composer/limit: a limit of less than 1 gives an assertion', () {
+      expect(() => composer(limit: 0), throwsAssertionError);
+      expect(() => composer(limit: -1), throwsAssertionError);
     });
 
     testWidgets('composer/limit: the numbers have the format of the locale', (tester) async {
@@ -880,6 +1108,68 @@ void main() {
         expect(text(tester), 'First');
       },
     );
+
+    testWidgets('composer/form: after its own send, an empty composer is no change of the user', (tester) async {
+      final form = MonoFormController();
+      final button = find.descendant(of: find.byType(MonoComposer), matching: send);
+      addTearDown(form.dispose);
+      var answer = Completer<void>();
+      await tester.pumpMono(
+        MonoForm(
+          controller: form,
+          onSubmit: (_) => null,
+          children: [composer(name: 'note', initialValue: 'Hello', onSend: (_) => answer.future)],
+        ),
+        alignment: null,
+      );
+      expect(form.isChanged, isFalse);
+      await tester.enterText(entry, 'Hello Sam');
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump();
+      expect(form.isChanged, isTrue);
+      answer.complete();
+      await tester.pump(_hour);
+      expect((text(tester), form.isChanged), ('', false));
+      answer = Completer();
+      await tester.enterText(entry, 'Two');
+      await tester.pump();
+      await tester.tap(button);
+      answer.completeError(_Refused());
+      await tester.pumpAndSettle();
+      expect((text(tester), form.isChanged), ('Two', true));
+    });
+
+    testWidgets('composer: a list that scrolls keeps the text of the user, and a text that did not go out', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        ListView(
+          children: [
+            composer(onSend: (_) => throw _Refused()),
+            for (var i = 0; i < 40; i++) SizedBox(height: 100, child: Text('Comment $i')),
+          ],
+        ),
+        alignment: null,
+      );
+      Future<void> scroll() async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        for (final distance in [-3000.0, 3500.0]) {
+          await tester.drag(find.byType(ListView), Offset(0, distance));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await tester.enterText(entry, 'A long comment');
+      await scroll();
+      expect(text(tester), 'A long comment');
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      await scroll();
+      expect(text(tester), 'A long comment');
+      expect(find.text(_failed), findsOneWidget);
+    });
 
     testWidgets('composer/moment: send with the text, and error one time', (tester) async {
       final order = <String>[];
