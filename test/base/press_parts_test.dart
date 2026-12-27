@@ -222,7 +222,7 @@ void main() {
           expect((look.border! as Border).top.color, border);
           expect((look.border! as Border).top.width, width);
           expect(look.color!.a, state == MarkState.done ? 1 : 0);
-          expect(find.byType(MonoIcon), state == MarkState.done ? findsOne : findsNothing);
+          expect(find.byKey(StateMark.checkKey), state == MarkState.done ? findsOne : findsNothing);
           expect(find.byKey(part), state == MarkState.done ? findsNothing : findsOne);
           expect(tester.getSize(find.byType(StateMark)), const Size.square(24));
         }

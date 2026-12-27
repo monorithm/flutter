@@ -55,44 +55,51 @@ class StateBlock extends StatelessWidget {
               child: SizedBox.square(
                 dimension: geometry.markSize,
                 child: Center(
-                  child: IconSize(
-                    size: geometry.iconSize,
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(color: mono.color.fg2),
-                      child: icon,
+                  child: ExcludeSemantics(
+                    child: IconSize(
+                      size: geometry.iconSize,
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(color: mono.color.fg2),
+                        child: icon,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: geometry.textGap,
-            children: [
-              Semantics(
-                headingLevel: headingLevel,
-                child: DirectedText(
-                  title,
-                  align: TextAlign.center,
-                  textScaler: titleScalerOf(context),
-                  style: textStyleOf(
-                    context,
-                    MonoTextSize.title3,
-                    color: mono.color.fgStrong,
-                    weight: mono.fontWeight.strong,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: geometry.textMaxWidth),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: geometry.textGap,
+              children: [
+                Semantics(
+                  headingLevel: headingLevel,
+                  child: DirectedText(
+                    title,
+                    align: TextAlign.center,
+                    textScaler: titleScalerOf(context),
+                    style: textStyleOf(
+                      context,
+                      MonoTextSize.title3,
+                      color: mono.color.fgStrong,
+                      weight: mono.fontWeight.strong,
+                    ),
                   ),
                 ),
-              ),
-              if (description case final description?)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: geometry.textMaxWidth),
-                  child: DirectedText(
+                if (description case final description?)
+                  DirectedText(
                     description,
                     align: TextAlign.center,
-                    style: textStyleOf(context, MonoTextSize.small, color: mono.color.fg2),
+                    // The text can have two lines or more: its lines have more space than the lines of a label.
+                    style: textStyleOf(
+                      context,
+                      MonoTextSize.small,
+                      color: mono.color.fg2,
+                    ).copyWith(height: geometry.textLineHeight / mono.fontSize.small),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           if (actions.isNotEmpty)
             Wrap(alignment: WrapAlignment.center, spacing: mono.space.x2, runSpacing: mono.space.x2, children: actions),
