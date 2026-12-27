@@ -2,6 +2,9 @@ import 'package:flutter/widgets.dart';
 
 import 'feedback.g.dart';
 
+export 'feedback_output.dart' show MonoFeedbackOutput;
+export 'sound_output.dart' show MonoPlayingSound, MonoSoundLevel, MonoSoundPlayer;
+
 /// One moment that a component emits.
 @immutable
 final class MonoMomentEvent {
@@ -33,7 +36,7 @@ typedef MonoMomentHandler = void Function(MonoMomentEvent event);
 
 /// Gives the moments of the components below it to the app.
 ///
-/// A component emits a moment, and it never starts a haptic or a sound. Two feedback widgets, one in the other, each get
+/// A component emits a moment, and it never starts a haptic or a sound. [MonoFeedbackOutput] does it for the app. Two feedback widgets, one in the other, each get
 /// the moment, the inner one first.
 class MonoFeedback extends StatelessWidget {
   /// Calls [onMoment] for each moment of the components in [child].
@@ -47,6 +50,11 @@ class MonoFeedback extends StatelessWidget {
 
   /// The widgets that emit the moments.
   final Widget child;
+
+  /// Emits a moment of the app itself, for example [MonoMoment.launch] at its start, or [MonoMoment.ring] for a call. The
+  /// variant `off` stops the ring. A component emits its own moments.
+  static void emit(BuildContext context, MonoMoment moment, {String? variant, String source = 'app'}) =>
+      emitMoment(context, moment, variant: variant, source: source);
 
   @override
   Widget build(BuildContext context) => _FeedbackScope(
