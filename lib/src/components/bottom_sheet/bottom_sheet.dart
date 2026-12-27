@@ -55,6 +55,7 @@ export 'side_space.dart' show MonoSideSheetSpace;
 /// - A drag down, a press on the scrim, the close button, Back, and Escape close the sheet. Put a `PopScope` in the content to
 ///   keep the sheet open, for example to ask about a change that is not saved.
 /// - Use the context of a builder for `Navigator.pop`, not the context of the page.
+/// - For a form, give a `MonoForm` with its `scrolls` set to false: the sheet scrolls the fields and the action.
 /// - Next to a side sheet, the page is there for a screen reader too. Tell it that the sheet of the button is open:
 ///
 ///   ```dart
@@ -248,7 +249,8 @@ class MonoSheet extends StatelessWidget {
   /// False: [child] has its own scroll view, for example a `MonoList.builder` with no controller.
   final bool scrolls;
 
-  /// The space around [child] when [scrolls] is true. The sheet adds the safe area at the bottom edge.
+  /// The space around [child] when [scrolls] is true. The sheet adds the safe area at the bottom edge. The focus ring of a
+  /// control needs 4 px or more.
   final EdgeInsetsGeometry? padding;
 
   /// The content: a list, a form, or a text.

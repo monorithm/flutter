@@ -54,7 +54,7 @@ final class SheetParts {
   final bool scrolls;
 
   /// The space around [content] when [scrolls] is true. The default is 8 px at the top, and 16 px at the other edges. The
-  /// sheet adds the safe area at the bottom edge.
+  /// sheet adds the safe area at the bottom edge. The focus ring of the first control needs 4 px or more at the top.
   final EdgeInsetsGeometry? padding;
 }
 
@@ -426,16 +426,9 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
   @override
   void closed() => close();
 
-  /// The close button: the same as Back. A press on it can also close a popover of the page next to a side sheet. The guard of
-  /// this popover is above the sheet until the end of the press.
+  /// The close button, and the down arrow on the handle at the lowest snap point: the same as Back.
   void back() {
-    if (!isActive) return;
-    if (isCurrent) return unawaited(navigator?.maybePop());
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        if (isActive && isCurrent) unawaited(navigator?.maybePop());
-      })
-      ..ensureVisualUpdate();
+    if (isActive) unawaited(navigator?.maybePop());
   }
 
   /// Closes the sheet with no question to the app. The own steps of the content go away with it.
