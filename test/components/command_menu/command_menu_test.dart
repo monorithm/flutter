@@ -42,6 +42,25 @@ double _opacity(WidgetTester tester) =>
 /// The surface: the box with the fill and the shadow.
 Finder get _surface => find.ancestor(of: panel, matching: find.byType(DecoratedBox)).first;
 
+/// A page in a navigator of its own, for example below a tab bar.
+Widget _nested(WidgetBuilder page) => Navigator(
+  onGenerateRoute: (settings) => PageRouteBuilder<void>(
+    settings: settings,
+    pageBuilder: (context, _, _) => Center(child: Builder(builder: page)),
+  ),
+);
+
+/// Opens a dialog of the app from [page].
+void _ask(BuildContext page) => unawaited(
+  showMonoDialog(
+    context: page,
+    title: 'Delete the order?',
+    description: 'You cannot undo this.',
+    confirmLabel: 'Delete',
+    cancelLabel: 'Keep',
+  ),
+);
+
 void main() {
   setUp(done.clear);
 
@@ -99,6 +118,122 @@ void main() {
       expect(panel, findsOneWidget);
     });
 
+    testWidgets('command-menu/open-keys: with two menus on a page, the keys open one, and a second press closes it', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        const Column(mainAxisSize: MainAxisSize.min, children: [Sample(), Sample()]),
+        around: desktop,
+      );
+      for (var i = 0; i < 2; i++) {
+        await tester.controlK();
+        expect(panel, findsOneWidget);
+        await tester.controlK();
+        expect(panel, findsNothing);
+      }
+    });
+
+    testWidgets('command-menu/open-keys: two menus in two nested navigators open one menu', (tester) async {
+      await tester.pumpMono(
+        Column(
+          children: [
+            Expanded(child: _nested((_) => const Sample())),
+            Expanded(child: _nested((_) => const Sample())),
+          ],
+        ),
+        around: desktop,
+        alignment: null,
+      );
+      await tester.controlK();
+      expect(panel, findsOneWidget);
+      await tester.controlK();
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/open-keys: the last menu that can open gets the keys', (tester) async {
+      final opened = <String>[];
+      Widget menu(String name, {MonoCommandKeys keys = MonoCommandKeys.all}) => Sample(
+        key: ValueKey(name),
+        keys: keys,
+        onOpenChanged: (isOpen) => opened.add('$name ${isOpen ? 'open' : 'close'}'),
+      );
+      Future<void> show(List<Widget> menus) => tester.pumpMono(
+        Column(mainAxisSize: MainAxisSize.min, children: menus),
+        around: desktop,
+      );
+      final others = [
+        TickerMode(key: const ValueKey('a'), enabled: false, child: menu('a hidden tab')),
+        IndexedStack(
+          key: const ValueKey('b'),
+          sizing: StackFit.passthrough,
+          children: [const Text('The tab'), menu('a hidden page')],
+        ),
+        menu('silent', keys: MonoCommandKeys.none),
+      ];
+      await show([menu('first'), menu('second'), ...others]);
+      await tester.controlK();
+      await tester.controlK();
+      expect(opened, ['second open', 'second close']);
+      opened.clear();
+      // When the second menu goes away, the first one gets the keys.
+      await show([menu('first'), ...others]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pumpAndSettle();
+      expect(opened, ['first open']);
+    });
+
+    testWidgets('command-menu/open-keys: the keys do not open a second menu above an open one', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      await tester.pumpMono(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Sample(controller: controller, keys: MonoCommandKeys.none),
+            const Sample(),
+          ],
+        ),
+        around: desktop,
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+      await tester.controlK();
+      expect(panel, findsOneWidget);
+      expect(controller.isOpen, isTrue);
+    });
+
+    testWidgets('command-menu/open-keys: the keys ask the app one time while its dialog covers the menu', (
+      tester,
+    ) async {
+      late BuildContext page;
+      var asks = 0;
+      await tester.pumpMono(
+        Builder(
+          builder: (context) {
+            page = context;
+            return Sample(
+              onCloseRequest: () {
+                asks++;
+                _ask(page);
+                return false;
+              },
+            );
+          },
+        ),
+        around: desktop,
+      );
+      await tester.controlK();
+      await tester.controlK();
+      await tester.controlK();
+      expect(asks, 1);
+      expect(find.text('Delete the order?'), findsOneWidget);
+      // After the dialog, the keys ask again.
+      await tester.key(LogicalKeyboardKey.escape);
+      expect(find.text('Delete the order?'), findsNothing);
+      await tester.controlK();
+      expect(asks, 2);
+    });
+
     test('command-menu/open-keys: with a different alphabet, the place of the key counts', () {
       bool isK(LogicalKeyboardKey logical, PhysicalKeyboardKey physical) =>
           CommandKeys.isK(KeyDownEvent(logicalKey: logical, physicalKey: physical, timeStamp: Duration.zero));
@@ -115,18 +250,7 @@ void main() {
         Sample(
           before: [
             Builder(
-              builder: (context) => MonoButton(
-                onPressed: () => unawaited(
-                  showMonoDialog(
-                    context: context,
-                    title: 'Delete the order?',
-                    description: 'You cannot undo this.',
-                    confirmLabel: 'Delete',
-                    cancelLabel: 'Keep',
-                  ),
-                ),
-                child: const Text('Dialog'),
-              ),
+              builder: (context) => MonoButton(onPressed: () => _ask(context), child: const Text('Dialog')),
             ),
           ],
         ),
@@ -150,6 +274,140 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.controlK();
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/open-block: the keys do nothing while a dialog covers a page in a nested navigator', (
+      tester,
+    ) async {
+      late BuildContext page;
+      await tester.pumpMono(
+        _nested((context) {
+          page = context;
+          return const Sample();
+        }),
+        around: desktop,
+        alignment: null,
+      );
+      _ask(page);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete the order?'), findsOneWidget);
+      await tester.controlK();
+      expect(panel, findsNothing);
+      await tester.key(LogicalKeyboardKey.escape);
+      await tester.controlK();
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/open-block: the keys do nothing while a page covers a nested navigator', (tester) async {
+      late BuildContext page;
+      await tester.pumpMono(
+        _nested((context) {
+          page = context;
+          return const Sample();
+        }),
+        around: desktop,
+        alignment: null,
+      );
+      unawaited(
+        Navigator.of(
+          page,
+          rootNavigator: true,
+        ).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Center(child: Text('Next')))),
+      );
+      await tester.pumpAndSettle();
+      await tester.controlK();
+      expect(panel, findsNothing);
+    });
+
+    for (final isNested in [false, true]) {
+      final place = isNested ? 'a page in a nested navigator' : 'a page';
+      Widget page(Widget Function(BuildContext context) child) => isNested ? _nested(child) : Builder(builder: child);
+      final alignment = isNested ? null : Alignment.center;
+
+      testWidgets('command-menu/open-keys: the keys open the menu of $place next to a side sheet', (tester) async {
+        late BuildContext opener;
+        await tester.pumpMono(
+          page((context) {
+            opener = context;
+            return const Sample();
+          }),
+          around: desktop,
+          alignment: alignment,
+        );
+        unawaited(
+          showMonoSheet<void>(
+            context: opener,
+            title: 'Filters',
+            builder: (_) => MonoButton(onPressed: () {}, child: const Text('In stock')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Focus.of(tester.element(find.text('In stock'))).requestFocus();
+        await tester.pump();
+        await tester.controlK();
+        expect(panel, findsOneWidget);
+        await tester.controlK();
+        expect(panel, findsNothing);
+        focusIn(tester, find.widgetWithText(MonoButton, 'In stock'));
+      });
+
+      testWidgets('command-menu/open-keys: the keys open the menu of $place above a popover', (tester) async {
+        await tester.pumpMono(
+          page(
+            (context) => Sample(
+              before: [
+                MonoPopover(
+                  title: 'Share',
+                  content: (_, _) => MonoButton(onPressed: () => _ask(context), child: const Text('Send')),
+                  builder: (_, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
+                ),
+              ],
+            ),
+          ),
+          around: desktop,
+          alignment: alignment,
+        );
+        await tester.click(find.text('Share'));
+        await tester.pumpAndSettle();
+        await tester.controlK();
+        expect(panel, findsOneWidget);
+        await tester.key(LogicalKeyboardKey.escape);
+        expect(panel, findsNothing);
+        focusIn(tester, find.widgetWithText(MonoButton, 'Send'));
+        // A dialog above the popover is modal.
+        await tester.click(find.text('Send'));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete the order?'), findsOneWidget);
+        await tester.controlK();
+        expect(panel, findsNothing);
+      });
+    }
+
+    testWidgets('command-menu/open-block: the keys do nothing while a popover is open on the page above', (
+      tester,
+    ) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpMono(const Sample(), around: desktop, navigatorKey: navigator);
+      unawaited(
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => Center(
+              child: MonoPopover(
+                title: 'Help',
+                content: (_, _) => const Text('A help text'),
+                builder: (_, controller) =>
+                    MonoButton(onPressed: controller.toggle, child: const Text('Open the help')),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.click(find.text('Open the help'));
+      await tester.pumpAndSettle();
+      expect(find.text('A help text'), findsOneWidget);
       await tester.controlK();
       expect(panel, findsNothing);
     });
@@ -380,20 +638,7 @@ void main() {
           groups: [
             MonoCommandGroup(
               label: 'Actions',
-              commands: [
-                command(
-                  'Delete the order',
-                  onSelected: () => unawaited(
-                    showMonoDialog(
-                      context: page,
-                      title: 'Delete the order?',
-                      description: 'You cannot undo this.',
-                      confirmLabel: 'Delete',
-                      cancelLabel: 'Keep',
-                    ),
-                  ),
-                ),
-              ],
+              commands: [command('Delete the order', onSelected: () => _ask(page))],
             ),
           ],
         ),

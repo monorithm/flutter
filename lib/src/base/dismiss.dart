@@ -27,6 +27,9 @@ final class BackGuard {
     return _route == null || !_route!.isActive || _route!.isCurrent;
   }
 
+  /// The route below [route], if [route] belongs to a guard. Such a route has no look: it covers no page. Else null.
+  static Route<Object?>? routeBelow(Route<Object?> route) => route is _BackRoute ? route._below : null;
+
   static PointerDownEvent? _press;
 
   /// True during the callbacks of a pointer down. [PressWatch] knows the press only after them.
@@ -210,9 +213,16 @@ class _BackRoute extends OverlayRoute<void> {
   _BackRoute(this.guard) : super(requestFocus: false);
 
   final BackGuard guard;
+  Route<Object?>? _below;
 
   @override
   Iterable<OverlayEntry> createOverlayEntries() => [OverlayEntry(builder: (context) => const SizedBox.shrink())];
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    _below = previousRoute;
+  }
 
   /// A new page covers the surface: it closes.
   @override

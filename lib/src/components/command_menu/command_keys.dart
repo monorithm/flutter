@@ -6,26 +6,47 @@ import 'package:flutter/widgets.dart';
 ///
 /// The control with the focus gets each key first. Thus Control K stays a command of a text on a Mac, and it stays the command
 /// for a link in a text editor.
+///
+/// There can be more than one menu, for example one in the app shell and one in a page. One press goes to one menu only: to the
+/// open menu, else to the last menu that can open.
 class CommandKeys {
-  /// Calls [onToggle] for a press of the keys. True: the key has no other effect.
-  CommandKeys({required this.onToggle});
+  /// Asks [isOpen], and calls [onToggle] for a press of the keys.
+  CommandKeys({required this.isOpen, required this.onToggle});
 
-  /// Opens or closes the menu.
+  /// True while the menu is open.
+  final bool Function() isOpen;
+
+  /// Opens or closes the menu. True: the key has no other effect. False: the menu cannot open or close now.
   final bool Function({required bool isSlash}) onToggle;
 
   /// True for a keyboard with the command key.
   static bool get isApple =>
       defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;
 
+  /// The menus of the app. The newest one is the last one.
+  static final List<CommandKeys> _menus = [];
+
+  static bool _isHeld = false;
+
   /// Starts to read the keys.
-  void connect() => FocusManager.instance.addLateKeyEventHandler(_onKey);
+  void connect() {
+    if (_menus.isEmpty) FocusManager.instance.addLateKeyEventHandler(_onKey);
+    _menus.add(this);
+  }
 
   /// Stops to read the keys.
-  void disconnect() => FocusManager.instance.removeLateKeyEventHandler(_onKey);
+  void disconnect() {
+    _menus.remove(this);
+    if (_menus.isEmpty) FocusManager.instance.removeLateKeyEventHandler(_onKey);
+  }
 
-  bool _isHeld = false;
+  static bool _toggle({required bool isSlash}) {
+    final open = _menus.where((menu) => menu.isOpen());
+    final asked = (open.isEmpty ? _menus.reversed : open).toList();
+    return asked.any((menu) => menu.onToggle(isSlash: isSlash));
+  }
 
-  KeyEventResult _onKey(KeyEvent event) {
+  static KeyEventResult _onKey(KeyEvent event) {
     if (event is KeyUpEvent) {
       if (isK(event)) _isHeld = false;
       return KeyEventResult.ignored;
@@ -36,11 +57,11 @@ class CommandKeys {
       if (!isK(event) || keyboard.isShiftPressed) return KeyEventResult.ignored;
       // A key that the user holds does not close the menu again.
       if (event is KeyRepeatEvent) return _isHeld ? KeyEventResult.handled : KeyEventResult.ignored;
-      _isHeld = onToggle(isSlash: false);
+      _isHeld = _toggle(isSlash: false);
       return _isHeld ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (event is! KeyDownEvent || event.character != '/' || _isInText) return KeyEventResult.ignored;
-    return onToggle(isSlash: true) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _toggle(isSlash: true) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// True for the key K. On a keyboard with a different alphabet, the place of the key counts.
