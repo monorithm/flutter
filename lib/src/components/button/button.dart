@@ -222,7 +222,7 @@ class MonoButton extends StatelessWidget {
                     minWidth: block ? double.infinity : 0,
                   ),
                   child: Padding(
-                    padding: padding + EdgeInsets.symmetric(horizontal: geometry.border),
+                    padding: padding + EdgeInsets.all(geometry.border),
                     child: Center(
                       widthFactor: 1,
                       heightFactor: 1,
