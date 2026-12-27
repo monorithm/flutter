@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../base/kept_focus.dart';
+import '../../base/last_input.dart';
 
 /// The place of the focus before a sheet opens. After the close, the focus goes back to it.
 final class FocusOrigin {
@@ -8,13 +9,35 @@ final class FocusOrigin {
 
   /// Reads the focus now. [opener] is the place that opens the sheet.
   factory FocusOrigin.of(BuildContext opener) {
-    final focused = FocusManager.instance.primaryFocus;
+    final focused = _controlOf(opener);
     final home = FocusHome.maybeOf(opener);
     if (focused == null || focused is FocusScopeNode) return FocusOrigin._(const [], home);
-    final order = readingOrder(focused.nearestScope?.traversalDescendants ?? const []);
+    final order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
     final index = order.indexOf(focused);
-    if (index < 0) return FocusOrigin._([focused], home);
     return FocusOrigin._([focused, ...order.skip(index + 1), ...order.take(index).toList().reversed], home);
+  }
+
+  /// The control that opens the sheet. A press with a finger gives it no focus: then it is the only control in [opener], or
+  /// the control around it.
+  static FocusNode? _controlOf(BuildContext opener) {
+    final primary = FocusManager.instance.primaryFocus;
+    final focused = primary is FocusScopeNode ? null : primary;
+    if (focused != null && (LastInput.isKey || _isIn(opener, focused.context))) return focused;
+    final scope = FocusScope.of(opener, createDependency: false);
+    final controls = scope.traversalDescendants.where((node) => _isIn(opener, node.context)).take(2).toList();
+    if (controls.length == 1) return controls.single;
+    final around = Focus.maybeOf(opener, createDependency: false);
+    return around != null && around is! FocusScopeNode && around.canRequestFocus ? around : focused;
+  }
+
+  static bool _isIn(BuildContext area, BuildContext? place) {
+    if (place == null) return false;
+    var isIn = false;
+    place.visitAncestorElements((element) {
+      isIn = element == area;
+      return !isIn;
+    });
+    return isIn;
   }
 
   /// The control that had the focus, then the next ones, then the previous ones.

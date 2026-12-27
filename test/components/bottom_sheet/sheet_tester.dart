@@ -1,7 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/text_entry.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_engine.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_frame.dart';
+import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/feedback/moments.dart';
+
+import '../../common/mono_tester.dart';
 
 /// The key of the full screen in a picture.
 const Key screenKey = ValueKey('screen');
@@ -9,8 +15,26 @@ const Key screenKey = ValueKey('screen');
 /// Puts [screenKey] around the pages, for `pumpMono`.
 Widget screen(BuildContext context, Widget? child) => RepaintBoundary(key: screenKey, child: child);
 
+/// The handle.
+final Finder handle = find.bySemanticsLabel('Resize the sheet');
+
+/// The names of the moments of the sheet, with their variants.
+List<String> namesOf(List<MonoMomentEvent> moments) => [
+  for (final event in moments)
+    if (event.source == 'bottom-sheet') [event.moment.name, ?event.variant].join(' '),
+];
+
 /// The functions of a test of a sheet.
 extension SheetTester on WidgetTester {
+  /// Shows [opener], opens its sheet, and waits for the end of the entrance. The result is the list of the later moments.
+  Future<List<MonoMomentEvent>> openSheet(Widget opener, {Around around = const Around()}) async {
+    final moments = await pumpMono(opener, around: around);
+    await tap(find.text('Open'));
+    await pumpAndSettle();
+    moments.clear();
+    return moments;
+  }
+
   /// The engine of the last sheet.
   SheetEngine get engine => widget<SheetFrame>(find.byType(SheetFrame).last).engine;
 
@@ -42,4 +66,140 @@ extension SheetTester on WidgetTester {
     if (ends) await finger.up(timeStamp: time + const Duration(milliseconds: 1));
     return finger;
   }
+}
+
+/// The height of the handle and the header with one line, for touch.
+const double headerHeight = 72;
+
+/// Rows of 50 px with the names Row 1, Row 2, and so on.
+class Rows extends StatelessWidget {
+  /// Makes [count] rows.
+  const Rows({super.key, this.count = 40, this.onPressed});
+
+  /// The number of rows.
+  final int count;
+
+  /// Called for a press on a row.
+  final ValueChanged<int>? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var i = 1; i <= count; i++)
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed == null ? null : () => onPressed!(i),
+          child: SizedBox(height: 50, child: Text('Row $i')),
+        ),
+    ],
+  );
+}
+
+/// A button that opens a sheet.
+class SheetOpener extends StatelessWidget {
+  /// Opens a sheet with [child].
+  const SheetOpener({
+    super.key,
+    this.title = 'Comments',
+    this.count,
+    this.child = const Rows(),
+    this.header,
+    this.footer,
+    this.scrolls = true,
+    this.initialSnap = MonoSheetSnap.half,
+    this.onSnapChanged,
+    this.initialFocusNode,
+    this.onResult,
+    this.label = 'Open',
+    this.focusNode,
+  });
+
+  /// The parameters of the sheet.
+  final String title;
+
+  /// The number of items.
+  final int? count;
+
+  /// The content.
+  final Widget child;
+
+  /// The part below the title.
+  final Widget? header;
+
+  /// The footer.
+  final Widget? footer;
+
+  /// See `showMonoSheet`.
+  final bool scrolls;
+
+  /// See `showMonoSheet`.
+  final MonoSheetSnap initialSnap;
+
+  /// See `showMonoSheet`.
+  final ValueChanged<MonoSheetSnap>? onSnapChanged;
+
+  /// See `showMonoSheet`.
+  final FocusNode? initialFocusNode;
+
+  /// Gets the result.
+  final ValueChanged<String?>? onResult;
+
+  /// The label of the button.
+  final String label;
+
+  /// The focus of the button.
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) => MonoButton(
+    focusNode: focusNode,
+    onPressed: () async {
+      final result = await showMonoSheet<String>(
+        context: context,
+        title: title,
+        count: count,
+        scrolls: scrolls,
+        initialSnap: initialSnap,
+        onSnapChanged: onSnapChanged,
+        initialFocusNode: initialFocusNode,
+        builder: (context) => child,
+        headerBuilder: header == null ? null : (context) => header!,
+        footerBuilder: footer == null ? null : (context) => footer!,
+      );
+      onResult?.call(result);
+    },
+    child: Text(label),
+  );
+}
+
+/// A text field with no frame.
+class SampleField extends StatefulWidget {
+  /// Makes a field.
+  const SampleField({super.key, this.focusNode, this.maxLines = 1});
+
+  /// The focus.
+  final FocusNode? focusNode;
+
+  /// The number of lines.
+  final int maxLines;
+
+  @override
+  State<SampleField> createState() => _SampleFieldState();
+}
+
+class _SampleFieldState extends State<SampleField> {
+  final TextEditingController _text = TextEditingController();
+  final FocusNode _node = FocusNode();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      TextEntry(controller: _text, focusNode: widget.focusNode ?? _node, maxLines: widget.maxLines);
 }

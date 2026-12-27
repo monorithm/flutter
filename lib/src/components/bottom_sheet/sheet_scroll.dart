@@ -16,7 +16,12 @@ class SheetScrollController extends ScrollController {
 
   @override
   ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
-      SheetScrollPosition(engine: engine, physics: physics, context: _NoDrag(context), oldPosition: oldPosition);
+      SheetScrollPosition(
+        engine: engine,
+        physics: physics,
+        context: _NoDrag(context, engine),
+        oldPosition: oldPosition,
+      );
 
   @override
   void attach(ScrollPosition position) {
@@ -84,6 +89,11 @@ class SheetScrollPosition extends ScrollPositionWithSingleContext implements She
   }
 
   @override
+  void sideChanged() {
+    if (hasContentDimensions) context.setCanDrag(canScroll);
+  }
+
+  @override
   void stopFling() {
     if (activity?.isScrolling ?? false) goIdle();
   }
@@ -94,13 +104,13 @@ class SheetScrollPosition extends ScrollPositionWithSingleContext implements She
   /// The content also stops at its top after a fling, and it does not move the sheet.
   @override
   double applyBoundaryConditions(double value) {
-    if (value < minScrollExtent) return value - math.min(pixels, minScrollExtent);
+    if (!engine.isSide && value < minScrollExtent) return value - math.min(pixels, minScrollExtent);
     return super.applyBoundaryConditions(value);
   }
 
   @override
   void didOverscrollBy(double value) {
-    if (value > 0) super.didOverscrollBy(value);
+    if (value > 0 || engine.isSide) super.didOverscrollBy(value);
   }
 
   @override
@@ -111,7 +121,8 @@ class SheetScrollPosition extends ScrollPositionWithSingleContext implements She
   /// When the space becomes smaller, for example above the keyboard, the last item stays in view.
   @override
   bool correctForNewDimensions(ScrollMetrics oldPosition, ScrollMetrics newPosition) {
-    final wasAtEnd = oldPosition.maxScrollExtent > 0 && oldPosition.pixels >= oldPosition.maxScrollExtent - 1;
+    // The old position has the pixels of the last layout, not of the last scroll.
+    final wasAtEnd = oldPosition.maxScrollExtent > 0 && pixels >= oldPosition.maxScrollExtent - 1;
     if (wasAtEnd && newPosition.viewportDimension < oldPosition.viewportDimension) {
       if ((pixels - newPosition.maxScrollExtent).abs() < 0.01) return true;
       correctPixels(newPosition.maxScrollExtent);
@@ -134,11 +145,12 @@ class _SheetScroll extends ScrollActivity {
   double get velocity => 0;
 }
 
-/// The place of the scroll view, with no drag.
+/// The place of the scroll view. In a bottom sheet it has no drag. In a side sheet, the content scrolls by itself.
 class _NoDrag implements ScrollContext {
-  _NoDrag(this.context);
+  _NoDrag(this.context, this.engine);
 
   final ScrollContext context;
+  final SheetEngine engine;
 
   // A new position takes the place of the old one only in the same context.
   @override
@@ -148,7 +160,7 @@ class _NoDrag implements ScrollContext {
   int get hashCode => context.hashCode;
 
   @override
-  void setCanDrag(bool value) => context.setCanDrag(false);
+  void setCanDrag(bool value) => context.setCanDrag(engine.isSide && value);
 
   @override
   BuildContext? get notificationContext => context.notificationContext;

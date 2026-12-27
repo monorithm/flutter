@@ -10,6 +10,9 @@ import 'sheet_snap.dart';
 
 /// The parts of a sheet that the frame puts in their places.
 enum SheetPart {
+  /// The area to drag at the two sides of the handle, at the top edge.
+  strip,
+
   /// The button that resizes the sheet, with its full target.
   handle,
 
@@ -108,6 +111,7 @@ class SheetFrame extends SlottedMultiChildRenderObjectWidget<SheetPart, RenderBo
     required this.surface,
     required this.radius,
     required this.lineColor,
+    this.strip,
     this.handle,
     this.header,
     required this.content,
@@ -144,6 +148,9 @@ class SheetFrame extends SlottedMultiChildRenderObjectWidget<SheetPart, RenderBo
   /// The color of the lines at the content.
   final Color lineColor;
 
+  /// See [SheetPart.strip].
+  final Widget? strip;
+
   /// See [SheetPart.handle].
   final Widget? handle;
 
@@ -161,6 +168,7 @@ class SheetFrame extends SlottedMultiChildRenderObjectWidget<SheetPart, RenderBo
 
   @override
   Widget? childForSlot(SheetPart slot) => switch (slot) {
+    SheetPart.strip => strip,
     SheetPart.handle => handle,
     SheetPart.header => header,
     SheetPart.content => content,
@@ -320,6 +328,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
     _at(SheetPart.header)?.layout(loose, parentUsesSize: true);
     _at(SheetPart.footer)?.layout(loose, parentUsesSize: true);
     final bar = _at(SheetPart.handle) == null ? 0.0 : _sizes.handleTop + _sizes.handleHeight;
+    _at(SheetPart.strip)?.layout(BoxConstraints.tightFor(width: _width, height: bar));
     _above = (_isSide ? _sizes.topSafe : bar) + _heightOf(SheetPart.header);
     final top = _isSide ? space.height : math.max(0.0, space.height - _sizes.topSafe - _sizes.gap);
     final free = math.max(0.0, top - _keyboard - _above - _footerSpace);
@@ -385,6 +394,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   }
 
   Offset _offsetOf(SheetPart part) => switch (part) {
+    SheetPart.strip => Offset(_left, _top),
     SheetPart.handle => Offset(
       _left + (_width - _at(part)!.size.width) / 2,
       _top + _sizes.handleTop + (_sizes.handleHeight - _at(part)!.size.height) / 2,
@@ -423,7 +433,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     if (_x <= 0) return false;
-    for (final part in [SheetPart.footer, SheetPart.handle, SheetPart.header, SheetPart.content]) {
+    for (final part in [SheetPart.footer, SheetPart.handle, SheetPart.strip, SheetPart.header, SheetPart.content]) {
       final child = _at(part);
       if (child == null || (part == SheetPart.content && !_view.contains(position))) continue;
       final isHit = result.addWithPaintOffset(
