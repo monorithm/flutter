@@ -47,7 +47,7 @@ class MonoDestination {
   /// False disables the destination. It stays in the focus order.
   final bool enabled;
 
-  /// The cause of the disabled state.
+  /// The cause of the disabled state, for a screen reader. Also show it on the screen near the navigation.
   final String? disabledReason;
 }
 
