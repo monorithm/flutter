@@ -35,6 +35,9 @@ abstract interface class SheetContent {
   /// Stops a fling.
   void stopFling();
 
+  /// The sheet became a side sheet or a bottom sheet.
+  void sideChanged();
+
   /// The finger goes away with [velocity] in logical pixels per second, positive to the end of the content.
   void letGo(double velocity);
 }
@@ -119,15 +122,18 @@ class SheetEngine extends ChangeNotifier {
   /// True at the highest snap point: here the content scrolls.
   bool get isFull => _points.isNotEmpty && _point.x >= _points.last.x - 0.5;
 
+  /// True for a side sheet: it has no drag, and its content scrolls by itself.
+  bool get isSide => _side;
+
   /// True while a finger moves the sheet or the content, or while the sheet moves.
   bool get isBusy => _motion != null || isDragged;
 
   /// True after a release that closes the sheet, until its exit ends or a touch stops it.
   bool get isClosing => _closing;
 
-  /// The part of the scrim that shows, from 0 to 1. It follows the sheet up to its lowest snap point.
+  /// The part of the scrim that shows, from 0 to 1. It follows the sheet up to its lowest snap point. A side sheet has none.
   double get scrim {
-    if (_points.isEmpty) return 0;
+    if (_side || _points.isEmpty) return 0;
     final low = _points.first.x;
     return (low <= 0 ? 1.0 : (_x / low).clamp(0.0, 1.0)) * _opacity;
   }
@@ -139,7 +145,10 @@ class SheetEngine extends ChangeNotifier {
     final before = rest;
     final turned = side != _side && _points.isNotEmpty;
     _points = points;
-    _side = side;
+    if (side != _side) {
+      _side = side;
+      content?.sideChanged();
+    }
     if (_left) return;
     if (_enters) {
       _enters = false;

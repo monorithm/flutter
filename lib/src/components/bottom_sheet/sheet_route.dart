@@ -5,6 +5,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/open_surfaces.dart';
+import '../../app/toast_layer.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/announcer.dart';
 import '../../base/follow_opener.dart';
@@ -418,8 +420,14 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
     controller!
       ..reverseDuration = engine.leave()
       ..value = 1;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _origin.restore());
+    // The user can have moved the focus from a side sheet to the page.
+    if (!_isSide || _hasFocus) WidgetsBinding.instance.addPostFrameCallback((_) => _origin.restore());
     return super.didPop(result);
+  }
+
+  bool get _hasFocus {
+    final context = _viewKey.currentContext;
+    return context == null || FocusScope.of(context, createDependency: false).hasFocus;
   }
 
   @override
@@ -439,6 +447,7 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   @override
   void dispose() {
     _isGone = true;
+    OpenSurfaces.instance.remove(this);
     WidgetsBinding.instance.removeObserver(_backGesture);
     _leaveSpace();
     engine.dispose();
@@ -453,6 +462,8 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
     } else {
       _space.release(this);
     }
+    // The page behind a modal sheet changes with no motion. The page next to a side sheet has its motion.
+    _isSide ? OpenSurfaces.instance.remove(this) : OpenSurfaces.instance.add(this);
   }
 
   void _leaveSpace() => _space.release(this);
@@ -471,9 +482,12 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
               if (isSide != _isSide) {
                 _isSide = isSide;
                 FocusScope.of(context, createDependency: false).traversalEdgeBehavior = traversalEdgeBehavior;
-                if (isActive) _keepSpace();
+                if (isActive) _outsideBuild(_keepSpace);
               }
-              return KeyedSubtree(key: _viewKey, child: viewBuilder(context, this));
+              return KeyedSubtree(
+                key: _viewKey,
+                child: ToastSpace(end: isSide ? _mono.size.sheetSideWidth : 0, child: viewBuilder(context, this)),
+              );
             },
           ),
         ),

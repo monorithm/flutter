@@ -93,6 +93,9 @@ class _SheetViewState extends State<SheetView> {
   double _keyboard = 0;
   double? _natural;
 
+  /// The height of the screen below the area of the sheet, for example of a tab bar.
+  double _below = 0;
+
   RenderSheetFrame? get _frame => _frameKey.currentContext?.findRenderObject() as RenderSheetFrame?;
 
   @override
@@ -230,6 +233,14 @@ class _SheetViewState extends State<SheetView> {
     return false;
   }
 
+  void _measureBelow() {
+    final box = mounted ? _frame : null;
+    if (box == null || !box.attached || !box.hasSize) return;
+    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    final below = math.max(0.0, MediaQuery.sizeOf(context).height - bottom);
+    if ((below - _below).abs() > 0.5) setState(() => _below = below);
+  }
+
   Widget _handle(BuildContext context) {
     final mono = context.mono;
     final size = mono.size;
@@ -270,8 +281,9 @@ class _SheetViewState extends State<SheetView> {
     final mono = context.mono;
     final geometry = BottomSheetGeometry(mono);
     final media = MediaQuery.of(context);
-    final keyboard = media.viewInsets.bottom;
-    final safe = keyboard > 0 ? 0.0 : media.padding.bottom;
+    if (widget.isPersistent) WidgetsBinding.instance.addPostFrameCallback((_) => _measureBelow());
+    final keyboard = math.max(0.0, media.viewInsets.bottom - _below);
+    final safe = media.viewInsets.bottom > 0 ? 0.0 : math.max(0.0, media.padding.bottom - _below);
     final hasFooter = widget.footer != null;
     final side = mono.space.x4;
     final bottomPadding = EdgeInsetsDirectional.only(bottom: hasFooter ? 0 : safe);
@@ -317,7 +329,7 @@ class _SheetViewState extends State<SheetView> {
     }
 
     // With too little space above the keyboard, the content keeps it. A field in the footer stays above the keyboard.
-    final footerStays = _footerHasFocus || media.size.height - keyboard >= _leastForFooter;
+    final footerStays = _footerHasFocus || media.size.height - media.viewInsets.bottom >= _leastForFooter;
     final frame = SheetFrame(
       key: _frameKey,
       engine: widget.engine,
@@ -341,35 +353,63 @@ class _SheetViewState extends State<SheetView> {
       surface: BoxDecoration(color: mono.color.raised, boxShadow: mono.shadow.overlay),
       radius: mono.radius.xl,
       lineColor: mono.color.lineSubtle,
-      handle: widget.isSide ? null : _DragArea(view: this, child: _handle(context)),
+      strip: widget.isSide ? null : _DragArea(view: this, child: const SizedBox.expand()),
+      handle: widget.isSide
+          ? null
+          : _Ordered(
+              1,
+              child: _DragArea(view: this, child: _handle(context)),
+            ),
       header: widget.header == null
           ? null
-          : _DragArea(
-              view: this,
-              child: RepaintBoundary(child: widget.header),
+          : _Ordered(
+              2,
+              child: _DragArea(
+                view: this,
+                child: RepaintBoundary(child: widget.header),
+              ),
             ),
-      content: _DragArea(
-        view: this,
-        isContent: true,
-        child: Semantics(
-          onScrollUp: () => _readerScroll(toEnd: true),
-          onScrollDown: () => _readerScroll(toEnd: false),
-          child: RepaintBoundary(child: content),
+      content: _Ordered(
+        3,
+        child: _DragArea(
+          view: this,
+          isContent: true,
+          child: Semantics(
+            onScrollUp: () => _readerScroll(toEnd: true),
+            onScrollDown: () => _readerScroll(toEnd: false),
+            child: RepaintBoundary(child: content),
+          ),
         ),
       ),
-      footer: footer == null ? null : RepaintBoundary(child: footer),
+      footer: footer == null ? null : _Ordered(4, child: RepaintBoundary(child: footer)),
     );
     return Listener(
       onPointerSignal: _onSignal,
       child: DefaultTextStyle(
         style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
-        child: frame,
+        child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: frame),
       ),
     );
   }
 
   /// The height above the keyboard that the footer needs, as for the actions of a form.
   static const double _leastForFooter = 320;
+}
+
+/// A part of the sheet with its place in the order of the focus and of a screen reader. The handle is first.
+class _Ordered extends StatelessWidget {
+  const _Ordered(this.place, {required this.child});
+
+  final double place;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FocusTraversalOrder(
+    order: NumericFocusOrder(place),
+    child: FocusTraversalGroup(
+      child: Semantics(container: true, explicitChildNodes: true, sortKey: OrdinalSortKey(place), child: child),
+    ),
+  );
 }
 
 /// A part of the sheet that the user drags.
