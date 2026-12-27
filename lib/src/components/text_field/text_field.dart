@@ -481,6 +481,9 @@ class MonoMoneyField extends StatelessWidget {
 
   /// The amount from the app in the minor unit. Null: the field keeps its own amount. A change from an amount to null empties
   /// the field.
+  ///
+  /// The field has no controller. To set or to empty it, keep the amount of [onChanged] in the state of the app, give it here,
+  /// and change it to a new amount or to null.
   final int? value;
 
   /// The amount at the start and after a reset of the form.

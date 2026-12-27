@@ -31,7 +31,10 @@ class MonoPageHead extends StatelessWidget {
   /// One line of text: what the page shows.
   final String? text;
 
-  /// The actions of the page, for example a period and Export.
+  /// The actions of the page: buttons and menus, for example Export, or a `MonoChip.menu` with the period.
+  ///
+  /// A field with a label, for example a `MonoDateRangePicker`, goes below the head: it takes the full width, and its label is
+  /// above it.
   final List<Widget> actions;
 
   /// The level of the title. Use 2 when the main heading is in a different part of the content.
