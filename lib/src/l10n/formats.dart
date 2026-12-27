@@ -135,6 +135,8 @@ abstract class MonoFormats {
   String time(DateTime date);
 
   /// The date and the time in one text: 7 Oct 2026, 15:05.
+  ///
+  /// It must contain the text of [date] in the same style: a component leaves out the year with a replacement of this part.
   String dateTime(DateTime date, {MonoDateStyle style = MonoDateStyle.medium});
 
   /// The time of a media item: 0:14, 12:03, 1:02:03. It rounds down. A negative time is 0:00.

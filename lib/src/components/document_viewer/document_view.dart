@@ -11,6 +11,7 @@ import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/spinner.dart';
 import '../../base/text_style.dart';
+import '../../base/written_text.dart';
 import '../../base/zoom.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
@@ -183,7 +184,7 @@ class _DocumentViewState extends State<DocumentView> {
     if (event is KeyUpEvent || area == null) return KeyEventResult.ignored;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
     // A field in a rendered page keeps its keys.
-    if (primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null) return KeyEventResult.ignored;
+    if (WrittenText.focused != null) return KeyEventResult.ignored;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.pageDown || LogicalKeyboardKey.pageUp:
         final to = area.turn(event.logicalKey == LogicalKeyboardKey.pageDown ? 1 : -1);
