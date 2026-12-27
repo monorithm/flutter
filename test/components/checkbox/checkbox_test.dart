@@ -435,4 +435,10 @@ void main() {
   test('checkbox/mixed: a parent with no value of the app gives an assertion', () {
     expect(() => MonoCheckbox(label: 'All files', mixed: [true].first), throwsAssertionError);
   });
+
+  test('checkbox/name: an empty label gives an assertion with a clear text', () {
+    final isNameless = throwsA(isA<AssertionError>().having((error) => '${error.message}', 'text', contains('label')));
+    const empty = String.fromEnvironment('nothing');
+    expect(() => MonoCheckbox(label: empty.trim()), isNameless);
+  });
 }
