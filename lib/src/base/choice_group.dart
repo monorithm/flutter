@@ -15,7 +15,7 @@ import 'text_style.dart';
 ///
 /// A screen reader gets a radio group with the name, and with the error or the help text as its description. Each option is
 /// a [RovingItem] with a `Pressable`.
-class ChoiceGroup extends StatelessWidget {
+class ChoiceGroup extends StatefulWidget {
   /// Puts [label] above [child] and the message below it.
   const ChoiceGroup({
     super.key,
@@ -64,7 +64,7 @@ class ChoiceGroup extends StatelessWidget {
   /// The gap between the options and the message.
   final double messageGap;
 
-  /// The node of the group. It never has the focus itself, see [focusTabStop].
+  /// The node of the group. When it gets the focus, the focus goes to the Tab stop, see [focusTabStop].
   final FocusNode focusNode;
 
   /// Tells when the focus goes into the group and out of it.
@@ -77,7 +77,64 @@ class ChoiceGroup extends StatelessWidget {
   static void focusTabStop(FocusNode node) => node.traversalDescendants.firstOrNull?.requestFocus();
 
   @override
+  State<ChoiceGroup> createState() => _ChoiceGroupState();
+}
+
+class _ChoiceGroupState extends State<ChoiceGroup> {
+  bool _hasFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(ChoiceGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode == widget.focusNode) return;
+    oldWidget.focusNode.removeListener(_onFocus);
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  // The app gave the focus to the group. When an option had it before, the Tab stop is correct only after the next build.
+  void _onFocus() {
+    if (!widget.focusNode.hasPrimaryFocus) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted && widget.focusNode.hasPrimaryFocus) ChoiceGroup.focusTabStop(widget.focusNode);
+      })
+      ..ensureVisualUpdate();
+  }
+
+  // The node also tells a move between the group and its option.
+  void _onFocusChange(bool hasFocus) {
+    if (hasFocus == _hasFocus) return;
+    _hasFocus = hasFocus;
+    widget.onFocusChange?.call(hasFocus);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final ChoiceGroup(
+      :label,
+      :optional,
+      :isRequired,
+      :help,
+      :error,
+      :disabledReason,
+      :enabled,
+      :labelGap,
+      :messageGap,
+      :focusNode,
+      :child,
+    ) = widget;
     final mono = context.mono;
     final spoken = spokenField(
       context,
@@ -97,10 +154,9 @@ class ChoiceGroup extends StatelessWidget {
       hint: spoken.hint,
       child: Focus(
         focusNode: focusNode,
-        canRequestFocus: false,
         skipTraversal: true,
         includeSemantics: false,
-        onFocusChange: onFocusChange,
+        onFocusChange: _onFocusChange,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -129,7 +185,7 @@ class ChoiceGroup extends StatelessWidget {
                 ),
               ),
             ),
-            RovingGroup(homeAndEnd: false, visitsDisabled: !enabled, child: child),
+            RovingGroup(homeAndEnd: false, visitsDisabled: !enabled, remembersLast: false, child: child),
             if (hasMessage)
               Padding(
                 padding: EdgeInsets.only(top: messageGap),
@@ -141,7 +197,7 @@ class ChoiceGroup extends StatelessWidget {
     );
   }
 
-  String _optional(BuildContext context) => optionalLabel ?? MonoLocalizations.of(context).commonOptional;
+  String _optional(BuildContext context) => widget.optionalLabel ?? MonoLocalizations.of(context).commonOptional;
 }
 
 /// The flag `selected` of an option for a screen reader: iOS and macOS read it in place of `checked`. The other platforms get

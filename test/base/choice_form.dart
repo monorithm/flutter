@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
@@ -109,4 +110,19 @@ void errorWaitsTest(String id, Widget Function(String? error) build) {
       expect(errors, hasLength(1));
     }
   });
+}
+
+/// True when the character [first] is at the left of the character [second] of the text [text].
+bool isBefore(WidgetTester tester, String text, String first, String second, {int at = 0}) {
+  final paragraph = tester.renderObjectList<RenderParagraph>(find.text(text, findRichText: true)).elementAt(at);
+  double left(String part) {
+    final index = text.indexOf(part);
+    return paragraph
+        .getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1))
+        .first
+        .toRect()
+        .left;
+  }
+
+  return left(first) < left(second);
 }

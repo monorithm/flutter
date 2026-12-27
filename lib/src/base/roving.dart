@@ -19,6 +19,7 @@ class RovingGroup extends StatefulWidget {
     this.homeAndEnd = true,
     this.visitsDisabled = false,
     this.returnsToSelected = false,
+    this.remembersLast = true,
     this.scrollsIntoView = true,
     this.movesByKey = true,
     required this.child,
@@ -38,6 +39,9 @@ class RovingGroup extends StatefulWidget {
 
   /// True: when the item with the focus goes away, the selected item gets the focus, not the nearest one.
   final bool returnsToSelected;
+
+  /// False: with no selected item, the first item is the Tab stop, not the item that had the focus last.
+  final bool remembersLast;
 
   /// True scrolls to the item that a key reached. False: the component scrolls by itself.
   final bool scrollsIntoView;
@@ -133,7 +137,7 @@ class RovingGroupState extends State<RovingGroup> {
     if (_current case final current? when _canVisit(current)) return current;
     final items = _order.where(_items.contains);
     return items.where(_isSelected).firstOrNull ??
-        items.where((item) => item == _last && _canVisit(item)).firstOrNull ??
+        items.where((item) => widget.remembersLast && item == _last && _canVisit(item)).firstOrNull ??
         items.where(_canVisit).firstOrNull;
   }
 
