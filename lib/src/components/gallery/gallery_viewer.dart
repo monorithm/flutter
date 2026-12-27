@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
 import '../../base/drag.dart';
+import '../../base/group_name.dart';
 import '../../base/image_states.dart';
 import '../../base/last_input.dart';
 import '../../base/modal_surface.dart';
@@ -426,8 +427,8 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
         container: true,
         explicitChildNodes: true,
         role: SemanticsRole.list,
-        focusable: true,
-        focused: isFocused,
+        focusable: isFocused || !stopsAtGroups,
+        focused: isFocused || !stopsAtGroups ? isFocused : null,
         value: model.count > 1 && (isFocused || model.photos[model.index].alt != null)
             ? model.positionOf(context, model.index)
             : null,
