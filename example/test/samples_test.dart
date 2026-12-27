@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_gallery/gallery.dart';
@@ -70,6 +71,19 @@ void main() {
     final one = find.ancestor(of: find.text('Loading: one card'), matching: find.byType(GallerySection));
     expect(find.descendant(of: one, matching: find.text('Loading')), findsOneWidget);
   });
+
+  for (final width in [390.0, 1280.0]) {
+    testWidgets('App bar: the header shows its full breadcrumb in a window of ${width.round()} px', (tester) async {
+      await _open(tester, 'App bar', width: width);
+      final path = find.byType(MonoBreadcrumb);
+      expect(path, findsOneWidget);
+      for (final name in ['Sales', 'Overview']) {
+        final text = tester.renderObject<RenderParagraph>(find.descendant(of: path, matching: find.text(name)));
+        expect(text.didExceedMaxLines, isFalse, reason: name);
+        expect(text.size.width, greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity) - 0.5), reason: name);
+      }
+    });
+  }
 }
 
 const _fields = [
