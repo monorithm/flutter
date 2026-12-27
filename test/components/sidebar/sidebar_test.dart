@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/destination.dart';
+import 'package:monorithm_ui/src/base/destination_control.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/badge/badge.dart';
@@ -66,6 +67,11 @@ void main() {
       onSelected: onSelected ?? (_) {},
       onReselected: onReselected,
     ),
+  );
+
+  MonoDestinationGroup some(String? label, List<String> names) => MonoDestinationGroup(
+    label: label,
+    destinations: [for (final name in names) MonoDestination(label: name, icon: const MonoIcon(MonoIcons.box))],
   );
 
   Finder item(String label) => find.byWidgetPredicate((w) => w is SidebarItem && w.destination.label == label);
@@ -314,6 +320,116 @@ void main() {
     expect(ring(tester, 'Messages'), isTrue);
   });
 
+  testWidgets('sidebar/groups: groups with the same label, with no label, and with no destination', (tester) async {
+    for (final groups in [
+      [
+        some('Shop', ['A', 'B']),
+        some('Shop', ['C']),
+      ],
+      [
+        some(null, ['Orders', 'B']),
+        some('Orders', ['C']),
+      ],
+      [
+        some('Shop', ['A']),
+        some(null, []),
+        some(null, []),
+      ],
+    ]) {
+      await tester.pumpMono(bar(groups: groups), around: _computer);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  for (final (change, before, after) in [
+    (
+      'the first destination of its group goes away',
+      [
+        some(null, ['A', 'B', 'C']),
+        some('Page', ['D']),
+      ],
+      [
+        some(null, ['B', 'C']),
+        some('Page', ['D']),
+      ],
+    ),
+    (
+      'its group gets a different label',
+      [
+        some('Sell', ['A', 'B']),
+        some('Page', ['D']),
+      ],
+      [
+        some('Shop', ['A', 'B']),
+        some('Page', ['D']),
+      ],
+    ),
+    (
+      'a group comes before its group',
+      [
+        some('Sell', ['A', 'B']),
+        some('Page', ['D']),
+      ],
+      [
+        some('New', ['E']),
+        some('Sell', ['A', 'B']),
+        some('Page', ['D']),
+      ],
+    ),
+    (
+      'it goes to the next group',
+      [
+        some('Sell', ['A', 'B']),
+        some('Page', ['D']),
+      ],
+      [
+        some('Sell', ['A']),
+        some('Page', ['B', 'D']),
+      ],
+    ),
+    (
+      'it goes to the group before',
+      [
+        some('Sell', ['A']),
+        some('Page', ['B', 'D']),
+      ],
+      [
+        some('Sell', ['A', 'B']),
+        some('Page', ['D']),
+      ],
+    ),
+  ]) {
+    for (final inShell in [false, true]) {
+      testWidgets('sidebar/focus-stays: $change${inShell ? ', in an app shell' : ''}', (tester) async {
+        final nodes = <String, FocusNode>{};
+        addTearDown(() {
+          for (final node in nodes.values) {
+            node.dispose();
+          }
+        });
+        Widget show(List<MonoDestinationGroup> groups) {
+          final all = [for (final group in groups) ...group.destinations];
+          final side = bar(groups: groups, current: all.indexWhere((destination) => destination.label == 'D'));
+          return inShell
+              ? DestinationNodes(
+                  nodeOf: (id) => nodes[id] ??= FocusNode(debugLabel: id),
+                  child: side,
+                )
+              : side;
+        }
+
+        await tester.pumpMono(show(before), around: _computer);
+        await tester.tab(times: 2);
+        expect(ring(tester, 'B'), isTrue);
+        await tester.pumpMono(show(after), around: _computer);
+        expect(ring(tester, 'B'), isTrue);
+        // The focus goes on from there.
+        await tester.tab();
+        expect(ring(tester, 'B'), isFalse);
+      });
+    }
+  }
+
   testWidgets('sidebar/focus-stays: a destination with an id keeps the focus when its label changes', (tester) async {
     Widget show(String label) => bar(
       groups: [
@@ -426,6 +542,32 @@ void main() {
     await tester.pumpAndSettle();
     final last = tester.getRect(item('The public page of the account'));
     expect(tester.getRect(find.byKey(const Key('footer'))).top - last.bottom, 12);
+  });
+
+  testWidgets('the footer can measure its space, and it can come later', (tester) async {
+    double? width;
+    final footer = LayoutBuilder(
+      builder: (context, constraints) {
+        width = constraints.maxWidth;
+        return const SizedBox(key: Key('footer'), height: 40);
+      },
+    );
+    await tester.pumpMono(bar(), around: _computer);
+    await tester.tab(times: 2);
+    for (final (height, from) in [(600.0, 'the bottom edge'), (200.0, 'the destinations')]) {
+      await tester.pumpMono(
+        bar(footer: footer, height: height),
+        around: _computer,
+      );
+      expect(tester.takeException(), isNull);
+      expect(width, 240 - 1 - 2 * 16);
+      await tester.drag(find.byType(MonoSidebar), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      final place = tester.getRect(find.byKey(const Key('footer')));
+      if (height == 600) expect(tester.getRect(find.byType(MonoSidebar)).bottom - place.bottom, 12, reason: from);
+      if (height == 200) expect(place.top - tester.getRect(item(own[1].label)).bottom, 12, reason: from);
+      expect(ring(tester, 'Orders'), isTrue, reason: 'The focus stays');
+    }
   });
 
   testWidgets('the bar stays out of the safe areas', (tester) async {

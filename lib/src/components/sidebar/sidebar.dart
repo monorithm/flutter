@@ -33,7 +33,7 @@ import 'sidebar_item.dart';
 ///   ],
 /// )
 /// ```
-class MonoSidebar extends StatelessWidget {
+class MonoSidebar extends StatefulWidget {
   /// Makes the bar. Give it a height, for example the one of the window.
   const MonoSidebar({
     super.key,
@@ -70,43 +70,72 @@ class MonoSidebar extends StatelessWidget {
   final Widget? footer;
 
   @override
+  State<MonoSidebar> createState() => _MonoSidebarState();
+}
+
+class _MonoSidebarState extends State<MonoSidebar> {
+  /// The keys of the destinations, by their ids. Thus a destination that goes to a different group keeps the focus.
+  final Map<String, GlobalKey> _keys = {};
+
+  List<MonoDestination> get _destinations => [for (final group in widget.groups) ...group.destinations];
+
+  @override
+  void didUpdateWidget(MonoSidebar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final ids = {for (final destination in _destinations) destination.id};
+    _keys.removeWhere((id, _) => !ids.contains(id));
+  }
+
+  @override
   Widget build(BuildContext context) {
-    assert(hasDifferentIds('MonoSidebar', [for (final group in groups) ...group.destinations]));
+    assert(hasDifferentIds('MonoSidebar', _destinations));
     final mono = context.mono;
     final geometry = SidebarGeometry(mono);
+    // A release build has no assertion, and one key at two places stops the app. The second destination then has no key.
+    final used = <String>{};
     var index = 0;
     final parts = <Widget>[
-      for (final (place, group) in groups.indexed) ...[
+      for (final (place, group) in widget.groups.indexed) ...[
         if (place > 0) SizedBox(height: geometry.groupGap),
+        // Two groups can have the same label, and a label can change.
         _Group(
-          key: ValueKey(group.label ?? group.destinations.firstOrNull?.label),
+          key: ValueKey(place),
           label: group.label,
-          children: [for (final destination in group.destinations) _item(destination, index++)],
+          children: [
+            for (final destination in group.destinations)
+              _item(destination, index++, key: used.add(destination.id) ? _keys[destination.id] ??= GlobalKey() : null),
+          ],
         ),
       ],
     ];
     return NavigationSide(
-      label: label,
+      label: widget.label,
       // A long word stays on one line, also with a larger text.
       width: math.max(mono.size.sidebar, barScalerOf(context).scale(geometry.widthText)),
       line: geometry.line,
       padding: EdgeInsets.symmetric(horizontal: geometry.paddingInline, vertical: geometry.paddingBlock),
-      footer: footer == null
+      footer: widget.footer == null
           ? null
           : Padding(
               padding: EdgeInsetsDirectional.only(top: geometry.groupGap),
-              child: footer,
+              child: widget.footer,
             ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: parts),
     );
   }
 
-  Widget _item(MonoDestination destination, int index) => SidebarItem(
-    key: ValueKey(destination.id),
-    destination: destination,
-    current: index == currentIndex,
-    maxCount: maxCount,
-    onPressed: () => index == currentIndex ? (onReselected ?? onSelected)(index) : onSelected(index),
+  Widget _item(MonoDestination destination, int index, {required Key? key}) => Semantics(
+    key: key,
+    role: SemanticsRole.listItem,
+    container: true,
+    explicitChildNodes: true,
+    child: SidebarItem(
+      destination: destination,
+      current: index == widget.currentIndex,
+      maxCount: widget.maxCount,
+      onPressed: () =>
+          index == widget.currentIndex ? (widget.onReselected ?? widget.onSelected)(index) : widget.onSelected(index),
+    ),
   );
 }
 
@@ -148,14 +177,7 @@ class _Group extends StatelessWidget {
                 ),
               ),
             ),
-          for (final child in children)
-            Semantics(
-              key: child.key,
-              role: SemanticsRole.listItem,
-              container: true,
-              explicitChildNodes: true,
-              child: child,
-            ),
+          ...children,
         ],
       ),
     );
