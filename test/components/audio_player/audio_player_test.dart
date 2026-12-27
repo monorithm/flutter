@@ -212,8 +212,37 @@ void main() {
       await tester.tapAt(at(tester, 0.25));
       await tester.next();
       expect(player.sound.calls, ['seek 0:00:25.000000']);
+      expect(hasFocus(tester, wave), isFalse);
+      await tester.tapAt(at(tester, 0.5), kind: PointerDeviceKind.mouse);
+      await tester.next();
+      expect(player.sound.calls.last, 'seek 0:00:50.000000');
       expect(hasFocus(tester, wave), isTrue);
       expect(tester.widget<FocusRing>(find.descendant(of: wave, matching: find.byType(FocusRing))).show, isFalse);
+    });
+
+    testWidgets('audio-player/seek: a finger on the waveform keeps the focus of a field, and its keyboard', (
+      tester,
+    ) async {
+      final player = AudioItem();
+      await tester.pumpMono(
+        Column(
+          children: [
+            player(),
+            const MonoTextField(label: 'Message'),
+          ],
+        ),
+      );
+      await tester.touch(find.byType(EditableText));
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.touch(play);
+      await tester.touch(wave);
+      await tester.dragFrom(at(tester, 0.2), const Offset(60, 0));
+      await tester.next();
+      expect(player.sound.count('seek'), 2);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.dragFrom(at(tester, 0.2), const Offset(60, 0), kind: PointerDeviceKind.mouse);
+      await tester.next();
+      expect(hasFocus(tester, wave), isTrue);
     });
 
     testWidgets('audio-player/seek: a drag shows the time, and it moves at the release', (tester) async {
@@ -340,7 +369,7 @@ void main() {
       final isLtr = direction == TextDirection.ltr;
       expect(tester.getCenter(play).dx < tester.getCenter(wave).dx, isLtr);
       expect(tester.getCenter(wave).dx < tester.getCenter(speed()).dx, isLtr);
-      await tester.tapAt(at(tester, 0.2));
+      await tester.tapAt(at(tester, 0.2), kind: PointerDeviceKind.mouse);
       await tester.next();
       expect(player.sound.calls, ['seek 0:00:20.000000']);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);

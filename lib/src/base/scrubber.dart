@@ -120,6 +120,12 @@ class _ScrubberState extends State<Scrubber> with FocusRingState<Scrubber> {
     widget.onScrub(_dragged);
   }
 
+  /// After a press with a mouse, the keys operate at this time. A finger does not move the focus, thus the on-screen keyboard of
+  /// a text field stays open.
+  void _takeFocus(PointerDeviceKind? kind) {
+    if ((kind ?? PointerDeviceKind.touch) != PointerDeviceKind.touch) widget.focusNode.requestFocus();
+  }
+
   void _onDragEnd(DragEndDetails details) {
     final to = _dragged;
     if (to == null) return;
@@ -140,8 +146,7 @@ class _ScrubberState extends State<Scrubber> with FocusRingState<Scrubber> {
         drag
           ..onDown = ((details) => _downAt = details.localPosition)
           ..onStart = (details) {
-            // The keys then operate at this time.
-            widget.focusNode.requestFocus();
+            _takeFocus(details.kind);
             _follow(details.localPosition);
           }
           ..onUpdate = (details) {
@@ -152,9 +157,9 @@ class _ScrubberState extends State<Scrubber> with FocusRingState<Scrubber> {
     ),
     TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
       () => TapGestureRecognizer(debugOwner: this),
-      (tap) => tap.onTapUp = (_) {
+      (tap) => tap.onTapUp = (details) {
         if (!_isControl) return;
-        widget.focusNode.requestFocus();
+        _takeFocus(details.kind);
         _seek(_timeAt(_downAt));
       },
     ),
