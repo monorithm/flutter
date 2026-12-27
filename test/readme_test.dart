@@ -61,6 +61,14 @@ Widget lightPart(Widget part) => MonoTheme(
   child: MonoTheme(density: MonoDensity.touch, child: part),
 );
 
+Widget feedbackApp({
+  required bool haptics,
+  required MonoSoundLevel sound,
+  MonoSoundPlayer? player,
+  required Widget home,
+}) =>
+    MonoApp(haptics: haptics, sound: sound, soundPlayer: player, onMoment: (event) => debugPrint('$event'), home: home);
+
 /// The code with no imports, no `main`, no space, and no comma at the end of a list.
 String _plain(String code) => code
     .replaceAll(RegExp(r"^import '.*';$", multiLine: true), '')
@@ -73,7 +81,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(3));
+    expect(examples, hasLength(4));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }
@@ -110,6 +118,28 @@ void main() {
       ),
     );
     expect([words.commonClose, words.comboboxCount('2', 2), words.commonBack], ['Schliessen', '2 Ergebnisse', 'Back']);
+  });
+
+  testWidgets('an app with the haptics off and a sound player gets each moment', (tester) async {
+    final lines = <String?>[];
+    final before = debugPrint;
+    debugPrint = (text, {wrapWidth}) => lines.add(text);
+    try {
+      await tester.pumpWidget(
+        feedbackApp(
+          haptics: false,
+          sound: MonoSoundLevel.alerts,
+          home: Center(
+            child: MonoSwitch(label: 'Wi-Fi', value: false, onChanged: (_) {}),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(MonoSwitch));
+      await tester.pumpAndSettle();
+    } finally {
+      debugPrint = before;
+    }
+    expect(lines, contains('switch toggle on'));
   });
 
   testWidgets('a part of an app has its own theme', (tester) async {

@@ -125,6 +125,30 @@ Widget buildApp(Widget home) => MonoApp(
 
 The numbers, the dates, and the amounts of money have the format of the locale. For a different format, extend `MonoIntlFormats` and put a `MonoFormatsScope` above the app.
 
+## Turn on the haptics and the sounds
+
+A component tells the app each of its moments, for example a new state of a switch, or an error. `MonoApp` then starts the haptic and the sound that the design gives to this moment:
+
+```dart
+MonoApp(
+  haptics: haptics,
+  sound: sound,
+  soundPlayer: player,
+  onMoment: (event) => debugPrint('$event'),
+  home: home,
+)
+```
+
+| Parameter | Effect |
+| --- | --- |
+| `haptics` | The haptics of a phone and of a tablet. They are on when the app gives no value. `false` is the choice of a user for no haptics |
+| `soundPlayer` | The player of the short sounds. The package makes the sounds, but it cannot play them. Thus the app gives a `MonoSoundPlayer`, which uses the audio package of the app. With no player, there is no sound |
+| `sound` | The sounds that the user wants: `MonoSoundLevel.off`, `alerts` (the results, the calls, and the new notifications), or `all` (also the short sounds of the controls). An app that gives no value has `alerts` |
+| `isRecording` | `true` while the app records or has a call. Then no haptic and no sound starts |
+| `onMoment` | Gets each moment, for example to count it. The haptics and the sounds do not need it |
+
+`MonoRoot` has the same parameters. The settings of the device always win: an app cannot start a haptic that the user turned off in the system.
+
 ## Prepare Android for the back gesture
 
 On Android, the page follows the finger during the back gesture. On Android 13, 14, and 15, the system does this only for an app that asks for it. Add this line to the element `application` in `android/app/src/main/AndroidManifest.xml`:
