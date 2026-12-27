@@ -333,6 +333,14 @@ void main() {
     }
   });
 
+  testWidgets('icon-button/name: an empty label tells the developer', (tester) async {
+    await tester.pumpMono(
+      MonoIconButton(label: ' ', onPressed: () {}, icon: const MonoIcon(MonoIcons.search)),
+      settle: false,
+    );
+    expect('${tester.takeException()}', contains('needs a label'));
+  });
+
   testWidgets('a button that shows and hides a part tells its state', (tester) async {
     for (final expanded in [true, false]) {
       await tester.pumpMono(
