@@ -7,6 +7,7 @@ import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/steps/steps.dart';
 import 'package:monorithm_ui/src/components/steps/steps_row.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/tokens/geometry.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -276,21 +277,34 @@ void main() {
     'five': (context) => steps(five, current: 4),
   });
 
-  testWidgets('steps/style: the number stays in the middle of its mark with the line height of the user', (
-    tester,
-  ) async {
-    tester.useTextOptions();
-    await tester.pumpMono(
-      steps(three, current: 0, width: 300),
-      around: const Around(size: Windows.narrow, textSize: 2),
-    );
-    for (final (index, number) in ['1', '2', '3'].indexed) {
-      final text = tester.renderObject<RenderParagraph>(find.text(number));
-      expect(text.size.height, greaterThanOrEqualTo(text.textSize.height), reason: number);
-      final gap = tester.getCenter(find.text(number)) - tester.getCenter(mark(index));
-      expect(gap.distance, lessThan(0.6), reason: number);
-    }
-  });
+  testWidgets(
+    'steps/style: the digits are in the middle of the mark, and the check is smaller than the mark, also with the '
+    'text options of the user',
+    (tester) async {
+      for (final hasOptions in [false, true]) {
+        if (hasOptions) tester.useTextOptions();
+        await tester.pumpMono(
+          steps(three, current: 1, width: 300),
+          around: Around(size: Windows.narrow, textSize: hasOptions ? 2 : 1),
+        );
+        for (final (index, number) in ['2', '3'].indexed) {
+          final text = tester.renderObject<RenderParagraph>(find.text(number));
+          expect(text.size.height, greaterThanOrEqualTo(text.textSize.height), reason: number);
+          // The box of the text can be larger than the digits, thus the digits count.
+          final digits = text.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 1)).single.toRect();
+          final gap = text.localToGlobal(digits.center) - tester.getCenter(mark(index + 1));
+          // The letter space of the user is after the digit.
+          expect(gap.distance, lessThan(hasOptions ? 1.1 : 0.6), reason: '$number, options: $hasOptions');
+        }
+        final check = find.descendant(
+          of: mark(0),
+          matching: find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter != null),
+        );
+        expect(tester.getSize(check), Size.square(const StepsGeometry(MonoTokens()).checkSize));
+        expect((tester.getCenter(check) - tester.getCenter(mark(0))).distance, lessThan(0.6));
+      }
+    },
+  );
 
   testWidgets('steps/narrow: a scaler that is not linear, as on Android, cuts no label', (tester) async {
     for (var width = 560.0; width <= 1300; width += 40) {
