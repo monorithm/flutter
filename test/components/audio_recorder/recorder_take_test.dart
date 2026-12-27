@@ -292,6 +292,22 @@ void main() {
       expect(app.events, ['error denied']);
     });
 
+    testWidgets('after a start that failed, the library removes what is there', (tester) async {
+      for (final (problem, calls) in [
+        (StateError('No space'), ['start', 'cancel']),
+        // The library did not start. A cancel can remove the file of the recording before this one.
+        (const MonoAudioRecorderException(MonoAudioRecorderProblem.denied), ['start']),
+      ]) {
+        app = RecorderApp();
+        app.device.problem = problem;
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(app(form: _toggle));
+        await tester.start();
+        expect(app.events, [startsWith('error')]);
+        expect(app.device.calls, calls);
+      }
+    });
+
     testWidgets('after a start that never answers, a new device starts', (tester) async {
       app.device.answer = Completer();
       await tester.pumpMono(app());
