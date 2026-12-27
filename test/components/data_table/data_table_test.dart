@@ -29,6 +29,7 @@ import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/app/mono_page_route.dart';
 import 'package:monorithm_ui/src/theme/mono_theme.dart';
+import 'package:monorithm_ui/src/tokens/geometry.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -2223,6 +2224,58 @@ void main() {
       // With no space for it, the buttons go to a second line.
       await tester.pumpMono(_inPage(_table(selectable: true)), around: const Around(size: Size(320, 700), textSize: 2));
       expect(tester.getRect(_button('Select')).top, greaterThan(tester.getRect(find.byType(TableSearch)).bottom));
+    });
+
+    testWidgets('data-table/list: with no search, the controls of the toolbar are at the end side of the bar', (
+      tester,
+    ) async {
+      // The place of the letters of a text on the screen.
+      Rect letters(String text) {
+        final box = tester.renderObject<RenderParagraph>(find.text(text));
+        final rects = [
+          for (final part in box.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length)))
+            part.toRect(),
+        ];
+        return rects.reduce((a, b) => a.expandToInclude(b)).shift(box.localToGlobal(Offset.zero));
+      }
+
+      final button = MonoButton(onPressed: () {}, child: const Text('View all'));
+      for (final direction in TextDirection.values) {
+        for (final density in MonoDensity.values) {
+          for (final (name, last, table) in [
+            ('Sort', 'Sort', _table(title: 'Open orders', searchable: false)),
+            ('Select', 'Select', _table(title: 'Open orders', searchable: false, selectable: true)),
+            ('toolbar', 'View all', _table(title: 'Open orders', searchable: false, toolbar: [button])),
+            ('no title', 'View all', _table(searchable: false, toolbar: [button])),
+          ]) {
+            await tester.pumpMono(
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _inPage(table)),
+              around: Around(density: density, direction: direction),
+            );
+            final box = tester.getRect(find.byType(MonoDataTable<_Order>));
+            double toEnd(Rect rect) => direction == TextDirection.ltr ? box.right - rect.right : rect.left - box.left;
+            double toStart(Rect rect) => direction == TextDirection.ltr ? rect.left - box.left : box.right - rect.right;
+            final mono = tester.monoAt(find.byType(MonoDataTable<_Order>));
+            final edge = tester.getRect(_button(last));
+            final reason = '$name, ${density.name}, ${direction.name}';
+            // The padding of the bar and the line of the table.
+            expect(toEnd(edge), closeTo(DataTableGeometry(mono).toolbarPaddingInline + 1, 0.01), reason: reason);
+            // The letters have the same space at the two sides of the button.
+            expect(toEnd(letters(last)) - toEnd(edge), closeTo(toStart(letters(last)) - toStart(edge), 1.1));
+            if (name != 'no title') {
+              expect(letters('Open orders').center.dy, closeTo(letters(last).center.dy, 1), reason: reason);
+            }
+          }
+        }
+      }
+      // A large text puts the controls on a second line, also at the end side.
+      await tester.pumpMono(
+        _inPage(_table(title: 'Orders of the year', searchable: false, selectable: true, toolbar: [button])),
+        around: const Around(size: Size(320, 700), textSize: 2),
+      );
+      expect(tester.takeException(), isNull);
+      expect(letters('Select').top, greaterThan(letters('Orders of the year').bottom));
+      expect(320 - tester.getRect(_button('View all')).right, 13);
     });
 
     testWidgets('data-table/search: a list that the app changes in place shows its new rows', (tester) async {
