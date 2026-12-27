@@ -597,6 +597,20 @@ void main() {
     });
   });
 
+  testWidgets('file-upload/cover: with a large text, the label becomes smaller and is not cut', (tester) async {
+    for (final textSize in [1.0, 3.0]) {
+      await tester.pumpMono(
+        app.field(key: UniqueKey(), files: _items(1)),
+        around: Around(size: const Size(320, 640), textSize: textSize),
+      );
+      final cover = tester.renderObject<RenderParagraph>(text('Cover'));
+      expect(cover.didExceedMaxLines, isFalse);
+      expect(cover.size.width, greaterThanOrEqualTo(cover.getMaxIntrinsicWidth(double.infinity) - 0.5));
+      final picture = tester.getRect(tile('a.jpg'));
+      expect(picture.contains(tester.getRect(text('Cover')).topRight), isTrue, reason: '$textSize');
+    }
+  });
+
   testWidgets('file-upload/cover: the first photo or video, not a document, and none in a field for one file', (
     tester,
   ) async {
