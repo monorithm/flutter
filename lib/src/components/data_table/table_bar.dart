@@ -191,6 +191,9 @@ class ActionFit extends MultiChildRenderObjectWidget {
   final ValueChanged<int> onFit;
 
   @override
+  MultiChildRenderObjectElement createElement() => _ActionFitElement(this);
+
+  @override
   RenderObject createRenderObject(BuildContext context) => _RenderActionFit(gap, onFit, Directionality.of(context));
 
   @override
@@ -198,6 +201,16 @@ class ActionFit extends MultiChildRenderObjectWidget {
     ..gap = gap
     ..onFit = onFit
     ..direction = Directionality.of(context);
+}
+
+/// The hidden parts stay in the row for its layout. A test, for example `find.text`, does not find them.
+class _ActionFitElement extends MultiChildRenderObjectElement {
+  _ActionFitElement(super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) => visitChildren((child) {
+    if ((child.renderObject!.parentData! as _FitParentData).shows) visitor(child);
+  });
 }
 
 class _FitParentData extends ContainerBoxParentData<RenderBox> {
