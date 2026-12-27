@@ -77,6 +77,13 @@ final class MonoSegment<T extends Object> {
 /// )
 /// ```
 ///
+/// When the value changes a view below the control, put a `MonoCrossFade` around this view. The new view then fades in, and
+/// nothing slides:
+///
+/// ```dart
+/// MonoCrossFade(id: period, child: SalesView(period))
+/// ```
+///
 /// A test finds an option with `find.bySemanticsLabel('7d')`, because the label is there two times: the hidden one holds the
 /// width of the strong text.
 class MonoSegmentedControl<T extends Object> extends StatefulWidget {

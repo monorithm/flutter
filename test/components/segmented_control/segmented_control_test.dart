@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/segmented_control/segment_layout.dart';
+import 'package:monorithm_ui/src/base/cross_fade.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
@@ -554,6 +555,43 @@ void main() {
       ),
     );
     expect(tester.semanticsOf(find.bySemanticsLabel('Week')).flagsCollection.isFocused, Tristate.isTrue);
+  });
+
+  testWidgets('segmented-control/content: the view below changes with a cross-fade of 150 ms, and does not slide', (
+    tester,
+  ) async {
+    var period = '7d';
+    await tester.pumpMono(
+      StatefulBuilder(
+        builder: (context, setState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MonoSegmentedControl(
+              label: 'Period',
+              segments: periods,
+              value: period,
+              onChanged: (value) => setState(() => period = value),
+            ),
+            MonoCrossFade(id: period, child: Text('Sales of $period')),
+          ],
+        ),
+      ),
+    );
+    final place = tester.getTopLeft(find.text('Sales of 7d'));
+    double opacity(String text) =>
+        tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
+    await tester.tap(segment('year'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    for (final text in ['Sales of 7d', 'Sales of year']) {
+      expect(opacity(text), inExclusiveRange(0, 1), reason: text);
+      expect(tester.getTopLeft(find.text(text)), place, reason: text);
+    }
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text('Sales of 7d'), findsNothing);
+    expect(opacity('Sales of year'), 1);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the end in the middle of the motion gives no error', (tester) async {

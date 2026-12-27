@@ -274,6 +274,140 @@ void main() {
     await tester.pump();
     expect(opacity('play'), closeTo(before, 0.1));
   });
+
+  group('a cross-fade of a view', () {
+    /// A view with [lines] parts of 40 px and its text at the top.
+    Widget view(String name, {int lines = 1}) => Column(
+      key: ValueKey('view $name'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [for (var line = 0; line < lines; line++) SizedBox(height: 40, child: line == 0 ? Text(name) : null)],
+    );
+    Widget page(String name, {int lines = 1}) => SizedBox(
+      width: 300,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MonoCrossFade(
+            id: name,
+            child: view(name, lines: lines),
+          ),
+          const SizedBox(key: Key('below'), height: 20),
+        ],
+      ),
+    );
+    Finder part(String name) => find.byKey(ValueKey('view $name'));
+
+    testWidgets('it does not slide, and the two views keep their widths and their heights', (tester) async {
+      await tester.pumpMono(page('one', lines: 5));
+      final before = tester.getRect(part('one'));
+      expect(before.size, const Size(300, 200));
+      await tester.pumpMono(page('two'), settle: false);
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(tester.takeException(), isNull, reason: 'the old view is higher than the new one');
+      expect(tester.getRect(part('two')).size, const Size(300, 40));
+      expect(tester.getRect(part('one')).size, before.size);
+      expect(tester.getTopLeft(part('one')), tester.getTopLeft(part('two')));
+      expect(tester.getTopLeft(find.byKey(const Key('below'))), tester.getBottomLeft(part('two')));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(part('one'), findsNothing);
+    });
+
+    testWidgets('a view in a box with a limited height gets this height', (tester) async {
+      Widget box(String name) => SizedBox(
+        width: 300,
+        height: 200,
+        child: MonoCrossFade(
+          id: name,
+          child: ListView(key: ValueKey('view $name'), children: [Text(name)]),
+        ),
+      );
+      await tester.pumpMono(box('one'));
+      expect(tester.getSize(part('one')), const Size(300, 200));
+      await tester.pumpMono(box('two'), settle: false);
+      await tester.pump(const Duration(milliseconds: 75));
+      expect([
+        for (final name in ['one', 'two']) tester.getSize(part(name)),
+      ], everyElement(const Size(300, 200)));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('only the new view gets a press and is there for a screen reader', (tester) async {
+      await tester.pumpMono(page('one'));
+      await tester.pumpMono(page('two'), settle: false);
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(find.text('one').hitTestable(), findsNothing);
+      expect(find.text('two').hitTestable(), findsOneWidget);
+      expect(find.semantics.byLabel('one'), findsNothing);
+      expect(find.semantics.byLabel('two'), findsOne);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a change of a view that had no layout until now gives no error', (tester) async {
+      Widget covered(String name) => Overlay(
+        key: ValueKey(name),
+        initialEntries: [
+          OverlayEntry(
+            maintainState: true,
+            builder: (_) => _Switches(key: const Key('switches'), view: view),
+          ),
+          OverlayEntry(opaque: true, builder: (_) => const SizedBox.expand()),
+        ],
+      );
+      await tester.pumpMono(SizedBox.square(dimension: 300, child: covered('covered')));
+      tester.state<_SwitchesState>(find.byType(_Switches, skipOffstage: false)).change('two');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('one', skipOffstage: false), findsNothing);
+      expect(find.text('two', skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('a photo that is in the two views can go to the next page during the fade', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      Widget photo(String view) => Hero(tag: 'photo', child: Text(view));
+      await tester.pumpMono(
+        SizedBox.square(
+          dimension: 300,
+          child: HeroControllerScope(
+            controller: HeroController(),
+            child: Navigator(
+              key: navigator,
+              onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => _Switches(view: photo)),
+            ),
+          ),
+        ),
+      );
+      tester.state<_SwitchesState>(find.byType(_Switches)).change('two');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      navigator.currentState!.push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => photo('page')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(find.text('page'), findsOneWidget);
+    });
+  });
+}
+
+/// A view that a test changes.
+class _Switches extends StatefulWidget {
+  const _Switches({super.key, required this.view});
+
+  final Widget Function(String name) view;
+
+  @override
+  State<_Switches> createState() => _SwitchesState();
+}
+
+class _SwitchesState extends State<_Switches> {
+  String _name = 'one';
+
+  void change(String name) => setState(() => _name = name);
+
+  @override
+  Widget build(BuildContext context) => MonoCrossFade(id: _name, child: widget.view(_name));
 }
 
 class _Counted extends StatefulWidget {

@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
@@ -17,6 +18,7 @@ class CrossFade extends StatefulWidget {
     this.alignment = Alignment.center,
     this.fromScale = 1,
     this.spring,
+    this.fit = StackFit.loose,
     required this.child,
   });
 
@@ -40,6 +42,9 @@ class CrossFade extends StatefulWidget {
 
   /// The spring of the scale. Null: the scale has the time of the fade.
   final SpringDescription? spring;
+
+  /// How the content gets the size of the box. With [StackFit.passthrough], it is as large as with no fade.
+  final StackFit fit;
 
   /// The content.
   final Widget child;
@@ -66,8 +71,9 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
   );
   late final Listenable _motion = Listenable.merge([_enter, _exit, _scale]);
 
-  // The content that goes out, with its opacity and its scale at the change.
+  // The content that goes out, with its limits, its opacity, and its scale at the change.
   CrossFade? _old;
+  BoxConstraints _oldLimits = const BoxConstraints();
   double _oldOpacity = 1;
   double _oldScale = 1;
   double _from = 1;
@@ -86,6 +92,10 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
   void didUpdateWidget(CrossFade oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id == widget.id) return;
+    final box = context.findRenderObject()! as RenderBox;
+    // A content that had no layout until now was never on the screen, for example in a page below a different page.
+    if (!box.hasSize) return;
+    _oldLimits = oldWidget.fit == StackFit.loose ? box.constraints.loosen() : box.constraints;
     final duration = widget.duration ?? context.mono.duration.fast;
     // A change in the middle of a fade continues from what the user sees, also when the old content comes back.
     final (opacity, scale) = switch (_old) {
@@ -118,7 +128,8 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  // The two layers have the same widgets, thus a content keeps its state when it becomes the old one.
+  // The two layers have the same widgets, thus a content keeps its state when it becomes the old one. The old one also
+  // keeps its size, because it can be larger than the new one.
   Widget _layer(CrossFade content, {required bool isOld, required double opacity, required double scale}) => Positioned(
     key: ValueKey(content.id),
     left: isOld ? 0 : null,
@@ -131,13 +142,19 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
         excluding: isOld,
         child: ExcludeFocus(
           excluding: isOld,
-          child: Align(
-            alignment: widget.alignment,
-            widthFactor: isOld ? null : 1,
-            heightFactor: isOld ? null : 1,
-            child: Opacity(
-              opacity: opacity.clamp(0, 1),
-              child: Transform.scale(scale: scale, child: content.child),
+          child: HeroMode(
+            enabled: !isOld,
+            child: OverflowBox(
+              alignment: widget.alignment,
+              fit: isOld ? OverflowBoxFit.max : OverflowBoxFit.deferToChild,
+              minWidth: isOld ? _oldLimits.minWidth : null,
+              maxWidth: isOld ? _oldLimits.maxWidth : null,
+              minHeight: isOld ? _oldLimits.minHeight : null,
+              maxHeight: isOld ? _oldLimits.maxHeight : null,
+              child: Opacity(
+                opacity: opacity.clamp(0, 1),
+                child: Transform.scale(scale: scale, child: content.child),
+              ),
             ),
           ),
         ),
@@ -150,12 +167,38 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
     listenable: _motion,
     builder: (context, _) => Stack(
       alignment: widget.alignment,
+      fit: widget.fit,
       children: [
         if (_old case final old?) _layer(old, isOld: true, opacity: _exitOpacityOf(old), scale: _oldScale),
         _layer(widget, isOld: false, opacity: _opacity, scale: _scaleOf(widget)),
       ],
     ),
   );
+}
+
+/// Changes a view with a fade of 150 ms, for example the view below a `MonoSegmentedControl`. Nothing slides.
+///
+/// The fade starts when [id] changes. The new view has its place and its height immediately. The old view fades out below
+/// it, gets no press, and is not there for a screen reader.
+///
+/// ```dart
+/// MonoCrossFade(id: period, child: SalesView(period))
+/// ```
+///
+/// The two views are there at the same time during the fade, thus do not use the same [GlobalKey] in them.
+class MonoCrossFade extends StatelessWidget {
+  /// Shows [child], which [id] identifies.
+  const MonoCrossFade({super.key, required this.id, required this.child});
+
+  /// The identity of the view, for example the selected period. A change starts the fade.
+  final Object id;
+
+  /// The view.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      CrossFade(id: id, alignment: AlignmentDirectional.topStart, fit: StackFit.passthrough, child: child);
 }
 
 /// The icon of a control that has more than one state, for example Play and Pause. The old icon fades out. The new icon
