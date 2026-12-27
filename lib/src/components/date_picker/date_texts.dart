@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart' show Locale, TextRange;
+import 'package:flutter/widgets.dart' show Locale;
 
 import '../../l10n/date_text.dart';
 import '../../l10n/digits.dart';
@@ -53,12 +53,13 @@ class DateTexts {
   /// True when the short date of the locale has only numbers. The field then has the long name of the month.
   late final bool _needsLong = _numbers.allMatches(_latin(_medium(_sample.toDateTime()))).length > 2;
 
+  String _shown(DateTime date) => _needsLong ? _long(date) : _medium(date);
   String _medium(DateTime date) => formats.date(date);
   String _long(DateTime date) => formats.date(date, style: MonoDateStyle.long);
   String _numeric(DateTime date) => formats.date(date, style: MonoDateStyle.numeric);
 
   /// The date in the field: 27 Oct 2026.
-  String date(MonoDate date) => _write(date, _needsLong ? _long : _medium);
+  String date(MonoDate date) => _write(date, _shown);
 
   /// The name of a day for a screen reader: 27 October 2026.
   String fullDate(MonoDate date) => _write(date, _long);
@@ -66,17 +67,17 @@ class DateTexts {
   /// The first and the last day: 1\u20137 Oct 2026. A month or a year that is the same shows only one time.
   String range(MonoDate start, MonoDate end) {
     if (start == end) return date(start);
-    final (first, last) = (date(start), date(end));
-    final (from, to) = (_placesOf(first, start), _placesOf(last, end));
     final (a, b) = (calendar.dayOf(start), calendar.dayOf(end));
-    if (from != null && to != null && a.year == b.year) {
-      if (a.month == b.month) {
-        return '${first.substring(0, from.day.end)}${_dash(short: true)}${last.substring(to.day.start)}';
-      }
-      final head = first.substring(0, math.max(from.day.end, from.month.end));
-      return '$head${_dash()}${last.substring(math.min(to.day.start, to.month.start))}';
-    }
-    return '$first${_dash()}$last';
+    final (first, last) = (_piecesOf(start), _piecesOf(end));
+    if (first == null || last == null || a.year != b.year) return '${date(start)}${_dash()}${date(end)}';
+    final [year, month, day] = _places;
+    // A sign or a letter with no space is part of the number, for example the dot of a German day.
+    String firstTo(int place) =>
+        '${first.take(place + 1).join()}${_attached.matchAsPrefix(first[place + 1])?[0] ?? ''}';
+    if (a.month == b.month) return '${firstTo(day)}${_dash(short: true)}${last.skip(day).join()}';
+    final (from, to) = (math.min(month, day), math.max(month, day));
+    // The year is before the two days, or after them.
+    return '${year < from ? first.join() : firstTo(to)}${_dash()}${last.skip(from).join()}';
   }
 
   String _dash({bool short = false}) => switch (locale.languageCode) {
@@ -86,49 +87,38 @@ class DateTexts {
     _ => short ? '\u2013' : ' \u2013 ',
   };
 
-  /// The places of the day and of the month in the text of a date. Null: the text has a different form.
-  ({TextRange day, TextRange month})? _placesOf(String text, MonoDate date) {
-    final parts = calendar.dayOf(date);
-    final digits = [for (final match in _digits.allMatches(text)) TextRange(start: match.start, end: match.end)];
-    TextRange? take(int value) {
-      final index = digits.indexWhere((place) => place.textInside(text) == number(value));
-      return index < 0 ? null : digits.removeAt(index);
-    }
-
-    // A sign or a letter with no space is part of the number, for example the dot of a German day.
-    TextRange whole(TextRange place) =>
-        TextRange(start: place.start, end: _attached.matchAsPrefix(text, place.end)?.end ?? place.end);
-
-    if (take(parts.year) == null) return null;
-    final day = take(parts.day);
-    if (day == null) return null;
-    final own = calendar.monthName(parts.year, parts.month, locale);
-    final DateText(:symbols) = DateText.of(locale);
-    final names =
-        own != null
-              ? [own]
-              : [
-                  for (final list in [
-                    symbols.MONTHS,
-                    symbols.STANDALONEMONTHS,
-                    symbols.SHORTMONTHS,
-                    symbols.STANDALONESHORTMONTHS,
-                  ])
-                    list[date.month - 1],
-                ]
-          ..sort((a, b) => b.length.compareTo(a.length));
-    final month = switch (digits.singleOrNull) {
-      final place? => place,
-      null => switch (names.where(text.contains).firstOrNull) {
-        final name? => TextRange(start: text.indexOf(name), end: text.indexOf(name) + name.length),
-        null => null,
-      },
-    };
-    return month == null ? null : (day: whole(day), month: whole(month));
-  }
-
-  static final RegExp _digits = RegExp(r'\p{Nd}+', unicode: true);
+  /// The signs for the year, the month, and the day in [_form]. No language has them.
+  static const List<String> _parts = ['\ue000', '\ue001', '\ue002'];
+  static final RegExp _noPart = RegExp('[^${_parts.join()}]');
   static final RegExp _attached = RegExp(r'[.\p{L}\p{M}]+', unicode: true);
+
+  /// The text of a date, with a sign for each part.
+  ///
+  /// It comes from the sample day. In a text with the day 10 and the month 10, the numbers do not tell which one is the day.
+  late final String _form = _fill(
+    _shown(_sample.toDateTime()),
+    year: _withEra(_parts[0]),
+    month: _parts[1],
+    day: _parts[2],
+  );
+
+  /// The places of the year, the month, and the day in the pieces of a text.
+  late final List<int> _places = () {
+    final sequence = _form.replaceAll(_noPart, '');
+    return [for (final part in _parts) 2 * sequence.indexOf(part) + 1];
+  }();
+
+  late final RegExp _pieces = RegExp(
+    '^(${RegExp.escape(_form).replaceAll(_parts[1], ')(.+?)(').replaceAll(RegExp('[${_parts.join()}]'), r')(\p{Nd}+)(')})\$',
+    unicode: true,
+  );
+
+  /// The text of a date in seven pieces: its three parts, and the signs around them. Null: the text has a different form.
+  List<String>? _piecesOf(MonoDate date) {
+    final match = _pieces.firstMatch(this.date(date));
+    if (match == null || match.groupCount != 7 || _places.contains(-1)) return null;
+    return [for (var i = 1; i <= 7; i++) match[i]!];
+  }
 
   /// The title of a month: October 2026, or Oct 2026.
   String month(MonoDate date, {bool short = false}) {
@@ -157,11 +147,15 @@ class DateTexts {
     if (calendar == MonoCalendar.gregorian) return write(date.toDateTime());
     final (:year, :month, :day) = calendar.dayOf(date);
     final name = calendar.monthName(year, month, locale);
-    final era = calendar.era(locale);
-    final years = era.isEmpty ? number(year) : '${number(year)} $era';
+    final years = _withEra(number(year));
     // With Gregorian months, only the year is different.
     if (name == null) return write(date.toDateTime()).replaceFirst(number(date.year), years);
     return _fill(write(_sample.toDateTime()), year: years, month: name, day: number(day));
+  }
+
+  String _withEra(String year) {
+    final era = calendar.era(locale);
+    return era.isEmpty ? year : '$year $era';
   }
 
   /// Puts new parts in a text of the sample day.
