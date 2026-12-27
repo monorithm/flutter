@@ -263,25 +263,31 @@ class _MenuListState extends State<MenuList> {
         label == null ? items : Semantics(container: true, explicitChildNodes: true, label: label, child: items),
       );
     }
-    final list = Focus(
+    final list = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: parts,
+    );
+    // The menu with its name is in the part with the focus, thus a screen reader starts at the name.
+    return Focus(
       focusNode: widget.focusNode,
       skipTraversal: true,
       includeSemantics: false,
       // An item gives its keys to the list first.
       onKeyEvent: (node, event) => node.hasPrimaryFocus ? _onKey(event) : KeyEventResult.ignored,
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: parts),
-    );
-    if (inSheet) return list;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      role: SemanticsRole.menu,
-      label: widget.label,
-      child: SingleChildScrollView(
-        primary: false,
-        padding: EdgeInsets.symmetric(vertical: side),
-        child: IntrinsicWidth(child: list),
-      ),
+      child: inSheet
+          ? list
+          : Semantics(
+              container: true,
+              explicitChildNodes: true,
+              role: SemanticsRole.menu,
+              label: widget.label,
+              child: SingleChildScrollView(
+                primary: false,
+                padding: EdgeInsets.symmetric(vertical: side),
+                child: IntrinsicWidth(child: list),
+              ),
+            ),
     );
   }
 

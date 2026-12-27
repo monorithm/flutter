@@ -21,6 +21,7 @@ import 'field_value.dart';
 import 'kept_focus.dart';
 import 'motion.dart';
 import 'name_tip.dart';
+import 'reader_focus.dart';
 import 'tab_order.dart';
 import 'trigger_node.dart';
 
@@ -473,7 +474,10 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
 
   void _giveFocusBack() {
     final node = widget.returnFocusNode ?? _opener;
-    if (node != null && isFocusable(node)) return node.requestFocus();
+    if (node != null && isFocusable(node)) {
+      node.requestFocus();
+      return moveReaderTo(node.context);
+    }
     _focusNear(toControl: goesByControls);
   }
 
@@ -495,10 +499,20 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
   }
 
   void _takeFocus() {
-    if (!mounted || !_open || _scope.hasFocus) return;
-    final first = widget.initialFocusNode;
-    if (first != null) return first.requestFocus();
-    if (!_scope.nextFocus()) _scope.requestFocus();
+    if (!mounted || !_open) return;
+    if (!_scope.hasFocus) {
+      final first = widget.initialFocusNode;
+      if (first != null) {
+        first.requestFocus();
+      } else if (!_scope.nextFocus()) {
+        _scope.requestFocus();
+      }
+      FocusManager.instance.applyFocusChangesIfNeeded();
+    }
+    final focused = FocusManager.instance.primaryFocus?.context;
+    final surface = _scope.context;
+    if (focused == null || surface == null || !_scope.hasFocus) return;
+    if (!isInDialog(focused, surface: surface)) moveReaderTo(focused);
   }
 
   @override
@@ -633,6 +647,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
                 descendantsAreFocusable: true,
                 child: FadeTransition(
                   opacity: _fade,
+                  // The screen reader goes into the surface after its first frame, when the surface is still clear.
+                  alwaysIncludeSemantics: true,
                   child: _GrowFrom(
                     place: _place,
                     animation: _fade,
