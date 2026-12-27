@@ -228,6 +228,9 @@ void main() {
     expect(download.right, lessThan(view.left));
     expect(name(tester).textDirection, TextDirection.ltr);
     expect(text(tester, '240').text.toPlainText(), matches('\u2068240.KB\u2069'), reason: 'Each fact is separate');
+    await tester.pumpMono(uploading, around: const Around(direction: TextDirection.rtl));
+    final amount = text(tester, '96 of 240');
+    expect((amount.textDirection, amount.textAlign), (TextDirection.ltr, TextAlign.right));
     await tester.pumpMono(refused, around: const Around(direction: TextDirection.rtl));
     expect(text(tester, 'Use PDF').textDirection, TextDirection.ltr);
     // The fold of the page has no mirror.

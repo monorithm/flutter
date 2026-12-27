@@ -336,7 +336,12 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
     final percent = total > 0 ? (widget.uploaded * 100 ~/ total).clamp(0, 99) : 0;
     final (:done, total: all) = formats.fileProgress(widget.uploaded, total);
     final amount = MonoLocalizations.of(context).documentRowAmount(formats.percent(percent / 100), done, all);
-    final text = Text(amount, style: style, maxLines: wraps ? null : 1, overflow: wraps ? null : TextOverflow.ellipsis);
+    final text = DirectedText(
+      amount,
+      style: style,
+      maxLines: wraps ? null : 1,
+      overflow: wraps ? null : TextOverflow.ellipsis,
+    );
     final bar = ValueTrack(value: fraction, height: geometry.barHeight);
     return Semantics(
       container: true,
