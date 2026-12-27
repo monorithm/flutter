@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -88,8 +89,14 @@ class Calendar extends StatefulWidget {
   State<Calendar> createState() => _CalendarState();
 }
 
-/// The names that fit in the calendar.
-typedef _Names = ({bool shortTitle, bool narrowDays, double titleHeight});
+/// The names that fit in the calendar, and the text sizes of the names and of the numbers of the days.
+typedef _Names = ({
+  bool shortTitle,
+  bool narrowDays,
+  double titleHeight,
+  TextScaler nameScaler,
+  TextScaler numberScaler,
+});
 
 class _CalendarState extends State<Calendar> with FocusRingState {
   /// The day of the last key or press. A new selection of the owner, for example a preset, removes it.
@@ -206,24 +213,50 @@ class _CalendarState extends State<Calendar> with FocusRingState {
   );
   TextStyle _weekdayStyle(BuildContext context) =>
       textStyleOf(context, MonoTextSize.caption, color: context.mono.color.fgMuted, locale: widget.texts.locale);
+  TextStyle _dayStyle(BuildContext context, {Color? color, bool isSelected = false}) => textStyleOf(
+    context,
+    MonoTextSize.small,
+    tabular: true,
+    color: color,
+    weight: isSelected ? context.mono.fontWeight.strong : null,
+    locale: widget.texts.locale,
+  );
+
+  /// The width of a day with a small space, as a factor of its text. Without this space, 12 13 14 reads as 121314.
+  static const double _spaced = 1.1;
 
   /// The names that fit. At a large text size, the names of the days and the titles can be wider than their places. No text is cut: the
   /// days then have their narrow names, and the titles have the short names of the months. The titles of a full year decide, thus the
   /// height does not change between two months.
+  ///
+  /// The numbers and the narrow names have no shorter form. Thus they grow to 200 %, and in a narrow column only while the widest one has
+  /// its space. All days have the same size.
   _Names _fit(BuildContext context, double width) {
     final mono = context.mono;
     final texts = widget.texts;
-    final (title, weekday) = (_titleStyle(context), _weekdayStyle(context));
+    // The painter does not know the option for bold text.
+    final [title, weekday, number] = [
+      for (final style in [_titleStyle(context), _weekdayStyle(context), _dayStyle(context, isSelected: true)])
+        partStyleOf(context, style),
+    ];
     final scaler = MediaQuery.textScalerOf(context);
-    final key = (texts, width, title, weekday, scaler);
+    final key = (texts, width, title, weekday, number, scaler);
     if (_names case (final last, final names) when last == key) return names;
-    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: scaler, locale: texts.locale);
-    Size sizeOf(String text, TextStyle style, [double maxWidth = double.infinity]) {
+    final painter = TextPainter(textDirection: Directionality.of(context), locale: texts.locale);
+    Size sizeOf(String text, TextStyle style, {TextScaler? textScaler, double maxWidth = double.infinity}) {
       painter
         ..text = TextSpan(text: text, style: style)
+        ..textScaler = textScaler ?? scaler
         ..layout(maxWidth: maxWidth);
       return painter.size;
     }
+
+    double widestOf(Iterable<String> row, TextStyle style, TextScaler textScaler) =>
+        row.map((text) => sizeOf(text, style, textScaler: textScaler).width).reduce(math.max) * _spaced;
+    final column = width / 7;
+    TextScaler limit(Iterable<String> row, TextStyle style) =>
+        scaler.clamp(maxScaleFactor: clampDouble(column / widestOf(row, style, TextScaler.noScaling), 0, 2));
+    final nameScaler = limit(texts.weekdays.map((day) => day.narrow), weekday);
 
     final place = width - mono.size.controlMd * 2;
     var month = texts.startOfMonth(widget.today);
@@ -237,10 +270,14 @@ class _CalendarState extends State<Calendar> with FocusRingState {
     final isLong = fits(short: false);
     final names = (
       shortTitle: !isLong,
-      narrowDays: texts.weekdays.any((day) => sizeOf(day.short, weekday).width > width / 7),
+      narrowDays: widestOf(texts.weekdays.map((day) => day.short), weekday, nameScaler) > column,
       titleHeight: isLong || fits(short: true)
           ? 0.0
-          : titles.map((month) => sizeOf(texts.month(month, short: true), title, place).height).reduce(math.max),
+          : titles
+                .map((month) => sizeOf(texts.month(month, short: true), title, maxWidth: place).height)
+                .reduce(math.max),
+      nameScaler: nameScaler,
+      numberScaler: limit([for (var day = 1; day <= 31; day++) texts.number(day)], number),
     );
     painter.dispose();
     _names = (key, names);
@@ -377,7 +414,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
                           Expanded(
                             child: switch (week * 7 + place - before) {
                               final day when day < 0 || day >= days => const SizedBox.expand(),
-                              final day => _day(context, month.addDays(day), active: active),
+                              final day => _day(context, month.addDays(day), names, active: active),
                             },
                           ),
                       ],
@@ -398,6 +435,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
               names.narrowDays ? narrow : short,
               semanticsLabel: name,
               style: _weekdayStyle(context),
+              textScaler: names.nameScaler,
               textAlign: TextAlign.center,
               softWrap: false,
               overflow: TextOverflow.visible,
@@ -407,24 +445,21 @@ class _CalendarState extends State<Calendar> with FocusRingState {
     ),
   );
 
-  Widget _day(BuildContext context, MonoDate day, {required MonoDate active}) {
+  Widget _day(BuildContext context, MonoDate day, _Names names, {required MonoDate active}) {
     final mono = context.mono;
     final Calendar(:texts, :limits, :start, :end, :today) = widget;
     final isSelected = day == start || day == end;
     final isInRange = start != null && end != null && start != end && day >= start && day <= end;
     final isPermitted = limits.permits(day);
     final radius = mono.radius.md;
-    final style = textStyleOf(
+    final style = _dayStyle(
       context,
-      MonoTextSize.small,
-      tabular: true,
+      isSelected: isSelected,
       color: isSelected
           ? mono.color.accentFg
           : isPermitted
           ? mono.color.fg
           : mono.color.fgFaint,
-      weight: isSelected ? mono.fontWeight.strong : null,
-      locale: texts.locale,
     );
     final button = Semantics(
       container: true,
@@ -474,6 +509,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
                     child: Text(
                       texts.number(texts.dayOfMonth(day)),
                       style: style,
+                      textScaler: names.numberScaler,
                       softWrap: false,
                       overflow: TextOverflow.visible,
                     ),
