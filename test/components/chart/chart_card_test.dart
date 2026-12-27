@@ -23,6 +23,9 @@ extension on WidgetTester {
   ];
 }
 
+/// On a phone, the text directly before a group has the name of the group.
+const _computer = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows});
+
 void main() {
   group('card/chart:', () {
     testWidgets('the title, the info icon, and the legend are on one line, and the card is the only frame', (
@@ -60,26 +63,28 @@ void main() {
       }
     });
 
-    testWidgets('a screen reader gets the title, the icon, the legend, the summary, and the chart with its name', (
-      tester,
-    ) async {
-      await tester.pumpChart(
-        _card(trips(variant: MonoChartVariant.bar, headingLevel: 3, info: _info, summary: 'Bus is the highest.')),
-        width: 700,
-        around: _desktop,
-      );
-      expect(tester.heard.take(5), [
-        'Trips by month',
-        'About this chart',
-        'Series, Bus, Train',
-        'Bus is the highest.',
-        'View',
-      ]);
-      expect(tester.heard, contains('Trips by month | Bus is the highest.'));
-      expect(tester.heard.where((text) => text.startsWith('Series')).length, 1);
-      final title = find.semantics.byLabel('Trips by month').evaluate().first.getSemanticsData();
-      expect(title.headingLevel, 3);
-    });
+    testWidgets(
+      'a screen reader gets the title, the icon, the legend, the summary, and the chart with its name',
+      variant: _computer,
+      (tester) async {
+        await tester.pumpChart(
+          _card(trips(variant: MonoChartVariant.bar, headingLevel: 3, info: _info, summary: 'Bus is the highest.')),
+          width: 700,
+          around: _desktop,
+        );
+        expect(tester.heard.take(5), [
+          'Trips by month',
+          'About this chart',
+          'Series, Bus, Train',
+          'Bus is the highest.',
+          'View',
+        ]);
+        expect(tester.heard, contains('Trips by month | Bus is the highest.'));
+        expect(tester.heard.where((text) => text.startsWith('Series')).length, 1);
+        final title = find.semantics.byLabel('Trips by month').evaluate().first.getSemanticsData();
+        expect(title.headingLevel, 3);
+      },
+    );
 
     testWidgets('the header has the legend only when the names have no space at the ends of the lines', (tester) async {
       for (final view in [MonoChartView.chart, MonoChartView.both]) {

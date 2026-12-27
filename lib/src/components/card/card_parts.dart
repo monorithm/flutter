@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/fit_row.dart';
+import '../../base/group_name.dart';
 import '../../base/plain_copy.dart';
 import '../../base/text_style.dart';
 import '../../base/whole_number.dart';
@@ -37,7 +38,12 @@ class _Title extends StatelessWidget {
     );
     return CardScope.of(context).interactive
         ? ExcludeSemantics(child: title)
-        : Semantics(container: true, header: true, headingLevel: level, child: title);
+        : Semantics(
+            container: true,
+            header: true,
+            headingLevel: level,
+            child: HeadingName(text, child: title),
+          );
   }
 }
 

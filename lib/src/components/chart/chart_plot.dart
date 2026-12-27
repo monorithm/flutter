@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/open_surfaces.dart';
 import '../../app/page_shown.dart';
 import '../../base/drag.dart';
+import '../../base/group_name.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/press_keys.dart';
@@ -408,8 +409,9 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
   Widget build(BuildContext context) => Semantics(
     container: true,
     explicitChildNodes: true,
-    label: widget.title,
-    hint: widget.summary,
+    // The title and the summary are the texts directly before the chart.
+    label: shownBefore(widget.title),
+    hint: shownBefore(widget.summary),
     child: Focus(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,

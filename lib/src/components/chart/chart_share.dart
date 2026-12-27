@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/fit_row.dart';
+import '../../base/group_name.dart';
 import '../../base/text_style.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
@@ -116,7 +117,7 @@ class MonoChartShare extends StatelessWidget {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: label,
+      label: listName(context, label),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

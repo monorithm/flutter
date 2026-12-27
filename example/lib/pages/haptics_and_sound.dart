@@ -86,7 +86,10 @@ class _PageState extends State<_Page> {
                 color: MonoTextColor.secondary,
               ),
               MonoSwitch(label: 'Haptics', value: settings.haptics, onChanged: (value) => settings.haptics = value),
-              const MonoText('Sounds', size: MonoTextSize.small, color: MonoTextColor.muted),
+              // The options have this name for a screen reader.
+              const ExcludeSemantics(
+                child: MonoText('Sounds', size: MonoTextSize.small, color: MonoTextColor.muted),
+              ),
               MonoSegmentedControl<MonoSoundLevel>(
                 label: 'Sounds',
                 value: settings.sound,

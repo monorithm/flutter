@@ -29,6 +29,9 @@ List<List<String>> _cells(WidgetTester tester) => [
     ],
 ];
 
+/// On a phone, the text directly before a group has the name of the group.
+const _computer = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows});
+
 void main() {
   testWidgets('a date of the table stays on one line, at each width and text size', (tester) async {
     for (final (width, textSize) in [(1200.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
@@ -169,7 +172,7 @@ void main() {
     },
   );
 
-  testWidgets('chart/table: a screen reader knows that a wide table has the focus', (tester) async {
+  testWidgets('chart/table: a screen reader knows that a wide table has the focus', variant: _computer, (tester) async {
     final focused = find.semantics.byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue);
     await tester.pumpChart(trips(series: letters(8, length: 10), initialView: MonoChartView.table));
     await tester.pumpAndSettle();
@@ -181,6 +184,20 @@ void main() {
     await tester.tab(back: true);
     await tester.pumpAndSettle();
     expect(table.flagsCollection.isFocused, Tristate.isFalse);
+  });
+
+  testWidgets('chart/table: on a phone, a screen reader stops at a wide table only when the table has the focus', (
+    tester,
+  ) async {
+    final groups = find.semantics.byPredicate((node) => node.flagsCollection.isFocused != Tristate.none);
+    await tester.pumpChart(trips(series: letters(8, length: 10), initialView: MonoChartView.table));
+    await tester.pumpAndSettle();
+    final widget = tester.widget<ChartTable>(find.byType(ChartTable));
+    Iterable<String> names() => groups.evaluate().map((node) => node.label);
+    expect(names(), isNot(contains(widget.title)));
+    widget.focusNode!.requestFocus();
+    await tester.pumpAndSettle();
+    expect(names(), contains(widget.title));
   });
 
   testWidgets('chart/minus: a copy of the table has a hyphen and tabs', (tester) async {

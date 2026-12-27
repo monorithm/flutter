@@ -24,6 +24,9 @@ import '../../common/common_tests.dart';
 // n/a accordion/watch: The package is for phones, tablets, and computers.
 // n/a accordion/xr: The package is for phones, tablets, and computers.
 
+/// On a phone, the text directly before a group has the name of the group.
+const _computer = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows});
+
 void main() {
   Widget control(String name, {FocusNode? node, VoidCallback? onPressed}) => Pressable(
     source: 'button',
@@ -93,28 +96,42 @@ void main() {
     expect(box.bottom, lessThanOrEqualTo(844.01), reason: 'header $value $when');
   }
 
-  testWidgets('accordion/role accordion/heading-level: a header is a button in a heading, and it tells its state', (
+  testWidgets('accordion/role: on a phone, a screen reader does not read the name of the header again at the content', (
     tester,
   ) async {
     await tester.pumpMono(MonoAccordion(sections: sections(), initialValue: const {1}));
-    final first = tester.semanticsOf(header(1));
-    expect(first.label, 'Title 1, Summary 1');
-    expect(first.value, 'Open');
-    expect(first.flagsCollection.isButton, isTrue);
-    expect(first.flagsCollection.isHeader, isTrue);
-    expect(first.headingLevel, 3);
-    expect(first.flagsCollection.isExpanded, Tristate.isTrue);
-    final second = tester.semanticsOf(header(2));
-    expect((second.label, second.value), ('Title 2', 'Closed'));
-    expect(second.flagsCollection.isExpanded, Tristate.isFalse);
-    final region = find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.role == SemanticsRole.region,
+    expect(tester.semanticsOf(header(1)).label, 'Title 1, Summary 1');
+    expect(find.bySemanticsLabel('Title 1, Summary 1'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.role == SemanticsRole.region),
+      findsNothing,
     );
-    expect(region, findsOneWidget);
-    expect(tester.semanticsOf(region).label, 'Title 1, Summary 1');
-    await tester.pumpMono(MonoAccordion(sections: sections(), headingLevel: 5));
-    expect(tester.semanticsOf(header(1)).headingLevel, 5);
   });
+
+  testWidgets(
+    'accordion/role accordion/heading-level: a header is a button in a heading, and it tells its state',
+    variant: _computer,
+    (tester) async {
+      await tester.pumpMono(MonoAccordion(sections: sections(), initialValue: const {1}));
+      final first = tester.semanticsOf(header(1));
+      expect(first.label, 'Title 1, Summary 1');
+      expect(first.value, 'Open');
+      expect(first.flagsCollection.isButton, isTrue);
+      expect(first.flagsCollection.isHeader, isTrue);
+      expect(first.headingLevel, 3);
+      expect(first.flagsCollection.isExpanded, Tristate.isTrue);
+      final second = tester.semanticsOf(header(2));
+      expect((second.label, second.value), ('Title 2', 'Closed'));
+      expect(second.flagsCollection.isExpanded, Tristate.isFalse);
+      final region = find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.role == SemanticsRole.region,
+      );
+      expect(region, findsOneWidget);
+      expect(tester.semanticsOf(region).label, 'Title 1, Summary 1');
+      await tester.pumpMono(MonoAccordion(sections: sections(), headingLevel: 5));
+      expect(tester.semanticsOf(header(1)).headingLevel, 5);
+    },
+  );
 
   testWidgets('accordion/one-or-more accordion/target: one section at a time, and the user can close it', (
     tester,
