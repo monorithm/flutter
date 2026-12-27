@@ -81,14 +81,14 @@ final class SideKeys {
     return KeyEventResult.ignored;
   }
 
-  /// A page starts again after its last control. For a step from its last control, it does not: the focus then goes to the sheet.
-  /// A control that uses Tab itself, for example a list in a text editor, gets the key as before.
+  /// A page starts again after its last control, and also a navigator in the sheet. For a step from the last control of the page or
+  /// of the sheet, they do not: the focus then goes to the other one. A control that uses Tab itself, for example a list in a text
+  /// editor, gets the key as before.
   void _stopAtEdge({required bool isForward}) {
     final focused = FocusManager.instance.primaryFocus;
     final scope = focused?.nearestScope;
-    final page = this.page();
-    if (focused == null || scope == null || !_isIn(page, focused)) return;
-    if (!_isAtEdge(page!, focused, isLast: isForward)) return;
+    final here = [page(), sheet()].where((area) => _isIn(area, focused)).firstOrNull;
+    if (scope == null || here == null || !_isAtEdge(here, focused!, isLast: isForward)) return;
     final before = scope.traversalEdgeBehavior;
     if (before == TraversalEdgeBehavior.stop) return;
     scope.traversalEdgeBehavior = TraversalEdgeBehavior.stop;

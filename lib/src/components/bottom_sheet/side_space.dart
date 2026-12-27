@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
+import '../../base/bottom_edge.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/tokens.g.dart';
 import 'side_keys.dart';
@@ -54,7 +55,7 @@ bool hasSideSheet(BuildContext context) {
 /// Leaves the space of an open side sheet free at the end side of [child]. Escape in a text field of [child] closes the sheet.
 ///
 /// Each [MonoPageRoute] and each [MonoAppShell] does it. Use this widget only for the page of a different route, also for a page
-/// in an app shell. The page then leaves the space one time.
+/// in an app shell. The page then leaves the space one time. A page of a second navigator in a sheet leaves no space.
 class MonoSideSheetSpace extends StatelessWidget {
   /// Makes [child] smaller while a side sheet is open.
   const MonoSideSheetSpace({super.key, required this.child});
@@ -64,13 +65,15 @@ class MonoSideSheetSpace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A route keeps Escape for itself. Thus a page in the space of an app shell has its own actions.
-    final isInSpace = context.findAncestorWidgetOfExactType<MonoSideSheetSpace>() != null;
+    // A route keeps Escape for itself. Thus a page in the space of an app shell has its own actions. A page in a sheet, for example
+    // a step of a task, is above the space.
+    final hasSpace =
+        context.findAncestorWidgetOfExactType<MonoSideSheetSpace>() != null || BottomEdge.isBuiltInSurface(context);
     return ValueListenableBuilder<double>(
       valueListenable: SideSpace.of(context).width,
       builder: (context, width, child) {
         final page = SideActions(isOn: width > 0, child: child!);
-        return isInSpace ? page : EndSpace(width: width, child: page);
+        return hasSpace ? page : EndSpace(width: width, child: page);
       },
       child: child,
     );
