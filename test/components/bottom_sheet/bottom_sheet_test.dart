@@ -23,7 +23,6 @@ import '../../common/common_tests.dart';
 import 'sheet_tester.dart';
 
 // n/a bottom-sheet/forced-colors: Flutter has no forced colors. More contrast is a theme of the tokens.
-// n/a bottom-sheet/web: this package is for apps. The change of the width is the same: see bottom-sheet/layout-focus.
 // n/a bottom-sheet/web-back: the web package has the history entry. In an app, Back goes to the route of the sheet.
 // n/a bottom-sheet/web-height: the web package has it.
 // n/a bottom-sheet/tv: a TV is not a target of this package yet.
@@ -1403,6 +1402,29 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
     });
+
+    for (final (width, isBottom) in [(767.0, true), (768.0, false)]) {
+      testWidgets('bottom-sheet/web: ${isBottom ? 'a bottom' : 'a side'} sheet in a window of $width px with a mouse', (
+        tester,
+      ) async {
+        await tester.openSheet(
+          const SheetOpener(),
+          around: Around(size: Size(width, 900), density: MonoDensity.pointer),
+        );
+        expect(handle, isBottom ? findsOneWidget : findsNothing);
+        if (!isBottom) return;
+        for (final (name, part) in [('handle', handle), ('header', find.text('Comments'))]) {
+          final start = tester.sheetX;
+          final mouse = await tester.startGesture(tester.getCenter(part), kind: ui.PointerDeviceKind.mouse);
+          await mouse.moveBy(const Offset(0, 40));
+          await tester.pump();
+          expect(tester.sheetX, lessThan(start), reason: 'a drag on the $name');
+          await mouse.cancel();
+          await tester.pumpAndSettle();
+          expect(tester.sheetX, start);
+        }
+      });
+    }
 
     testWidgets('bottom-sheet/tablet: a bottom sheet in portrait and a side sheet in landscape', (tester) async {
       await tester.openSheet(const SheetOpener(), around: const Around(size: Windows.tablet));

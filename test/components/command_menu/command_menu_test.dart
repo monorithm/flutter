@@ -18,7 +18,6 @@ import 'samples.dart';
 
 // n/a command-menu/forced-colors: Flutter has no forced colors on Android and iOS.
 // n/a command-menu/danger: a rule for the app. The documentation of MonoCommand.onSelected tells it.
-// n/a command-menu/no-direct-feedback: tool/rules.py rejects a direct haptic or sound in each component.
 // n/a command-menu/tv: only for a TV.
 // n/a command-menu/car: only for a car display.
 // n/a command-menu/watch: only for a watch.
@@ -536,6 +535,22 @@ void main() {
         MonoMomentEvent(MonoMoment.select, source: 'command-menu'),
         MonoMomentEvent(MonoMoment.close, source: 'command-menu'),
       ]);
+    });
+
+    testWidgets('command-menu/no-direct-feedback: the menu calls no service of the platform', (tester) async {
+      final calls = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(done, ['Products']);
+      expect(calls.where((name) => name.startsWith('HapticFeedback') || name.startsWith('SystemSound')), isEmpty);
     });
 
     testWidgets('the controller of the app opens and closes the menu', (tester) async {
