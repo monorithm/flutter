@@ -367,18 +367,22 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
       _update((country: _country, text: now.text));
       return now;
     }
-    // A full number that comes in one step, from the clipboard or from the system, replaces the text.
-    final added = _addedPart(before, now.text);
-    final isFull = added.length > 1 && (readInternational(added, _country)?.national.isNotEmpty ?? false);
+    // A number with its country code that comes in one step, from the clipboard or from the system, replaces the text. A part of
+    // such a number replaces only a text that cannot be a number with it.
+    final added = _addedPart(before, now);
+    final start = added.length > 1 ? readInternational(added, _country) : null;
+    final isNumber =
+        start != null &&
+        (parsePhone(added, _country) != null ||
+            (start.national.isNotEmpty && readInternational(now.text, _country) == null));
     // In front of a number, the first digits look like a part of the country code. The code then stays in the text until the
     // focus goes away.
     final isAtEnd = now.selection.isCollapsed && now.selection.end == now.text.length;
-    if (!isFull && !isAtEnd) {
+    if (!isNumber && !isAtEnd) {
       _update((country: _country, text: now.text));
       return now;
     }
-    final text = isFull ? added : now.text;
-    final next = _split(text, _country);
+    final next = _split(isNumber ? added : now.text, _country);
     _update(next);
     if (next.text == now.text) return now;
     return TextEditingValue(
@@ -387,18 +391,18 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
     );
   }
 
-  static String _addedPart(String before, String now) {
+  /// The text that the last change put in front of the caret, without the characters that were there before. The text after
+  /// the caret did not change. If it did, the full text is new.
+  static String _addedPart(String before, TextEditingValue now) {
+    final text = now.text;
+    final caret = now.selection.isValid ? now.selection.end : text.length;
+    final end = before.length - (text.length - caret);
+    if (end < 0 || before.substring(end) != text.substring(caret)) return text;
     var start = 0;
-    while (start < before.length && start < now.length && before[start] == now[start]) {
+    while (start < end && start < caret && before[start] == text[start]) {
       start++;
     }
-    var end = 0;
-    while (end < before.length - start &&
-        end < now.length - start &&
-        before[before.length - 1 - end] == now[now.length - 1 - end]) {
-      end++;
-    }
-    return now.substring(start, now.length - end);
+    return text.substring(start, caret);
   }
 
   /// The end of the edit: a complete number has its country on the button, and the groups of the country.

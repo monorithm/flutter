@@ -236,6 +236,101 @@ void main() {
       expect(tester.widget<EditableText>(_number).controller.selection, const TextSelection.collapsed(offset: 11));
     });
 
+    /// The text after a change of the system in one step, for example a paste. The caret is at [caret], or at the end.
+    Future<void> give(WidgetTester tester, String text, {int? caret}) async {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: caret ?? text.length),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets(
+      'phone-field/international: a full number over a number with the same last digits keeps all its digits',
+      (tester) async {
+        final changes = <String?>[];
+        await tester.pumpMono(_phone(initialValue: '+4930123456', onChanged: changes.add));
+        await tester.showKeyboard(_number);
+        await give(tester, '+4930123456');
+        expect([code(tester), text(tester), changes], ['DE +49', '30 123456', isEmpty]);
+        await give(tester, '+49 40 123456');
+        expect(
+          [code(tester), text(tester), changes],
+          [
+            'DE +49',
+            '40 123456',
+            ['+4940123456'],
+          ],
+        );
+      },
+    );
+
+    testWidgets('phone-field/input: the autofill of a full number replaces the number that the user typed', (
+      tester,
+    ) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_phone(defaultCountry: 'GB', onChanged: changes.add));
+      await tester.showKeyboard(_number);
+      for (final typed in ['07400 123456', '456', '07500 12']) {
+        await write(tester, typed);
+        await give(tester, '+44 7500 123456');
+        expect([code(tester), text(tester), changes.last], ['GB +44', '7500 123456', '+447500123456'], reason: typed);
+        await write(tester, '');
+      }
+    });
+
+    testWidgets('phone-field/international: a full number that comes in one step replaces the text at each place', (
+      tester,
+    ) async {
+      const paste = '+49 30 123456';
+      await tester.pumpMono(_phone());
+      await tester.showKeyboard(_number);
+      for (final (before, start, end) in [
+        // At the end, in front, in the middle, and in the place of a part.
+        ('24 123 4567', 11, 11),
+        ('24 123 4567', 0, 0),
+        ('1', 0, 0),
+        ('24 123 4567', 3, 3),
+        ('24 123 4567', 3, 11),
+        ('call the office', 15, 15),
+      ]) {
+        await write(tester, before);
+        await give(tester, before.replaceRange(start, end, paste), caret: start + paste.length);
+        expect([code(tester), text(tester)], ['DE +49', '30 123456'], reason: '$before, $start to $end');
+        await write(tester, '+233');
+        expect([code(tester), text(tester)], ['GH +233', '']);
+      }
+    });
+
+    testWidgets('phone-field/international: a pasted country code in front of a number keeps the number', (
+      tester,
+    ) async {
+      for (final (before, paste) in [('30 123456', '+49 '), ('123456', '+49 30 '), ('30 123456', '0049 ')]) {
+        await tester.pumpMono(_phone(key: UniqueKey(), defaultCountry: 'GB'));
+        await tester.showKeyboard(_number);
+        await write(tester, before);
+        await give(tester, '$paste$before', caret: paste.length);
+        expect([code(tester), text(tester)], ['GB +44', '$paste$before']);
+        await leave(tester);
+        expect([code(tester), text(tester)], ['DE +49', '30 123456'], reason: '$paste$before');
+      }
+    });
+
+    testWidgets('phone-field/international: a part of a number that comes in one step after a number replaces it', (
+      tester,
+    ) async {
+      await tester.pumpMono(_phone());
+      await tester.showKeyboard(_number);
+      await write(tester, '24 123 4567');
+      await give(tester, '24 123 4567+49 30');
+      expect([code(tester), text(tester)], ['DE +49', '30']);
+      // With no digits of a number after its code, the text stays.
+      await give(tester, '30+49');
+      expect([code(tester), text(tester)], ['DE +49', '30+49']);
+    });
+
     testWidgets('phone-field/international: a code in front of a number waits until the user moves away', (
       tester,
     ) async {
