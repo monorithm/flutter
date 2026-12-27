@@ -53,20 +53,20 @@ class ShellFocus {
   final FocusNode content = FocusNode(debugLabel: 'app shell content', skipTraversal: true);
 
   final Map<String, FocusNode> _destinations = {};
-  ({FocusNode node, ShellPart part, String? label, MonoLayout layout})? _last;
+  ({FocusNode node, ShellPart part, String? destination, MonoLayout layout})? _last;
 
   /// The controls that had the focus before.
   final Expando<bool> _before = Expando();
   bool _isDisposed = false;
 
   /// The node of a destination. It is the same one in each bar.
-  FocusNode nodeOf(String label) => _destinations[label] ??= FocusNode(debugLabel: 'destination');
+  FocusNode nodeOf(String id) => _destinations[id] ??= FocusNode(debugLabel: 'destination');
 
   /// Forgets the nodes of the destinations that went away.
-  void keepOnly(Set<String> labels) {
-    final gone = _destinations.keys.toSet().difference(labels);
+  void keepOnly(Set<String> ids) {
+    final gone = _destinations.keys.toSet().difference(ids);
     if (gone.isEmpty) return;
-    final nodes = [for (final label in gone) _destinations.remove(label)!];
+    final nodes = [for (final id in gone) _destinations.remove(id)!];
     // The controls are in the tree until the end of the frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final node in nodes) {
@@ -136,8 +136,8 @@ class ShellFocus {
         }
       }
       _before[focused!] = true;
-      final label = _destinations.entries.where((entry) => entry.value == focused).firstOrNull?.key;
-      _last = (node: focused, part: part, label: label, layout: layout());
+      final destination = _destinations.entries.where((entry) => entry.value == focused).firstOrNull?.key;
+      _last = (node: focused, part: part, destination: destination, layout: layout());
     } else if (focused!.ancestors.contains(content.nearestScope)) {
       _last = null;
     }
@@ -158,9 +158,9 @@ class ShellFocus {
     if (_shows(last.node) && !(focused != null && _isEmptyPage(focused))) return;
     final next = switch (last.part) {
       ShellPart.navigation || ShellPart.tabBar => [
-        last.label,
+        last.destination,
         current(),
-      ].map((label) => _destinations[label]).nonNulls.where(_shows).firstOrNull,
+      ].map((id) => _destinations[id]).nonNulls.where(_shows).firstOrNull,
       // A control that the app removes, for example Back, comes with a new screen.
       ShellPart.header when last.layout != layout() => readingOrder(
         areas[ShellPart.header]!.traversalDescendants,
