@@ -11,6 +11,7 @@ import 'package:monorithm_ui/src/base/key_sign.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/command_menu/command_keys.dart';
 import 'package:monorithm_ui/src/components/command_menu/command_row.dart';
+import 'package:monorithm_ui/src/components/command_menu/command_search.dart';
 import 'package:monorithm_ui/src/tokens/geometry.g.dart';
 
 import '../../common/common_tests.dart';
@@ -952,6 +953,32 @@ void main() {
       ]);
     });
 
+    test('command-menu/match: the sequence of the words does not change the sequence of the commands', () {
+      final create = command('Create a product', keywords: ['new']);
+      final stock = command('Stock', keywords: ['new product']);
+      for (final query in ['product new', 'new product']) {
+        List<String> labels(List<MonoCommandGroup> groups) => [
+          for (final group in matchCommands(groups, query))
+            for (final one in group.commands) one.command.label,
+        ];
+        expect(
+          labels([
+            MonoCommandGroup(label: 'Actions', commands: [stock, create]),
+          ]),
+          ['Create a product', 'Stock'],
+          reason: query,
+        );
+        expect(
+          labels([
+            MonoCommandGroup(label: 'Pages', commands: [stock]),
+            MonoCommandGroup(label: 'Actions', commands: [create]),
+          ]),
+          ['Create a product', 'Stock'],
+          reason: query,
+        );
+      }
+    });
+
     testWidgets('command-menu/match: a group with no command does not show', (tester) async {
       await tester.pumpMono(const Sample(), around: desktop);
       await tester.controlK();
@@ -1078,6 +1105,69 @@ void main() {
       asked['a']!.complete(answer(['Invoices']));
       await tester.pumpAndSettle();
       expect(tester.labels, ['Invoices']);
+    });
+
+    testWidgets('command-menu/loading: the app takes the server away, and the menu searches by itself', (tester) async {
+      for (final wait in [50, 210, 600, 1200]) {
+        await tester.pumpMono(
+          Sample(onSearch: ask, key: ValueKey(wait)),
+          around: desktop,
+        );
+        await tester.controlK();
+        await tester.enterText(input, 'orders');
+        await tester.pump(const Duration(milliseconds: 210));
+        await tester.pump(Duration(milliseconds: wait));
+        if (wait == 1200) asked['orders']!.completeError(StateError('No network'));
+        await tester.pump();
+        await tester.pumpMono(Sample(key: ValueKey(wait)), around: desktop);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('Cannot load the commands.'), findsNothing);
+        expect(find.byType(Spinner), findsNothing);
+        expect(
+          [tester.labels, tester.active],
+          [
+            ['Orders', 'Export the orders'],
+            'Orders',
+          ],
+          reason: 'after $wait ms',
+        );
+        await tester.key(LogicalKeyboardKey.escape);
+      }
+    });
+
+    testWidgets('command-menu/loading: the app adds the server, and the commands stay until the answer', (
+      tester,
+    ) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.query('orders');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpMono(Sample(onSearch: ask), around: desktop, settle: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(asked.keys, ['orders']);
+      expect(
+        [tester.labels, tester.active],
+        [
+          ['Orders', 'Export the orders'],
+          'Export the orders',
+        ],
+      );
+      // They are not the answer of the server.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(done, isEmpty);
+      asked['orders']!.complete(answer(['Order 7', 'Order 8']));
+      await tester.pumpAndSettle();
+      expect(
+        [tester.labels, tester.active],
+        [
+          ['Order 7', 'Order 8'],
+          'Order 7',
+        ],
+      );
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(done, ['Order 7']);
     });
 
     testWidgets('the close ends a question to the server', (tester) async {

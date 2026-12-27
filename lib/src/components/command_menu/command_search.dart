@@ -23,7 +23,7 @@ List<FoundCommands> matchCommands(List<MonoCommandGroup> groups, String query) {
         commands: [
           for (final command in group.commands)
             if (matchText(command.label, query, others: [?command.detail, ...command.keywords]) case final match?)
-              (command: command, marks: match.ranges, inLabel: match.rank != TextMatchRank.values.last),
+              (command: command, marks: match.ranges, inLabel: match.ranges.isNotEmpty),
         ],
       ),
   ];
@@ -63,7 +63,9 @@ class CommandSearch extends ChangeNotifier {
   List<MonoCommandGroup> _groups = const [];
   MonoCommandSearch? _ask;
   String _query = '';
-  ({String query, List<MonoCommandGroup> groups})? _answer;
+
+  /// The last answer of the server. With no query, it is the list on the screen from before the app gave a server.
+  ({String? query, List<MonoCommandGroup> groups})? _answer;
   _Phase _phase = _Phase.rest;
   bool _wantsFirst = true;
   bool _isDisposed = false;
@@ -78,6 +80,9 @@ class CommandSearch extends ChangeNotifier {
 
   /// The commands of all groups.
   List<FoundCommand> get commands => [for (final group in found) ...group.commands];
+
+  /// The ids of the commands.
+  List<String> get ids => [for (final one in commands) one.command.id];
 
   /// The active command, or null for an empty list.
   MonoCommand? get active => list.active == null ? null : commands.elementAtOrNull(list.active!)?.command;
@@ -97,11 +102,27 @@ class CommandSearch extends ChangeNotifier {
   /// True: the commands in the list are not the answer to the query, thus Enter must not do one of them.
   bool get isStale => _ask != null && _query.isNotEmpty && _answer?.query != _query;
 
-  /// Takes the commands and the search of the app.
+  /// Takes the commands and the search of the app. The app can also add the server, or take it away, while the menu is open.
   void setSource(List<MonoCommandGroup> groups, MonoCommandSearch? ask) {
+    final isDifferent = (ask == null) != (_ask == null);
+    if (isDifferent) {
+      _stop();
+      _phase = _Phase.rest;
+      _answer = ask == null || _query.isEmpty
+          ? null
+          // The commands on the screen stay until the server answers.
+          : (
+              query: null,
+              groups: [
+                for (final (:label, :commands) in found)
+                  MonoCommandGroup(label: label, commands: [for (final one in commands) one.command]),
+              ],
+            );
+    }
     _groups = groups;
     _ask = ask;
     _show();
+    if (isDifferent) _search(Duration.zero);
   }
 
   /// Takes a new text of the user. The first command becomes active.
@@ -150,7 +171,7 @@ class CommandSearch extends ChangeNotifier {
                 ),
           ];
     final all = commands;
-    assert({for (final one in all) one.command.id}.length == all.length, 'Two commands of the menu have the same id.');
+    assert(ids.toSet().length == all.length, 'Two commands of the menu have the same id.');
     list.setItems(all.length, idOf: (index) => all[index].command.id);
     if (all.isNotEmpty && (_wantsFirst || list.active == null)) {
       list.first();
@@ -182,7 +203,7 @@ class CommandSearch extends ChangeNotifier {
       _phase = _Phase.isSlow;
       notifyListeners();
     });
-    ({String query, List<MonoCommandGroup> groups})? answer;
+    ({String? query, List<MonoCommandGroup> groups})? answer;
     try {
       answer = (query: query, groups: await _ask!(query, cancel.future));
     } on Object {
