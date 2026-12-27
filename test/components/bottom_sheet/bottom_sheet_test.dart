@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_frame.dart';
@@ -186,7 +187,7 @@ void main() {
       expect(namesOf(moments).last, 'close');
     });
 
-    testWidgets('bottom-sheet/trigger-state: a sheet has a scope, thus the opener is not in the tree', (tester) async {
+    testWidgets('the opener is not in the semantics tree while a modal sheet is open', (tester) async {
       await tester.pumpMono(const SheetOpener());
       expect(tester.spoken(), ['Open']);
       await tester.tap(find.text('Open'));
@@ -709,6 +710,37 @@ void main() {
       expect(focusIsAt(find.text('Second')), isTrue);
     });
 
+    testWidgets('two sheets that close together give the focus to the control that opened the first one', (
+      tester,
+    ) async {
+      await tester.openSheet(
+        const SheetOpener(
+          child: SheetOpener(label: 'Second', title: 'Second'),
+        ),
+      );
+      await tester.tap(find.text('Second'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(sheet.last)).popUntil((route) => route.isFirst);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(focusIsAt(find.text('Open')), isTrue);
+    });
+
+    testWidgets('a button of the sheet closes it with a result', (tester) async {
+      final results = <String?>[];
+      await tester.openSheet(
+        SheetOpener(
+          onResult: results.add,
+          footer: Builder(
+            builder: (context) => MonoButton(onPressed: () => Navigator.pop(context, 'new'), child: const Text('Add')),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      expect(results, ['new']);
+    });
+
     testWidgets('bottom-sheet/overlay: a surface above the sheet keeps its drag, and Escape closes it first', (
       tester,
     ) async {
@@ -838,6 +870,24 @@ void main() {
       expect(tester.sheetX, height);
     });
 
+    testWidgets('a persistent sheet above a tab bar counts the keyboard and the safe area one time', (tester) async {
+      Widget page() => Column(
+        children: [
+          Expanded(child: results(footer: const SampleField())),
+          const SizedBox(height: 90),
+        ],
+      );
+      await tester.pumpMono(page(), around: const Around(padding: safe));
+      await tester.pumpAndSettle();
+      double bottom() => tester.getBottomLeft(find.byType(EditableText)).dy;
+      expect(bottom(), 844 - 90 - 8);
+      await tester.tap(find.byType(EditableText));
+      await tester.pumpMono(page(), around: const Around(padding: safe, keyboard: 336));
+      await tester.pumpAndSettle();
+      expect(bottom(), 844 - 336 - 8);
+      expect(tester.sheetX, 844 - 90 - 47 - 16);
+    });
+
     testWidgets('bottom-sheet/keyboard-order: the latest item stays in view', (tester) async {
       const opener = SheetOpener(initialSnap: MonoSheetSnap.full);
       await tester.openSheet(opener, around: const Around(padding: safe));
@@ -925,6 +975,79 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheet, findsNothing);
       expect(tester.getBottomRight(find.widgetWithText(MonoButton, 'Page')).dx, greaterThan(1200));
+    });
+
+    testWidgets(
+      'bottom-sheet/desktop: Tab goes from the sheet to the page and back, and Escape operates from the two',
+      (tester) async {
+        final nodes = [FocusNode(), FocusNode()];
+        addTearDown(nodes[0].dispose);
+        addTearDown(nodes[1].dispose);
+        final page = Row(
+          children: [
+            SheetOpener(focusNode: nodes[0], footer: _save),
+            MonoButton(focusNode: nodes[1], onPressed: () {}, child: const Text('Page')),
+          ],
+        );
+        await tester.openSheet(page, around: pointer);
+        bool isInSheet() =>
+            FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<SheetFrame>() != null;
+        await tester.tab(times: 2);
+        expect(isInSheet(), isTrue);
+        await tester.tab();
+        expect(nodes[0].hasPrimaryFocus, isTrue);
+        await tester.tab();
+        expect(nodes[1].hasPrimaryFocus, isTrue);
+        await tester.tab();
+        expect(isInSheet(), isTrue);
+        await tester.tab(back: true);
+        expect(nodes[1].hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+        expect(nodes[1].hasPrimaryFocus, isTrue, reason: 'The user went to the page');
+        await tester.tab();
+        expect(nodes[0].hasPrimaryFocus, isTrue, reason: 'The page has its own loop again');
+      },
+    );
+
+    testWidgets('bottom-sheet/overlay: a menu on the sheet has its own scroll, and Escape closes it first', (
+      tester,
+    ) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      await tester.openSheet(
+        SheetOpener(
+          scrolls: false,
+          child: ListView(
+            children: [
+              AnchoredSurface(
+                controller: controller,
+                source: 'menu',
+                surface: (context) => SizedBox(
+                  width: 200,
+                  height: 200,
+                  child: ListView.builder(itemExtent: 50, itemCount: 40, itemBuilder: (context, i) => Text('Item $i')),
+                ),
+                child: const Text('Anchor'),
+              ),
+              for (var i = 0; i < 40; i++) SizedBox(height: 50, child: Text('Row $i')),
+            ],
+          ),
+        ),
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.drag(find.text('Item 2'), const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Item 0').hitTestable(), findsNothing);
+      expect((tester.sheetX, tester.engine.content!.scrolled), (half, 0));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isFalse);
+      expect(sheet, findsOneWidget);
     });
 
     testWidgets('bottom-sheet/side-sheet-motion: 320 ms in, 200 ms out, and a fade with reduced motion', (

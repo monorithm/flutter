@@ -20,6 +20,7 @@ import 'sheet_engine.dart';
 import 'sheet_focus.dart';
 import 'sheet_snap.dart';
 import 'sheet_view.dart';
+import 'side_keys.dart';
 import 'side_space.dart';
 
 /// The parts of a sheet with one snap point: a menu, a dialog, a popover, a list, or a calendar on a phone.
@@ -264,7 +265,8 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
        _mono = opener.mono,
        _reducedMotion = reducedMotionOf(opener),
        barrierLabel = MonoLocalizations.of(opener).commonClose,
-       _space = SideSpace.of(opener);
+       _space = SideSpace.of(opener),
+       _page = FocusScope.of(opener, createDependency: false);
 
   /// The place that opened the sheet.
   final BuildContext opener;
@@ -296,9 +298,18 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   final OpenerLink _link;
   final FocusOrigin _origin;
   final SideSpace _space;
+  final FocusScopeNode _page;
   final ValueNotifier<int> _changes = ValueNotifier(0);
   final GlobalKey _viewKey = GlobalKey();
   late final _BackGesture _backGesture = _BackGesture(this);
+  late final SideKeys _keys = SideKeys(
+    page: _page,
+    sheet: () => _sheetScope,
+    isActive: () => isActive && isCurrent,
+    onEscape: () {
+      if (dismissible) navigator?.maybePop();
+    },
+  );
   MonoTokens _mono;
   bool _reducedMotion;
   bool _isSide = false;
@@ -383,7 +394,7 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
 
   @override
   TraversalEdgeBehavior get traversalEdgeBehavior =>
-      _isSide ? TraversalEdgeBehavior.parentScope : TraversalEdgeBehavior.closedLoop;
+      _isSide ? TraversalEdgeBehavior.stop : TraversalEdgeBehavior.closedLoop;
 
   @override
   AnimationController createAnimationController() => AnimationController(
@@ -425,10 +436,12 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
     return super.didPop(result);
   }
 
-  bool get _hasFocus {
+  FocusScopeNode? get _sheetScope {
     final context = _viewKey.currentContext;
-    return context == null || FocusScope.of(context, createDependency: false).hasFocus;
+    return context == null ? null : FocusScope.of(context, createDependency: false);
   }
+
+  bool get _hasFocus => _sheetScope?.hasFocus ?? true;
 
   @override
   void didChangeNext(Route<dynamic>? nextRoute) {
@@ -464,9 +477,14 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
     }
     // The page behind a modal sheet changes with no motion. The page next to a side sheet has its motion.
     _isSide ? OpenSurfaces.instance.remove(this) : OpenSurfaces.instance.add(this);
+    // After the frame, the page has its own value for the edge of the Tab order again.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _isSide && isActive ? _keys.start() : _keys.stop());
   }
 
-  void _leaveSpace() => _space.release(this);
+  void _leaveSpace() {
+    _space.release(this);
+    _keys.stop();
+  }
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
