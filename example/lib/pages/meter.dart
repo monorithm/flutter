@@ -5,8 +5,6 @@ import '../gallery.dart';
 
 final page = GalleryPage(title: 'Meter', group: GalleryGroup.display, builder: (context) => const _Page());
 
-String _steps(String value, String max) => '$value of $max steps';
-
 class _Page extends StatefulWidget {
   const _Page();
 
@@ -20,13 +18,14 @@ class _PageState extends State<_Page> {
   @override
   Widget build(BuildContext context) {
     final number = MonoFormats.of(context).number;
+    final steps = '${number(_value)} of ${number(10000)} steps';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         GallerySection(
           title: 'A value against a goal',
           children: [
-            MonoMeter(label: 'Steps today', value: _value, max: 10000, valueText: _steps),
+            MonoMeter(label: 'Steps today', value: _value, max: 10000, valueText: steps),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -57,14 +56,8 @@ class _PageState extends State<_Page> {
         GallerySection(
           title: 'Only the bar',
           children: [
-            Text(_steps(number(_value), number(10000)), style: galleryStyle(context, MonoTextSize.body)),
-            MonoMeter(
-              variant: MonoMeterVariant.bar,
-              label: 'Steps today',
-              value: _value,
-              max: 10000,
-              valueText: _steps,
-            ),
+            Text(steps, style: galleryStyle(context, MonoTextSize.body)),
+            MonoMeter(variant: MonoMeterVariant.bar, label: 'Steps today', value: _value, max: 10000, valueText: steps),
           ],
         ),
       ],
