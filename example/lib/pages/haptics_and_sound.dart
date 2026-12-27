@@ -40,8 +40,8 @@ class _PageState extends State<_Page> {
               title: 'The options of the user',
               children: [
                 const MonoText(
-                  'This example app has no sound player, thus you hear no sound. The log shows the moments. An app gives '
-                  'its player with MonoApp.soundPlayer.',
+                  'These options are only for this page, and the log shows its moments. An app gives its sound player with '
+                  'MonoApp.soundPlayer. In a browser, this example app has none. The page Moments has all the moments.',
                   color: MonoTextColor.secondary,
                 ),
                 MonoSwitch(label: 'Haptics', value: _haptics, onChanged: (value) => setState(() => _haptics = value)),

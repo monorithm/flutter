@@ -2,21 +2,25 @@ import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import 'home.dart';
+import 'media/gallery_sounds.dart';
 import 'pages.g.dart';
 import 'settings.dart';
 
-void main() => runApp(const GalleryApp());
+void main() => runApp(GalleryApp(soundPlayer: GallerySounds.ofDevice()));
 
 /// The gallery: a list of the pages, and a panel for the settings of the device.
 class GalleryApp extends StatefulWidget {
-  const GalleryApp({super.key});
+  const GalleryApp({super.key, this.soundPlayer});
+
+  /// Plays the sounds of the moments. Null: the gallery has no sounds.
+  final MonoSoundPlayer? soundPlayer;
 
   @override
   State<GalleryApp> createState() => _GalleryAppState();
 }
 
 class _GalleryAppState extends State<GalleryApp> {
-  final GallerySettings _settings = GallerySettings();
+  late final GallerySettings _settings = GallerySettings(soundPlayer: widget.soundPlayer);
 
   @override
   void dispose() {
@@ -32,6 +36,8 @@ class _GalleryAppState extends State<GalleryApp> {
       debugShowCheckedModeBanner: false,
       brightness: _settings.brightness,
       haptics: _settings.haptics,
+      sound: _settings.sound,
+      soundPlayer: _settings.soundPlayer,
       builder: (context, _) => SettingsFrame(settings: _settings, child: _app()),
     ),
   );
@@ -43,6 +49,8 @@ class _GalleryAppState extends State<GalleryApp> {
     moreContrast: _settings.moreContrast,
     reducedMotion: _settings.reducedMotion,
     haptics: _settings.haptics,
+    // The player comes from the app around this one.
+    sound: _settings.sound,
     locale: _settings.direction == TextDirection.ltr ? const Locale('en') : const Locale('ar'),
     supportedLocales: const [Locale('en'), Locale('ar')],
     onGenerateRoute: (settings) => MonoPageRoute<void>(

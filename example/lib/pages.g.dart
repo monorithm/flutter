@@ -45,6 +45,7 @@ import 'pages/key_value_list.dart' as key_value_list_page;
 import 'pages/list_row.dart' as list_row_page;
 import 'pages/menu.dart' as menu_page;
 import 'pages/meter.dart' as meter_page;
+import 'pages/moments.dart' as moments_page;
 import 'pages/motion.dart' as motion_page;
 import 'pages/multi_combobox.dart' as multi_combobox_page;
 import 'pages/navigation_rail.dart' as navigation_rail_page;
@@ -125,6 +126,7 @@ final List<GalleryPage> pages = [
   list_row_page.page,
   menu_page.page,
   meter_page.page,
+  moments_page.page,
   motion_page.page,
   multi_combobox_page.page,
   navigation_rail_page.page,
