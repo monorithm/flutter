@@ -1976,6 +1976,34 @@ void main() {
     'table': (_) => _table(layout: MonoDataTableLayout.table, onRowOpen: (_) {}),
   };
   group('large text and widths', () {
+    testWidgets('data-table/list a long date in a format of the app breaks between its words', (tester) async {
+      await tester.pumpMono(
+        _inPage(
+          _table(
+            rows: [_order(27)],
+            columns: [
+              _columns().first,
+              MonoDataTableColumn.date(
+                id: 'day',
+                header: 'Date',
+                value: (row) => DateTime(2027, 1, 4, 13, 30),
+                formatDate: (date) => 'Monday, January 4, 2027, 1:30 PM',
+              ),
+            ],
+          ),
+        ),
+        around: const Around(size: Windows.narrow, textSize: 2),
+      );
+      final text = tester.renderObject<RenderParagraph>(
+        find.byWidgetPredicate((widget) => widget is RichText && widget.text.toPlainText().contains('January')),
+      );
+      final plain = text.text.toPlainText();
+      for (final word in RegExp(r'[\w:]+').allMatches(plain)) {
+        final boxes = text.getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end));
+        expect(boxes.map((box) => box.top).toSet(), hasLength(1), reason: word[0]);
+      }
+    });
+
     for (final size in const [Windows.phone, Windows.desktop]) {
       testWidgets('data-table/toolbar a chip with a value stays on one line at ${size.width} px', (tester) async {
         await tester.pumpMono(
