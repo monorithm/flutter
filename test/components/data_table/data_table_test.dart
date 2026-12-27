@@ -1976,6 +1976,27 @@ void main() {
     'table': (_) => _table(layout: MonoDataTableLayout.table, onRowOpen: (_) {}),
   };
   group('large text and widths', () {
+    for (final size in const [Windows.phone, Windows.desktop]) {
+      testWidgets('data-table/toolbar a chip with a value stays on one line at ${size.width} px', (tester) async {
+        await tester.pumpMono(
+          _inPage(
+            _table(
+              toolbar: [
+                for (final value in const ['Dr. Sato', 'North coast', 'Medium'])
+                  MonoChip.menu(label: 'Doctor', value: value, onPressed: () {}),
+              ],
+            ),
+          ),
+          around: Around(size: size),
+        );
+        for (final text in tester.renderObjectList<RenderParagraph>(
+          find.descendant(of: find.byType(MonoChip), matching: find.textContaining('Doctor')),
+        )) {
+          expect(text.size.height, text.getMinIntrinsicHeight(double.infinity), reason: text.text.toPlainText());
+        }
+      });
+    }
+
     final line = find.byWidgetPredicate((widget) => widget is RichText && widget.text.toPlainText().contains('Oct'));
 
     testWidgets(

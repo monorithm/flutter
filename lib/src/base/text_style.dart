@@ -70,6 +70,13 @@ double textFactorOf(BuildContext context) {
   return (MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling).scale(body) / body;
 }
 
+/// The space that a text needs in addition to its measured width.
+///
+/// Flutter measures a text with a mark of the direction at its end too narrow when the letter spacing is negative, for example
+/// a date, an amount, or the value of a chip. In a box of exactly this width, the last word goes to a second line. Thus a part
+/// that measures a text and then limits its width adds this space to the limit.
+const double textSlack = 1;
+
 /// True from a text size of 160 %. Then a layout with two columns has one column.
 bool isLargeText(BuildContext context) => textFactorOf(context) >= 1.6 - 0.001;
 

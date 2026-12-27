@@ -82,6 +82,16 @@ class PageCheck {
       isCorrect: need.height <= paragraph.size.height + 1 && need.width <= paragraph.size.width + 1,
       numbers: () => '$need in ${paragraph.size}',
     );
+    // Flutter measures a text with a direction mark at its end too narrow, thus a part must not give a text only this width.
+    _tell(
+      'A text that breaks in a box of its own width',
+      paragraph,
+      part,
+      isCorrect:
+          paragraph.constraints.maxWidth < paragraph.getMaxIntrinsicWidth(double.infinity) - 0.02 ||
+          need.height <= paragraph.getMinIntrinsicHeight(double.infinity) + 1,
+      numbers: () => '$need in ${paragraph.constraints.maxWidth}',
+    );
     // Only the words: a space at the end of a line can be out of the box.
     final words = [
       for (final word in RegExp(r'\S+').allMatches(text))

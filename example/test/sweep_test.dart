@@ -18,7 +18,8 @@ enum _Condition {
   largestText('300 % text in a window of 320 px', Size(320, 640), text: 3),
   textOptions('200 % text with the text spacing of the user', Size(320, 640), text: 2, hasSpacing: true),
   rightToLeft('right to left with long words', Size(390, 844), isRtl: true, safe: EdgeInsets.only(top: 47, bottom: 34)),
-  turnedPhone('a turned phone', Size(844, 390), safe: EdgeInsets.fromLTRB(47, 0, 47, 21));
+  turnedPhone('a turned phone', Size(844, 390), safe: EdgeInsets.fromLTRB(47, 0, 47, 21)),
+  computer('a computer', Size(1280, 800));
 
   const _Condition(
     this.label,

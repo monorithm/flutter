@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/text_style.dart';
+
 /// A key and its value on one line. Their first lines have the same baseline.
 ///
 /// The key has half of the width or less. Next to a text, the key keeps its width, and the text wraps. Next to a number, the
@@ -59,9 +61,6 @@ class RenderKeyValueRow extends RenderBox with SlottedContainerRenderObjectMixin
   /// Makes the layout.
   RenderKeyValueRow({required this._gap, required this._isNumber, required this._direction});
 
-  // A text can wrap when it gets only its exact width, because the widths of its letters are not whole numbers.
-  static const double _slack = 1;
-
   double _gap;
   set gap(double value) {
     if (value == _gap) return;
@@ -99,11 +98,11 @@ class RenderKeyValueRow extends RenderBox with SlottedContainerRenderObjectMixin
     Size Function(RenderBox child, BoxConstraints constraints) measure,
     double? Function(RenderBox child, BoxConstraints constraints) baseline,
   ) {
-    final wish = _label.getMaxIntrinsicWidth(double.infinity) + _slack;
+    final wish = _label.getMaxIntrinsicWidth(double.infinity) + textSlack;
     var labelWidth = math.min(wish, width / 2);
     var valueWidth = math.max<double>(0, width - _gap - labelWidth);
     if (_isNumber && width.isFinite) {
-      final number = _value.getMaxIntrinsicWidth(double.infinity) + _slack;
+      final number = _value.getMaxIntrinsicWidth(double.infinity) + textSlack;
       final rest = width - _gap - number;
       if (rest >= math.min(labelWidth, width / 4)) {
         labelWidth = math.min(labelWidth, rest);
@@ -176,8 +175,8 @@ class RenderKeyValueRow extends RenderBox with SlottedContainerRenderObjectMixin
   // The key has only half of the width, thus a long key needs two times its width.
   @override
   double computeMaxIntrinsicWidth(double height) {
-    final label = _label.getMaxIntrinsicWidth(double.infinity) + _slack;
-    return math.max(2 * label, label + _gap + _value.getMaxIntrinsicWidth(double.infinity) + _slack);
+    final label = _label.getMaxIntrinsicWidth(double.infinity) + textSlack;
+    return math.max(2 * label, label + _gap + _value.getMaxIntrinsicWidth(double.infinity) + textSlack);
   }
 
   @override
