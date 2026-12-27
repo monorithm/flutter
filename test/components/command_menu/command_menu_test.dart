@@ -61,6 +61,25 @@ void _ask(BuildContext page) => unawaited(
   ),
 );
 
+/// The scroll of the commands.
+ScrollPosition _scroll(WidgetTester tester) => tester
+    .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)))
+    .position;
+
+/// All that the screen reader gets in the next 6 s, except the texts before it. [each] runs each 100 ms.
+Future<Set<String>> _said(WidgetTester tester, {Future<void> Function()? each}) async {
+  final said = <String>{};
+  for (var i = 0; i < 60; i++) {
+    await each?.call();
+    await tester.pump(const Duration(milliseconds: 100));
+    said.addAll([
+      for (final node in find.semantics.byPredicate((node) => node.flagsCollection.isLiveRegion).evaluate())
+        if (node.label.isNotEmpty) node.label,
+    ]);
+  }
+  return said;
+}
+
 void main() {
   setUp(done.clear);
 
@@ -1031,6 +1050,100 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(tester.spoken().where((text) => text.contains('result')), [contains('2 results')]);
     });
+
+    testWidgets('command-menu/count: a move and a rebuild of the app do not tell the number again', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.query('o');
+      expect(await _said(tester), contains(contains('4 results')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpMono(const Sample(), around: desktop, settle: false);
+      expect(await _said(tester), {startsWith('Products')});
+      // A different number is new.
+      await tester.pumpMono(Sample(groups: [sampleGroups().first]), around: desktop, settle: false);
+      expect(await _said(tester), {contains('2 results')});
+      // Also the same number for a different query.
+      await tester.query('or');
+      expect(await _said(tester), {contains('1 result')});
+      await tester.query('ord');
+      expect(await _said(tester), {contains('1 result')});
+    });
+
+    testWidgets('command-menu/count: an app that rebuilds each 100 ms does not stop the number', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.enterText(input, 'o');
+      expect(
+        await _said(tester, each: () => tester.pumpMono(const Sample(), around: desktop, settle: false)),
+        contains(contains('4 results')),
+      );
+    });
+
+    testWidgets('command-menu/keyboard: the list does not move below a mouse', (tester) async {
+      await tester.pumpMono(Sample(groups: manyGroups(60)), around: desktop);
+      await tester.controlK();
+      final mouse = await tester.hover(input);
+      // The mouse is on a command that the top edge of the list cuts.
+      _scroll(tester).jumpTo(tester.getRect(row('Page 3')).center.dy - tester.getRect(find.byType(ListView)).top);
+      final place = _scroll(tester).pixels;
+      await tester.pump();
+      await mouse.moveTo(tester.getRect(find.byType(ListView)).topCenter + const Offset(0, 4));
+      await tester.pumpAndSettle();
+      expect([tester.active, _scroll(tester).pixels], ['Page 3', place]);
+      await tester.pumpMono(Sample(groups: manyGroups(60)), around: desktop);
+      expect([tester.active, _scroll(tester).pixels], ['Page 3', place]);
+    });
+
+    testWidgets('command-menu/count: a new active command is told when the app takes the old one away', (tester) async {
+      Future<void> show(List<String> labels) => tester.pumpMono(
+        Sample(
+          groups: [
+            MonoCommandGroup(label: 'Pages', commands: [for (final label in labels) command(label)]),
+          ],
+        ),
+        around: desktop,
+        settle: false,
+      );
+      await show(['One page', 'Second page']);
+      await tester.controlK();
+      await tester.query('page');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      expect(await _said(tester), contains('Second page'));
+      await show(['One page', 'New page']);
+      expect(await _said(tester), {allOf(contains('2 results'), contains('One page'))});
+      expect(tester.active, 'One page');
+    });
+
+    testWidgets('command-menu/keyboard: the list keeps the active command in view until the user scrolls it', (
+      tester,
+    ) async {
+      Future<void> show(int count, double height) => tester.pumpMono(
+        Sample(groups: manyGroups(count)),
+        around: desktop.copyWith(size: Size(Windows.desktop.width, height)),
+      );
+      Rect list() => tester.getRect(find.byType(ListView));
+      await show(60, 800);
+      await tester.controlK();
+      for (var moves = 0; moves < 7; moves++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      }
+      await tester.pumpAndSettle();
+      // A lower window, for example above an on-screen keyboard.
+      final before = list().height;
+      await show(60, 400);
+      expect(list().height, lessThan(before));
+      expect(list().expandToInclude(tester.getRect(row('Page 8'))), list());
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      final place = _scroll(tester).pixels;
+      expect(row('Page 8'), findsNothing);
+      await show(60, 400);
+      await show(60, 440);
+      expect(_scroll(tester).pixels, place);
+      // New commands: the active one comes into view again.
+      await show(61, 440);
+      expect(list().expandToInclude(tester.getRect(row('Page 8'))), list());
+    });
   });
 
   group('the search with a server', () {
@@ -1077,6 +1190,24 @@ void main() {
       expect(tester.active, 'Export');
     });
 
+    testWidgets('command-menu/keyboard: the first command of a late answer is in view, also after a scroll', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        Sample(onSearch: ask, groups: manyGroups(60)),
+        around: desktop,
+      );
+      await tester.controlK();
+      await tester.enterText(input, 'x');
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(_scroll(tester).pixels, greaterThan(300));
+      asked['x']!.complete(answer([for (var i = 1; i <= 40; i++) 'Page $i']));
+      await tester.pumpAndSettle();
+      expect([tester.labels.first, tester.active, _scroll(tester).pixels], ['Page 1', 'Page 1', 0]);
+    });
+
     testWidgets('an old answer does not replace a new one', (tester) async {
       await tester.pumpMono(Sample(onSearch: ask), around: desktop);
       await tester.controlK();
@@ -1107,17 +1238,31 @@ void main() {
       expect(tester.labels, ['Invoices']);
     });
 
+    testWidgets('command-menu/count: an error is told again when the second try also gives it', (tester) async {
+      await tester.pumpMono(Sample(onSearch: ask), around: desktop);
+      await tester.controlK();
+      await tester.enterText(input, 'a');
+      for (var tries = 0; tries < 2; tries++) {
+        await tester.pump(const Duration(milliseconds: 210));
+        asked['a']!.completeError(StateError('No network'));
+        expect(await _said(tester), {'Cannot load the commands.'}, reason: 'try $tries');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+    });
+
     testWidgets('command-menu/loading: the app takes the server away, and the menu searches by itself', (tester) async {
-      for (final wait in [50, 210, 600, 1200]) {
+      // Before the question, before the spinner, with the spinner, and after an error.
+      for (final wait in [50, 260, 800, 1400]) {
         await tester.pumpMono(
           Sample(onSearch: ask, key: ValueKey(wait)),
           around: desktop,
         );
         await tester.controlK();
         await tester.enterText(input, 'orders');
-        await tester.pump(const Duration(milliseconds: 210));
         await tester.pump(Duration(milliseconds: wait));
-        if (wait == 1200) asked['orders']!.completeError(StateError('No network'));
+        expect(asked.containsKey('orders'), wait > 200);
+        if (wait == 1400) asked['orders']!.completeError(StateError('No network'));
         await tester.pump();
         await tester.pumpMono(Sample(key: ValueKey(wait)), around: desktop);
         await tester.pump(const Duration(seconds: 1));
@@ -1133,6 +1278,7 @@ void main() {
           reason: 'after $wait ms',
         );
         await tester.key(LogicalKeyboardKey.escape);
+        asked.clear();
       }
     });
 

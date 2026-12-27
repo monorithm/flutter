@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -74,9 +75,15 @@ class _CommandPanelState extends State<CommandPanel> {
   late final CommandSearch _search = CommandSearch(context.mono.duration);
   bool _isPointing = false;
   bool _isKey = false;
+
+  /// True: the list keeps the active command in view. False after the user scrolled it, or pointed at a command.
+  bool _follows = true;
   Timer? _settled;
-  String? _told;
+
+  /// The facts of the last message, or of the next one while [_settled] waits.
+  Object? _told;
   String _shownQuery = '';
+  late List<String> _shownIds;
 
   bool _hasStarted = false;
 
@@ -89,6 +96,7 @@ class _CommandPanelState extends State<CommandPanel> {
       ..setSource(widget.groups, widget.onSearch)
       ..addListener(_onSearch)
       ..list.addListener(_onActive);
+    _shownIds = _search.ids;
   }
 
   @override
@@ -97,7 +105,8 @@ class _CommandPanelState extends State<CommandPanel> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _search.setSource(widget.groups, widget.onSearch);
-      _showActive();
+      // The height can be different, for example above an on-screen keyboard.
+      if (_follows) _showActive();
     });
   }
 
@@ -112,10 +121,12 @@ class _CommandPanelState extends State<CommandPanel> {
 
   void _onSearch() {
     setState(() {});
-    if (_shownQuery != _search.query) {
-      _shownQuery = _search.query;
-      if (_rows.scroll.hasClients) _rows.scroll.jumpTo(0);
-    }
+    final CommandSearch(:query, :ids) = _search;
+    final isNewQuery = query != _shownQuery;
+    if (isNewQuery && _rows.scroll.hasClients) _rows.scroll.jumpTo(0);
+    if (isNewQuery || !listEquals(ids, _shownIds)) _showActive();
+    _shownQuery = query;
+    _shownIds = ids;
     _tell();
   }
 
@@ -127,9 +138,12 @@ class _CommandPanelState extends State<CommandPanel> {
     final active = _search.active;
     // The focus is in the input, thus a screen reader does not read the command by itself.
     if (_isKey && active != null) announce(context, spokenCommand(context, active));
+    // The user knows the command after a move, thus no other message tells it.
+    if (_isKey || _isPointing) _told = _facts;
   }
 
   void _showActive() {
+    _follows = true;
     final active = _search.list.active;
     if (active == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -137,8 +151,17 @@ class _CommandPanelState extends State<CommandPanel> {
     });
   }
 
-  /// Tells the number of results and the active command after the user stops typing.
+  /// The facts that a message tells. While the search is slow, a new query does not change them.
+  Object get _facts => _search.isSlow
+      ? 'slow'
+      : (_search.query, _search.isPending, _search.hasFailed, _search.commands.length, _search.active?.id);
+
+  /// Tells the number of results and the active command after the user stops typing. A new build of the app with the same
+  /// facts tells nothing, and it does not start the wait again.
   void _tell() {
+    final facts = _facts;
+    if (facts == _told) return;
+    _told = facts;
     _settled?.cancel();
     _settled = Timer(_search.times.searchWait, () {
       if (!mounted) return;
@@ -157,8 +180,7 @@ class _CommandPanelState extends State<CommandPanel> {
               words.commandMenuCount(MonoFormats.of(context).number(count), count),
               if (active != null) spokenCommand(context, active),
             ]);
-      if (state != null && state != _told) announce(context, state);
-      _told = state;
+      if (state != null) announce(context, state);
     });
   }
 
@@ -202,6 +224,7 @@ class _CommandPanelState extends State<CommandPanel> {
   }
 
   void _point(int index) {
+    _follows = false;
     _isPointing = true;
     _search.list.active = index;
     _isPointing = false;
@@ -360,13 +383,19 @@ class _CommandPanelState extends State<CommandPanel> {
       explicitChildNodes: true,
       role: SemanticsRole.list,
       label: MonoLocalizations.of(context).commandMenuLabel,
-      child: ListView.builder(
-        controller: _rows.scroll,
-        shrinkWrap: !widget.fills,
-        padding: EdgeInsets.all(geometry.listPadding)
-            .copyWith(bottom: geometry.listPadding + (widget.fills ? MediaQuery.paddingOf(context).bottom : 0)),
-        itemCount: items.length,
-        itemBuilder: (context, index) => items[index](context),
+      child: NotificationListener<UserScrollNotification>(
+        onNotification: (notification) {
+          if (notification.direction != ScrollDirection.idle) _follows = false;
+          return false;
+        },
+        child: ListView.builder(
+          controller: _rows.scroll,
+          shrinkWrap: !widget.fills,
+          padding: EdgeInsets.all(geometry.listPadding)
+              .copyWith(bottom: geometry.listPadding + (widget.fills ? MediaQuery.paddingOf(context).bottom : 0)),
+          itemCount: items.length,
+          itemBuilder: (context, index) => items[index](context),
+        ),
       ),
     );
   }
