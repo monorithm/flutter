@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/pressable.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
+import '../form/form_controller.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../l10n/money.dart';
@@ -129,6 +130,7 @@ class MonoTextField extends StatefulWidget {
     this.readOnly = false,
     this.isRequired = false,
     this.name,
+    this.form,
     this.validator,
     this.warningValidator,
     this.onSave,
@@ -176,6 +178,7 @@ class MonoTextField extends StatefulWidget {
     this.readOnly = false,
     this.isRequired = false,
     this.name,
+    this.form,
     this.validator,
     this.warningValidator,
     this.onSave,
@@ -260,6 +263,9 @@ class MonoTextField extends StatefulWidget {
 
   /// The name of the value in the data of the form.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// Examines the text when the user leaves the field, at Enter, and when the form sends its data. A text is the error.
   final String? Function(String value)? validator;
@@ -360,6 +366,7 @@ class _MonoTextFieldState extends State<MonoTextField> {
       readOnly: widget.readOnly,
       isRequired: widget.isRequired,
       name: widget.name,
+      form: widget.form,
       validator: widget.validator,
       warningValidator: widget.warningValidator,
       onSave: widget.onSave,
@@ -444,6 +451,7 @@ class MonoMoneyField extends StatelessWidget {
     this.readOnly = false,
     this.isRequired = false,
     this.name,
+    this.form,
     this.validator,
     this.warningValidator,
     this.onSave,
@@ -514,6 +522,9 @@ class MonoMoneyField extends StatelessWidget {
   /// The name of the amount in the data of the form. The form sends the integer.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
   /// Examines the amount at the end of the edit and when the form sends its data. A text is the error.
   final String? Function(int? value)? validator;
 
@@ -563,6 +574,7 @@ class MonoMoneyField extends StatelessWidget {
       readOnly: readOnly,
       isRequired: isRequired,
       name: name,
+      form: form,
       validator: validator,
       warningValidator: warningValidator,
       onSave: onSave,

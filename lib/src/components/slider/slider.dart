@@ -25,6 +25,7 @@ import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../form/form_controller.dart';
 
 /// The two values of a [MonoSliderRange]. The start is never larger than the end.
 typedef MonoSliderValues = ({double start, double end});
@@ -63,6 +64,7 @@ class MonoSlider extends _Slider<double> {
     super.disabledReason,
     super.enabled,
     super.name,
+    super.form,
     super.focusNode,
     super.autofocus,
     super.onFocusChange,
@@ -119,6 +121,7 @@ class MonoSliderRange extends _Slider<MonoSliderValues> {
     super.disabledReason,
     super.enabled,
     super.name,
+    super.form,
     super.focusNode,
     super.autofocus,
     super.onFocusChange,
@@ -171,6 +174,7 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.disabledReason,
     this.enabled = true,
     this.name,
+    this.form,
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
@@ -234,6 +238,9 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
 
   /// The name of the value in the data of the form. A range sends its two values, first the start value.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// The focus node of the app, for the thumb or for the start thumb. When the two thumbs of a range change places in a
   /// drag, the node stays with its thumb.
@@ -307,6 +314,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
   );
 

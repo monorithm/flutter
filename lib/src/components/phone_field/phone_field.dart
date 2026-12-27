@@ -13,6 +13,7 @@ import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
+import '../form/form_controller.dart';
 import '../../l10n/direction.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
@@ -62,6 +63,7 @@ class MonoPhoneField extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.form,
     this.autofillHints,
     this.textInputAction,
     this.onSubmitted,
@@ -138,6 +140,9 @@ class MonoPhoneField extends StatefulWidget {
 
   /// The name in the data of the form.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// The data for the autofill of the system. The default is a phone number.
   final Iterable<String>? autofillHints;
@@ -628,6 +633,7 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
       enabled: widget.enabled,
       isRequired: widget.isRequired,
       name: widget.name,
+      form: widget.form,
       validator: widget.validator == null ? null : (value) => widget.validator!(value.isEmpty ? null : value),
       onSubmitted: widget.onSubmitted == null ? null : (value) => widget.onSubmitted!(value.isEmpty ? null : value),
       placeholder: widget.placeholder ?? example,

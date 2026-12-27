@@ -42,6 +42,7 @@ final fieldCase = FieldCase<List<MonoUploadItem>>(
     initialValue: props.initialValue,
     onChanged: props.onChanged,
     name: props.name,
+    form: props.form,
     enabled: props.enabled,
     error: props.error,
     validator: props.validator,

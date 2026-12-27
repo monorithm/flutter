@@ -19,6 +19,7 @@ import '../../feedback/moments.dart';
 import '../../icons/icon_data.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
+import '../form/form_controller.dart';
 import '../../l10n/direction.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
@@ -58,6 +59,7 @@ class MonoStepper<T extends num> extends StatefulWidget {
     this.enabled = true,
     this.disabledReason,
     this.name,
+    this.form,
   }) : assert(step == null || step > 0, 'A step is more than 0');
 
   /// The label at the start side.
@@ -112,6 +114,9 @@ class MonoStepper<T extends num> extends StatefulWidget {
   /// The name of the number in the data of the form.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
   T get _min => min ?? _typed(0);
   T get _step => step ?? _typed(1);
 
@@ -165,6 +170,7 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,

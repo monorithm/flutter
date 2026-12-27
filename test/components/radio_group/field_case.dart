@@ -20,6 +20,7 @@ final fieldCase = FieldCase<String>(
     initialValue: props.initialValue,
     onChanged: props.onChanged == null ? null : (value) => props.onChanged!(value!),
     name: props.name,
+    form: props.form,
     enabled: props.enabled,
     error: props.error,
     validator: props.validator == null ? null : (value) => value == null ? null : props.validator!(value),

@@ -30,6 +30,7 @@ final fieldCase = FieldCase<double>(
     initialValue: props.initialValue,
     onChanged: props.onChanged,
     name: props.name,
+    form: props.form,
     enabled: props.enabled,
   ),
 );
@@ -53,6 +54,7 @@ final rangeCase = FieldCase<MonoSliderValues>(
     initialValue: props.initialValue,
     onChanged: props.onChanged,
     name: props.name,
+    form: props.form,
     enabled: props.enabled,
   ),
 );

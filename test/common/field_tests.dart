@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/components/form/form.dart';
+import 'package:monorithm_ui/src/components/form/form_summary.dart';
+import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 
 import 'mono_tester.dart';
@@ -13,6 +16,7 @@ final class FieldProps<T extends Object> {
     this.initialValue,
     this.onChanged,
     this.name,
+    this.form,
     this.enabled = true,
     this.error,
     this.validator,
@@ -30,6 +34,9 @@ final class FieldProps<T extends Object> {
 
   /// The name in a form.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// False disables the field.
   final bool enabled;
@@ -280,7 +287,51 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
     await tester.pumpMono(const SizedBox(), around: field.around);
     expect(form.fields, isEmpty);
   });
+
+  if (_noForm.contains(id)) return;
+  testWidgets('$id field form/outside: a field in a different place belongs to its form', (tester) async {
+    final form = MonoFormController();
+    addTearDown(form.dispose);
+    Widget page({bool hasField = true}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasField)
+          KeyedSubtree(
+            key: key,
+            child: field.build(FieldProps(name: 'field', initialValue: field.first, form: form)),
+          ),
+        MonoForm(
+          controller: form,
+          scrolls: false,
+          onSubmit: (_) => const {'field': 'Not free'},
+          children: const [MonoTextField(label: 'Note', name: 'note')],
+        ),
+      ],
+    );
+    final error = find.textContaining('Not free', findRichText: true);
+    await tester.pumpMono(page(), around: field.around);
+    expect(form.values, {'field': field.inForm(field.first), 'note': ''});
+
+    form.submit();
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(FormSummary), matching: error), findsOneWidget);
+
+    await field.enter(tester, finder);
+    await tester.pumpAndSettle();
+    expect(form.values, {'field': field.inForm(field.second), 'note': ''});
+    expect(error, findsNothing);
+
+    form.reset();
+    await tester.pumpAndSettle();
+    expect(form.values, {'field': field.inForm(field.first), 'note': ''});
+
+    await tester.pumpMono(page(hasField: false), around: field.around);
+    expect(form.values, {'note': ''});
+  });
 }
+
+/// The fields that do not have the property `form` yet. Remove a field from this list together with its new property.
+const _noForm = {'date-picker', 'date-range-picker', 'multi-combobox'};
 
 /// The state of the field in [finder].
 FieldValue<dynamic, StatefulWidget> findField(WidgetTester tester, Finder finder) {

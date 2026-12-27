@@ -15,6 +15,7 @@ import '../../feedback/moments.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../form/form_controller.dart';
 
 /// The look of a [MonoRadioGroup].
 enum MonoRadioGroupVariant {
@@ -92,6 +93,7 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.form,
     this.focusNode,
     this.onFocusChange,
   }) : assert(label != '', 'The label is not empty: it is the name of the group for a screen reader');
@@ -142,6 +144,9 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
   /// The name of the value in the data of the form.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
   /// The focus of the group. `requestFocus()` goes to the selected option, else to the first one.
   final FocusNode? focusNode;
 
@@ -167,6 +172,7 @@ class _MonoRadioGroupState<T extends Object> extends State<MonoRadioGroup<T>> wi
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,

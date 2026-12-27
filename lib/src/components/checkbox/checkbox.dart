@@ -10,6 +10,7 @@ import '../../feedback/moments.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../form/form_controller.dart';
 
 /// A checkbox selects one independent option, or an option whose change waits for a Save button.
 ///
@@ -50,6 +51,7 @@ class MonoCheckbox extends StatefulWidget {
     this.isRequired = false,
     this.validator,
     this.name,
+    this.form,
     this.formValue = true,
     this.focusNode,
     this.autofocus = false,
@@ -99,6 +101,9 @@ class MonoCheckbox extends StatefulWidget {
   /// The name of the value in the data of the form.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
   /// The value that the form sends while the checkbox is on. While it is off, the form sends no value.
   final Object formValue;
 
@@ -131,6 +136,7 @@ class _MonoCheckboxState extends State<MonoCheckbox> with FieldValue<bool, MonoC
     initialValue: widget.value == null ? widget.initialValue : null,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,

@@ -16,6 +16,7 @@ import '../../l10n/direction.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../form/form_controller.dart';
 
 /// One option of a [MonoOptionGroup].
 @immutable
@@ -72,6 +73,7 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.form,
     this.focusNode,
     this.onFocusChange,
   }) : assert(label != '', 'The label is not empty: it is the name of the group for a screen reader');
@@ -119,6 +121,9 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
   /// The name of the value in the data of the form. The form does not send an option that is not available.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
   /// The focus of the group. `requestFocus()` goes to the selected option, else to the first one.
   final FocusNode? focusNode;
 
@@ -145,6 +150,7 @@ class _MonoOptionGroupState<T extends Object> extends State<MonoOptionGroup<T>>
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,
