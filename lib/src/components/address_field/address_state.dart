@@ -499,6 +499,9 @@ abstract class AddressState extends State<MonoAddressField> with AutomaticKeepAl
   /// The parts that show their own error.
   final Set<String> _visible = {};
 
+  /// The parts that show an error now.
+  Set<String> get partsWithError => {..._visible};
+
   /// The form was sent with the error of these parts.
   final Set<String> _sent = {};
 

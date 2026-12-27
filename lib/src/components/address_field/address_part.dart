@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -335,10 +335,12 @@ class _Suggestions extends StatefulWidget {
 
 class _SuggestionsState extends State<_Suggestions> with WidgetsBindingObserver {
   String? _focused;
+  Set<String> _errors = const {};
 
   @override
   void initState() {
     super.initState();
+    _errors = widget.address.partsWithError;
     WidgetsBinding.instance.addObserver(this);
     widget.address.inside.addListener(_show);
   }
@@ -371,7 +373,10 @@ class _SuggestionsState extends State<_Suggestions> with WidgetsBindingObserver 
   @override
   void didUpdateWidget(_Suggestions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.suggestions, widget.suggestions)) _show();
+    // The error of a part above moves the suggestions down.
+    final errors = widget.address.partsWithError;
+    if (!listEquals(oldWidget.suggestions, widget.suggestions) || !setEquals(errors, _errors)) _show();
+    _errors = errors;
     if (_focused == null || widget.suggestions.contains(_focused)) return;
     _focused = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
