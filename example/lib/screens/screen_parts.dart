@@ -3,53 +3,75 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
-/// The body of a screen: the content scrolls, and [footer] stays above the keyboard. On a wide window, the two stay in a
-/// narrow column at the center.
-class ScreenBody extends StatelessWidget {
-  const ScreenBody({super.key, required this.children, this.footer, this.gap});
+/// The column of a screen with its own app bar. In a wide window, it is narrow and at the center.
+class ScreenColumn extends StatelessWidget {
+  const ScreenColumn({super.key, required this.child});
 
-  final List<Widget> children;
-  final Widget? footer;
-  final double? gap;
+  final Widget child;
 
   static const double _maxWidth = 560;
+
+  /// The margin at each side in [width].
+  static double marginOf(BuildContext context, double width) =>
+      math.max(MonoWindow.of(context).pageMargin, (width - _maxWidth) / 2);
+
+  @override
+  Widget build(BuildContext context) {
+    final safe = MediaQuery.paddingOf(context);
+    return Padding(
+      padding: EdgeInsets.only(left: safe.left, right: safe.right),
+      child: MediaQuery.removePadding(
+        context: context,
+        removeLeft: true,
+        removeRight: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Padding(
+            padding: EdgeInsets.symmetric(horizontal: marginOf(context, constraints.maxWidth)),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The body of a screen with its own app bar: the content scrolls, and [bar] stays above the keyboard. In a wide window, the
+/// content stays in a narrow column at the center.
+class ScreenBody extends StatelessWidget {
+  const ScreenBody({super.key, required this.children, this.bar, this.gap});
+
+  final List<Widget> children;
+  final MonoActionBar? bar;
+  final double? gap;
 
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
-    final margin = MonoWindow.of(context).pageMargin;
-    final media = MediaQuery.of(context);
-    final bottom = math.max(media.padding.bottom, media.viewInsets.bottom);
-    return LayoutBuilder(
+    final content = LayoutBuilder(
       builder: (context, constraints) {
-        final side = math.max(margin, (constraints.maxWidth - _maxWidth) / 2);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                primary: true,
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.only(top: mono.space.x4, bottom: mono.space.x6 + (footer == null ? bottom : 0)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: gap ?? mono.space.x5,
-                  children: [
-                    for (final child in children)
-                      Padding(
-                        // A row has a margin of its own, thus its content aligns with the other content.
-                        padding: EdgeInsets.symmetric(horizontal: child is MonoList ? side - mono.space.x4 : side),
-                        child: child,
-                      ),
-                  ],
+        final side = ScreenColumn.marginOf(context, constraints.maxWidth);
+        return Padding(
+          padding: EdgeInsets.symmetric(vertical: mono.space.x4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap ?? mono.space.x5,
+            children: [
+              for (final child in children)
+                Padding(
+                  // A row has a margin of its own, thus its content aligns with the other content.
+                  padding: EdgeInsets.symmetric(horizontal: child is MonoList ? side - mono.space.x4 : side),
+                  child: child,
                 ),
-              ),
-            ),
-            if (footer case final footer?)
-              Padding(padding: EdgeInsets.fromLTRB(side, mono.space.x3, side, bottom + mono.space.x4), child: footer),
-          ],
+            ],
+          ),
         );
       },
+    );
+    if (bar case final bar?) return MonoActionBarView(bar: bar, child: content);
+    return SingleChildScrollView(
+      primary: true,
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      child: content,
     );
   }
 }

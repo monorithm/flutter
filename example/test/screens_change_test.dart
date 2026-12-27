@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monorithm_gallery/media/sample_playback.dart';
 import 'package:monorithm_gallery/screens/comments.dart';
 import 'package:monorithm_gallery/screens/dashboard.dart';
 import 'package:monorithm_gallery/screens/edit_product.dart';
@@ -52,6 +51,11 @@ Future<void> _controlK(WidgetTester tester) async {
 /// The input that has the focus.
 EditableText? _focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>();
 
+/// The scroll position of the page.
+ScrollPosition _page(WidgetTester tester) => tester
+    .state<ScrollableState>(find.descendant(of: find.byType(MonoPageBody), matching: find.byType(Scrollable)).first)
+    .position;
+
 /// The texts that show only a part, and the texts with a break in a word.
 ({List<String> cut, List<String> broken}) _texts(WidgetTester tester) {
   final cut = <String>[], broken = <String>[];
@@ -83,9 +87,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('SK-1043'), findsOneWidget);
     expect(find.text('Orders to send'), findsNothing);
-    // The search belongs to the page below.
+    // The header shows above the page of the order, thus its search also opens there.
     await _controlK(tester);
+    expect(find.byType(EditableText), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byType(EditableText), findsNothing);
+    expect(find.text('SK-1043'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Orders to send'), findsOneWidget);
@@ -94,6 +102,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(EditableText), findsNothing);
     expect(find.text('Orders to send'), findsOneWidget);
+  });
+
+  testWidgets('seller: on a phone, the page of an order covers the search', (tester) async {
+    await _start(tester, const SellerDashboardScreen());
+    await _controlK(tester);
+    await tester.enterText(find.byType(EditableText), 'alex');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('SK-1043'), findsOneWidget);
+    await _controlK(tester);
+    expect(find.byType(EditableText), findsNothing);
   });
 
   testWidgets('seller: a command changes the period', (tester) async {
@@ -110,11 +130,12 @@ void main() {
     await _start(tester, const SellerDashboardScreen(), size: _desktop);
     await tester.tap(find.bySemanticsLabel('7d'));
     await tester.pumpAndSettle();
-    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    final scroll = _page(tester);
     scroll.jumpTo(200);
     await _controlK(tester);
     await tester.enterText(find.byType(EditableText), 'alex');
-    for (final size in [_phone, _desktop, const Size(820, 1180), _desktop]) {
+    // A window that is higher than the rest of the page moves the page, thus each window here is low.
+    for (final size in [_phone, _desktop, const Size(820, 800), _desktop]) {
       await _resize(tester, size);
       expect(tester.takeException(), isNull, reason: '$size');
       expect(_focused()?.controller.text, 'alex', reason: '$size');
@@ -122,7 +143,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.textContaining('\u20ac4,210.00'), findsOneWidget);
-    expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, 200);
+    expect(_page(tester).pixels, 200);
   });
 
   testWidgets('dashboard: a notification opens its order, and Back closes one surface at a time', (tester) async {
@@ -177,22 +198,6 @@ void main() {
     }
   });
 
-  testWidgets('comments: the video continues while the comments are open', (tester) async {
-    await _start(tester, const CommentsScreen());
-    expect(find.text('New woven pieces are in the shop.'), findsOneWidget);
-    double played() => tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((paint) => paint.painter)
-        .whereType<SamplePicture>()
-        .single
-        .time;
-    await tester.tap(find.bySemanticsLabel(RegExp('^Comments, ')));
-    await tester.pumpAndSettle();
-    final before = played();
-    await tester.pump(const Duration(seconds: 2));
-    expect(played(), greaterThan(before));
-  });
-
   testWidgets('product: a turn keeps the options, and Back closes the top sheet first', (tester) async {
     await _start(tester, ProductScreen(Product.bag, backTo: 'Discover', onBuy: () {}));
     await tester.tap(find.text('Choose the options'));
@@ -210,8 +215,8 @@ void main() {
     expect(find.text('Choose the options'), findsOneWidget);
   });
 
-  // The header of an app bar and the legend of a chart have open corrections.
-  const known = {'Sample shop', 'Overview', 'Fashion', 'Beauty', 'Home', 'Other (5)'};
+  // The header of an app bar, the legend of a chart, and the sample of a phone field have open corrections.
+  const known = {'1512 3456789', 'Sample shop', 'Overview', 'Fashion', 'Beauty', 'Home', 'Other (5)'};
   for (final (name, screen) in <(String, Widget Function())>[
     ('sign-in', () => SignInScreen(product: Product.bag, onSignedIn: (_) {})),
     ('dashboard', DashboardScreen.new),

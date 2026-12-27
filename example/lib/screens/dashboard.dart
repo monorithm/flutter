@@ -1,12 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import 'order.dart';
 import 'product.dart';
-import 'screen_parts.dart';
 import 'shop.dart';
 import 'sign_in.dart';
 
@@ -20,6 +17,15 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   int _index = 4;
+  String _shop = shopName;
+
+  /// The orders with a notification, and the ones that the user read.
+  static final List<Order> _news = orders.take(4).toList();
+  final Set<String> _read = {_news.last.number};
+  final DateTime _start = DateTime.now();
+
+  // The open list stays when a different window gives a different header.
+  final GlobalKey _bell = GlobalKey();
 
   void _select(int index) {
     if (index == 2) return _create();
@@ -42,31 +48,80 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ),
   );
 
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(
-        // A new key gives each destination its own scroll position.
-        child: MediaQuery.removePadding(
-          context: context,
-          removeBottom: true,
-          child: KeyedSubtree(
-            key: ValueKey(_index),
-            child: switch (_index) {
-              0 => const _Discover(),
-              1 => const _Explore(),
-              3 => const _Orders(),
-              _ => const _Overview(),
-            },
-          ),
-        ),
+  void _switchShop() => showMonoSheet<void>(
+    context: context,
+    title: 'Switch shop',
+    builder: (context) => MonoRadioGroup<String>(
+      label: 'Shop',
+      initialValue: _shop,
+      onChanged: (value) {
+        if (value != null) setState(() => _shop = value);
+        Navigator.pop(context);
+      },
+      options: const [
+        MonoRadioGroupOption(value: shopName, label: shopName, description: 'You are the owner.'),
+        MonoRadioGroupOption(value: 'Second shop', label: 'Second shop', description: 'You are a member.'),
+      ],
+    ),
+    footerBuilder: (context) => MonoButton(
+      block: true,
+      onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+      child: const Text('Leave the demo'),
+    ),
+  );
+
+  Widget _phoneHeader(BuildContext context, int index) => switch (index) {
+    0 => MonoAppBar.primary(
+      title: 'Discover',
+      end: [MonoIconButton(label: 'Cart', icon: const MonoIcon(MonoIcons.bag), onPressed: () {})],
+    ),
+    1 => const MonoAppBar.primary(title: 'Explore'),
+    3 => MonoAppBar.primary(
+      title: 'Orders',
+      end: [MonoIconButton(label: 'Search orders', icon: const MonoIcon(MonoIcons.search), onPressed: () {})],
+    ),
+    _ => MonoAppBar.account(
+      switcher: MonoAppBarSwitcher(name: _shop, onPressed: _switchShop),
+      end: [_notifications(context)],
+    ),
+  };
+
+  /// The bell with its list. [context] is a place in the shell.
+  Widget _notifications(BuildContext context) => MonoNotificationBell(
+    key: _bell,
+    groups: [
+      MonoNotificationGroup(
+        label: 'New',
+        items: [
+          for (final (index, order) in _news.indexed)
+            MonoNotification(
+              id: order.number,
+              title: order.state == OrderState.problem
+                  ? 'The delivery to ${order.customer} has a problem'
+                  : 'New order of ${order.customer}',
+              text: '${order.number} \u00b7 ${price(context, order.total)}',
+              time: _start.subtract(Duration(minutes: 4 + 17 * index)),
+              unread: !_read.contains(order.number),
+              tone: order.state == OrderState.problem ? MonoNotificationTone.danger : MonoNotificationTone.neutral,
+              icon: MonoIcon(order.state == OrderState.problem ? MonoIcons.warning : MonoIcons.receipt),
+            ),
+        ],
       ),
-      MonoTabBar(
-        label: 'Main',
-        currentIndex: _index,
-        onSelected: _select,
-        destinations: const [
+    ],
+    onOpen: (item) {
+      setState(() => _read.add(item.id));
+      _openOrder(context, _news.firstWhere((order) => order.number == item.id), 'Overview');
+    },
+    onMarkRead: (item) => setState(() => _read.add(item.id)),
+    onMarkAllRead: () => setState(() => _read.addAll([for (final order in _news) order.number])),
+  );
+
+  @override
+  Widget build(BuildContext context) => MonoAppShell(
+    label: 'Main',
+    groups: const [
+      MonoDestinationGroup(
+        destinations: [
           MonoDestination(label: 'Discover', icon: MonoIcon(MonoIcons.home)),
           MonoDestination(label: 'Explore', icon: MonoIcon(MonoIcons.explore)),
           MonoDestination(label: 'Create', icon: MonoIcon(MonoIcons.create), isPrimary: true),
@@ -75,12 +130,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
     ],
+    currentIndex: _index,
+    onSelected: _select,
+    header: MonoAppBar.header(
+      start: const MonoAppShellToggle(),
+      end: [
+        Builder(builder: _notifications),
+        MonoAvatarButton(name: 'Sam Rivera', onPressed: _switchShop),
+      ],
+      child: Text(_shop),
+    ),
+    phoneHeaderBuilder: _phoneHeader,
+    builder: (context, index) => switch (index) {
+      0 => const _Discover(),
+      1 => const _Explore(),
+      3 => const _Orders(),
+      _ => const _Overview(),
+    },
   );
 }
 
 /// Opens an order.
 void _openOrder(BuildContext context, Order order, String backTo) =>
-    Navigator.push(context, MonoPageRoute<void>(builder: (_) => OrderScreen(order, backTo: backTo)));
+    MonoAppShell.openDetail<void>(context, (_) => OrderScreen(order, backTo: backTo));
 
 /// The period of the numbers.
 enum _Period {
@@ -117,115 +189,55 @@ class _Overview extends StatefulWidget {
 class _OverviewState extends State<_Overview> {
   _Period _period = _Period.month;
 
-  /// The orders with a notification, and the ones that the user read.
-  static final List<Order> _news = orders.take(4).toList();
-  final Set<String> _read = {_news.last.number};
-  final DateTime _start = DateTime.now();
-
-  List<MonoNotificationGroup> get _notifications => [
-    MonoNotificationGroup(
-      label: 'New',
-      items: [
-        for (final (index, order) in _news.indexed)
-          MonoNotification(
-            id: order.number,
-            title: order.state == OrderState.problem
-                ? 'The payment of ${order.customer} did not go through'
-                : 'New order of ${order.customer}',
-            text: '${order.number} \u00b7 ${price(context, order.total)}',
-            time: _start.subtract(Duration(minutes: 4 + 17 * index)),
-            unread: !_read.contains(order.number),
-            tone: order.state == OrderState.problem ? MonoNotificationTone.danger : MonoNotificationTone.neutral,
-            icon: MonoIcon(order.state == OrderState.problem ? MonoIcons.warning : MonoIcons.receipt),
-          ),
-      ],
-    ),
-  ];
-
-  void _openNotification(MonoNotification item) {
-    setState(() => _read.add(item.id));
-    _openOrder(context, _news.firstWhere((order) => order.number == item.id), 'Overview');
-  }
-
-  void _switchShop() => showMonoSheet<void>(
-    context: context,
-    title: 'Switch shop',
-    builder: (context) => MonoRadioGroup<String>(
-      label: 'Shop',
-      initialValue: shopName,
-      onChanged: (_) => Navigator.pop(context),
-      options: const [
-        MonoRadioGroupOption(value: shopName, label: shopName, description: 'You are the owner.'),
-        MonoRadioGroupOption(value: 'Second shop', label: 'Second shop', description: 'You are a member.'),
-      ],
-    ),
-    footerBuilder: (context) => MonoButton(
-      block: true,
-      onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
-      child: const Text('Leave the demo'),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
     final formats = MonoFormats.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MonoAppBar.account(
-          switcher: MonoAppBarSwitcher(name: shopName, onPressed: _switchShop),
-          end: [
-            MonoNotificationBell(
-              groups: _notifications,
-              onOpen: _openNotification,
-              onMarkRead: (item) => setState(() => _read.add(item.id)),
-              onMarkAllRead: () => setState(() => _read.addAll([for (final order in _news) order.number])),
-            ),
-          ],
-        ),
-        Expanded(
-          child: ScreenBody(
-            gap: mono.space.x4,
-            children: [
-              const MonoHeading('Overview', level: 1),
+    return MonoPageBody(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: mono.space.x4,
+        children: [
+          MonoPageHead(
+            title: 'Overview',
+            actions: [
               MonoSegmentedControl<_Period>(
                 label: 'Period',
-                block: true,
                 value: _period,
                 onChanged: (value) => setState(() => _period = value),
                 segments: [for (final period in _Period.values) MonoSegment(value: period, label: period.label)],
               ),
-              MonoCardGrid(
-                children: [
-                  for (final stat in _period.stats)
-                    MonoCard(
-                      children: [
-                        MonoCardStat(
-                          label: stat.label,
-                          level: 2,
-                          value: stat.count > 0 ? formats.number(stat.count) : price(context, stat.cents),
-                          change: formats.percent(stat.change, plusSign: true),
-                          period: _period.text,
-                        ),
-                      ],
-                    ),
-                  MonoCard(
-                    children: [MonoCardStat(label: 'Next payout', level: 2, value: price(context, 324000))],
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  const Expanded(child: MonoHeading('Orders to send', level: 2, size: MonoTextSize.title3)),
-                  MonoTextLink('View all', onPressed: () {}),
-                ],
-              ),
-              orderList(context, orders.take(3), backTo: 'Overview'),
             ],
           ),
-        ),
-      ],
+          MonoCardGrid(
+            columns: MonoWindow.of(context).layout == MonoLayout.phone ? 2 : 4,
+            children: [
+              for (final stat in _period.stats)
+                MonoCard(
+                  children: [
+                    MonoCardStat(
+                      label: stat.label,
+                      level: 2,
+                      value: stat.count > 0 ? formats.number(stat.count) : price(context, stat.cents),
+                      change: formats.percent(stat.change, plusSign: true),
+                      period: _period.text,
+                    ),
+                  ],
+                ),
+              MonoCard(
+                children: [MonoCardStat(label: 'Next payout', level: 2, value: price(context, 324000))],
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const Expanded(child: MonoHeading('Orders to send', level: 2, size: MonoTextSize.title3)),
+              MonoTextLink('View all', onPressed: () {}),
+            ],
+          ),
+          orderList(context, orders.take(3), backTo: 'Overview'),
+        ],
+      ),
     );
   }
 }
@@ -246,24 +258,57 @@ MonoList orderList(BuildContext context, Iterable<Order> orders, {required Strin
   ],
 );
 
-class _Orders extends StatelessWidget {
+class _Orders extends StatefulWidget {
   const _Orders();
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      MonoAppBar.primary(
-        title: 'Orders',
-        end: [
-          MonoIconButton(label: 'Search orders', icon: const MonoIcon(MonoIcons.search), onPressed: () {}),
-          MonoIconButton(label: 'Filter orders', icon: const MonoIcon(MonoIcons.filter), onPressed: () {}),
-        ],
-      ),
-      Expanded(
-        child: ScreenBody(children: [orderList(context, orders, backTo: 'Orders')]),
-      ),
-    ],
+  State<_Orders> createState() => _OrdersState();
+}
+
+class _OrdersState extends State<_Orders> {
+  static const _all = 'all';
+
+  String _state = _all;
+
+  @override
+  Widget build(BuildContext context) => MonoPageBody(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const MonoPageHead(title: 'Orders'),
+        Padding(
+          padding: EdgeInsets.only(bottom: context.mono.space.x3),
+          child: MonoMenu(
+            label: 'State of the orders',
+            groups: [
+              MonoMenuChoiceGroup(
+                value: _state,
+                onChanged: (value) => setState(() => _state = value),
+                items: [
+                  const MonoMenuChoice(value: _all, label: 'All orders'),
+                  for (final state in OrderState.values) MonoMenuChoice(value: state.name, label: state.label),
+                ],
+              ),
+            ],
+            builder: (context, controller) => MonoChipGroup(
+              label: 'Filters',
+              children: [
+                MonoChip.menu(
+                  label: 'State',
+                  value: OrderState.values.asNameMap()[_state]?.label,
+                  expanded: controller.isOpen,
+                  onPressed: controller.toggle,
+                ),
+              ],
+            ),
+          ),
+        ),
+        orderList(context, [
+          for (final order in orders)
+            if (_state == _all || order.state.name == _state) order,
+        ], backTo: 'Orders'),
+      ],
+    ),
   );
 }
 
@@ -271,20 +316,18 @@ class _Explore extends StatelessWidget {
   const _Explore();
 
   @override
-  Widget build(BuildContext context) => const Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      MonoAppBar.primary(title: 'Explore'),
-      Expanded(
-        child: Center(
-          child: MonoEmptyState(
-            icon: MonoIcon(MonoIcons.explore),
-            title: 'No shops near you',
-            text: 'New shops show here when they open.',
-          ),
+  Widget build(BuildContext context) => const MonoPageBody(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MonoPageHead(title: 'Explore'),
+        MonoEmptyState(
+          icon: MonoIcon(MonoIcons.explore),
+          title: 'No shops near you',
+          text: 'New shops show here when they open.',
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -292,78 +335,57 @@ class _Explore extends StatelessWidget {
 class _Discover extends StatelessWidget {
   const _Discover();
 
-  void _open(BuildContext context, Product product) => Navigator.push(
+  void _open(BuildContext context, Product product) => MonoAppShell.openDetail<void>(
     context,
-    MonoPageRoute<void>(
-      builder: (context) => ProductScreen(
-        product,
-        backTo: 'Discover',
-        onBuy: () => Navigator.push(
-          context,
-          MonoPageRoute<void>(
-            fullscreenDialog: true,
-            builder: (context) => SignInScreen(
-              product: product,
-              onSignedIn: (context) => Navigator.popUntil(context, (route) => route.isFirst),
-            ),
-          ),
-        ),
-      ),
-    ),
+    (context) => ProductScreen(product, backTo: 'Discover', onBuy: () => _buy(context, product)),
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MonoAppBar.primary(
-          title: 'Discover',
-          end: [MonoIconButton(label: 'Cart', icon: const MonoIcon(MonoIcons.bag), onPressed: () {})],
+  void _buy(BuildContext context, Product product) {
+    final page = ModalRoute.of(context);
+    Navigator.push(
+      context,
+      MonoPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (context) => SignInScreen(
+          product: product,
+          onSignedIn: (context) {
+            MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'You are signed in');
+            Navigator.popUntil(context, (route) => route == page);
+          },
         ),
-        Expanded(
-          child: ScreenBody(
-            children: [
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = math.max(0.0, (constraints.maxWidth - mono.space.x3) / 2);
-                  return Wrap(
-                    spacing: mono.space.x3,
-                    runSpacing: mono.space.x5,
-                    children: [
-                      for (final product in Product.values)
-                        SizedBox(
-                          width: width,
-                          child: MonoCard.link(
-                            semanticLabel: '${product.title}, ${price(context, product.price)}',
-                            onPressed: () => _open(context, product),
-                            children: [
-                              MonoCardMedia(child: ProductImage(product)),
-                              MonoCardBody(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    MonoText(product.title),
-                                    MonoText(
-                                      price(context, product.price),
-                                      color: MonoTextColor.secondary,
-                                      tabular: true,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => MonoPageBody(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const MonoPageHead(title: 'Discover'),
+        MonoCardGrid(
+          columns: MonoWindow.of(context).layout == MonoLayout.phone ? 2 : 4,
+          children: [
+            for (final product in Product.values)
+              MonoCard.link(
+                semanticLabel: '${product.title}, ${price(context, product.price)}',
+                onPressed: () => _open(context, product),
+                children: [
+                  MonoCardMedia(child: ProductImage(product, radius: MonoImageFrameRadius.none)),
+                  MonoCardBody(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MonoText(product.title),
+                        MonoText(price(context, product.price), color: MonoTextColor.secondary, tabular: true),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 }

@@ -68,16 +68,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
   void _open() => showMonoSheet<void>(
     context: context,
     title: 'Comments',
-    count: _comments.list.length,
-    builder: (context) => ListenableBuilder(
-      listenable: _comments,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: context.mono.space.x5,
-        children: [for (final comment in _comments.list) _CommentRow(comment, onLike: () => _comments.like(comment))],
-      ),
-    ),
-    footerBuilder: (context) => _Writer(onSend: _comments.add),
+    builder: (context) => _CommentList(_comments),
+    footerBuilder: (context) => MonoComposer(label: 'Add a comment', onSend: _comments.add),
   );
 
   @override
@@ -137,8 +129,54 @@ class _CommentsScreenState extends State<CommentsScreen> {
   );
 }
 
+/// The list of the comments. A comment that the user sends scrolls into view.
+class _CommentList extends StatefulWidget {
+  const _CommentList(this.comments);
+
+  final Comments comments;
+
+  @override
+  State<_CommentList> createState() => _CommentListState();
+}
+
+class _CommentListState extends State<_CommentList> {
+  late int _count;
+
+  @override
+  void initState() {
+    super.initState();
+    _count = widget.comments.list.length;
+    widget.comments.addListener(_onComments);
+  }
+
+  @override
+  void dispose() {
+    widget.comments.removeListener(_onComments);
+    super.dispose();
+  }
+
+  void _onComments() {
+    final isNew = widget.comments.list.length > _count;
+    setState(() => _count = widget.comments.list.length);
+    if (!isNew) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, duration: context.mono.duration.base);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: context.mono.space.x5,
+    children: [
+      for (final comment in widget.comments.list)
+        _CommentRow(key: ObjectKey(comment), comment, onLike: () => widget.comments.like(comment)),
+    ],
+  );
+}
+
 class _CommentRow extends StatelessWidget {
-  const _CommentRow(this.comment, {required this.onLike});
+  const _CommentRow(this.comment, {super.key, required this.onLike});
 
   final Comment comment;
   final VoidCallback onLike;
@@ -197,57 +235,4 @@ class _CommentRow extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The field for a new comment. The composer of the package takes its place when it is there.
-class _Writer extends StatefulWidget {
-  const _Writer({required this.onSend});
-
-  final ValueChanged<String> onSend;
-
-  @override
-  State<_Writer> createState() => _WriterState();
-}
-
-class _WriterState extends State<_Writer> {
-  final TextEditingController _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _send() {
-    final text = _text.text.trim();
-    if (text.isEmpty) return;
-    widget.onSend(text);
-    _text.clear();
-  }
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    spacing: context.mono.space.x2,
-    children: [
-      Expanded(
-        child: MonoTextField(
-          label: 'Add a comment',
-          type: MonoTextFieldType.message,
-          controller: _text,
-          onSubmitted: (_) => _send(),
-        ),
-      ),
-      ListenableBuilder(
-        listenable: _text,
-        builder: (context, _) => MonoIconButton(
-          variant: MonoIconButtonVariant.primary,
-          label: 'Send',
-          icon: const MonoIcon(MonoIcons.send),
-          disabledReason: 'Write a comment first.',
-          onPressed: _text.text.trim().isEmpty ? null : _send,
-        ),
-      ),
-    ],
-  );
 }
