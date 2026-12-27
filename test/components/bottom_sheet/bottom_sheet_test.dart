@@ -438,7 +438,7 @@ void main() {
           (['One'], 'One'),
         ]) {
           await tester.pumpMono(page(['One', 'Two', 'Three']));
-          await tester.tap(find.text('Two'));
+          await tester.pressButton('Two', byKey: true);
           await tester.pumpAndSettle();
           await tester.pumpMono(page(left));
           await tester.systemBack();

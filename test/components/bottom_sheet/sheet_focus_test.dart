@@ -165,10 +165,11 @@ void main() {
 
             field.requestFocus();
             await tester.pump();
+            // After a press, the user did not select a different row. The next Space must not press it.
             await delete('Two');
-            expect(focus(), 'Three');
+            expect(focus(), byKey ? 'Three' : 'focus home');
             await delete('Three');
-            expect(focus(), 'One', reason: 'There is no next row');
+            expect(focus(), byKey ? 'One' : 'focus home', reason: 'There is no next row');
           });
         }
 
@@ -196,7 +197,7 @@ void main() {
           await tester.pumpAndSettle();
           await press(tester, 'Yes');
           await tester.pumpAndSettle();
-          expect(focus(), 'Before');
+          expect(focus(), byKey ? 'Before' : 'focus home');
         });
 
         testWidgets(
@@ -343,6 +344,36 @@ void main() {
       },
     );
   }
+
+  testWidgets('bottom-sheet/lost-origin: with a screen reader, the focus goes to the next row', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      accessibleNavigation: true,
+    );
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final rows = ValueNotifier(['One', 'Two', 'Three']);
+    addTearDown(rows.dispose);
+    await tester.pumpMono(
+      ValueListenableBuilder(
+        valueListenable: rows,
+        builder: (_, names, _) => Column(
+          children: [
+            for (final row in names)
+              button(row, (context) async {
+                if (await ask(context) ?? false) rows.value = [...rows.value]..remove(row);
+              }, ValueKey(row)),
+          ],
+        ),
+      ),
+    );
+    for (final (row, next) in [('Two', 'Three'), ('Three', 'One')]) {
+      for (final name in [row, 'Yes']) {
+        tester.semantics.tap(find.semantics.byLabel(name));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(row), findsNothing);
+      expect(focus(), next);
+    }
+  });
 
   group('the keys next to a side sheet', () {
     /// Presses Tab until the focus comes to a control again. The result is the names of the controls.

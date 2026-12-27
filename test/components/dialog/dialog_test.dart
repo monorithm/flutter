@@ -216,10 +216,12 @@ void main() {
       );
       Finder row(String name) => find.widgetWithText(MonoButton, name);
       for (final (name, next) in [('Two', 'Three'), ('Three', 'One')]) {
-        await tester.tap(row(name));
-        await tester.pumpAndSettle();
-        await tester.tap(confirm);
-        await tester.pumpAndSettle();
+        for (final control in [row(name), confirm]) {
+          focusIn(tester, control);
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+        }
         expect(row(name), findsNothing);
         expect(hasFocus(tester, row(next)), isTrue);
       }

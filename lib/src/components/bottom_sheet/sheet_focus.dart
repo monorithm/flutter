@@ -16,7 +16,7 @@ abstract interface class FocusSurface {
 
 /// The place of the focus before a surface opens. After the close, the focus goes back to it.
 final class FocusOrigin {
-  FocusOrigin._(this._nodes, this._page, this._home);
+  FocusOrigin._(this._nodes, this._page, this._homes, {this._isInList = false});
 
   /// Reads the focus now. [opener] is the place that opens the surface.
   ///
@@ -29,11 +29,16 @@ final class FocusOrigin {
     final page = FocusScope.of(opener, createDependency: false);
     if (closing != null) focused = _lastIn(page);
     focused = _controlOf(opener, focused);
-    final home = FocusHome.maybeOf(opener);
-    if (focused == null) return FocusOrigin._(const [], page, home);
+    final homes = FocusHome.allOf(opener);
+    if (focused == null) return FocusOrigin._(const [], page, homes);
     final order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
     final index = order.indexOf(focused);
-    return FocusOrigin._([focused, ...order.skip(index + 1), ...order.take(index).toList().reversed], page, home);
+    return FocusOrigin._(
+      [focused, ...order.skip(index + 1), ...order.take(index).toList().reversed],
+      page,
+      homes,
+      isInList: focused.nearestScope != page,
+    );
   }
 
   /// The control that opens the surface. A press with a finger gives it no focus: then it is the only control in [opener], or
@@ -76,7 +81,13 @@ final class FocusOrigin {
 
   /// The page or the surface of the place that opened the surface.
   final FocusScopeNode _page;
-  final FocusNode? _home;
+
+  /// The parts of the page around this place, from the nearest one to the page.
+  final List<FocusNode> _homes;
+
+  /// True when the control is in the list of a field. This list is not a route, and it can close after the open of the surface.
+  /// Its field is then the last control of the page that had the focus.
+  final bool _isInList;
 
   /// The control that has the focus again.
   FocusNode? _given;
@@ -84,18 +95,30 @@ final class FocusOrigin {
   /// The place of the control in the window, or null when no control is known.
   Rect? get place => _isInTree(_nodes.firstOrNull) ? _nodes.first.rect : null;
 
-  /// Gives the focus back: to the control, else to the next item, the previous item, or the part of the page around it. Each of
-  /// them must show, with no other surface above it.
+  /// Gives the focus back: to the control, else to the next item, the previous item, or the part of the page around it. After a
+  /// press with a pointer, this part comes before the two items, see [goesByControls]. Each of them must show, with no other
+  /// surface above it.
   ///
   /// Call it in the `didPop` of the route, with no frame between: then the app can move the focus after the close. When the
   /// control goes away later, for example after the answer of a server, the next one gets the focus.
   void restore() {
     if (_nodes.isEmpty) return;
-    // The list of a field next to it is not a route, and it can close after the open of the surface. Its field then is the last
-    // control of the page.
-    final node = [..._nodes, ?_lastIn(_page), ?_home].where(_isThere).firstOrNull;
+    final [control, ...others] = _nodes;
+    final toControl = goesByControls;
+    final node = [
+      control,
+      if (_isInList) ?_lastIn(_page),
+      if (!toControl) ..._homes.where((home) => home.ancestors.contains(_page)),
+      ...others,
+      ..._homes,
+    ].where(_isThere).firstOrNull;
     if (node == null) return;
-    if (!node.hasFocus) LastInput.isKey && node != _home ? showFocused(node) : node.requestFocus();
+    if (_homes.contains(node)) {
+      // Flutter can have given the focus to a control in it that had the focus before, for example to a text field.
+      node.requestFocus();
+    } else if (!node.hasFocus) {
+      toControl ? showFocused(node) : node.requestFocus();
+    }
     if (_given == null) FocusManager.instance.addListener(_focusMoved);
     _given = node;
   }
