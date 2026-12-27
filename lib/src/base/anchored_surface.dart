@@ -11,6 +11,7 @@ import '../components/bottom_sheet/side_space.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
+import '../tokens/geometry.g.dart';
 import 'bar_text.dart';
 import 'dismiss.dart';
 import 'field_value.dart';
@@ -89,6 +90,7 @@ class AnchoredSurface extends StatefulWidget {
     required this.surface,
     this.side = SurfaceSide.below,
     this.align = SurfaceAlign.start,
+    this.flipsAlign = false,
     this.gap = 4,
     this.margin = 8,
     this.minWidth = 0,
@@ -119,6 +121,10 @@ class AnchoredSurface extends StatefulWidget {
 
   /// The edge of the trigger.
   final SurfaceAlign align;
+
+  /// True: a surface that does not fit at the start edge of the trigger aligns with its end edge, and the other way round.
+  /// False: it only moves into the window.
+  final bool flipsAlign;
 
   /// The gap to the trigger.
   final double gap;
@@ -299,10 +305,6 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       _endTip = PopupTrigger.open(context, this);
       _opener = _findOpener();
       _home = FocusHome.maybeOf(context);
-      // At the close, the scope writes false in its node. The next [FocusScope] reads it from there, and keeps it.
-      _scope
-        ..canRequestFocus = true
-        ..descendantsAreFocusable = true;
       _portal.show();
       _show
         ..duration = mono.duration.fast
@@ -413,6 +415,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
           EdgeInsets.all(widget.margin),
       side: widget.side,
       align: widget.align,
+      flipsAlign: widget.flipsAlign,
       gap: widget.gap,
       minWidth: widget.matchesWidth ? math.max(anchor.width, widget.minWidth) : widget.minWidth,
       maxWidth: widget.maxWidth,
@@ -433,12 +436,16 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
             child: FocusScope(
               node: _scope,
               canRequestFocus: _open,
+              // Else Flutter keeps the value of the close, and the next open cannot take the focus.
+              descendantsAreFocusable: true,
               child: FadeTransition(
                 opacity: _fade,
                 child: _GrowFrom(
                   place: _place,
                   animation: _fade,
                   scale: reducedMotionOf(context) ? 1 : mono.scale.menuIn,
+                  offset: reducedMotionOf(context) ? 0 : PopoverGeometry(mono).openOffset,
+                  beside: widget.side == SurfaceSide.end,
                   child: PopupTrigger.content(
                     // A trigger in a bar has a limit of the text size, and its surface does not.
                     BarText.none(child: Builder(builder: widget.surface)),
@@ -490,24 +497,40 @@ class _Place {
 }
 
 class _GrowFrom extends SingleChildRenderObjectWidget {
-  const _GrowFrom({required this.place, required this.animation, required this.scale, required super.child});
+  const _GrowFrom({
+    required this.place,
+    required this.animation,
+    required this.scale,
+    required this.offset,
+    required this.beside,
+    required super.child,
+  });
 
   final _Place place;
   final Animation<double> animation;
   final double scale;
+  final double offset;
+  final bool beside;
 
   @override
-  _RenderGrowFrom createRenderObject(BuildContext context) => _RenderGrowFrom(place, animation, scale);
+  _RenderGrowFrom createRenderObject(BuildContext context) =>
+      _RenderGrowFrom(place, animation, scale, offset, beside: beside);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderGrowFrom renderObject) => renderObject.scale = scale;
+  void updateRenderObject(BuildContext context, _RenderGrowFrom renderObject) => renderObject
+    ..scale = scale
+    ..offset = offset
+    ..beside = beside;
 }
 
 class _RenderGrowFrom extends RenderProxyBox {
-  _RenderGrowFrom(this.place, this.animation, this._scale);
+  _RenderGrowFrom(this.place, this.animation, this._scale, this._offset, {required this.beside});
 
   final _Place place;
   final Animation<double> animation;
+
+  /// True for a surface at the side of its trigger.
+  bool beside;
 
   double _scale;
   set scale(double scale) {
@@ -516,23 +539,48 @@ class _RenderGrowFrom extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  double _offset;
+  set offset(double offset) {
+    if (_offset == offset) return;
+    _offset = offset;
+    markNeedsPaint();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    animation.addListener(markNeedsPaint);
+    _step();
+    animation.addListener(_step);
   }
 
   @override
   void detach() {
-    animation.removeListener(markNeedsPaint);
+    animation.removeListener(_step);
     super.detach();
   }
 
+  /// The part of the way that the surface went. At the close, the surface only fades, thus it stays in its place.
+  double _way = 0;
+
+  void _step() {
+    switch (animation.status) {
+      case AnimationStatus.dismissed:
+        _way = 0;
+      case AnimationStatus.forward || AnimationStatus.completed:
+        _way = math.max(_way, animation.value);
+      case AnimationStatus.reverse:
+        break;
+    }
+    markNeedsPaint();
+  }
+
   Matrix4? get _matrix {
-    final scale = _scale + (1 - _scale) * animation.value;
-    if (scale == 1) return null;
+    if (_way == 1) return null;
+    final scale = _scale + (1 - _scale) * _way;
     final origin = place.origin;
-    return Matrix4.translationValues(origin.dx, origin.dy, 0)
+    // It starts nearer to the trigger, for example higher when it is below the trigger.
+    final move = (1 - _way) * ((beside ? origin.dx : origin.dy) == 0 ? -_offset : _offset);
+    return Matrix4.translationValues(origin.dx + (beside ? move : 0), origin.dy + (beside ? 0 : move), 0)
       ..scaleByDouble(scale, scale, 1, 1)
       ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
   }
@@ -562,6 +610,7 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
     required this.window,
     this.side = SurfaceSide.below,
     this.align = SurfaceAlign.start,
+    this.flipsAlign = false,
     this.gap = 0,
     this.minWidth = 0,
     this.maxWidth = double.infinity,
@@ -584,6 +633,9 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
 
   /// The edge of the trigger.
   final SurfaceAlign align;
+
+  /// True: the other edge of the trigger, when the surface does not fit at [align].
+  final bool flipsAlign;
 
   /// The gap to the trigger.
   final double gap;
@@ -629,6 +681,19 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final isLtr = direction == TextDirection.ltr;
+    double xOf(SurfaceAlign align) => switch (align) {
+      SurfaceAlign.center => anchor.center.dx - childSize.width / 2,
+      SurfaceAlign.start => isLtr ? anchor.left : anchor.right - childSize.width,
+      SurfaceAlign.end => isLtr ? anchor.right - childSize.width : anchor.left,
+    };
+    bool fits(SurfaceAlign align) =>
+        xOf(align) >= window.left && xOf(align) + childSize.width <= size.width - window.right;
+    final other = switch (align) {
+      SurfaceAlign.start => SurfaceAlign.end,
+      SurfaceAlign.end => SurfaceAlign.start,
+      SurfaceAlign.center => align,
+    };
+    final edge = flipsAlign && !fits(align) && fits(other) ? other : align;
     double x, y;
     if (side == SurfaceSide.end) {
       final atEnd = isLtr ? anchor.right + gap : anchor.left - gap - childSize.width;
@@ -642,17 +707,13 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
         _ => childSize.height <= _below(size) || _below(size) >= _above,
       };
       y = below ? anchor.bottom + gap : anchor.top - gap - childSize.height;
-      x = switch (align) {
-        SurfaceAlign.center => anchor.center.dx - childSize.width / 2,
-        SurfaceAlign.start => isLtr ? anchor.left : anchor.right - childSize.width,
-        SurfaceAlign.end => isLtr ? anchor.right - childSize.width : anchor.left,
-      };
+      x = xOf(edge);
     }
     final at = Offset(
       clampDouble(x, window.left, math.max(window.left, size.width - window.right - childSize.width)),
       clampDouble(y, window.top, math.max(window.top, size.height - window.bottom - childSize.height)),
     );
-    final near = switch (align) {
+    final near = switch (edge) {
       _ when side == SurfaceSide.end => at.dx >= anchor.center.dx ? at.dx : at.dx + childSize.width,
       SurfaceAlign.center => anchor.center.dx,
       SurfaceAlign.start => isLtr ? anchor.left : anchor.right,
@@ -674,6 +735,7 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
       oldDelegate.window != window ||
       oldDelegate.side != side ||
       oldDelegate.align != align ||
+      oldDelegate.flipsAlign != flipsAlign ||
       oldDelegate.gap != gap ||
       oldDelegate.minWidth != minWidth ||
       oldDelegate.maxWidth != maxWidth ||
