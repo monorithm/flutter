@@ -43,14 +43,22 @@ class _HomeScreenState extends State<HomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const MonoAppBar.primary(title: 'Gallery', end: [_SettingsButton()]),
-        Padding(
-          padding: EdgeInsets.fromLTRB(margin, mono.space.x3, margin, mono.space.x2),
-          child: MonoTextField(label: 'Search the pages', type: MonoTextFieldType.search, controller: _query),
+        SafeArea(
+          top: false,
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(margin, mono.space.x3, margin, mono.space.x2),
+            child: MonoTextField(label: 'Search the pages', type: MonoTextFieldType.search, controller: _query),
+          ),
         ),
         Expanded(
-          child: ListenableBuilder(
-            listenable: _query,
-            builder: (context, _) => _PageList(query: _query.text, margin: margin),
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: ListenableBuilder(
+              listenable: _query,
+              builder: (context, _) => _PageList(query: _query.text, margin: margin),
+            ),
           ),
         ),
       ],
@@ -133,14 +141,18 @@ class PageScreen extends StatelessWidget {
             removeTop: true,
             child: page.fillsScreen
                 ? content
-                : SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      margin,
-                      mono.space.x5,
-                      margin,
-                      mono.space.x6 + padding.bottom + MediaQuery.viewInsetsOf(context).bottom,
+                : SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        margin,
+                        mono.space.x5,
+                        margin,
+                        mono.space.x6 + padding.bottom + MediaQuery.viewInsetsOf(context).bottom,
+                      ),
+                      child: content,
                     ),
-                    child: content,
                   ),
           ),
         ),

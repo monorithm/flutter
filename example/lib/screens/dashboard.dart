@@ -233,9 +233,12 @@ class _OverviewState extends State<_Overview> {
               ),
             ],
           ),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: context.mono.space.x3,
             children: [
-              const Expanded(child: MonoHeading('Orders to send', level: 2, size: MonoTextSize.title3)),
+              const MonoHeading('Orders to send', level: 2, size: MonoTextSize.title3),
               MonoTextLink('View all', onPressed: () {}),
             ],
           ),

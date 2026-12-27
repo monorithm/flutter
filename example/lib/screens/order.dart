@@ -53,9 +53,13 @@ class OrderScreen extends StatelessWidget {
               ],
             ),
             children: [
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: context.mono.space.x3,
+                runSpacing: context.mono.space.x2,
                 children: [
-                  Expanded(child: MonoIdentityLine(name: order.customer)),
+                  MonoIdentityLine(name: order.customer),
                   MonoBadge(order.state.label, tone: order.state.tone),
                 ],
               ),
