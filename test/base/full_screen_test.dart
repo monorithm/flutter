@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +116,49 @@ void main() {
     await tester.tap(find.text('Two'));
     await tester.pumpAndSettle();
     expect(controller.isOpen, isFalse);
+  });
+
+  testWidgets('gives close for each cause: the app closes it below a dialog, or removes its control', (tester) async {
+    addTearDown(controller.dispose);
+    final moments = await tester.pumpMono(screen(), around: around);
+    final navigator = Navigator.of(tester.element(find.text('Trigger')), rootNavigator: true);
+    controller.open();
+    await tester.pumpAndSettle();
+    unawaited(
+      navigator.push(
+        PageRouteBuilder<void>(opaque: false, pageBuilder: (_, _, _) => const Center(child: Text('Above'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    controller.close();
+    await tester.pumpAndSettle();
+    expect(find.text('Content'), findsNothing);
+    expect(find.text('Above'), findsOneWidget);
+    expect(moments.map((event) => event.moment), [MonoMoment.open, MonoMoment.close]);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    moments.clear();
+    controller.open();
+    await tester.pumpAndSettle();
+    await tester.pumpMono(const SizedBox(), around: around, moments: moments);
+    await tester.pumpAndSettle();
+    expect(find.text('Content'), findsNothing);
+    expect(moments.map((event) => event.moment), [MonoMoment.open, MonoMoment.close]);
+  });
+
+  testWidgets('a control that goes away in the exit motion gives close one time', (tester) async {
+    addTearDown(controller.dispose);
+    final moments = await tester.pumpMono(screen(), around: around);
+    controller.open();
+    await tester.pumpAndSettle();
+    controller.close();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(find.text('Content'), findsOneWidget);
+    await tester.pumpMono(const SizedBox(), around: around, moments: moments);
+    await tester.pumpAndSettle();
+    expect(find.text('Content'), findsNothing);
+    expect(moments.map((event) => event.moment), [MonoMoment.open, MonoMoment.close]);
   });
 
   testWidgets('goes away together with its control', (tester) async {

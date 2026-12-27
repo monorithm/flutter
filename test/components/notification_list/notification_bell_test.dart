@@ -494,6 +494,89 @@ void main() {
   });
 
   for (final (name, around) in [('popover', _desktop), ('full screen', _phone)]) {
+    testWidgets('notification-list/moment: the app removes an open bell, and gets its close ($name)', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      final states = <bool>[];
+      Widget page({required bool shows}) => shows
+          ? Sample(bell: true, start: three, controller: controller, onOpenChanged: states.add)
+          : const SizedBox();
+      final moments = await tester.pumpMono(page(shows: true), around: around);
+      await open(tester);
+      await tester.pumpMono(page(shows: false), around: around, moments: moments);
+      await tester.pumpAndSettle();
+      expect(moments, const [
+        MonoMomentEvent(MonoMoment.open, source: 'notification-list'),
+        MonoMomentEvent(MonoMoment.close, source: 'notification-list'),
+      ]);
+      expect(states, [true, false]);
+      expect(controller.isOpen, isFalse);
+      // The bell comes back, for example with its page. The list does not open by itself.
+      await tester.pumpMono(page(shows: true), around: around, moments: moments);
+      await tester.pumpAndSettle();
+      expect(list, findsNothing);
+      expect(states, [true, false]);
+    });
+
+    testWidgets('an open bell that goes away with the state that gets its close gives no error ($name)', (
+      tester,
+    ) async {
+      final states = <bool>[];
+      await tester.pumpMono(_Page(onOpenChanged: states.add), around: around);
+      await open(tester);
+      expect(find.text('open'), findsOneWidget);
+      await tester.pumpMono(const SizedBox(), around: around);
+      await tester.pumpAndSettle();
+      expect(states, [true, false]);
+    });
+
+    testWidgets('an error of the app in onOpenChanged of a removed bell is not hidden ($name)', (tester) async {
+      // No state of the app goes away with the bell.
+      Widget page({required bool shows}) => shows
+          ? MonoNotificationBell(
+              groups: three,
+              onOpen: (_) {},
+              onOpenChanged: (open) => open ? null : throw StateError('of the app'),
+            )
+          : const SizedBox();
+      await tester.pumpMono(page(shows: true), around: around);
+      await open(tester);
+      await tester.pumpMono(page(shows: false), around: around);
+      expect(tester.takeException(), isStateError);
+    });
+
+    testWidgets('an app that gives a controller, and takes it away again, keeps the state of the list ($name)', (
+      tester,
+    ) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      final states = <bool>[];
+      Future<int> show(MonoOverlayController? controller) async {
+        await tester.pumpMono(
+          Sample(bell: true, start: three, controller: controller, onOpenChanged: states.add),
+          around: around,
+        );
+        await tester.pumpAndSettle();
+        return list.evaluate().length;
+      }
+
+      await show(null);
+      await open(tester);
+      // The controller of the app is closed.
+      expect(await show(controller), 0);
+      expect(await show(null), 0);
+      expect(states, [true, false]);
+      await show(controller);
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(await show(null), 1);
+      expect(states, [true, false, true]);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(list, findsNothing);
+      expect(states, [true, false, true, false]);
+    });
+
     testWidgets('notification-list end: the bell can go away while the $name is open', (tester) async {
       await tester.pumpMono(Sample(bell: true, start: three), around: around);
       await open(tester);
@@ -503,4 +586,33 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+/// A page of the app that keeps the state of the list. It goes away together with the bell.
+class _Page extends StatefulWidget {
+  const _Page({required this.onOpenChanged});
+
+  final ValueChanged<bool> onOpenChanged;
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(_open ? 'open' : 'closed'),
+      Sample(
+        bell: true,
+        start: three,
+        onOpenChanged: (open) {
+          widget.onOpenChanged(open);
+          setState(() => _open = open);
+        },
+      ),
+    ],
+  );
 }

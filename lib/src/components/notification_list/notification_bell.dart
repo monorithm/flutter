@@ -89,6 +89,8 @@ class MonoNotificationBell extends StatefulWidget {
   final MonoOverlayController? controller;
 
   /// Tells that the list opened or closed. The moments open and close come first.
+  ///
+  /// It also tells the close when the app removes the bell while the list is open, for example together with its page.
   final ValueChanged<bool>? onOpenChanged;
 
   /// The focus of the bell.
@@ -104,6 +106,7 @@ class _MonoNotificationBellState extends State<MonoNotificationBell> {
   final MonoOverlayController _popup = MonoOverlayController();
   final MonoOverlayController _screen = MonoOverlayController();
   MonoOverlayController? _own;
+  List<State> _around = const [];
   bool _open = false;
   bool _fills = false;
   bool _wantsScreen = false;
@@ -113,7 +116,7 @@ class _MonoNotificationBellState extends State<MonoNotificationBell> {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_changed);
+    _listen();
     _popup.addListener(_closed);
     _screen.addListener(_closed);
     if (_controller.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
@@ -130,13 +133,28 @@ class _MonoNotificationBellState extends State<MonoNotificationBell> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
     (oldWidget.controller ?? _own)?.removeListener(_changed);
-    _controller.addListener(_changed);
+    _own?.dispose();
+    // With no controller of the app, an open list stays open.
+    _own = widget.controller == null ? MonoOverlayController(isOpen: _open) : null;
+    _listen();
     _changed();
+  }
+
+  void _listen() {
+    _controller.addListener(_changed);
+    hostSurface(_controller, this);
+  }
+
+  @override
+  void deactivate() {
+    if (_open) _around = statesAround(context);
+    super.deactivate();
   }
 
   @override
   void dispose() {
     _controller.removeListener(_changed);
+    if (_open) leaveSurface(_controller, this, around: _around, onClose: () => widget.onOpenChanged?.call(false));
     _own?.dispose();
     _popup.dispose();
     _screen.dispose();

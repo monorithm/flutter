@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../feedback/feedback.g.dart';
+import '../feedback/moments.dart';
 import 'anchored_surface.dart';
 import 'modal_surface.dart';
 
@@ -36,6 +38,7 @@ class ControlledRoute extends StatefulWidget {
 
 class _ControlledRouteState extends State<ControlledRoute> {
   ModalSurfaceRoute<void>? _route;
+  MonoMomentHandler? _moments;
   final ValueNotifier<int> _changes = ValueNotifier(0);
 
   @override
@@ -62,10 +65,17 @@ class _ControlledRouteState extends State<ControlledRoute> {
     final route = _route;
     _route = null;
     _afterBuild(() {
-      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+      _remove(route);
       _changes.dispose();
     }, always: true);
     super.dispose();
+  }
+
+  /// Takes [route] away with no motion. The route gives the moment close only when it goes back.
+  void _remove(ModalSurfaceRoute<void>? route) {
+    if (route == null || !route.isActive) return;
+    _moments?.call(MonoMomentEvent(MonoMoment.close, source: route.source));
+    route.navigator?.removeRoute(route);
   }
 
   void _afterBuild(VoidCallback action, {bool always = false}) => SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -82,12 +92,13 @@ class _ControlledRouteState extends State<ControlledRoute> {
     }
     final route = _route;
     _route = null;
-    if (route == null || !route.isActive) return;
-    route.isCurrent ? route.navigator?.pop() : route.navigator?.removeRoute(route);
+    // A dialog of the app can be above the surface.
+    route != null && route.isCurrent ? route.navigator?.pop() : _remove(route);
   }
 
   Future<void> _open() async {
     final navigator = Navigator.of(context, rootNavigator: true);
+    _moments = momentsAt(context);
     final route = _route = widget.route(context, navigator, _changes);
     await navigator.push(route);
     if (_route != route) return;

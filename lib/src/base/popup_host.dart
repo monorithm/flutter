@@ -164,24 +164,15 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
 
   @override
   void deactivate() {
-    if (_open) _around = _statesAround();
+    // The nearest state is that of the component, which always goes away together with this host.
+    if (_open) _around = statesAround(context).skip(1).toList();
     super.deactivate();
-  }
-
-  /// The states that go out of the tree together with the component of this host. The nearest one is that of the component.
-  List<State> _statesAround() {
-    final states = <State>[];
-    context.visitAncestorElements((element) {
-      if (element is StatefulElement) states.add(element.state);
-      return true;
-    });
-    return states.skip(1).toList();
   }
 
   @override
   void dispose() {
     _controller.removeListener(_changed);
-    if (_open) _tellRemoval();
+    if (_open) leaveSurface(_controller, this, around: _around, onClose: () => widget.onOpenChanged?.call(false));
     _endTip?.call();
     _own?.dispose();
     _anchored.dispose();
@@ -189,21 +180,6 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
     _trigger.dispose();
     super.dispose();
   }
-
-  /// The app removes the control while its surface is open. The app gets the close when it can change its state again.
-  void _tellRemoval() => leaveSurface(
-    _controller,
-    this,
-    onClose: () {
-      try {
-        widget.onOpenChanged?.call(false);
-      } on Object {
-        // The function can belong to a state that ended together with the control, for example to its row. Such a state cannot
-        // change.
-        if (_around.every((state) => state.mounted)) rethrow;
-      }
-    },
-  );
 
   void _changed() {
     if (!mounted || _open == _controller.isOpen) return;

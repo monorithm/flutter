@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
@@ -82,6 +83,8 @@ class MonoCommandMenu extends StatefulWidget {
   final MonoOverlayController? controller;
 
   /// Called when the menu opens and when it closes.
+  ///
+  /// It also tells the close when the app removes an open menu, for example together with its page.
   final ValueChanged<bool>? onOpenChanged;
 
   /// Called when the user closes the menu with Back, Escape, the scrim, or the close button. False keeps the menu open. Null
@@ -103,35 +106,47 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
   late final CommandKeys _keys = CommandKeys(isOpen: () => _controller.isOpen, onToggle: _onKeys);
   ModalSurfaceRoute<void>? _surface;
   FocusOrigin? _origin;
-  bool _wasOpen = false;
+  List<State> _around = const [];
+  bool _open = false;
 
   MonoOverlayController get _controller => widget.controller ?? (_own ??= MonoOverlayController());
 
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_changed);
-    _wasOpen = _controller.isOpen;
+    _listen();
     _keys.connect();
+    if (_controller.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
   }
 
   @override
   void didUpdateWidget(MonoCommandMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final old = oldWidget.controller ?? _own;
-    if (old == _controller) return;
-    old?.removeListener(_changed);
+    if (oldWidget.controller == widget.controller) return;
+    (oldWidget.controller ?? _own)?.removeListener(_changed);
+    _own?.dispose();
+    // With no controller of the app, an open menu stays open.
+    _own = widget.controller == null ? MonoOverlayController(isOpen: _open) : null;
+    _listen();
+    _changed();
+  }
+
+  void _listen() {
     _controller.addListener(_changed);
-    // The new controller can have a different state. The app can change its own state when it gets this, thus not in a build.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _changed();
-    });
+    hostSurface(_controller, this);
+  }
+
+  @override
+  void deactivate() {
+    if (_open) _around = statesAround(context);
+    super.deactivate();
   }
 
   @override
   void dispose() {
     _keys.disconnect();
     _controller.removeListener(_changed);
+    if (_open) leaveSurface(_controller, this, around: _around, onClose: () => widget.onOpenChanged?.call(false));
     // The menu can fade out after this widget.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _own?.dispose();
@@ -142,15 +157,18 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
   }
 
   void _changed() {
-    final isOpen = _controller.isOpen;
-    if (isOpen == _wasOpen) return;
-    _wasOpen = isOpen;
-    if (isOpen) {
+    if (!mounted || _open == _controller.isOpen) return;
+    // The app can open the menu or give a new controller during a build. It cannot change its own state then.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      return SchedulerBinding.instance.addPostFrameCallback((_) => _changed());
+    }
+    _open = _controller.isOpen;
+    if (_open) {
       _origin = FocusOrigin.of(context);
     } else {
       afterFocusMoves(_returnFocus);
     }
-    widget.onOpenChanged?.call(isOpen);
+    widget.onOpenChanged?.call(_open);
   }
 
   /// The place that had the focus can be gone, for example a row that the app removed. The button then gets it, or the nearest
