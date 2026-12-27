@@ -12,6 +12,7 @@ import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/card/card.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/text/text.dart';
+import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
@@ -720,4 +721,221 @@ void main() {
   sizeTests('card', samples);
   targetTests('card', samples);
   contrastTests('card', samples);
+
+  testWidgets('card/minus: a copy of a value has only the number, thus a spreadsheet reads it', (tester) async {
+    SelectedContent? content;
+    final region = GlobalKey<SelectableRegionState>();
+    await tester.pumpMono(
+      SelectableRegion(
+        key: region,
+        selectionControls: emptyTextSelectionControls,
+        onSelectionChanged: (now) => content = now,
+        child: const MonoCard(
+          children: [MonoCardStat(label: 'Sales', level: 3, value: '-1,240.50')],
+        ),
+      ),
+    );
+    region.currentState!.selectAll();
+    await tester.pump();
+    expect(
+      content!.plainText.runes.map((rune) => rune.toRadixString(16)),
+      'Sales-1,240.50'.runes.map((rune) => rune.toRadixString(16)),
+    );
+  });
+
+  testWidgets('card/minus: each sign is on the line of its number', (tester) async {
+    final errors = <double>[];
+    for (var width = 112.0; width < 200; width += 2) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: const MonoCard(
+            children: [MonoCardStat(label: 'Sales', level: 3, value: r'-$500 (-$300)')],
+          ),
+        ),
+      );
+      final text = tester
+          .renderObjectList<RenderParagraph>(find.byType(RichText))
+          .firstWhere((each) => each.text.toPlainText().contains('\u2212'));
+      final words = text.text.toPlainText();
+      double top(int index) =>
+          text.getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1)).first.top;
+      final sign = words.lastIndexOf('\u2212');
+      if (top(sign) != top(words.indexOf('3'))) errors.add(width);
+    }
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('card/nested-control: the focus goes through the controls of a card from the top to the bottom', (
+    tester,
+  ) async {
+    final log = <String>[];
+    Widget card(String name) => MonoCard.link(
+      onPressed: () => log.add(name),
+      children: [
+        MonoCardHeader(
+          title: name,
+          level: 3,
+          actions: [MonoButton(onPressed: () => log.add('$name header'), child: const Text('More'))],
+        ),
+        MonoCardFooter(
+          children: [MonoButton(onPressed: () => log.add('$name footer'), child: const Text('Open'))],
+        ),
+      ],
+    );
+    await tester.pumpMono(
+      MonoCardGrid(children: [card('A'), card('B')]),
+      around: const Around(size: Windows.tablet),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(log, ['A', 'A header', 'A footer', 'B', 'B header', 'B footer']);
+  });
+
+  testWidgets('card/large-text: a card keeps its state when the grid changes its columns', (tester) async {
+    const grid = SingleChildScrollView(
+      child: MonoCardGrid(
+        children: [
+          MonoCard(
+            key: ValueKey('a'),
+            children: [MonoCardBody(child: MonoTextField(label: 'Note'))],
+          ),
+          MonoCard(
+            key: ValueKey('b'),
+            children: [MonoCardHeader(title: 'B', level: 3)],
+          ),
+        ],
+      ),
+    );
+    await tester.pumpMono(grid);
+    await tester.enterText(find.byType(EditableText), 'hello');
+    await tester.pumpMono(grid, around: const Around(textSize: 1.6));
+    expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, 'hello');
+  });
+
+  testWidgets('card/loading: a card on a page below a different page does not tell its status', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpMono(
+      const MonoCard(loading: true, children: [MonoCardHeader(title: 'Sales', level: 3)]),
+      navigatorKey: navigator,
+      settle: false,
+    );
+    navigator.currentState!.push(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xff000000), child: Text('Next page')),
+        transitionDuration: Duration.zero,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5, milliseconds: 100));
+    await tester.pump();
+    final spoken = tester.spoken();
+    await tester.pump(const Duration(seconds: 3));
+    expect(spoken, ['Next page']);
+  });
+
+  testWidgets('card/header: a card with a header can be in an IntrinsicWidth', (tester) async {
+    await tester.pumpMono(
+      const IntrinsicWidth(
+        child: MonoCard(children: [MonoCardHeader(title: 'Sales', level: 3)]),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (width, sizes) in [
+    (288.0, [1.0, 1.15, 1.3, 1.5, 1.59, 2.0, 3.2]),
+    (328.0, [1.0, 1.15, 1.3, 1.5]),
+  ]) {
+    testWidgets('card/large-text: a number in a grid of $width px never breaks', (tester) async {
+      for (final textSize in sizes) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: const SingleChildScrollView(
+              child: MonoCardGrid(
+                children: [
+                  MonoCard(
+                    children: [
+                      MonoCardStat(
+                        label: 'Sales',
+                        level: 3,
+                        value: '\u20ac18,420.00',
+                        change: '-\u20ac1,240.00',
+                        period: 'this week',
+                      ),
+                    ],
+                  ),
+                  MonoCard(
+                    children: [MonoCardStat(label: 'Orders', level: 3, value: '148')],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          around: Around(textSize: textSize),
+        );
+        for (final number in ['18,420.00', '1,240.00']) {
+          final text = tester.renderObject<RenderParagraph>(find.textContaining(number, findRichText: true).last);
+          final start = text.text.toPlainText(includeSemanticsLabels: false).indexOf(number);
+          final boxes = text.getBoxesForSelection(
+            TextSelection(baseOffset: start, extentOffset: start + number.length),
+          );
+          expect(boxes.map((box) => box.top.round()).toSet(), hasLength(1), reason: '$number at $textSize');
+          final card = tester.getRect(find.byType(MonoCard).first);
+          final shown = MatrixUtils.transformRect(text.getTransformTo(null), boxes.last.toRect());
+          expect(shown.right, lessThanOrEqualTo(card.right - 15), reason: '$number at $textSize');
+        }
+      }
+    });
+  }
+
+  testWidgets('card/large-text: the grid has its columns when each number fits', (tester) async {
+    Future<bool> isOneColumn(String value) async {
+      await tester.pumpMono(
+        SizedBox(
+          width: 328,
+          child: MonoCardGrid(
+            children: [
+              MonoCard(
+                children: [MonoCardStat(label: 'Sales', level: 3, value: value)],
+              ),
+              const MonoCard(
+                children: [MonoCardStat(label: 'Orders', level: 3, value: '148')],
+              ),
+            ],
+          ),
+        ),
+      );
+      return tester.getTopLeft(find.byType(MonoCard).first).dx == tester.getTopLeft(find.byType(MonoCard).last).dx;
+    }
+
+    expect(await isOneColumn('EUR 148'), isFalse);
+    expect(await isOneColumn('18,420,120.00'), isTrue);
+    expect(await isOneColumn('EUR 148'), isFalse);
+  });
+
+  testWidgets('card/focus: autofocus gives the focus to a card with an action', (tester) async {
+    var presses = 0;
+    for (final card in [
+      MonoCard.link(
+        autofocus: true,
+        onPressed: () => presses++,
+        children: const [MonoCardHeader(title: 'A', level: 3)],
+      ),
+      MonoCard.button(
+        autofocus: true,
+        onPressed: () => presses++,
+        children: const [MonoCardHeader(title: 'A', level: 3)],
+      ),
+    ]) {
+      await tester.pumpMono(KeyedSubtree(key: UniqueKey(), child: card));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(presses, 2);
+  });
 }

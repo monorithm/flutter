@@ -5,6 +5,7 @@ import '../../base/directed_text.dart';
 import '../../base/fit_row.dart';
 import '../../base/plain_copy.dart';
 import '../../base/text_style.dart';
+import '../../base/whole_number.dart';
 import '../../l10n/direction.dart';
 import '../../l10n/true_minus.dart';
 import '../../theme/mono_theme.dart';
@@ -76,6 +77,7 @@ class MonoCardHeader extends StatelessWidget {
       gap: geometry.headerGap,
       runGap: mono.space.x2,
       text: Row(
+        mainAxisSize: MainAxisSize.min,
         spacing: geometry.actionsGap,
         children: [
           Flexible(child: heading),
@@ -220,7 +222,8 @@ class MonoCardChart extends StatelessWidget {
 
 /// An amount with its label, for example the total sales, and its change in a period.
 ///
-/// A negative [value] and a negative [change] get the true minus sign, also when the app wrote a hyphen.
+/// A negative [value] and a negative [change] get the true minus sign, also when the app wrote a hyphen. A number never breaks:
+/// in a place that is too narrow for it, its text becomes smaller.
 class MonoCardStat extends StatelessWidget {
   /// Makes the stat. A [change] needs its [period].
   const MonoCardStat({
@@ -262,7 +265,14 @@ class MonoCardStat extends StatelessWidget {
       heightFactor: 1,
       child: PlainCopy(
         // The marks keep the sequence of a value with no letter, for example +12% in a page from right to left.
-        child: MonoText(isolate(amount), size: MonoTextSize.title2, tabular: true, semanticLabel: amount),
+        child: WholeNumber(
+          child: MonoText(
+            isolate(keptTogether(amount)),
+            size: MonoTextSize.title2,
+            tabular: true,
+            semanticLabel: amount,
+          ),
+        ),
       ),
     );
     final trend = this.trend;
@@ -289,11 +299,13 @@ class MonoCardStat extends StatelessWidget {
         if (change != null || period != null)
           LoadingShape(
             child: PlainCopy(
-              child: MonoText.rich([
-                if (change != null) MonoSpan(isolate(change), semanticLabel: change),
-                if (change != null && period != null) const MonoSpan(' '),
-                if (period != null) MonoSpan(period, color: MonoTextColor.muted),
-              ], size: MonoTextSize.caption),
+              child: WholeNumber(
+                child: MonoText.rich([
+                  if (change != null) MonoSpan(isolate(keptTogether(change)), semanticLabel: change),
+                  if (change != null && period != null) const MonoSpan(' '),
+                  if (period != null) MonoSpan(period, color: MonoTextColor.muted),
+                ], size: MonoTextSize.caption),
+              ),
             ),
           ),
       ],
