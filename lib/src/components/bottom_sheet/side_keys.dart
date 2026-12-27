@@ -103,7 +103,7 @@ final class SideKeys {
     if (!_isIn(here, focused)) return false;
     final next = _edge(there, isLast: !isForward) ?? _edge(here, isLast: !isForward);
     if (next == null) return false;
-    _goTo(next, from: [focused, _lastFocused(there)]);
+    _goTo(next, from: [focused, if (there != null) lastFocused(there)]);
     return true;
   }
 
@@ -164,15 +164,6 @@ final class SideKeys {
     // The part at the edge has no control, for example a destination with only a text.
     final controls = readingOrder(area.traversalDescendants.where((node) => node is! FocusScopeNode).toSet());
     return isLast ? controls.lastOrNull : controls.firstOrNull;
-  }
-
-  /// The control that gets the focus when [area] gets it, or [area] itself.
-  static FocusNode? _lastFocused(FocusScopeNode? area) {
-    FocusNode? last = area;
-    for (var next = area?.focusedChild; next != null; next = next is FocusScopeNode ? next.focusedChild : null) {
-      last = next;
-    }
-    return last;
   }
 
   /// Gives the focus to [node]. As with each Tab, the scopes of the controls [from] forget these controls. Else Tab comes back to

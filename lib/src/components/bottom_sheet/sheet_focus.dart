@@ -54,13 +54,7 @@ final class FocusOrigin {
   }
 
   /// The control that had the focus last in [scope].
-  static FocusNode? _lastIn(FocusScopeNode scope) {
-    var node = scope.focusedChild;
-    while (node is FocusScopeNode) {
-      node = node.focusedChild;
-    }
-    return _control(node);
-  }
+  static FocusNode? _lastIn(FocusScopeNode scope) => _control(lastFocused(scope));
 
   /// [node] when it is a control in the tree, else null.
   static FocusNode? _control(FocusNode? node) => node is FocusScopeNode || !_isInTree(node) ? null : node;
@@ -96,8 +90,8 @@ final class FocusOrigin {
   Rect? get place => _isInTree(_nodes.firstOrNull) ? _nodes.first.rect : null;
 
   /// Gives the focus back: to the control, else to the next item, the previous item, or the part of the page around it. After a
-  /// press with a pointer, this part comes before the two items, see [goesByControls]. Each of them must show, with no other
-  /// surface above it.
+  /// press with a pointer, it goes to this part or to the page itself, and not to an item, see [goesByControls]. Each of them must
+  /// show, with no other surface above it.
   ///
   /// Call it in the `didPop` of the route, with no frame between: then the app can move the focus after the close. When the
   /// control goes away later, for example after the answer of a server, the next one gets the focus.
@@ -108,12 +102,13 @@ final class FocusOrigin {
     final node = [
       control,
       if (_isInList) ?_lastIn(_page),
-      if (!toControl) ..._homes.where((home) => home.ancestors.contains(_page)),
-      ...others,
+      if (toControl) ...others else ...[..._homes.where((home) => home.ancestors.contains(_page)), _page],
       ..._homes,
     ].where(_isThere).firstOrNull;
     if (node == null) return;
-    if (_homes.contains(node)) {
+    if (node == _page) {
+      leaveControls(_page);
+    } else if (_homes.contains(node)) {
       // Flutter can have given the focus to a control in it that had the focus before, for example to a text field.
       node.requestFocus();
     } else if (!node.hasFocus) {
