@@ -93,7 +93,17 @@ class _PageList extends StatelessWidget {
                 child: MonoText(group.title, size: MonoTextSize.small, color: MonoTextColor.muted),
               ),
             ),
-            for (final page in members) _PageRow(page, margin: margin),
+            Padding(
+              // A row has a margin of its own.
+              padding: EdgeInsets.symmetric(horizontal: margin - mono.space.x4),
+              child: MonoList(
+                label: group.title,
+                children: [
+                  for (final page in members)
+                    MonoListRow.link(title: page.title, onPressed: () => Navigator.pushNamed(context, page.route)),
+                ],
+              ),
+            ),
           ],
       ],
     );
@@ -108,6 +118,7 @@ class PageScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (page.hasOwnBar) return page.builder(context);
     final mono = context.mono;
     final margin = MonoWindow.of(context).pageMargin;
     final padding = MediaQuery.paddingOf(context);
@@ -134,65 +145,6 @@ class PageScreen extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// A row that opens a page.
-class _PageRow extends StatefulWidget {
-  const _PageRow(this.page, {required this.margin});
-
-  final GalleryPage page;
-  final double margin;
-
-  @override
-  State<_PageRow> createState() => _PageRowState();
-}
-
-class _PageRowState extends State<_PageRow> {
-  bool _isPressed = false;
-  bool _isActive = false;
-
-  void _open() => Navigator.pushNamed(context, widget.page.route);
-
-  @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    return Semantics(
-      button: true,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowFocusHighlight: (value) => setState(() => _isActive = value),
-        onShowHoverHighlight: (value) => setState(() => _isActive = value),
-        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => _open())},
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _isPressed = true),
-          onTapCancel: () => setState(() => _isPressed = false),
-          onTapUp: (_) => setState(() => _isPressed = false),
-          onTap: _open,
-          child: ColoredBox(
-            color: _isPressed
-                ? mono.color.pressed
-                : _isActive
-                ? mono.color.hover
-                : mono.color.bg,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: mono.size.targetMin),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.margin, vertical: mono.space.x2),
-                child: Row(
-                  spacing: mono.space.x3,
-                  children: [
-                    Expanded(child: MonoText(widget.page.title)),
-                    MonoIcon(MonoIcons.chevronRight, color: mono.color.fgFaint),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

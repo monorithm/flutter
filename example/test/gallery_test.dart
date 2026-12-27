@@ -135,7 +135,7 @@ void main() {
   for (final page in pages) {
     testWidgets('the page ${page.title} opens', (tester) async {
       await start(tester, page: page, settle: false);
-      expect(find.bySemanticsLabel('Back to Gallery'), findsWidgets);
+      if (!page.hasOwnBar) expect(find.bySemanticsLabel('Back to Gallery'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 

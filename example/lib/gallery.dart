@@ -21,7 +21,14 @@ enum GalleryGroup {
 
 /// One page of the gallery. Each file in `pages/` has one page with the name `page`.
 final class GalleryPage {
-  const GalleryPage({required this.title, required this.group, required this.builder, this.fillsScreen = false});
+  const GalleryPage({required this.title, required this.group, required this.builder, this.fillsScreen = false})
+    : hasOwnBar = false;
+
+  /// A demo screen. It has its own bar, thus the gallery adds nothing.
+  const GalleryPage.screen({required this.title, required this.builder})
+    : group = GalleryGroup.screens,
+      fillsScreen = true,
+      hasOwnBar = true;
 
   final String title;
   final GalleryGroup group;
@@ -30,6 +37,9 @@ final class GalleryPage {
   /// True for a content that fills the screen and scrolls itself, for example an app shell. If it is false, the page has
   /// margins and it scrolls.
   final bool fillsScreen;
+
+  /// True for a demo screen.
+  final bool hasOwnBar;
 
   /// The name of the route, for example `/icon-button`. The command `flutter run --route=/icon-button` opens this page.
   String get route => '/${title.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '-')}';
