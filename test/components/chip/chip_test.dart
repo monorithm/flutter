@@ -536,6 +536,17 @@ void main() {
     expect(tester.semanticsOf(chip()).flagsCollection.isFocused.toBoolOrNull(), isTrue);
   });
 
+  testWidgets('a filter shows its count after the label, in the color of the label when it is on', (tester) async {
+    for (final isOn in [false, true]) {
+      await tester.pumpMono(MonoChip(label: 'Paid', count: '26', pressed: isOn, onChanged: (_) {}));
+      final color = tester.monoAt(find.byType(MonoChip)).color;
+      Color? of(String text) => tester.widget<Text>(find.text(text)).style?.color;
+      expect(of('26'), isOn ? color.accentText : color.fgMuted);
+      expect(tester.getTopLeft(find.text('26')).dx, greaterThan(tester.getTopRight(find.text('Paid')).dx));
+      expect(tester.semanticsOf(find.byType(MonoChip)).label, 'Paid, 26');
+    }
+  });
+
   testWidgets('chip/no-direct-feedback: the chip calls no service of the platform', (tester) async {
     final calls = <String>[];
     final messenger = tester.binding.defaultBinaryMessenger;
