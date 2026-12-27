@@ -36,7 +36,7 @@ final class MonoRadioGroupOption<T extends Object> {
     this.detail,
     this.enabled = true,
     this.disabledReason,
-  });
+  }) : assert(label != '', 'The label of an option is not empty: it is its name for a screen reader');
 
   /// The value of the group while this option is selected.
   final T value;
@@ -94,7 +94,7 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
     this.name,
     this.focusNode,
     this.onFocusChange,
-  });
+  }) : assert(label != '', 'The label is not empty: it is the name of the group for a screen reader');
 
   /// The name of the group, for example "Delivery method".
   final String label;
