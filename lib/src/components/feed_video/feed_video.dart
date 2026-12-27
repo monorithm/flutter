@@ -630,10 +630,29 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     ),
   );
 
-  Widget _top(BuildContext context, EdgeInsets insets, {required Widget? control}) {
+  Widget _top(BuildContext context, EdgeInsets insets, {required Widget? control, bool isPill = false}) {
     final mono = context.mono;
+    // With a large text, the pill has no space next to the heading.
+    final isBelow = isPill && isLargeText(context);
     final geometry = FeedVideoGeometry(mono);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final heading = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: geometry.controlSize),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: DefaultTextStyle.merge(
+          style: textStyleOf(context, MonoTextSize.body, color: mono.color.mediaFg, weight: mono.fontWeight.strong),
+          // The heading has its own height, also when it wants all the space, for example an Align.
+          child: UnconstrainedBox(
+            constrainedAxis: Axis.horizontal,
+            alignment: AlignmentDirectional.topStart,
+            clipBehavior: Clip.hardEdge,
+            child: widget.heading ?? const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
     return GestureDetector(
       onTap: _shown.isFailed ? null : _press,
       excludeFromSemantics: true,
@@ -650,36 +669,20 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
             end: geometry.topPaddingEnd + (isRtl ? insets.left : insets.right),
             top: geometry.topOffset + insets.top,
           ),
-          child: Row(
-            spacing: mono.space.x2,
-            children: [
-              Expanded(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: geometry.controlSize),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    heightFactor: 1,
-                    child: DefaultTextStyle.merge(
-                      style: textStyleOf(
-                        context,
-                        MonoTextSize.body,
-                        color: mono.color.mediaFg,
-                        weight: mono.fontWeight.strong,
-                      ),
-                      // The heading has its own height, also when it wants all the space, for example an Align.
-                      child: UnconstrainedBox(
-                        constrainedAxis: Axis.horizontal,
-                        alignment: AlignmentDirectional.topStart,
-                        clipBehavior: Clip.hardEdge,
-                        child: widget.heading ?? const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
+          child: isBelow
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: mono.space.x2,
+                  children: [heading, ?control],
+                )
+              : Row(
+                  spacing: mono.space.x2,
+                  children: [
+                    Expanded(child: heading),
+                    ?control,
+                  ],
                 ),
-              ),
-              ?control,
-            ],
-          ),
         ),
       ),
     );
@@ -809,6 +812,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
             child: _top(
               context,
               insets,
+              isPill: isFirst,
               control: !isFirst
                   ? _sound(context)
                   : widget.dataSaver
