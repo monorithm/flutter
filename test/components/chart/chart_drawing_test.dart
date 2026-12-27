@@ -121,6 +121,55 @@ Map<String, Rect> _textsOf(PlotLayout layout) {
   };
 }
 
+/// The drawing of the axes, with its painter.
+Finder get _axes => find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is AxisPainter);
+
+/// The lines of the grid as they are on the screen, from the top left corner of the drawing.
+List<Rect> _gridOf(WidgetTester tester) {
+  final color = tester.monoAt(plotFinder).color;
+  final lines = <Rect>[];
+  expect(
+    _axes,
+    paints..everything((method, arguments) {
+      if (method != #drawRect) return true;
+      final own = (arguments.last as Paint).color.toARGB32();
+      if (own == color.lineSubtle.toARGB32() || own == color.lineStrong.toARGB32()) lines.add(arguments.first as Rect);
+      return true;
+    }),
+  );
+  return lines;
+}
+
+/// The width that a text needs. From right to left, the first line of a text with two lines goes out of the box of the text,
+/// and the number of pixels is different on each system. Thus the letters count, and not only the box.
+double _widthOf(TextPainter text, Rect place) {
+  final boxes = text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.plainText.length));
+  return boxes.map((box) => box.right).fold(place.width, math.max) - boxes.map((box) => box.left).fold(0.0, math.min);
+}
+
+/// The letters of the texts in the plot as they are on the screen, from the top left corner of the drawing.
+Map<String, Rect> _lettersOf(WidgetTester tester) {
+  final layout = tester.plot;
+  Rect lettersOf(TextPainter text, Rect place) {
+    final left = layout.look.isRtl ? layout.width - place.right : place.left;
+    // A space at the end of a line has a box, but no letter.
+    return RegExp(r'\S+')
+        .allMatches(text.plainText)
+        .expand((word) => text.getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end)))
+        .map((box) => box.toRect())
+        .reduce((a, b) => a.expandToInclude(b))
+        .shift(Offset(left, place.top));
+  }
+
+  return {
+    if (layout.lastText case final text?) 'last value': lettersOf(text, layout.lastRect!.shift(layout.plot.topLeft)),
+    if (layout.goalText case final text?) 'goal': lettersOf(text, layout.goalRect!.shift(layout.plot.topLeft)),
+    if (layout.projected case final text?)
+      if (layout.projectedAt(0) case final place?)
+        'projected': lettersOf(text, place.shift(Offset(layout.plot.left, 0))),
+  };
+}
+
 void main() {
   for (final options in [false, true]) {
     testWidgets(
@@ -220,6 +269,67 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('chart/text-space: no line of the grid goes through the letters of a text of the plot', (tester) async {
+    var gaps = 0;
+    for (final options in [false, true]) {
+      if (options) tester.useTextOptions();
+      for (final direction in TextDirection.values) {
+        for (final textSize in [1.0, 2.0]) {
+          for (final MapEntry(key: name, value: chart) in _full.entries) {
+            for (final width in [320.0, 390.0, 834.0]) {
+              await tester.pumpMono(const SizedBox());
+              await tester.pumpChart(
+                chart,
+                around: Around(size: Size(width, 844), textSize: textSize, direction: direction),
+              );
+              final layout = tester.plot;
+              final lines = _gridOf(tester);
+              final reason = '$name, $width px, $textSize, ${direction.name}, options $options';
+              for (final MapEntry(key: part, value: letters) in _lettersOf(tester).entries) {
+                for (final line in lines) {
+                  expect(line.overlaps(letters), isFalse, reason: '$reason: $part $letters, $line');
+                }
+              }
+              // Each value of the axis keeps its line, and a gap is only at a text.
+              for (final tick in layout.model.scale.ticks) {
+                final y = layout.plot.top + layout.model.scale.positionOf(tick) / 100 * layout.plot.height;
+                final own = [
+                  for (final line in lines)
+                    if ((line.top - y).abs() < 0.01) line,
+                ];
+                expect(own, isNotEmpty, reason: '$reason: $tick');
+                if (own.length == 1 && (own.single.width - layout.plot.width).abs() < 0.01) continue;
+                gaps += 1;
+                final lost = layout.plot.width - own.fold(0.0, (sum, line) => sum + line.width);
+                // A space of 4 px at the two sides of each text.
+                final texts = [
+                  for (final (text, place) in [(layout.goalText, layout.goalRect), (layout.lastText, layout.lastRect)])
+                    if (text != null && place != null) _widthOf(text, place) + 8,
+                ].fold(0.0, (sum, width) => sum + width);
+                expect(lost, lessThanOrEqualTo(texts + 0.01), reason: '$reason: $tick');
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(gaps, greaterThan(0));
+  });
+
+  testWidgets('chart/text-space: the line of the grid is complete while the last value does not show', (tester) async {
+    await tester.pumpChart(
+      trips(variant: MonoChartVariant.area, series: [bus], projectedFrom: 7),
+      around: const Around(density: MonoDensity.pointer),
+    );
+    bool isFull() => _gridOf(tester).every((line) => (line.width - tester.plot.plot.width).abs() < 0.01);
+    expect(isFull(), isFalse);
+    final mouse = await tester.hover(plotFinder);
+    await mouse.moveTo(tester.pointAt(0, 2));
+    await tester.pumpAndSettle();
+    expect(tester.texts.showsLast, isFalse);
+    expect(isFull(), isTrue);
   });
 
   testWidgets('chart/text-space: a line goes through the last value only when no place is free', (tester) async {
