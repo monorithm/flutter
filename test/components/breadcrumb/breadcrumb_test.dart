@@ -38,7 +38,7 @@ void main() {
           items: [
             for (final name in names)
               MonoBreadcrumbItem(
-                name,
+                label: name,
                 icon: icons ? store : null,
                 isAction: isAction,
                 onPressed: () => opened?.add(name),
@@ -347,9 +347,9 @@ void main() {
   ) async {
     Widget show({required bool opens}) => MonoBreadcrumb(
       items: [
-        MonoBreadcrumbItem('Sales', icon: store, onPressed: opens ? () {} : null),
-        MonoBreadcrumbItem('Orders', onPressed: () {}),
-        const MonoBreadcrumbItem('Order 1047'),
+        MonoBreadcrumbItem(label: 'Sales', icon: store, onPressed: opens ? () {} : null),
+        MonoBreadcrumbItem(label: 'Orders', onPressed: () {}),
+        const MonoBreadcrumbItem(label: 'Order 1047'),
       ],
     );
     await tester.pumpMono(show(opens: false), around: _computer);
