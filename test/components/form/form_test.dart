@@ -499,11 +499,11 @@ void main() {
         return tester.getRect(save()).bottom;
       }
 
-      expect(await bottom(), closeTo(1194 - 20, 1));
+      expect(await bottom(), closeTo(1194 - 20 - 16, 1));
       await tester.showKeyboard(entry('Field 19'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 336);
       await tester.pumpAndSettle();
-      expect(await bottom(), closeTo(1194 - 336, 1));
+      expect(await bottom(), closeTo(1194 - 336 - 16, 1));
     });
 
     testWidgets('form/summary-field: each error goes to its field, and a closed section opens', (tester) async {

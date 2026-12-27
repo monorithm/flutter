@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../base/field_group.dart';
+import '../../base/form_width.dart';
 import '../../base/text_style.dart';
 import '../../base/tone.dart';
 import '../../l10n/formats.dart';
@@ -170,7 +171,7 @@ class _MonoAddressFieldState extends AddressState {
               alignment: AlignmentDirectional.topStart,
               heightFactor: 1,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: AddressFieldGeometry(context.mono).formMaxWidth),
+                constraints: BoxConstraints(maxWidth: formWidthOf(context)),
                 child: LayoutBuilder(builder: _rows),
               ),
             );

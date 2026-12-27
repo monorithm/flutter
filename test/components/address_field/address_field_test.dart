@@ -1034,6 +1034,36 @@ void main() {
       [name, code, city] = await places(700, textSize: 2);
       expect(city.dy, greaterThan(code.dy));
     });
+
+    testWidgets('in a sheet, the fields have the full width of the sheet, alone and in a form', (tester) async {
+      late BuildContext page;
+      await tester.pumpMono(
+        Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox.expand();
+          },
+        ),
+        around: const Around(size: Size(768, 1024)),
+        alignment: null,
+      );
+      for (final child in [
+        _field(initialValue: berlin),
+        MonoForm(
+          onSubmit: (_) => null,
+          children: [
+            const MonoTextField(label: 'Company', name: 'company'),
+            _field(initialValue: berlin),
+          ],
+        ),
+      ]) {
+        unawaited(showMonoSheet<void>(context: page, title: 'Address', builder: (_) => child));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(part('Full name')).width, closeTo(640 - 32, 0.1));
+        Navigator.pop(page);
+        await tester.pumpAndSettle();
+      }
+    });
   });
 
   group('address-field/role', () {
