@@ -150,14 +150,21 @@ mixin BarAboveKeyboard<T extends StatefulWidget> on State<T> {
   @protected
   double get barPlace {
     // A part of the app between the page and the overlay can keep the page out of the keyboard. The overlay is there too.
-    final space = _aboveOverlay<_KeyboardScope>()?.space;
-    if (space == null) return BottomEdge.of(context);
-    return math.max(0, _aboveOverlay<MediaQuery>()!.data.viewInsets.bottom - space);
+    final scope = _aboveOverlay<_KeyboardScope>();
+    if (scope == null) return BottomEdge.of(context);
+    // An app can put the insets of the window around its pages, for example to limit the text size. They do not have the bar.
+    final insets = _aboveOverlay<MediaQuery>()!.data.viewInsets.bottom;
+    return insets == scope.keyboard ? insets : math.max(0, insets - scope.space);
   }
 
   /// The height of the bar for a [BottomEdge] around the field. 0 when the app knows the bar.
   @protected
-  double get ownBarSpace => showsBar && _aboveOverlay<_KeyboardScope>() == null ? barHeight : 0;
+  double get ownBarSpace {
+    if (!showsBar) return 0;
+    final scope = _aboveOverlay<_KeyboardScope>();
+    final insets = _aboveOverlay<MediaQuery>()?.data.viewInsets.bottom;
+    return scope == null || (scope.space > 0 && insets == scope.keyboard) ? barHeight : 0;
+  }
 
   /// Tells the app that the bar comes or goes. Call it when the focus changes. The space is then there in the same frame as the
   /// bar.
