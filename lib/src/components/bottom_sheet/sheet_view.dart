@@ -425,12 +425,21 @@ class _DragArea extends StatefulWidget {
 }
 
 class _DragAreaState extends State<_DragArea> {
-  bool _isMine = false;
+  /// The gesture of the finger on this part. Null when the finger has no effect.
+  SheetGesture? _gesture;
 
   SheetEngine get _engine => widget.view.widget.engine;
 
+  @override
+  void dispose() {
+    // The part goes away below the finger, and its recognizer does not tell the end of the drag.
+    final engine = _engine;
+    _end((gesture) => WidgetsBinding.instance.addPostFrameCallback((_) => engine.dragCancel(gesture)));
+    super.dispose();
+  }
+
   void _down(DragDownDetails details) {
-    _isMine = _engine.pointerDown(
+    _gesture = _engine.pointerDown(
       details.globalPosition,
       !widget.isContent
           ? SheetGrab.header
@@ -447,10 +456,10 @@ class _DragAreaState extends State<_DragArea> {
     return result.path.any((entry) => entry.target is RenderEditable);
   }
 
-  void _end(void Function() work) {
-    if (!_isMine) return;
-    _isMine = false;
-    work();
+  void _end(void Function(SheetGesture gesture) work) {
+    final gesture = _gesture;
+    _gesture = null;
+    if (gesture != null) work(gesture);
   }
 
   @override
@@ -465,16 +474,14 @@ class _DragAreaState extends State<_DragArea> {
               (drag) => drag
                 ..onDown = _down
                 ..onStart = (details) {
-                  if (_isMine) _engine.dragStart(details.globalPosition);
+                  if (_gesture case final gesture?) _engine.dragStart(gesture, details.globalPosition);
                 }
                 ..onUpdate = (details) {
-                  if (_isMine) _engine.dragUpdate(details.globalPosition);
+                  if (_gesture case final gesture?) _engine.dragUpdate(gesture, details.globalPosition);
                 }
                 ..onEnd = (details) {
-                  final isCancelled = drag.isCancelled;
-                  _end(
-                    () => isCancelled ? _engine.dragCancel() : _engine.dragEnd(-details.velocity.pixelsPerSecond.dy),
-                  );
+                  final velocity = -details.velocity.pixelsPerSecond.dy;
+                  _end(drag.isCancelled ? _engine.dragCancel : (gesture) => _engine.dragEnd(gesture, velocity));
                 }
                 ..onCancel = () => _end(_engine.pointerUp),
             ),

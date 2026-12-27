@@ -5,9 +5,17 @@ import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_engine.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_frame.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/feedback/moments.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/mono_tester.dart';
+
+/// The snap points on a phone of 390 x 844 px with no safe area.
+const double half = 422, full = 828;
+
+/// A computer: the sheet is a side sheet.
+const Around pointer = Around(density: MonoDensity.pointer, size: Windows.desktop);
 
 /// The key of the full screen in a picture.
 const Key screenKey = ValueKey('screen');
@@ -15,8 +23,21 @@ const Key screenKey = ValueKey('screen');
 /// Puts [screenKey] around the pages, for `pumpMono`.
 Widget screen(BuildContext context, Widget? child) => RepaintBoundary(key: screenKey, child: child);
 
+/// The sheets.
+final Finder sheet = find.byType(SheetFrame);
+
 /// The handle.
 final Finder handle = find.bySemanticsLabel('Resize the sheet');
+
+/// The close button.
+final Finder close = find.byType(MonoIconButton);
+
+/// A footer with one button.
+final Widget save = MonoButton(block: true, onPressed: () {}, child: const Text('Save'));
+
+/// True when the control around [finder] has the focus of its scope.
+bool focusIsAt(Finder finder) =>
+    FocusScope.of(finder.evaluate().first).focusedChild == Focus.of(finder.evaluate().first);
 
 /// The names of the moments of the sheet, with their variants.
 List<String> namesOf(List<MonoMomentEvent> moments) => [

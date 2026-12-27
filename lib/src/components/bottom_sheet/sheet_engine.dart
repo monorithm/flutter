@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -56,7 +57,7 @@ abstract interface class SheetOwner {
   /// Emits a moment of the sheet.
   void emit(MonoMoment moment, {String? variant});
 
-  /// A drag, a key, or a field selected a different snap point.
+  /// A drag, a key, a field, or a new height of the content selected a different snap point.
   void snapChanged(MonoSheetSnap snap);
 
   /// Asks the app before a release closes the sheet. False: the sheet goes back to its snap point.
@@ -64,6 +65,16 @@ abstract interface class SheetOwner {
 
   /// The exit after a release is at its end.
   void closed();
+}
+
+/// Calls [work] now, or after the frame during a build and a layout: then no listener can build, and no route can change.
+void outsideBuild(VoidCallback work) {
+  final scheduler = SchedulerBinding.instance;
+  if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    scheduler.addPostFrameCallback((_) => work());
+  } else {
+    work();
+  }
 }
 
 /// The place of a sheet and all that moves it: the drag, the springs, the entrance, and the exit.
@@ -76,7 +87,8 @@ class SheetEngine extends ChangeNotifier {
     required this.owner,
     MonoSheetSnap initialSnap = MonoSheetSnap.half,
     this._enters = true,
-  }) : _snap = initialSnap {
+  }) : _snap = initialSnap,
+       _told = initialSnap {
     _ticker = vsync.createTicker(_tick);
   }
 
@@ -91,6 +103,9 @@ class SheetEngine extends ChangeNotifier {
   List<SheetPoint> _points = const [];
   bool _side = false;
   MonoSheetSnap _snap;
+
+  /// The last snap point that the app knows.
+  MonoSheetSnap _told;
   double _x = 0;
   double _opacity = 1;
   SheetMotion? _motion;
@@ -98,7 +113,7 @@ class SheetEngine extends ChangeNotifier {
   void Function()? _onEnd;
   bool _fades = false;
   double _time = 0;
-  _Gesture? _gesture;
+  SheetGesture? _gesture;
   bool _closing = false;
   bool _left = false;
 
@@ -140,40 +155,48 @@ class SheetEngine extends ChangeNotifier {
 
   bool get _canDrag => !_side && !_left && _points.isNotEmpty;
 
+  /// The place of a finger that holds the sheet at its place now.
+  double get _raw => rawOf(_x, upper: _points.last.x, lower: owner.closable ? null : _points.first.x);
+
   /// Gives the snap points from the layout. A sheet at rest stays at its snap point, for example while the keyboard opens.
   void layOut(List<SheetPoint> points, {required bool side}) {
     final before = rest;
     final turned = side != _side && _points.isNotEmpty;
+    final isChanged = !listEquals(points, _points);
     _points = points;
     if (side != _side) {
       _side = side;
       content?.sideChanged();
     }
     if (_left) return;
+    // For example, the content became short at Full.
+    if (snap != _told) _whenThere(_tellSnap);
     if (_enters) {
       _enters = false;
       return _enter();
     }
     if (turned) {
-      _gesture = null;
+      _dropGesture();
       _finish();
       _set(rest);
       return;
     }
     if (_fades) {
       _x = rest;
-      return _tell();
+    } else if (!isDragged) {
+      final motion = _motion;
+      if (motion == null) {
+        if (_gesture == null || (_x - before).abs() < 0.5) _set(rest);
+      } else if (!_closing && motion.to != rest && (motion.to - before).abs() < 0.5) {
+        // The place of the snap point changed: the same motion goes to the new place.
+        final velocity = motion.velocity(_time);
+        final contact = _onContact, end = _onEnd;
+        _run(SheetMotion.spring(owner.mono.spring.sheet, from: _x, to: rest, velocity: velocity), contact, end);
+      }
     }
-    final motion = _motion;
-    if (isDragged) return;
-    if (motion == null) {
-      if (_gesture == null || (_x - before).abs() < 0.5) _set(rest);
-    } else if (!_closing && motion.to != rest && (motion.to - before).abs() < 0.5) {
-      // The place of the snap point changed: the same motion goes to the new place.
-      final velocity = motion.velocity(_time);
-      final contact = _onContact, end = _onEnd;
-      _run(SheetMotion.spring(owner.mono.spring.sheet, from: _x, to: rest, velocity: velocity), contact, end);
-    }
+    // The finger continues from the place where the sheet is now.
+    if (isChanged) _gesture?._raw = _raw;
+    if (_fades) _tell();
   }
 
   void _enter() {
@@ -191,7 +214,7 @@ class SheetEngine extends ChangeNotifier {
 
   /// Moves the sheet out of view, because its route goes away. The result is the time of the exit.
   Duration leave() {
-    _gesture = null;
+    _dropGesture();
     if (_left) return Duration.zero;
     _left = true;
     final mono = owner.mono;
@@ -218,22 +241,21 @@ class SheetEngine extends ChangeNotifier {
       if (_points.isEmpty) _snap = snap;
       return;
     }
-    final velocity = _fades ? 0.0 : _motion?.velocity(_time) ?? 0;
+    final velocity = _velocity;
     _closing = false;
-    _gesture = null;
+    _dropGesture();
     _select(snap);
     if (!_side) _spring(target, velocity);
   }
 
-  /// Selects the snap point of a controlled sheet.
+  /// Selects the snap point of a controlled sheet. The app wins against a finger that drags the sheet.
   void follow(MonoSheetSnap snap) {
     if (snap == _snap) return;
-    if (_points.any((point) => point.snap == snap) && !_side) {
-      _snap = snap;
-      _spring(_point, 0);
-    } else {
-      _snap = snap;
-    }
+    _snap = _told = snap;
+    if (_side || !_points.any((point) => point.snap == snap)) return;
+    final velocity = _velocity;
+    _dropGesture();
+    _spring(_point, velocity);
   }
 
   /// Moves the sheet one snap point up or down. The result is false when there is no such point.
@@ -264,99 +286,110 @@ class SheetEngine extends ChangeNotifier {
 
   /// The system back gesture is in progress: the sheet goes down a little.
   void peel(double progress) {
-    if (_left || _side || _points.isEmpty || owner.reducedMotion) return;
+    if (_left || _side || _closing || _points.isEmpty || owner.reducedMotion) return;
+    _dropGesture();
     _finish();
     _set(rest - _points.first.x * sheetCloseLine * progress);
   }
 
   /// The system back gesture stopped.
   void unpeel() {
-    if (!_left && !_side && _points.isNotEmpty) _spring(_point, 0, tells: false);
+    if (!_left && !_side && !_closing && _points.isNotEmpty) _spring(_point, 0, tells: false);
   }
 
   // The gesture.
 
   /// True while a finger moves the sheet or the content.
-  bool get isDragged => _gesture?.isDrag ?? false;
+  bool get isDragged => _gesture?._isDrag ?? false;
 
-  /// A pointer goes down on the sheet. It stops a motion. The result is false when the pointer has no effect, for example a
+  /// A pointer goes down on the sheet. It stops a motion. The result is null when the pointer has no effect, for example a
   /// second finger.
-  bool pointerDown(Offset place, SheetGrab grab) {
-    if (!_canDrag || _gesture != null) return false;
+  ///
+  /// The later functions get the result. When the app moved the sheet, or when a new finger is there, the old gesture has no
+  /// effect.
+  SheetGesture? pointerDown(Offset place, SheetGrab grab) {
+    if (!_canDrag || _gesture != null) return null;
+    // An exit that only fades continues until the drag starts.
     final isCaught = _motion != null && !_fades;
-    if (isCaught) _stop();
-    _closing = false;
+    if (isCaught) {
+      _stop();
+      _closing = false;
+    }
     if (grab != SheetGrab.header) content?.stopFling();
-    _gesture = _Gesture(place: place, grab: grab, snap: _point.snap, raw: _x, isCaught: isCaught);
-    return true;
+    return _gesture = SheetGesture._(place, grab, snap: _point.snap, raw: _raw, isCaught: isCaught);
   }
 
   /// The movement is past the slop.
-  void dragStart(Offset place) {
-    final gesture = _gesture;
-    if (gesture == null) return;
-    gesture.isDrag = true;
-    if (_fades) _finish();
-    final travel = gesture.place.dy - place.dy;
+  void dragStart(SheetGesture gesture, Offset place) {
+    if (gesture != _gesture) return;
+    gesture._isDrag = true;
+    if (_fades) {
+      _finish();
+      _closing = false;
+    }
+    final travel = gesture._place.dy - place.dy;
     // The movement starts at the slop, thus the sheet does not jump.
-    gesture.travel = travel.sign * OneFingerDrag.slop;
-    _consume(gesture, travel - gesture.travel, travel, starts: true);
-    gesture.travel = travel;
+    gesture._travel = travel.sign * OneFingerDrag.slop;
+    _consume(gesture, travel - gesture._travel, travel, starts: true);
+    gesture._travel = travel;
   }
 
   /// The pointer moves.
-  void dragUpdate(Offset place) {
-    final gesture = _gesture;
-    if (gesture == null || !gesture.isDrag) return;
-    final travel = gesture.place.dy - place.dy;
-    final distance = travel - gesture.travel;
-    gesture.travel = travel;
+  void dragUpdate(SheetGesture gesture, Offset place) {
+    if (gesture != _gesture || !gesture._isDrag) return;
+    final travel = gesture._place.dy - place.dy;
+    final distance = travel - gesture._travel;
+    gesture._travel = travel;
     _consume(gesture, distance, distance);
   }
 
   /// The release with [velocity] in logical pixels per second, positive up.
-  void dragEnd(double velocity) {
-    final gesture = _gesture;
-    if (gesture == null) return;
+  void dragEnd(SheetGesture gesture, double velocity) {
+    if (gesture != _gesture) return;
     _gesture = null;
-    if (gesture.moved && gesture.movedLast) {
-      if (gesture.scrolled) content?.letGo(0);
+    if (gesture._moved && gesture._movedLast) {
+      if (gesture._scrolled) content?.letGo(0);
       return _release(gesture, velocity);
     }
-    if (gesture.moved) {
+    if (gesture._moved) {
       // The sheet went to Full, then the content scrolled.
       _select(_points.last.snap);
       _spring(_points.last, 0);
-    } else if (gesture.isCaught) {
+    } else if (gesture._isCaught) {
       _release(gesture, 0);
     }
-    if (gesture.scrolled) content?.letGo(velocity);
+    if (gesture._scrolled) content?.letGo(velocity);
   }
 
   /// The pointer went up before a drag, or a different control took it.
-  void pointerUp() {
-    final gesture = _gesture;
-    if (gesture == null) return;
+  void pointerUp(SheetGesture gesture) {
+    if (gesture != _gesture) return;
     _gesture = null;
-    if (gesture.isCaught) _release(gesture, 0);
+    if (gesture._isCaught) _release(gesture, 0);
   }
 
   /// The system took the pointer away: the sheet goes back to its snap point from the start of the drag, with no moment.
-  void dragCancel() {
-    final gesture = _gesture;
-    if (gesture == null) return;
-    _gesture = null;
-    if (gesture.scrolled) content?.letGo(0);
-    if (!gesture.moved && !gesture.isCaught) return;
-    _select(gesture.snap);
+  void dragCancel(SheetGesture gesture) {
+    if (gesture != _gesture) return;
+    _dropGesture();
+    if (!gesture._moved && !gesture._isCaught) return;
+    _select(gesture._snap);
     _spring(_point, 0, tells: false);
   }
 
-  void _consume(_Gesture gesture, double distance, double direction, {bool starts = false}) {
-    if (gesture.grab == SheetGrab.header) return _move(gesture, distance, starts: starts);
+  /// Ends the gesture. From here, the movement of its finger has no effect.
+  void _dropGesture() {
+    final scrolled = _gesture?._scrolled ?? false;
+    _gesture = null;
+    // Until the end of a scroll, the content takes no press.
+    if (scrolled) _whenThere(() => content?.letGo(0));
+  }
+
+  void _consume(SheetGesture gesture, double distance, double direction, {bool starts = false}) {
+    if (gesture._grab == SheetGrab.header) return _move(gesture, distance, starts: starts);
     final full = _points.last.x;
-    final atFull = gesture.raw >= full - 0.5;
-    if (gesture.grab == SheetGrab.field) {
+    final atFull = gesture._raw >= full - 0.5;
+    if (gesture._grab == SheetGrab.field) {
       if (atFull) _scroll(gesture, distance);
     } else if (direction < 0) {
       // Down: first the content goes to its top, then the sheet moves.
@@ -365,46 +398,46 @@ class SheetEngine extends ChangeNotifier {
       _move(gesture, distance - used, starts: starts && (!atFull || atTop));
     } else if (direction > 0) {
       // Up: first the sheet goes to Full, then the content scrolls.
-      final up = atFull ? 0.0 : math.min(full - gesture.raw, distance);
+      final up = atFull ? 0.0 : math.min(full - gesture._raw, distance);
       _move(gesture, up, starts: starts && !atFull);
       if (distance - up > 0) _scroll(gesture, distance - up);
     }
   }
 
-  double _scroll(_Gesture gesture, double distance) {
+  double _scroll(SheetGesture gesture, double distance) {
     final used = distance == 0 ? 0.0 : content?.scrollBy(distance) ?? 0;
     if (used != 0) {
-      gesture.scrolled = true;
-      gesture.movedLast = false;
+      gesture._scrolled = true;
+      gesture._movedLast = false;
     }
     return used;
   }
 
-  void _move(_Gesture gesture, double distance, {bool starts = false}) {
-    if (distance == 0 && (!starts || gesture.moved)) return;
+  void _move(SheetGesture gesture, double distance, {bool starts = false}) {
+    if (distance == 0 && (!starts || gesture._moved)) return;
     final closable = owner.closable;
     final low = _points.first.x;
-    gesture.raw += distance;
-    _x = bandOf(gesture.raw, upper: _points.last.x, lower: closable ? null : low);
-    if (!gesture.moved) {
-      gesture.moved = true;
+    gesture._raw += distance;
+    _x = bandOf(gesture._raw, upper: _points.last.x, lower: closable ? null : low);
+    if (!gesture._moved) {
+      gesture._moved = true;
       owner.emit(MonoMoment.dragStart);
     }
     final isArmed = closable && _x < closeLineOf(low);
-    if (isArmed != gesture.isArmed) {
-      gesture.isArmed = isArmed;
+    if (isArmed != gesture._isArmed) {
+      gesture._isArmed = isArmed;
       owner.emit(MonoMoment.threshold, variant: isArmed ? 'on' : 'off');
     }
-    gesture.movedLast = true;
+    gesture._movedLast = true;
     notifyListeners();
   }
 
-  void _release(_Gesture gesture, double velocity) {
+  void _release(SheetGesture gesture, double velocity) {
     final closable = owner.closable;
     final low = _points.first.x, full = _points.last.x;
     final target = releaseTarget(x: _x, velocity: velocity, points: _points, closable: closable);
     // Past the limit, the sheet moves with one third of the velocity of the finger.
-    final isPast = gesture.raw > full || (!closable && gesture.raw < low);
+    final isPast = gesture._raw > full || (!closable && gesture._raw < low);
     final start = isPast ? velocity * sheetBand : velocity;
     if (closable && target == 0) {
       if (!owner.askToClose()) return _spring(_point, start);
@@ -431,10 +464,19 @@ class SheetEngine extends ChangeNotifier {
   void _select(MonoSheetSnap snap) {
     if (snap == this.snap) return;
     _snap = snap;
+    _tellSnap();
+  }
+
+  void _tellSnap() {
+    if (snap == _told) return;
+    _told = snap;
     owner.snapChanged(snap);
   }
 
   // The motion.
+
+  /// The velocity of the motion now.
+  double get _velocity => _fades ? 0 : _motion?.velocity(_time) ?? 0;
 
   void _spring(SheetPoint point, double velocity, {bool tells = true}) {
     void contact() => owner.emit(MonoMoment.snap);
@@ -442,7 +484,7 @@ class SheetEngine extends ChangeNotifier {
     if (owner.reducedMotion) {
       _stop();
       _set(point.x);
-      if (tells) contact();
+      if (tells) _whenThere(contact);
       return;
     }
     _run(
@@ -501,57 +543,57 @@ class SheetEngine extends ChangeNotifier {
   }
 
   /// During the layout, the sheet already reads the new place, and a listener that builds must wait.
-  void _tell() {
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (!_isDisposed) notifyListeners();
-      });
-    } else {
-      notifyListeners();
-    }
-  }
+  void _tell() => _whenThere(notifyListeners);
 
   bool _isDisposed = false;
+
+  /// Calls [work] now, or after the build and the layout if the sheet is still there.
+  void _whenThere(VoidCallback work) => outsideBuild(() {
+    if (!_isDisposed) work();
+  });
 
   @override
   void dispose() {
     _isDisposed = true;
+    _gesture = null;
+    content = null;
     _ticker.dispose();
     super.dispose();
   }
 }
 
-class _Gesture {
-  _Gesture({required this.place, required this.grab, required this.snap, required this.raw, required this.isCaught});
+/// The movement of one finger on a sheet.
+final class SheetGesture {
+  SheetGesture._(this._place, this._grab, {required this._snap, required this._raw, required this._isCaught});
 
   /// The place of the pointer at the start.
-  final Offset place;
-  final SheetGrab grab;
+  final Offset _place;
+  final SheetGrab _grab;
 
   /// The snap point at the start.
-  final MonoSheetSnap snap;
+  final MonoSheetSnap _snap;
 
   /// The touch stopped a motion.
-  final bool isCaught;
+  final bool _isCaught;
 
   /// The place of the sheet with no rubber band.
-  double raw;
+  double _raw;
 
   /// The movement of the pointer up to now, positive up.
-  double travel = 0;
+  double _travel = 0;
 
   /// The movement is past the slop.
-  bool isDrag = false;
+  bool _isDrag = false;
 
   /// The sheet moved.
-  bool moved = false;
+  bool _moved = false;
 
   /// The last movement was of the sheet, not of the content.
-  bool movedLast = false;
+  bool _movedLast = false;
 
   /// The content scrolled.
-  bool scrolled = false;
+  bool _scrolled = false;
 
   /// The sheet is below the close line.
-  bool isArmed = false;
+  bool _isArmed = false;
 }

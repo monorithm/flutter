@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -52,7 +51,8 @@ final class SheetParts {
 ///
 /// - A drag down on the handle, on the header, or on the content closes it, with the rules of the bottom sheet. A content that
 ///   is higher than the screen scrolls first.
-/// - Back, Escape, and a press on the scrim close it when [dismissible] is true. A `PopScope` in the content can refuse.
+/// - Back, Escape, and a press on the scrim close it when [dismissible] is true. A `PopScope` in the content can refuse. When
+///   [dismissible] is false, only the app closes it, and Back calls the function of the `PopScope` with `didPop` false.
 /// - The sheet emits the moments open and close of [source], for example `menu`.
 /// - [label] is the name for a screen reader, for example the title of a dialog.
 /// - The focus goes to [initialFocusNode], else into the sheet. At the close, it goes back to the control that had it.
@@ -76,7 +76,7 @@ Future<T?> showContentSheet<T>({
       source: source,
       label: () => label,
       builder: builder,
-      dismissible: dismissible,
+      isDismissible: () => dismissible,
       initialFocusNode: initialFocusNode,
       settings: settings,
     ),
@@ -89,14 +89,14 @@ SheetRoute<T> _contentRoute<T>(
   required String source,
   required String Function() label,
   required SheetParts Function(BuildContext context) builder,
-  required bool dismissible,
+  required bool Function() isDismissible,
   FocusNode? initialFocusNode,
   RouteSettings? settings,
 }) => SheetRoute<T>(
   opener: context,
   navigator: navigator,
   source: source,
-  dismissible: dismissible,
+  isDismissible: isDismissible,
   initialFocusNode: initialFocusNode,
   settings: settings,
   viewBuilder: (context, route) {
@@ -124,8 +124,8 @@ SheetRoute<T> _contentRoute<T>(
 
 /// Shows the sheet of [showContentSheet] while [controller] is open. It takes the place of an `AnchoredSurface` on a phone.
 ///
-/// The parts follow each change of this widget, for example a different value of a list. When [child] goes away, the sheet
-/// closes.
+/// The parts and [dismissible] follow each change of this widget, for example a different value of a list. When [child] goes
+/// away, the sheet closes.
 class ControlledSheet extends StatefulWidget {
   /// Opens a sheet for [child].
   const ControlledSheet({
@@ -175,7 +175,7 @@ class _ControlledSheetState extends State<ControlledSheet> {
   void initState() {
     super.initState();
     widget.controller.addListener(_changed);
-    if (widget.controller.isOpen) _outsideBuild(_changed);
+    if (widget.controller.isOpen) outsideBuild(_changed);
   }
 
   @override
@@ -184,9 +184,9 @@ class _ControlledSheetState extends State<ControlledSheet> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_changed);
       widget.controller.addListener(_changed);
-      _outsideBuild(_changed);
+      outsideBuild(_changed);
     }
-    _outsideBuild(() => _route?.rebuild());
+    outsideBuild(() => _route?.rebuild());
   }
 
   @override
@@ -194,7 +194,7 @@ class _ControlledSheetState extends State<ControlledSheet> {
     widget.controller.removeListener(_changed);
     final route = _route;
     _route = null;
-    if (route != null) _outsideBuild(route.remove);
+    if (route != null) outsideBuild(route.remove);
     super.dispose();
   }
 
@@ -217,7 +217,7 @@ class _ControlledSheetState extends State<ControlledSheet> {
       source: widget.source,
       label: () => widget.label,
       builder: (context) => widget.builder(context),
-      dismissible: widget.dismissible,
+      isDismissible: () => widget.dismissible,
       initialFocusNode: widget.initialFocusNode,
     );
     widget.onOpenChanged?.call(true);
@@ -234,15 +234,7 @@ class _ControlledSheetState extends State<ControlledSheet> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// A navigator and a route do not change during a build.
-void _outsideBuild(VoidCallback work) {
-  final scheduler = SchedulerBinding.instance;
-  if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-    scheduler.addPostFrameCallback((_) => work());
-  } else {
-    work();
-  }
-}
+bool _always() => true;
 
 /// The route of a modal sheet, and of a side sheet.
 ///
@@ -254,7 +246,7 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
     required NavigatorState navigator,
     required this.source,
     required this.viewBuilder,
-    this.dismissible = true,
+    this.isDismissible = _always,
     this.canBeSide = false,
     this.initialSnap = MonoSheetSnap.half,
     this.onSnapChanged,
@@ -277,8 +269,8 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   /// Builds the `SheetView` with its semantics.
   final Widget Function(BuildContext context, SheetRoute<T> route) viewBuilder;
 
-  /// True: Back, Escape, a press on the scrim, and a drag close the sheet.
-  final bool dismissible;
+  /// Tells if Back, Escape, a press on the scrim, and a drag close the sheet. It can change while the sheet is open.
+  final bool Function() isDismissible;
 
   /// True: on a large window, the sheet is a side sheet.
   final bool canBeSide;
@@ -301,13 +293,14 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   final FocusScopeNode _page;
   final ValueNotifier<int> _changes = ValueNotifier(0);
   final GlobalKey _viewKey = GlobalKey();
+  late final Listenable _scrimChanges = Listenable.merge([engine, _changes]);
   late final _BackGesture _backGesture = _BackGesture(this);
   late final SideKeys _keys = SideKeys(
     page: _page,
     sheet: () => _sheetScope,
     isActive: () => isActive && isCurrent,
     onEscape: () {
-      if (dismissible) navigator?.maybePop();
+      if (isDismissible()) navigator?.maybePop();
     },
   );
   MonoTokens _mono;
@@ -325,7 +318,7 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   // The owner of the engine.
 
   @override
-  bool get closable => dismissible;
+  bool get closable => isDismissible();
 
   @override
   bool get reducedMotion => _reducedMotion;
@@ -342,21 +335,26 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   @override
   void snapChanged(MonoSheetSnap snap) => onSnapChanged?.call(snap);
 
+  /// A drag that closes does the same as Back: the app can refuse it, and an own step of the content goes back first.
   @override
   bool askToClose() {
-    if (popDisposition == RoutePopDisposition.pop) return true;
-    onPopInvokedWithResult(false, null);
+    if (popDisposition == RoutePopDisposition.doNotPop) {
+      onPopInvokedWithResult(false, null);
+      return false;
+    }
+    if (!willHandlePopInternally) return true;
+    navigator?.pop();
     return false;
   }
 
   @override
   void closed() => close();
 
-  /// Closes the sheet with no question to the app.
+  /// Closes the sheet with no question to the app. The own steps of the content go away with it.
   void close() {
     if (!isActive) return;
     if (isCurrent) {
-      navigator?.pop();
+      navigator?.popUntil((route) => route != this);
     } else {
       remove();
     }
@@ -384,7 +382,11 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   Duration get reverseTransitionDuration => _mono.duration.base;
 
   @override
-  bool get barrierDismissible => dismissible;
+  bool get barrierDismissible => isDismissible();
+
+  @override
+  RoutePopDisposition get popDisposition =>
+      isDismissible() || willHandlePopInternally ? super.popDisposition : RoutePopDisposition.doNotPop;
 
   @override
   Color? get barrierColor => null;
@@ -410,17 +412,22 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
     emit(MonoMoment.open);
     _isSide = canBeSide && hasSideSheet(opener);
     _keepSpace();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
+    // A text field asks for its autofocus after the first frame, thus the title waits for all fields.
+    WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(_takeFocus));
     return super.didPush();
   }
 
+  /// Gives the focus to the control of the app, else to a control in the sheet with `autofocus`, else to the title.
   void _takeFocus() {
-    if (!isActive) return;
-    final node = initialFocusNode ?? (titleNode.context == null ? null : titleNode);
-    if (node == null) return;
-    node.requestFocus();
+    // The app can open a different page at the same time.
+    if (!isActive || !isCurrent) return;
+    if (initialFocusNode case final first?) return first.requestFocus();
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    final title = titleNode.context;
+    if (title == null || _sheetScope?.focusedChild != null) return;
+    titleNode.requestFocus();
     // The screen reader also starts there, and not at the handle.
-    if (node == titleNode) titleNode.context?.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+    title.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
   }
 
   @override
@@ -500,7 +507,7 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
               if (isSide != _isSide) {
                 _isSide = isSide;
                 FocusScope.of(context, createDependency: false).traversalEdgeBehavior = traversalEdgeBehavior;
-                if (isActive) _outsideBuild(_keepSpace);
+                if (isActive) outsideBuild(_keepSpace);
               }
               return KeyedSubtree(
                 key: _viewKey,
@@ -520,12 +527,14 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
         if (canBeSide && hasSideSheet(context)) return const SizedBox.shrink();
         final scrim = context.mono.color.scrim;
         return ListenableBuilder(
-          listenable: engine,
+          listenable: _scrimChanges,
           builder: (context, _) => ModalBarrier(
             color: scrim.withValues(alpha: scrim.a * engine.scrim),
-            onDismiss: dismissible ? () => navigator?.maybePop() : () {},
+            onDismiss: () {
+              if (isDismissible()) navigator?.maybePop();
+            },
             semanticsLabel: barrierLabel,
-            barrierSemanticsDismissible: dismissible,
+            barrierSemanticsDismissible: isDismissible(),
           ),
         );
       },
@@ -543,7 +552,7 @@ class _BackGesture with WidgetsBindingObserver {
   bool handleStartBackGesture(PredictiveBackEvent backEvent) =>
       route.isActive &&
       route.isCurrent &&
-      route.dismissible &&
+      route.isDismissible() &&
       !route.isSide &&
       !route.willHandlePopInternally &&
       route.popDisposition == RoutePopDisposition.pop;

@@ -105,6 +105,15 @@ void main() {
     expect(bandOf(-20, upper: 784), 0);
   });
 
+  test('bottom-sheet/catch: the place of the finger is the opposite of the rubber band', () {
+    for (final x in [20.0, 139.0, 140.0, 141.0, 500.0, 784.0, 785.0, 840.0]) {
+      expect(bandOf(rawOf(x, upper: 784, lower: 140), upper: 784, lower: 140), closeTo(x, 1e-9));
+      expect(bandOf(rawOf(x, upper: 784), upper: 784), closeTo(x, 1e-9));
+    }
+    expect(rawOf(794, upper: 784), closeTo(814, 1e-9));
+    expect(rawOf(130, upper: 784, lower: 140), closeTo(110, 1e-9));
+  });
+
   test('bottom-sheet/release: spring-sheet has the stiffness 400, the damping 40, the mass 1, and no bounce', () {
     final spring = const MonoTokens(density: MonoDensity.touch).spring.sheet;
     expect((spring.stiffness, spring.damping, spring.mass), (400, 40, 1));
