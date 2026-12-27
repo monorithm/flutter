@@ -72,7 +72,7 @@ void testSurfaces(Size size) {
 }
 
 /// The routes that are open.
-class _Routes extends NavigatorObserver {
+class WalkRoutes extends NavigatorObserver {
   final List<Route<Object?>> all = [];
 
   int get popups => all.whereType<PopupRoute<Object?>>().length;
@@ -150,8 +150,11 @@ class Walk {
 
   /// The names of the controls that opened a surface.
   final List<String> opened = [];
-  final _Routes _routes = _Routes();
-  late Route<void> _page;
+  final WalkRoutes routes = WalkRoutes();
+
+  /// Gets each moment of the page.
+  MonoMomentHandler? get onMoment => null;
+  late Route<void> pageRoute;
 
   Future<void> open() async {
     tester.view
@@ -160,20 +163,21 @@ class Walk {
     final settings = GallerySettings();
     addTearDown(settings.dispose);
     await tester.pumpWidget(const SizedBox());
-    _routes.all.clear();
+    routes.all.clear();
     await tester.pumpWidget(
       MonoApp(
         debugShowCheckedModeBanner: false,
-        navigatorObservers: [_routes],
+        navigatorObservers: [routes],
+        onMoment: onMoment,
         density: size.width < 1024 ? MonoDensity.touch : MonoDensity.pointer,
         builder: (context, child) => GallerySettingsScope(settings: settings, child: child!),
         home: const SizedBox(),
       ),
     );
-    unawaited(_routes.navigator!.push(_page = MonoPageRoute<void>(builder: (context) => PageScreen(page))));
+    unawaited(routes.navigator!.push(pageRoute = MonoPageRoute<void>(builder: (context) => PageScreen(page))));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    _keepException('open');
+    keepException('open');
   }
 
   /// Ends the timers of the page.
@@ -212,7 +216,7 @@ class Walk {
 
   void add(String defect) => defects.add(defect);
 
-  void _keepException(String step) {
+  void keepException(String step) {
     final error = tester.takeException();
     if (error != null) add('exception at $step: ${'$error'.split('\n').first}');
   }
@@ -224,7 +228,7 @@ class Walk {
       final before = stops.lastOrNull;
       // The way back examines the first frame, and it waits for the end of the motion only when a rule fails there.
       final stop = await tab(back: back, isQuick: back);
-      _keepException('Tab after $before');
+      keepException('Tab after $before');
       if (stop == null) {
         add('Tab after $before: no control has the focus');
         return stops;
@@ -259,7 +263,7 @@ class Walk {
     // After a press, the focus can be a small distance before the button.
     for (var again = 0; again < 12 && presses < 60 && seen.length < (longLists[page.title] ?? 500);) {
       final stop = await tab(isQuick: true);
-      if (!_routes.all.contains(_page)) {
+      if (!routes.all.contains(pageRoute)) {
         // A press on Save closes the page after some time.
         await open();
         continue;
@@ -284,20 +288,20 @@ class Walk {
 
   /// False when the test cannot continue on this page.
   Future<bool> _press(Stop stop, LogicalKeyboardKey key) async {
-    final popups = _routes.popups;
-    final pages = _routes.all.length - popups;
+    final popups = routes.popups;
+    final pages = routes.all.length - popups;
     final wasOpen = stop.expanded ?? false;
     await settle();
-    bool isOpen() => _routes.popups > popups || !wasOpen && _isExpanded(stop) && _hasPortal();
+    bool isOpen() => routes.popups > popups || !wasOpen && _isExpanded(stop) && hasPortal();
     await press(key);
-    _keepException('a press on $stop');
+    keepException('a press on $stop');
     if (!isOpen()) {
-      if (!_routes.all.contains(_page)) {
+      if (!routes.all.contains(pageRoute)) {
         await open();
         return true;
       }
-      if (_routes.all.length - _routes.popups > pages) {
-        _routes.navigator!.pop();
+      if (routes.all.length - routes.popups > pages) {
+        routes.navigator!.pop();
         await settle();
       }
       if (current == null) add('$stop: after a press, no control has the focus');
@@ -312,7 +316,7 @@ class Walk {
     }
     while (inside.length < 30) {
       final next = await tab();
-      _keepException('Tab in the surface of $stop');
+      keepException('Tab in the surface of $stop');
       if (!isOpen()) break;
       if (next == null) {
         add('$stop: Tab in its surface: no control has the focus');
@@ -338,7 +342,7 @@ class Walk {
       await settle();
     }
     await press(LogicalKeyboardKey.escape);
-    _keepException('Escape in the surface of $stop');
+    keepException('Escape in the surface of $stop');
     if (isOpen()) {
       await press(LogicalKeyboardKey.escape);
       add('$stop: Escape ${isOpen() ? 'does not close its surface' : 'closes its surface only the second time'}');
@@ -361,7 +365,7 @@ class Walk {
 
   /// The control is in the route on the top, or in a surface next to its button.
   bool _isInSurface(FocusNode node) {
-    if (_routes.all.last is PopupRoute) return ModalRoute.of(node.context!) == _routes.all.last;
+    if (routes.all.last is PopupRoute) return ModalRoute.of(node.context!) == routes.all.last;
     var isFound = false;
     node.context!.visitAncestorElements((parent) {
       if (parent.widget case OverlayPortal(:final controller)) isFound = controller.isShowing;
@@ -382,7 +386,7 @@ class Walk {
       (stop.semantics?.attached ?? false) && stop.semantics!.flagsCollection.isExpanded == Tristate.isTrue;
 
   /// A surface next to its button shows, and not only a part of the page that opens.
-  bool _hasPortal() =>
+  bool hasPortal() =>
       find.byWidgetPredicate((widget) => widget is OverlayPortal && widget.controller.isShowing).evaluate().isNotEmpty;
 
   void examine(Stop stop) {
