@@ -118,7 +118,11 @@ void main() {
     tester,
   ) async {
     for (final layout in TextDirection.values) {
-      for (final (text, direction) in [('Sample', TextDirection.ltr), (_hebrew, TextDirection.rtl), ('12', layout)]) {
+      for (final (text, direction) in [
+        ('Sample', TextDirection.ltr),
+        (_hebrew, TextDirection.rtl),
+        ('100 %', TextDirection.ltr),
+      ]) {
         await tester.pumpMono(DirectedText(text), around: Around(direction: layout));
         final shown = tester.widget<Text>(find.text(text));
         expect(shown.textDirection, direction, reason: '$text in $layout');

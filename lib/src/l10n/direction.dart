@@ -81,8 +81,12 @@ TextDirection? firstStrongDirection(String text) {
 
 /// The direction of [text], or [fallback] for a text with no letter.
 ///
+/// The default is left to right, as in a browser. Thus "024 555 0100", "100 %", and "5+" keep their sequence in a layout from
+/// right to left. A field gives the direction of the layout, because an empty text has no sequence.
+///
 /// Use it for each text of a person: a message, a name, a comment. The text of the package has the direction of the locale.
-TextDirection directionOf(String text, TextDirection fallback) => firstStrongDirection(text) ?? fallback;
+TextDirection directionOf(String text, [TextDirection fallback = TextDirection.ltr]) =>
+    firstStrongDirection(text) ?? fallback;
 
 /// Puts [text] between the marks U+2068 and U+2069, for a name inside a different text.
 ///

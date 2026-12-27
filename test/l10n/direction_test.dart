@@ -30,6 +30,7 @@ void main() {
       expect(directionOf(text, TextDirection.ltr), TextDirection.ltr);
     }
     expect(directionOf('Ama', TextDirection.rtl), TextDirection.ltr);
+    expect(directionOf('024 555 0100'), TextDirection.ltr);
   });
 
   test('an isolated name has the marks, and it does not change the direction of the text around it', () {
