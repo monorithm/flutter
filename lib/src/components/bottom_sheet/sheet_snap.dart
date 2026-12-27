@@ -38,13 +38,17 @@ const double sheetRow = 44;
 /// The snap points of a sheet from low to high.
 ///
 /// [screen] is the height of the screen, and [top] is the largest height of the sheet. [content] is the height of the sheet
-/// with all its content and with no keyboard. [persistent] adds [peek]. [single] gives one point at the height of the content,
-/// for a menu or a dialog.
+/// with all its content and with no keyboard. [least] is the height of the header, one row, and the footer: they show at each
+/// snap point, also above the [keyboard]. [persistent] adds [MonoSheetSnap.peek]. [single] gives one point at the height of the
+/// content, for a menu or a dialog.
+///
+/// The keyboard does not change the number of the points. Above a high keyboard, two points can have the same place.
 List<SheetPoint> sheetPoints({
   required double screen,
   required double top,
   required double content,
   required double half,
+  double least = 0,
   double peek = 0,
   double keyboard = 0,
   bool persistent = false,
@@ -52,12 +56,14 @@ List<SheetPoint> sheetPoints({
 }) {
   final limit = math.max(0.0, top);
   final full = math.min(limit, content + keyboard);
-  final middle = math.min(limit, screen * half);
+  final low = math.max(peek, least);
+  final middle = math.min(limit, math.max(screen * half, least));
   // Two points with less than one row between them are one point.
   if (single || content < middle + sheetRow || limit < middle + 1) return [(snap: MonoSheetSnap.half, x: full)];
+  double above(double place) => math.min(full, math.max(place, least + keyboard));
   return [
-    if (persistent && peek < middle - 1) (snap: MonoSheetSnap.peek, x: peek),
-    (snap: MonoSheetSnap.half, x: middle),
+    if (persistent && low < middle - 1) (snap: MonoSheetSnap.peek, x: above(low)),
+    (snap: MonoSheetSnap.half, x: above(middle)),
     (snap: MonoSheetSnap.full, x: full),
   ];
 }

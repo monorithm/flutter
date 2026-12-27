@@ -8,6 +8,7 @@ List<SheetPoint> points({
   double screen = 800,
   double top = 784,
   double content = 2000,
+  double least = 0,
   double keyboard = 0,
   bool persistent = false,
   bool single = false,
@@ -16,6 +17,7 @@ List<SheetPoint> points({
   top: top,
   content: content,
   half: 0.5,
+  least: least,
   peek: 140,
   keyboard: keyboard,
   persistent: persistent,
@@ -62,6 +64,21 @@ void main() {
       expect(places(points(keyboard: 300)), [400, 784]);
     },
   );
+
+  test('bottom-sheet/snap-values: Half and Peek show the header, one row, and the footer, also above the keyboard', () {
+    expect(places(points(least: 176, persistent: true)), [176, 400, 784]);
+    expect(places(points(least: 430)), [430, 784]);
+    expect(places(points(least: 176, keyboard: 300)), [476, 784]);
+    expect(places(points(least: 176, keyboard: 300, persistent: true)), [476, 476, 784]);
+    // The keyboard changes the places, but not the number and the names of the points.
+    expect(points(least: 176, keyboard: 650, persistent: true), [
+      (snap: MonoSheetSnap.peek, x: 784.0),
+      (snap: MonoSheetSnap.half, x: 784.0),
+      (snap: MonoSheetSnap.full, x: 784.0),
+    ]);
+    expect(places(points(content: 460, least: 420, keyboard: 300)), [760]);
+    expect(places(points(content: 470, least: 420, keyboard: 300)), [720, 770]);
+  });
 
   test('a very low window has one snap point', () {
     expect(places(points(screen: 30, top: 14)), [14]);

@@ -10,6 +10,7 @@ import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_frame.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/sheet_snap.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
@@ -615,6 +616,28 @@ void main() {
       expect(find.byType(MonoIconButton), findsNothing);
     });
 
+    testWidgets('bottom-sheet/persistent-snaps: Peek shows the header and one row above the footer', (tester) async {
+      for (final (size, keyboard) in [(1.0, 0.0), (2.0, 0.0), (1.0, 250.0)]) {
+        await tester.pumpMono(
+          MonoPersistentSheet(
+            title: 'Results near your place',
+            initialSnap: MonoSheetSnap.peek,
+            content: const Rows(),
+            footer: save,
+            child: const SizedBox(),
+          ),
+          around: Around(size: Windows.narrow, textSize: size, keyboard: keyboard),
+        );
+        final footer = tester.getRect(find.widgetWithText(MonoButton, 'Save'));
+        expect(footer.bottom, 640 - keyboard - 8, reason: 'bottom-sheet/footer: at each snap point');
+        final row = tester.getRect(find.text('Row 1'));
+        expect(row.top, greaterThanOrEqualTo(tester.getRect(find.byType(SheetHeader)).bottom));
+        expect(footer.top - 8 - row.top, greaterThanOrEqualTo(sheetRow), reason: '$size, $keyboard');
+        expect(tester.engine.snap, MonoSheetSnap.peek);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('a persistent sheet follows the app', (tester) async {
       final snaps = <MonoSheetSnap>[];
       await tester.pumpMono(results(snap: MonoSheetSnap.peek, onSnapChanged: snaps.add));
@@ -940,6 +963,96 @@ void main() {
       expect(tester.getBottomLeft(find.byType(SheetHeader)).dy, lessThan(bottom()));
     });
 
+    testWidgets('bottom-sheet/keyboard-order: at Half, the header and one row stay above the footer and the keyboard', (
+      tester,
+    ) async {
+      final opener = SheetOpener(
+        footer: save,
+        child: const Column(children: [SampleField(), Rows()]),
+      );
+      Rect footer() => tester.getRect(find.widgetWithText(MonoButton, 'Save'));
+      Rect header() => tester.getRect(find.byType(SheetHeader));
+      await tester.openSheet(opener);
+      await tester.tap(find.byType(EditableText));
+      await tester.pumpMono(opener, around: const Around(keyboard: 336));
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, full);
+      await tester.tap(handle);
+      await tester.pumpAndSettle();
+      expect(tester.engine.snap, MonoSheetSnap.half);
+      expect(footer().bottom, 844 - 336 - 8);
+      expect(footer().top - 8 - header().bottom, greaterThanOrEqualTo(sheetRow));
+      expect(tester.getRect(find.byType(EditableText)).bottom, lessThan(footer().top));
+      await tester.pumpMono(opener);
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, half);
+      // A phone in landscape: a large text needs more than half of the screen.
+      await tester.pumpMono(opener, around: const Around(size: Size(640, 360), textSize: 2));
+      await tester.pumpAndSettle();
+      expect(tester.engine.snap, MonoSheetSnap.half);
+      expect(footer().top - 8 - header().bottom, greaterThanOrEqualTo(sheetRow));
+      // The keyboard takes most of the screen: the footer goes below it, and the header and one row stay.
+      await tester.pumpMono(opener, around: const Around(size: Size(640, 360), keyboard: 180));
+      await tester.pumpAndSettle();
+      expect(footer().bottom, 360 - 8);
+      expect(180 - header().bottom, greaterThanOrEqualTo(sheetRow));
+    });
+
+    testWidgets('bottom-sheet/input-focus: when Half is as high as Full, a field still selects Full', (tester) async {
+      const low = Around(size: Size(640, 360));
+      const page = MonoPersistentSheet(
+        title: 'Results',
+        content: Column(children: [SampleField(), Rows()]),
+        child: SizedBox(),
+      );
+      await tester.pumpMono(page, around: low.copyWith(keyboard: 260));
+      expect(tester.engine.snap, MonoSheetSnap.half);
+      expect(tester.sheetX, 344);
+      await tester.tap(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      await tester.pumpMono(page, around: low);
+      await tester.pumpAndSettle();
+      expect((tester.engine.snap, tester.sheetX), (MonoSheetSnap.full, 344));
+    });
+
+    testWidgets('bottom-sheet/footer: above a tab bar, the footer of a modal sheet is directly above the keyboard', (
+      tester,
+    ) async {
+      final page = Column(
+        children: [
+          Expanded(
+            child: Navigator(
+              onGenerateRoute: (_) => PageRouteBuilder<void>(
+                pageBuilder: (context, _, _) => Center(
+                  child: MonoButton(
+                    onPressed: () => showMonoSheet<void>(
+                      context: context,
+                      title: 'Comments',
+                      useRootNavigator: false,
+                      builder: (_) => const Rows(),
+                      footerBuilder: (_) => save,
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 80),
+        ],
+      );
+      double bottom() => tester.getBottomLeft(find.widgetWithText(MonoButton, 'Save')).dy;
+      await tester.pumpMono(page, around: const Around(padding: safe));
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 319));
+      expect(bottom(), closeTo(844 - 80 - 8, 1), reason: 'from the first frame');
+      await tester.pumpAndSettle();
+      await tester.pumpMono(page, around: const Around(padding: safe, keyboard: 336));
+      await tester.pumpAndSettle();
+      expect(bottom(), 844 - 336 - 8);
+    });
+
     testWidgets('bottom-sheet/input-focus: an input brings the sheet to Full, and it stays there', (tester) async {
       const opener = SheetOpener(child: Column(children: [SampleField(), Rows()]));
       await tester.openSheet(opener, around: const Around(padding: safe));
@@ -1056,6 +1169,70 @@ void main() {
       expect(sheet, findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+    testWidgets('bottom-sheet/phone: all parts stay out of the safe areas at the two sides', (tester) async {
+      const notch = EdgeInsets.only(left: 30, right: 48);
+      Rect of(Widget part) => tester.getRect(find.byWidget(part));
+      const wide = SizedBox(width: double.infinity, height: 10);
+      for (final scrolls in [true, false]) {
+        final list = scrolls ? wide : ListView(padding: EdgeInsets.zero, children: const [wide]);
+        await tester.openSheet(
+          SheetOpener(scrolls: scrolls, footer: save, child: list),
+          around: const Around(size: Size(640, 360), padding: notch),
+        );
+        final sides = scrolls ? 16 : 0;
+        expect((of(wide).left, of(wide).right), (30 + sides, 640 - 48 - sides));
+        expect((of(save).left, of(save).right), (30 + 16, 640 - 48 - 16));
+        expect(tester.getRect(close).right, lessThanOrEqualTo(640 - 48));
+        expect(tester.getRect(find.text('Comments')).left, 30 + 16);
+        // The handle is at the center of the sheet.
+        expect(tester.getCenter(handle).dx, 320);
+        await tester.pumpWidget(const SizedBox());
+      }
+      // A sheet that does not come to the edges of the screen needs no more space.
+      await tester.openSheet(
+        const SheetOpener(child: wide),
+        around: const Around(size: Windows.landscape, padding: EdgeInsets.symmetric(horizontal: 47)),
+      );
+      expect((of(wide).left, of(wide).width), (102 + 16, 640 - 32));
+    });
+
+    testWidgets('bottom-sheet/side-sheet: the safe area at the side is in the sheet, and not in the page', (
+      tester,
+    ) async {
+      for (final direction in TextDirection.values) {
+        final isLtr = direction == TextDirection.ltr;
+        final around = Around(
+          size: const Size(1194, 834),
+          direction: direction,
+          padding: EdgeInsets.only(left: isLtr ? 0 : 48, right: isLtr ? 48 : 0),
+        );
+        late EdgeInsets page;
+        final padding = Builder(
+          builder: (context) {
+            page = MediaQuery.paddingOf(context);
+            return const SizedBox();
+          },
+        );
+        await tester.pumpMono(
+          MonoSideSheetSpace(child: Column(children: [padding, const SheetOpener()])),
+          around: around,
+        );
+        expect(page, around.padding);
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(page, EdgeInsets.zero);
+        final header = tester.getRect(find.byType(SheetHeader));
+        expect((header.left, header.right), isLtr ? (794, 1146) : (48, 400));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpMono(
+          MonoPersistentSheet(title: 'Results', content: const Rows(), child: padding),
+          around: around,
+        );
+        expect(page, EdgeInsets.zero);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('bottom-sheet/tablet: a bottom sheet in portrait and a side sheet in landscape', (tester) async {
       await tester.openSheet(const SheetOpener(), around: const Around(size: Windows.tablet));
       expect(handle, findsOneWidget);
@@ -1096,6 +1273,12 @@ void main() {
       expect(presses, 1);
       expect(sheet, findsOneWidget);
       expect(tester.spoken(), containsAll(['Page', 'Open']));
+      await tester.pumpMono(MonoSideSheetSpace(child: page), around: pointer);
+      expect(
+        tester.getBottomRight(find.widgetWithText(MonoButton, 'Page')).dx,
+        880,
+        reason: 'one time in an app shell',
+      );
       await tester.click(close);
       await tester.pumpAndSettle();
       expect(sheet, findsNothing);
@@ -1135,6 +1318,123 @@ void main() {
         expect(nodes[0].hasPrimaryFocus, isTrue, reason: 'The page has its own loop again');
       },
     );
+
+    testWidgets('bottom-sheet/desktop: the keys scroll a sheet that has only text', (tester) async {
+      Future<double> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        return tester.engine.content!.scrolled;
+      }
+
+      await tester.openSheet(const SheetOpener(), around: pointer);
+      expect(await press(LogicalKeyboardKey.pageDown), greaterThan(400));
+      expect(await press(LogicalKeyboardKey.pageUp), 0);
+      expect(sheet, findsOneWidget);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      // Below Full, the sheet goes up first.
+      await tester.openSheet(const SheetOpener(), around: const Around(reducedMotion: true));
+      expect((await press(LogicalKeyboardKey.pageDown), tester.sheetX), (0, full));
+      expect(await press(LogicalKeyboardKey.pageDown), greaterThan(400));
+      expect((await press(LogicalKeyboardKey.pageUp), tester.sheetX), (0, full));
+    });
+
+    testWidgets('bottom-sheet/desktop: a list of the app keeps the keys of its own scroll', (tester) async {
+      final own = ScrollController(), side = ScrollController(), node = FocusNode();
+      addTearDown(own.dispose);
+      addTearDown(side.dispose);
+      addTearDown(node.dispose);
+      await tester.openSheet(
+        SheetOpener(
+          child: Column(
+            children: [
+              SizedBox(
+                height: 200,
+                child: ListView(
+                  controller: own,
+                  children: [
+                    Focus(focusNode: node, child: const Text('Own')),
+                    const Rows(),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 100,
+                child: ListView(
+                  controller: side,
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    MonoButton(onPressed: () {}, child: const Text('Photo')),
+                    const SizedBox(width: 2000),
+                  ],
+                ),
+              ),
+              const Rows(),
+            ],
+          ),
+        ),
+        around: pointer,
+      );
+      node.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+      expect(own.offset, greaterThan(100));
+      expect(tester.engine.content!.scrolled, 0);
+      // In a carousel, a key for the vertical direction scrolls the sheet.
+      Focus.of(tester.element(find.text('Photo'))).requestFocus();
+      await tester.pumpAndSettle();
+      Actions.invoke(
+        tester.element(find.text('Photo')),
+        const ScrollIntent(direction: AxisDirection.right, type: ScrollIncrementType.page),
+      );
+      await tester.pumpAndSettle();
+      expect(side.offset, greaterThan(100));
+      expect(tester.engine.content!.scrolled, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+      expect(tester.engine.content!.scrolled, greaterThan(400));
+    });
+
+    testWidgets('bottom-sheet/side-sheet: a menu of the page opens in the free space next to the sheet', (
+      tester,
+    ) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      await tester.openSheet(
+        MonoSideSheetSpace(
+          child: Row(
+            children: [
+              const SheetOpener(),
+              const Spacer(),
+              AnchoredSurface(
+                controller: controller,
+                source: 'menu',
+                minWidth: 300,
+                surface: (context) => SizedBox(
+                  height: 100,
+                  child: MonoButton(onPressed: () {}, child: const Text('Item')),
+                ),
+                child: MonoButton(onPressed: controller.toggle, child: const Text('Menu')),
+              ),
+            ],
+          ),
+        ),
+        around: pointer,
+      );
+      await tester.click(find.text('Menu'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.widgetWithText(MonoButton, 'Item')).right, lessThanOrEqualTo(880));
+      expect(find.text('Item').hitTestable(), findsOneWidget);
+      // The menu has its own Escape. The next one closes the sheet.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isFalse);
+      expect(sheet, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+    });
 
     testWidgets('bottom-sheet/overlay: a menu on the sheet has its own scroll, and Escape closes it first', (
       tester,

@@ -22,6 +22,8 @@ export 'side_space.dart' show MonoSideSheetSpace;
 ///
 /// On a phone, and on a tablet in portrait, it is a bottom sheet with a scrim. The user drags it between Half and Full. On a
 /// computer, and on a tablet in landscape, the same content is in a side sheet: the page next to it continues to operate.
+/// The page leaves the 400 px of the sheet free: each `MonoPageRoute` and each `MonoAppShell` does it. Put a
+/// [MonoSideSheetSpace] around the page of a different route, else the sheet covers this part of it.
 ///
 /// ```dart
 /// final comment = await showMonoSheet<String>(
@@ -34,7 +36,8 @@ export 'side_space.dart' show MonoSideSheetSpace;
 /// ```
 ///
 /// - [builder] gives the content. The sheet puts it in a scroll view, and it is never higher than its content. For a long
-///   list, set [scrolls] to false and give a `ListView.builder` with no controller.
+///   list, set [scrolls] to false and give a `ListView.builder` with no controller: the sheet has the controller. When the
+///   content has more than one list, for example one in each tab, the list below the finger scrolls.
 /// - [headerBuilder] gives a part below the title that does not scroll, for example a search field. [footerBuilder] gives an
 ///   input or one primary button at the bottom edge of the screen, above the keyboard.
 /// - [initialSnap] is the snap point at the open. Use [MonoSheetSnap.full] if the user must see all the content.
@@ -153,7 +156,8 @@ class MonoPersistentSheet extends StatefulWidget {
   /// An input or one primary button at the bottom edge.
   final Widget? footer;
 
-  /// False: [content] has its own scroll view, for example a `ListView.builder` with no controller.
+  /// False: [content] has its own scroll view, for example a `ListView.builder` with no controller: the sheet has the
+  /// controller. When there is more than one list, the list below the finger scrolls.
   final bool scrolls;
 
   /// The snap point at the start.
@@ -185,7 +189,6 @@ class _MonoPersistentSheetState extends State<MonoPersistentSheet>
     enters: false,
   );
   final FocusNode _titleNode = FocusNode(debugLabel: 'sheet title');
-  final GlobalKey _childKey = GlobalKey();
   late MonoTokens _mono;
   late bool _reducedMotion;
 
@@ -228,17 +231,10 @@ class _MonoPersistentSheetState extends State<MonoPersistentSheet>
     _mono = context.mono;
     _reducedMotion = reducedMotionOf(context);
     final isSide = hasSideSheet(context);
-    final child = KeyedSubtree(key: _childKey, child: widget.child);
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (isSide)
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: _mono.size.sheetSideWidth),
-            child: child,
-          )
-        else
-          child,
+        EndSpace(width: isSide ? _mono.size.sheetSideWidth : 0, child: widget.child),
         Semantics(
           container: true,
           explicitChildNodes: true,

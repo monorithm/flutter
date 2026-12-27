@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_frame.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
 
 import '../../common/common_tests.dart';
 import 'sheet_tester.dart';
@@ -600,6 +601,102 @@ void main() {
       await tester.openSheet(list(3));
       expect(tester.sheetX, headerHeight + 150);
       expect(tester.engine.points, hasLength(1));
+    });
+  });
+
+  group('a content with more than one list', () {
+    double top(WidgetTester tester, String name) => tester.getTopLeft(find.text(name, skipOffstage: false)).dy;
+
+    Widget list(String name, {int count = 30, Widget? first}) => ListView(
+      children: [
+        ?first,
+        for (var i = 1; i <= count; i++) SizedBox(height: 50, child: Text('$name $i')),
+      ],
+    );
+
+    testWidgets('bottom-sheet/scroll-at-full: a drag scrolls the list in view, and not the list of a different tab', (
+      tester,
+    ) async {
+      final selected = ValueNotifier(0);
+      addTearDown(selected.dispose);
+      await tester.openSheet(
+        SheetOpener(
+          scrolls: false,
+          initialSnap: MonoSheetSnap.full,
+          child: Column(
+            children: [
+              const SizedBox(height: 40, child: Text('Tabs')),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: selected,
+                  builder: (_, index, _) =>
+                      IndexedStack(index: index, children: [list('First'), list('Second'), list('Third', count: 3)]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.sheetX, full);
+      for (final name in ['First', 'Second']) {
+        selected.value = name == 'First' ? 0 : 1;
+        await tester.pumpAndSettle();
+        final before = {
+          for (final name in ['First', 'Second']) name: top(tester, '$name 5'),
+        };
+        await tester.dragBy(onContent, [-8, -100]);
+        await tester.pumpAndSettle();
+        // Also from a place with no list.
+        await tester.dragBy(tester.getCenter(find.text('Tabs')), [-8, -50]);
+        await tester.pumpAndSettle();
+        expect(top(tester, '$name 5'), before[name]! - 150);
+        final other = name == 'First' ? 'Second' : 'First';
+        expect(top(tester, '$other 5'), before[other]);
+      }
+      // The sheet has the height of the list in view and of the part above it.
+      selected.value = 2;
+      await tester.pumpAndSettle();
+      expect(tester.engine.points, hasLength(1));
+      expect(tester.sheetX, headerHeight + 40 + 150);
+      selected.value = 0;
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, full);
+    });
+
+    testWidgets('bottom-sheet/focus-field: two lists next to each other, and the keyboard opens', (tester) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final opener = SheetOpener(
+        scrolls: false,
+        child: Row(
+          children: [
+            Expanded(child: list('Left')),
+            Expanded(
+              child: ListView(
+                children: [
+                  const Rows(count: 8),
+                  SampleField(focusNode: node),
+                  const Rows(count: 8),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.openSheet(opener);
+      node.requestFocus();
+      await tester.pumpMono(opener, around: const Around(keyboard: 336));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final header = tester.getRect(find.byType(SheetHeader));
+      expect(tester.getCenter(find.byType(EditableText)).dy, closeTo((header.bottom + 844 - 336) / 2, 1));
+      expect(top(tester, 'Left 1'), header.bottom);
+      // Each list scrolls below its finger.
+      final before = top(tester, 'Left 1');
+      await tester.dragBy(const Offset(50, 400), [-8, -60]);
+      await tester.pumpAndSettle();
+      expect(top(tester, 'Left 1'), before - 60);
+      expect(tester.takeException(), isNull);
     });
   });
 

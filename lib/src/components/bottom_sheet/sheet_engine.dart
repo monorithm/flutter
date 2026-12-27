@@ -27,14 +27,8 @@ abstract interface class SheetContent {
   /// The distance that the content scrolled.
   double get scrolled;
 
-  /// True when the content is longer than its space.
-  bool get canScroll;
-
   /// Scrolls by [distance], positive to the end of the content. The result is the distance that the content used.
   double scrollBy(double distance);
-
-  /// Stops a fling.
-  void stopFling();
 
   /// The sheet became a side sheet or a bottom sheet.
   void sideChanged();
@@ -273,7 +267,9 @@ class SheetEngine extends ChangeNotifier {
   void showHeight(double height) {
     if (_side || _left || _points.isEmpty || height <= rest + 0.5) return;
     final next = _points.where((point) => point.x >= height - 0.5).firstOrNull ?? _points.last;
-    if (next.x > rest) goTo(next.snap);
+    if (next.x > rest) return goTo(next.snap);
+    // Above the keyboard, Half can be as high as Full. When the keyboard closes, the sheet stays at Full.
+    if (!isDragged) _select(next.snap);
   }
 
   /// A wheel or two fingers on a trackpad: below Full, a scroll to the end of the content moves the sheet up. The result is
@@ -315,7 +311,6 @@ class SheetEngine extends ChangeNotifier {
       _stop();
       _closing = false;
     }
-    if (grab != SheetGrab.header) content?.stopFling();
     return _gesture = SheetGesture._(place, grab, snap: _point.snap, raw: _raw, isCaught: isCaught);
   }
 
@@ -456,7 +451,9 @@ class SheetEngine extends ChangeNotifier {
       }
       return;
     }
-    final point = _points.where((point) => point.x == target).firstOrNull ?? _points.first;
+    final there = _points.where((point) => point.x == target);
+    // Above the keyboard, two snap points can have the same place. The sheet keeps its name, else it takes the higher one.
+    final point = there.where((point) => point.snap == snap).firstOrNull ?? there.lastOrNull ?? _points.first;
     _select(point.snap);
     _spring(point, start);
   }

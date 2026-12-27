@@ -299,9 +299,23 @@ void main() {
   });
 
   group('controlled sheet', () {
+    late MonoOverlayController controller;
+    setUp(() => controller = MonoOverlayController());
+    tearDown(() => controller.dispose());
+
+    Widget page({bool dismissible = true, bool hasHeader = false, Widget? content}) => ControlledSheet(
+      controller: controller,
+      source: 'popover',
+      label: 'Question',
+      dismissible: dismissible,
+      builder: (context) => SheetParts(
+        header: hasHeader ? const SheetHeader(title: 'Title') : null,
+        content: content ?? const SizedBox(height: 200, child: Text('Question')),
+      ),
+      child: const Text('Trigger'),
+    );
+
     testWidgets('follows its controller and its parts', (tester) async {
-      final controller = MonoOverlayController();
-      addTearDown(controller.dispose);
       final log = <bool>[];
       Widget build(String text) => ControlledSheet(
         controller: controller,
@@ -337,24 +351,6 @@ void main() {
       expect(find.text('Two'), findsNothing);
       expect(tester.takeException(), isNull);
     });
-  });
-
-  group('controlled sheet', () {
-    late MonoOverlayController controller;
-    setUp(() => controller = MonoOverlayController());
-    tearDown(() => controller.dispose());
-
-    Widget page({bool dismissible = true, bool hasHeader = false, Widget? content}) => ControlledSheet(
-      controller: controller,
-      source: 'popover',
-      label: 'Question',
-      dismissible: dismissible,
-      builder: (context) => SheetParts(
-        header: hasHeader ? const SheetHeader(title: 'Title') : null,
-        content: content ?? const SizedBox(height: 200, child: Text('Question')),
-      ),
-      child: const Text('Trigger'),
-    );
 
     testWidgets('a change of dismissible comes to the open sheet', (tester) async {
       await tester.pumpMono(page());
