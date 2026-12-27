@@ -4,6 +4,7 @@ import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/group_name.dart';
 import '../../base/motion.dart';
+import '../../base/plain_copy.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../base/text_style.dart';
@@ -192,18 +193,26 @@ class MonoText extends StatelessWidget {
     var start = 0;
     final children = <InlineSpan>[];
     for (final span in spans) {
-      final end = start + span.text.length;
+      final text = signedData(span.text);
+      final end = start + text.length;
       var style = partStyleOf(context, styleOf(span));
       if (span._isLink) {
         links.add(LinkPart(start: start, end: end, label: span.semanticLabel ?? span.text, onPressed: span.onPressed));
         style = linkStyle(mono, style);
       }
-      children.add(TextSpan(text: span.text, style: style, semanticsLabel: span.semanticLabel, locale: span.locale));
+      final label = span.semanticLabel ?? (text == span.text ? null : span.text);
+      children.add(TextSpan(text: text, style: style, semanticsLabel: label, locale: span.locale));
       start = end;
     }
-    return LinkedText(
+    final text = data == null ? null : signedData(data!);
+    final linked = LinkedText(
       source: 'text',
-      text: TextSpan(text: data, style: styleOf(null), children: children.isEmpty ? null : children),
+      text: TextSpan(
+        text: text,
+        style: styleOf(null),
+        semanticsLabel: text == data ? null : data,
+        children: children.isEmpty ? null : children,
+      ),
       links: links,
       semanticLabel: semanticLabel,
       locale: locale,
@@ -212,6 +221,9 @@ class MonoText extends StatelessWidget {
       maxLines: maxLines,
       scaler: isTitle ? titleScalerOf(context) : null,
     );
+    // A copy does not have the marks.
+    final hasMark = text != data || spans.any((span) => signedData(span.text) != span.text);
+    return hasMark ? PlainCopy(child: linked) : linked;
   }
 }
 

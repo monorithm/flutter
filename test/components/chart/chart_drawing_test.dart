@@ -11,6 +11,7 @@ import 'package:monorithm_ui/src/components/chart/chart_painter.dart';
 import 'package:monorithm_ui/src/components/chart/chart_plot.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/lost_signs.dart';
 import 'chart_samples.dart';
 
 const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
@@ -718,6 +719,33 @@ void main() {
   });
 
   group('chart/minus:', () {
+    testWidgets('in the value label, the sign is on the line of its amount', (tester) async {
+      for (var width = 120.0; width < 330; width += 6) {
+        await tester.pumpMono(
+          SingleChildScrollView(
+            child: SizedBox(
+              width: width,
+              child: const MonoChart(
+                title: 'Refunds',
+                categoryLabel: 'Month',
+                categories: MonoChartCategories.names(['January', 'February', 'March']),
+                series: [
+                  MonoChartSeries(label: 'Refunds', values: [-1000, -200000, -300000]),
+                ],
+                format: MonoChartFormat.money('USD'),
+                summary: 'The refunds of each month.',
+              ),
+            ),
+          ),
+          around: const Around(textSize: 1.3),
+        );
+        await tester.tapAt(tester.getCenter(plotFinder));
+        await tester.pumpAndSettle();
+        expect(tester.valueLabel.join(), contains('\u2212'), reason: '$width px');
+        expect(lostSigns(tester), isEmpty, reason: '$width px');
+      }
+    });
+
     testWidgets('the axis and the value label have the true minus sign', (tester) async {
       await tester.pumpChart(stacks(series: refunds), around: _desktop);
       final ticks = tester.plot.ticks.map((tick) => tick.text.plainText);

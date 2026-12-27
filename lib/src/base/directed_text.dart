@@ -64,6 +64,11 @@ class DirectedText extends StatelessWidget {
   }
 }
 
+/// [data] with the mark that keeps a minus sign and its number on one line. Give [data] as the label of the span.
+///
+/// A text that has the mark is from a component that gives its own label. It stays.
+String signedData(String data) => data.contains('\u2060') ? data : keptTogether(data);
+
 /// A [Text] in which a line does not end between the minus sign and its number. If not, the next line starts with a positive
 /// amount, and the user reads a payment in place of a refund.
 ///
@@ -79,8 +84,7 @@ Widget signedText(
   Locale? locale,
   String? semanticLabel,
 }) {
-  // A text that has the mark is from a component that gives its own label.
-  final kept = data.contains('\u2060') ? data : keptTogether(data);
+  final kept = signedData(data);
   if (kept == data) {
     return Text(
       data,
