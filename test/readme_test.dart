@@ -26,6 +26,57 @@ class HomePage extends StatelessWidget {
   }
 }
 
+class ShopPage extends StatefulWidget {
+  const ShopPage({super.key});
+
+  @override
+  State<ShopPage> createState() => _ShopPageState();
+}
+
+class _ShopPageState extends State<ShopPage> {
+  final _items = ['Desk lamp', 'Notebook'];
+
+  void _open(String item) => Navigator.push(
+    context,
+    MonoPageRoute<void>(
+      builder: (context) => MonoPageBody(
+        appBar: MonoAppBar.detail(title: item),
+        child: const MonoText('This item is in stock.'),
+      ),
+    ),
+  );
+
+  Future<void> _add() async {
+    final name = await showMonoSheet<String>(
+      context: context,
+      title: 'New item',
+      builder: (context) => MonoForm(
+        submitLabel: 'Add',
+        onSubmit: (form) async {
+          Navigator.pop(context, form['name']);
+          return null;
+        },
+        children: const [MonoTextField(label: 'Name', name: 'name')],
+      ),
+    );
+    if (name == null || !mounted) return;
+    setState(() => _items.add(name));
+    MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Item added', text: name);
+  }
+
+  @override
+  Widget build(BuildContext context) => MonoPageBody(
+    appBar: MonoAppBar.primary(
+      title: 'Shop',
+      end: [MonoIconButton(label: 'Add an item', icon: const MonoIcon(MonoIcons.plus), onPressed: _add)],
+    ),
+    child: MonoList(
+      label: 'Items',
+      children: [for (final item in _items) MonoListRow.link(title: item, onPressed: () => _open(item))],
+    ),
+  );
+}
+
 class GermanWords extends MonoLocalizations {
   const GermanWords();
 
@@ -81,7 +132,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(4));
+    expect(examples, hasLength(5));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }
@@ -140,6 +191,24 @@ void main() {
       debugPrint = before;
     }
     expect(lines, contains('switch toggle on'));
+  });
+
+  testWidgets('the page opens an item, and adds one with a form', (tester) async {
+    await tester.pumpWidget(const MonoApp(home: ShopPage()));
+    await tester.tap(find.text('Notebook'));
+    await tester.pumpAndSettle();
+    expect(find.text('This item is in stock.'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MonoIconButton));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Water bottle');
+    await tester.tap(find.widgetWithText(MonoButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(MonoListRow, 'Water bottle'), findsOneWidget);
+    expect(find.text('Item added'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
   });
 
   test('the list of the components has each component one time, with a link to its file', () {
