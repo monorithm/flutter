@@ -6,6 +6,8 @@ import 'package:monorithm_ui/src/base/bottom_edge.dart';
 import 'package:monorithm_ui/src/components/action_bar/action_bar.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
+import 'package:monorithm_ui/src/components/toast/toast.dart';
+import 'package:monorithm_ui/src/components/toast/toast_item.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
@@ -215,6 +217,82 @@ void main() {
           ..rect(rect: Offset.zero & before.size, color: color.surface)
           ..rect(rect: const Rect.fromLTWH(0, 0, 390, 1), color: color.lineSubtle),
       );
+    });
+
+    group('action-bar/bottom: a toast is 16 px above the bar:', () {
+      Finder surface() => find.descendant(
+        of: find.byType(ToastItem),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).boxShadow != null,
+        ),
+      );
+      Future<void> frames(WidgetTester tester) async {
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+      }
+
+      Future<void> show(WidgetTester tester) async {
+        MonoToasts.of(tester.element(find.byType(MonoActionBarView).last))
+            .show(tone: MonoToastTone.success, title: 'Saved');
+        await frames(tester);
+      }
+
+      double bottomOf(WidgetTester tester) => tester.getRect(surface().first).bottom;
+
+      testWidgets('with a safe area, and with an open keyboard', (tester) async {
+        const phone = Around(padding: EdgeInsets.only(bottom: 34));
+        await tester.pumpMono(page(), alignment: null, around: phone);
+        await show(tester);
+        expect(top(tester), 844 - 34 - 77);
+        expect(bottomOf(tester), top(tester) - 16);
+        await tester.pumpMono(page(), alignment: null, around: phone.copyWith(keyboard: 300), settle: false);
+        await frames(tester);
+        expect(top(tester), 844 - 300 - 77);
+        expect(bottomOf(tester), top(tester) - 16);
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('the bar goes away while the toast shows', (tester) async {
+        await tester.pumpMono(KeyedSubtree(child: page()), alignment: null);
+        await show(tester);
+        expect(bottomOf(tester), top(tester) - 16);
+        await tester.pumpMono(const KeyedSubtree(child: SizedBox()), alignment: null, settle: false);
+        await frames(tester);
+        expect(bottomOf(tester), 844 - 16);
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('only the page that shows counts', (tester) async {
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpMono(page(), alignment: null, navigatorKey: navigator);
+        await show(tester);
+        final first = top(tester);
+        expect(bottomOf(tester), first - 16);
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xff000000))),
+        );
+        await frames(tester);
+        expect(bottomOf(tester), 844 - 16);
+        navigator.currentState!.pop();
+        await frames(tester);
+        expect(bottomOf(tester), first - 16);
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a bar in the middle of the window, and a low window, take no space', (tester) async {
+        await tester.pumpMono(Center(child: SizedBox(height: 300, child: page())), alignment: null);
+        await show(tester);
+        expect(bottomOf(tester), 844 - 16);
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpMono(page(), alignment: null, around: const Around(size: Size(844, 319)));
+        await show(tester);
+        expect(bottomOf(tester), 319 - 16);
+        await tester.pump(const Duration(seconds: 6));
+      });
     });
 
     testWidgets('action-bar/bottom: with less than 320 px, it is at the end of the content', (tester) async {
