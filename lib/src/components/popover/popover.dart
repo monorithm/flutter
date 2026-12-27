@@ -1,10 +1,10 @@
 import 'package:flutter/semantics.dart' show SemanticsRole;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/anchored_surface.dart';
 import '../../base/directed_text.dart';
 import '../../base/popup_host.dart';
+import '../../base/tab_steps.dart';
 import '../../base/text_style.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -325,18 +325,18 @@ class _TabWayState extends State<_TabWay> {
     if (first != widget.node) first?.requestFocus();
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.tab || event is KeyUpEvent) return KeyEventResult.ignored;
+  bool _onStep({required bool isForward, required bool Function() goOn}) {
     final focused = FocusManager.instance.primaryFocus;
     // A surface that opened from the popover has its own way.
-    if (focused?.nearestScope != node.nearestScope) return KeyEventResult.ignored;
-    final back = HardwareKeyboard.instance.isShiftPressed;
-    if (focused != node && focused != _end(last: !back)) return KeyEventResult.ignored;
-    widget.onLeave(back: back);
-    return KeyEventResult.handled;
+    if (focused?.nearestScope != widget.node.nearestScope) return goOn();
+    if (focused != widget.node && focused != _end(last: isForward)) return goOn();
+    widget.onLeave(back: !isForward);
+    return true;
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Focus(focusNode: widget.node, includeSemantics: false, onKeyEvent: _onKey, child: widget.child);
+  Widget build(BuildContext context) => TabSteps(
+    onStep: _onStep,
+    child: Focus(focusNode: widget.node, includeSemantics: false, child: widget.child),
+  );
 }

@@ -22,6 +22,7 @@ import 'package:monorithm_ui/src/theme/mono_theme.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/mac_text_input.dart';
 
 const _tablet = Around(size: Windows.tablet);
 const _title = 'Share the list';
@@ -277,6 +278,42 @@ void main() {
       expect(focused(), 'Share');
       expect(surface(), findsNothing);
     });
+
+    testWidgets('popover/tab: on macOS, an input method that sends the step with no key also goes out of the popover', (
+      tester,
+    ) async {
+      final fields = popover(
+        content: (_, _) => const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MonoTextField(label: 'Name'),
+            MonoTextField(label: 'City'),
+          ],
+        ),
+      );
+      for (final byCommand in [false, true]) {
+        await tester.pumpMono(page(fields), around: _tablet);
+        await openByKey(tester);
+        expect(focusedName, 'Name');
+        await tester.step(byCommand: byCommand);
+        expect(focusedName, 'City');
+        await tester.step(back: true, byCommand: byCommand);
+        expect(focusedName, 'Name');
+        await tester.step(back: true, byCommand: byCommand);
+        expect((focusedName, surface().evaluate().length), ('Share', 0));
+        await openByKey(tester);
+        await tester.step(byCommand: byCommand);
+        // The input method composes a word: it gets the key, and the popover stays open.
+        tester.compose();
+        await tester.pump();
+        expect(await KeyEventSimulator.simulateKeyDownEvent(LogicalKeyboardKey.tab), isFalse);
+        await KeyEventSimulator.simulateKeyUpEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(focusedName, 'City');
+        await tester.step(byCommand: byCommand);
+        expect((focusedName, surface().evaluate().length), ('Next', 0));
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
     testWidgets('popover/tab: the popover is between the trigger and the next control of the page', (tester) async {
       final share = Column(
