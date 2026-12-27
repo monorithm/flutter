@@ -411,7 +411,7 @@ testWidgets('the customer saves the name', (tester) async {
 - The type and the label find each field, also a necessary or an optional field. A field for a type of value needs this type: `find.widgetWithText(MonoSelect<String>, 'Size')`.
 - For a screen reader, the label of a necessary field also has the word "Required", and the label of an optional field has "(optional)". After a form with an error, the summary has the labels again. Thus `find.bySemanticsLabel` is not the first choice for a field.
 - A tab, a destination, an option, and a step also have their text: `find.text('Orders')`.
-- An icon button has its name only for a screen reader: `find.bySemanticsLabel('Close')`.
+- An icon button has its name only for a screen reader: `find.bySemanticsLabel('Add an item')`. For the Back button of an app bar and the close button of a sheet, use `find.backButton()` and `find.closeButton()`.
 - Some texts have marks for the direction of the text, and you do not see them. Examples are an amount of money, the value of a stat card or of a row, and a chip with a value. Look for a part of the text: `find.textContaining('774.00')`.
 - After a search in a data table, the letters that the search found have a different style: `find.text('Sam Rivera', findRichText: true)`.
 - In a data table, the checkbox and the menu of a row have the name of the row, but only for a screen reader: `find.bySemanticsLabel('Select 1042')` and `find.bySemanticsLabel('Actions for 1042')`.
