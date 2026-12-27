@@ -194,6 +194,10 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
   final OptionSearch<String> _search = OptionSearch<String>();
   final TextEditingController _query = TextEditingController();
   final FocusNode _searchNode = FocusNode(debugLabel: 'search of the countries');
+
+  /// The end of the last full-screen search.
+  Future<void>? _exit;
+
   final FocusNode _buttonNode = FocusNode(debugLabel: 'country');
   final ValueNotifier<bool> _focus = ValueNotifier(false);
   late final _PhoneFormat _format = _PhoneFormat(this);
@@ -272,8 +276,7 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
     LastInput.instance.release();
     _surface.dispose();
     _search.dispose();
-    _query.dispose();
-    _searchNode.dispose();
+    endSearch(_exit, _query, _searchNode);
     _buttonNode.dispose();
     _focus.dispose();
     _ownNode?.dispose();
@@ -738,6 +741,7 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
   }
 
   Widget _list(BuildContext context, {bool isScreen = false}) {
+    if (isScreen) _exit = ModalRoute.of(context)?.completed;
     final words = MonoLocalizations.of(context);
     return SizedBox(
       width: isScreen ? null : PhoneFieldGeometry(context.mono).listWidth,

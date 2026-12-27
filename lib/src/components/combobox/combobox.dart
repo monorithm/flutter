@@ -167,6 +167,9 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
   /// The text and the focus of the full-screen search.
   final TextEditingController _screenText = TextEditingController();
   final FocusNode _screenNode = FocusNode(debugLabel: 'full-screen search');
+
+  /// The end of the last full-screen search.
+  Future<void>? _exit;
   FocusNode? _ownNode;
 
   /// The last option that the user selected. An answer of a server is not in the options of the app.
@@ -253,8 +256,7 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
     _surface.dispose();
     _search.dispose();
     _text.dispose();
-    _screenText.dispose();
-    _screenNode.dispose();
+    endSearch(_exit, _screenText, _screenNode);
     _ownNode?.dispose();
     super.dispose();
   }
@@ -566,20 +568,23 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
     );
   }
 
-  Widget _screen(BuildContext context) => SearchScreen(
-    bar: SearchBar(
-      label: widget.label,
-      placeholder: widget.placeholder,
-      controller: _screenText,
-      focusNode: _screenNode,
-      onChanged: _search.type,
-      onKeyEvent: _onKey,
-      onAction: _enter,
-      closeLabel: widget.messages.close ?? MonoLocalizations.of(context).comboboxClose,
-      onClose: _surface.close,
-    ),
-    panel: _panel(fills: true),
-  );
+  Widget _screen(BuildContext context) {
+    _exit = ModalRoute.of(context)?.completed;
+    return SearchScreen(
+      bar: SearchBar(
+        label: widget.label,
+        placeholder: widget.placeholder,
+        controller: _screenText,
+        focusNode: _screenNode,
+        onChanged: _search.type,
+        onKeyEvent: _onKey,
+        onAction: _enter,
+        closeLabel: widget.messages.close ?? MonoLocalizations.of(context).comboboxClose,
+        onClose: _surface.close,
+      ),
+      panel: _panel(fills: true),
+    );
+  }
 
   Widget _box({required bool focused, required List<Widget> end, required Widget child}) => SearchBox(
     focused: focused,

@@ -194,6 +194,9 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   /// The text and the focus of the full-screen search.
   final TextEditingController _screenText = TextEditingController();
   final FocusNode _screenNode = FocusNode(debugLabel: 'full-screen search');
+
+  /// The end of the last full-screen search.
+  Future<void>? _exit;
   FocusNode? _ownNode;
 
   /// The focus of each chip, and of its remove button.
@@ -308,8 +311,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     _surface.dispose();
     _search.dispose();
     _text.dispose();
-    _screenText.dispose();
-    _screenNode.dispose();
+    endSearch(_exit, _screenText, _screenNode);
     _ownNode?.dispose();
     for (final node in _chips.values.followedBy(_removes.values)) {
       node.dispose();
@@ -700,6 +702,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   }
 
   Widget _screen(BuildContext context) {
+    _exit = ModalRoute.of(context)?.completed;
     final done = MonoLocalizations.of(context).multiComboboxDone;
     return SearchScreen(
       bar: SearchBar(

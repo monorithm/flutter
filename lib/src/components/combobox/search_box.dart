@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -440,6 +441,17 @@ class SearchScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Ends the [text] and the [focus] of a full-screen search after its [exit]: until then, its screen can build again, also when the
+/// app removed the field. Null: the search did not open.
+void endSearch(Future<void>? exit, TextEditingController text, FocusNode focus) {
+  void end() {
+    text.dispose();
+    focus.dispose();
+  }
+
+  exit == null ? end() : unawaited(exit.whenComplete(end));
 }
 
 /// The bar at the top of a full-screen search: a button that closes the search, and the text.
