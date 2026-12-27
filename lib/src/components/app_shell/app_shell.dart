@@ -96,6 +96,35 @@ class MonoAppShell extends StatefulWidget {
   ///
   /// The router opens the detail pages, and it tells the shell with [detail]. Give each detail page a [MonoAppBar.detail] of its
   /// own, for example in [MonoPageBody.appBar]: the bar then moves with its page. Give [onReselected] to show the first level.
+  ///
+  /// The same detail page operates in each window: on a phone, the shell shows no bar for it, and in a wider window the page is
+  /// next to the navigation, with its own Back.
+  ///
+  /// ```dart
+  /// MonoAppShell.router(
+  ///   label: 'Main',
+  ///   groups: groups,
+  ///   currentIndex: index,
+  ///   onSelected: (index) => go(index),
+  ///   detail: order != null,
+  ///   header: const MonoAppBar.header(start: MonoAppShellToggle(), child: Text('Sample shop')),
+  ///   phoneHeader: order == null ? MonoAppBar.primary(title: names[index]) : null,
+  ///   child: Navigator(
+  ///     pages: [
+  ///       MonoPage(key: ValueKey(index), motion: MonoPageMotion.destination, child: OrderList()),
+  ///       if (order != null)
+  ///         MonoPage(
+  ///           key: ValueKey(order),
+  ///           child: MonoPageBody(
+  ///             appBar: MonoAppBar.detail(title: order, backTo: 'Orders'),
+  ///             child: OrderView(order),
+  ///           ),
+  ///         ),
+  ///     ],
+  ///     onDidRemovePage: (page) => closeOrder(page.key),
+  ///   ),
+  /// )
+  /// ```
   const MonoAppShell.router({
     super.key,
     required this.label,

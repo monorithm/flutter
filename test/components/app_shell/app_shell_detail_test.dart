@@ -85,6 +85,43 @@ class _ShopState extends State<_Shop> {
   );
 }
 
+/// A shell with a router. The detail page is the same as with [MonoAppShell.openDetail].
+class _RouterShop extends StatefulWidget {
+  const _RouterShop({super.key});
+
+  @override
+  State<_RouterShop> createState() => _RouterShopState();
+}
+
+class _RouterShopState extends State<_RouterShop> {
+  bool _isOpen = false;
+
+  void open() => setState(() => _isOpen = true);
+
+  @override
+  Widget build(BuildContext context) => MonoAppShell.router(
+    label: 'Main',
+    groups: _groups,
+    currentIndex: 0,
+    onSelected: (_) {},
+    detail: _isOpen,
+    header: _header,
+    phoneHeader: _isOpen ? null : const MonoAppBar.primary(title: 'Overview'),
+    child: Navigator(
+      pages: [
+        const MonoPage<void>(
+          key: ValueKey('list'),
+          child: MonoPageBody(child: Text('List')),
+        ),
+        if (_isOpen) MonoPage<void>(key: const ValueKey('detail'), child: _detail(3)),
+      ],
+      onDidRemovePage: (page) {
+        if (_isOpen && page.key == const ValueKey('detail')) setState(() => _isOpen = false);
+      },
+    ),
+  );
+}
+
 class _Counter extends StatefulWidget {
   const _Counter();
 
@@ -270,34 +307,13 @@ void main() {
   });
 
   testWidgets('app-shell/page-push: with a router on a phone, the bar of a page moves with its page', (tester) async {
-    var open = false;
-    late StateSetter set;
+    final app = GlobalKey<_RouterShopState>();
     await tester.pumpMono(
-      StatefulBuilder(
-        builder: (context, setState) {
-          set = setState;
-          return MonoAppShell.router(
-            label: 'Main',
-            groups: _groups,
-            currentIndex: 0,
-            onSelected: (_) {},
-            detail: open,
-            header: _header,
-            phoneHeader: open ? null : const MonoAppBar.primary(title: 'Overview'),
-            child: Navigator(
-              pages: [
-                const MonoPage<void>(child: MonoPageBody(child: Text('List'))),
-                if (open) MonoPage<void>(key: const ValueKey('detail'), child: _detail(3)),
-              ],
-              onDidRemovePage: (_) {},
-            ),
-          );
-        },
-      ),
+      _RouterShop(key: app),
       around: _phone.copyWith(padding: const EdgeInsets.only(top: 47, bottom: 34)),
       alignment: null,
     );
-    set(() => open = true);
+    app.currentState!.open();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     expect(find.text('Sample shop'), findsNothing);
@@ -307,6 +323,24 @@ void main() {
     expect(tester.getRect(find.text('Order 3')).center.dx, closeTo(page.center.dx, 1));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.text('Order 3')).top, greaterThan(47));
+  });
+
+  testWidgets('app-shell/detail: one detail page operates with a router in each window: it has one Back', (
+    tester,
+  ) async {
+    for (final around in [_phone, _side, _tablet, _wide]) {
+      final app = GlobalKey<_RouterShopState>();
+      await tester.pumpMono(_RouterShop(key: app), around: around, alignment: null);
+      app.currentState!.open();
+      await tester.pumpAndSettle();
+      expect(on(body), findsOneWidget);
+      final back = find.bySemanticsLabel(RegExp('Back'));
+      expect(back, findsOneWidget, reason: '$around');
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(on(find.text('List')), findsOneWidget);
+      expect(find.byType(MonoTabBar), around == _phone ? findsOneWidget : findsNothing);
+    }
   });
 
   testWidgets('app-shell/content: below the bar of a page of a phone, there are 16 px, also with a notch', (

@@ -243,6 +243,8 @@ class _OverviewState extends State<_Overview> {
 }
 
 MonoList orderList(BuildContext context, Iterable<Order> orders, {required String backTo}) => MonoList(
+  // The rows are in line with the heading above them.
+  flush: true,
   label: 'Orders',
   children: [
     for (final order in orders)
