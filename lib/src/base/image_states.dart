@@ -1,7 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
-import 'motion.dart';
+import 'cover_image.dart';
 
 /// The state of an image.
 enum ImageState {
@@ -17,7 +19,10 @@ enum ImageState {
 
 /// Loads an image at the size of its box, and tells its state.
 ///
-/// While it loads and after an error, [placeholder] shows. The image fades in, but not when it was already in the memory.
+/// While it loads and after an error, [placeholder] shows. The image fades in above it, but not when it was already in the
+/// memory. While it loads, a smaller size of the same image that is still in the memory shows in place of [placeholder].
+///
+/// A larger box loads a larger size, and the old size shows until then. If that load fails, the old size stays.
 class ImageStates extends StatefulWidget {
   /// Shows [image].
   const ImageStates({
@@ -25,6 +30,9 @@ class ImageStates extends StatefulWidget {
     required this.image,
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
+    this.resizes = true,
+    this.box,
+    this.fades = true,
     required this.placeholder,
     this.onStateChanged,
     this.retryCount = 0,
@@ -39,6 +47,16 @@ class ImageStates extends StatefulWidget {
   /// The part of the image that shows when the box cuts it.
   final AlignmentGeometry alignment;
 
+  /// False decodes the image at its own size. Use it for an image that the app made for this size, for example a thumbnail:
+  /// each place that shows it then uses the same one in the memory.
+  final bool resizes;
+
+  /// The size that the image needs, for a box that changes its size in a motion. The default is the size of the box.
+  final Size? box;
+
+  /// False shows the image as soon as its data comes.
+  final bool fades;
+
   /// Builds the content for a state other than loaded.
   final Widget Function(BuildContext context, ImageState state) placeholder;
 
@@ -52,13 +70,29 @@ class ImageStates extends StatefulWidget {
   State<ImageStates> createState() => _ImageStatesState();
 }
 
-class _ImageStatesState extends State<ImageStates> {
+class _ImageStatesState extends State<ImageStates> with SingleTickerProviderStateMixin {
+  /// A box that grows by some pixels does not load the image again: the sizes have steps.
+  static const int _step = 64;
+
+  late final AnimationController _fade;
   ImageState _state = ImageState.loading;
-  bool _atOnce = false;
+  ImageState? _next;
+
+  /// The size that loads now, and the last size that showed.
+  CoverImage? _wanted;
+  CoverImage? _good;
+
+  /// A size of a different place, for example of the card that opened this page.
+  CoverImage? _early;
 
   @override
   void initState() {
     super.initState();
+    _fade = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve)
+      ..addStatusListener((status) {
+        // The placeholder goes away below the image that shows fully.
+        if (status == AnimationStatus.completed) setState(() {});
+      });
     if (widget.image == null) _state = ImageState.failed;
   }
 
@@ -66,19 +100,89 @@ class _ImageStatesState extends State<ImageStates> {
   void didUpdateWidget(ImageStates oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.image == widget.image && oldWidget.retryCount == widget.retryCount) return;
-    if (oldWidget.retryCount != widget.retryCount) widget.image?.evict();
     _state = widget.image == null ? ImageState.failed : ImageState.loading;
-    _atOnce = false;
+    _next = null;
+    _wanted = _good = _early = null;
+    _fade.value = 0;
   }
 
-  void _set(ImageState state) {
-    if (_state == state) return;
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  void _set(ImageState state, {bool atOnce = false}) {
+    if (_next == state) return;
+    _next = state;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _state == state) return;
+      if (!mounted || _next != state || _state == state) return;
       setState(() => _state = state);
+      if (state == ImageState.loaded) {
+        if (atOnce) {
+          _fade.value = 1;
+        } else {
+          _fade
+            ..duration = context.mono.duration.fast
+            ..forward(from: 0);
+        }
+      }
       widget.onStateChanged?.call(state);
     });
   }
+
+  ImageProvider _sized(BuildContext context, ImageProvider image, Size box) {
+    // The app selected the size.
+    if (!widget.resizes || image is ResizeImage) return image;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    int pixels(double side, int before) {
+      if (!side.isFinite || side <= 0) return before;
+      final exact = side * ratio;
+      if (exact <= before) return before;
+      // While a window grows, the image loads only some times.
+      return (math.max(exact, before * 1.5) / _step).ceil() * _step;
+    }
+
+    final now = _wanted;
+    final (width, height) = (pixels(box.width, now?.width ?? 0), pixels(box.height, now?.height ?? 0));
+    if (width == 0 || height == 0) return image;
+    if (now == null) {
+      final early = CoverImage.inMemory(image, createLocalImageConfiguration(context));
+      _early = early;
+    }
+    return _wanted = CoverImage(image, width: width, height: height, cover: widget.fit != BoxFit.contain);
+  }
+
+  Widget _picture(ImageProvider image, {ImageFrameBuilder? frame, ImageErrorWidgetBuilder? error}) => Image(
+    image: image,
+    fit: widget.fit,
+    alignment: widget.alignment,
+    excludeFromSemantics: true,
+    gaplessPlayback: true,
+    frameBuilder: frame,
+    errorBuilder: error ?? (context, error, stack) => const SizedBox.shrink(),
+  );
+
+  Widget _image(BuildContext context, ImageProvider image) => _picture(
+    image,
+    frame: (context, child, frame, wasSynchronous) {
+      if (frame != null) {
+        if (image is CoverImage) {
+          _good = image;
+          image.remember();
+        }
+        _set(ImageState.loaded, atOnce: wasSynchronous || !widget.fades);
+      }
+      if (_state != ImageState.loaded && frame != null && (wasSynchronous || !widget.fades)) return child;
+      return FadeTransition(opacity: _fade, child: child);
+    },
+    error: (context, error, stack) {
+      final good = _good;
+      if (good != null && good != image) return _picture(good);
+      _set(ImageState.failed);
+      return const SizedBox.shrink();
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -86,33 +190,22 @@ class _ImageStatesState extends State<ImageStates> {
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        if (_state != ImageState.loaded) widget.placeholder(context, _state),
+        if (_state != ImageState.loaded || !_fade.isCompleted) widget.placeholder(context, _state),
         if (image != null)
           Positioned.fill(
-            key: ValueKey(widget.retryCount),
+            key: ValueKey((image, widget.retryCount)),
             child: LayoutBuilder(
               builder: (context, box) {
-                final ratio = MediaQuery.devicePixelRatioOf(context);
-                final width = box.maxWidth.isFinite && box.maxWidth > 0 ? (box.maxWidth * ratio).ceil() : null;
-                return Image(
-                  image: width == null ? image : ResizeImage(image, width: width, policy: ResizeImagePolicy.fit),
-                  fit: widget.fit,
-                  alignment: widget.alignment,
-                  excludeFromSemantics: true,
-                  gaplessPlayback: true,
-                  frameBuilder: (context, child, frame, wasSynchronous) {
-                    if (wasSynchronous) _atOnce = true;
-                    if (frame != null) _set(ImageState.loaded);
-                    return SmoothOpacity(
-                      opacity: frame == null ? 0 : 1,
-                      duration: _atOnce ? Duration.zero : context.mono.duration.fast,
-                      child: child,
-                    );
-                  },
-                  errorBuilder: (context, error, stack) {
-                    _set(ImageState.failed);
-                    return const SizedBox.shrink();
-                  },
+                final sized = _sized(context, image, widget.box ?? box.biggest);
+                final early = _early;
+                final shows = _image(context, sized);
+                if (early == null || early == sized) return shows;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (_state != ImageState.loaded || !_fade.isCompleted) _picture(early),
+                    KeyedSubtree(key: const ValueKey('sharp'), child: shows),
+                  ],
                 );
               },
             ),
