@@ -270,6 +270,27 @@ void main() {
     expect(presses, 1);
   });
 
+  testWidgets('a control that takes the place of a different one with the same node shows the ring', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpMono(
+      KeyedSubtree(
+        key: const Key('a'),
+        child: control(node: node),
+      ),
+    );
+    await tester.tab();
+    await tester.pumpMono(
+      KeyedSubtree(
+        key: const Key('b'),
+        child: control(node: node),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(node.hasPrimaryFocus, isTrue);
+    expect((state.focused, state.ring), (true, true));
+  });
+
   testWidgets('a control that gets a node with no focus shows no ring', (tester) async {
     final node = FocusNode(canRequestFocus: false);
     addTearDown(node.dispose);

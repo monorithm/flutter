@@ -231,6 +231,13 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   bool get _acts => _enabled && !widget.busy;
 
   @override
+  void initState() {
+    super.initState();
+    // The node of the app or of a group can have the focus already. Flutter tells only a change.
+    if (widget.focusNode?.hasFocus ?? false) focusChanged(true);
+  }
+
+  @override
   void didUpdateWidget(Pressable oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode && (oldWidget.focusNode ?? _ownNode)?.hasPrimaryFocus == true) {
