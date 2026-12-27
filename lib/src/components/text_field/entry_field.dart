@@ -948,7 +948,10 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final help = !isEnabled ? widget.disabledReason ?? widget.help : _shownWarning ?? widget.help;
     final spoken = spokenField(
       context,
-      label: joinSpoken(context, [widget.label, widget.prefix, widget.suffix])!,
+      label: widget.label,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
+      parts: [widget.prefix, widget.suffix],
       isRequired: widget.isRequired,
       optional: widget.optional,
       optionalLabel: widget.optionalLabel,
@@ -1056,7 +1059,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       placeholder: widget.placeholder,
       style: style,
       minLines: widget.minLines,
-      maxLines: widget.isMultiline ? widget.maxLines : 1,
+      maxLines: widget.isMultiline ? _maxLinesFor(context, style) : 1,
       keyboardType: _keyboardType,
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
@@ -1080,6 +1083,23 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       onExit: (_) => setState(() => _isHovered = false),
       child: text,
     );
+  }
+
+  /// The maximum number of lines. A field that the user made higher shows more lines.
+  int? _maxLinesFor(BuildContext context, TextStyle style) {
+    final (maximum, height) = (widget.maxLines, _height);
+    if (maximum == null || height == null) return maximum;
+    // Flutter rounds the height of a line, thus the field measures it.
+    final painter = TextPainter(
+      text: TextSpan(text: ' ', style: partStyleOf(context, style)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final line = painter.preferredLineHeight;
+    painter.dispose();
+    final geometry = TextFieldGeometry(context.mono);
+    final free = height - 2 * (geometry.multiLinePaddingBlock + geometry.inputBorder);
+    return math.max(maximum, (free / line).floor());
   }
 
   /// The width that the sample and the placeholder need in [style], with the caret.
@@ -1167,7 +1187,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   }
 
   Widget? _affix(String? text, TextStyle style) =>
-      text == null ? null : ExcludeSemantics(child: DirectedText(text, style: style, maxLines: 1));
+      text == null ? null : ExcludeSemantics(child: DirectedText(text, style: style));
 }
 
 /// The key that moves the focus to the field, in the look of a key. It is larger than a `KeySign`, which has the sizes of a

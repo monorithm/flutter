@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -161,7 +163,11 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
 
   late final TextSelectionGestureDetectorBuilder _gestures = _EntryGestures(this);
   late final _EntryAutofill _autofill = _EntryAutofill(this);
-  bool _showsHandles = false;
+  final ValueNotifier<bool> _showsHandles = ValueNotifier(false);
+  late final EntrySelectionControls _controls = EntrySelectionControls(
+    showsHandles: _showsHandles,
+    onSpokenCopy: _onSpokenCopy,
+  );
 
   /// Opens the on-screen keyboard, and moves the focus to the text.
   void requestKeyboard() => editableTextKey.currentState?.requestKeyboard();
@@ -178,7 +184,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
         widget.enabled &&
         widget.controller.text.isNotEmpty &&
         !(selection.isCollapsed && (widget.readOnly || defaultTargetPlatform == TargetPlatform.iOS));
-    if (shows != _showsHandles) setState(() => _showsHandles = shows);
+    if (shows != _showsHandles.value) setState(() => _showsHandles.value = shows);
     if (cause == SelectionChangedCause.longPress) editableTextKey.currentState?.bringIntoView(selection.extent);
     // On a computer, the menu of an old selection goes away when the user selects a different text.
     if (cause == SelectionChangedCause.drag && !_isPhone) editableTextKey.currentState?.hideToolbar();
@@ -209,17 +215,32 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
     );
   }
 
+  /// The text for the clipboard in place of the selection. Null: the selection itself.
+  String? get _otherCopy {
+    final change = widget.copyText;
+    final value = editableTextKey.currentState?.textEditingValue;
+    if (change == null || value == null || widget.obscureText) return null;
+    final TextEditingValue(:selection, :text) = value;
+    if (!selection.isValid || selection.isCollapsed) return null;
+    final selected = selection.textInside(text);
+    final copied = change(selected);
+    return copied == selected ? null : copied;
+  }
+
+  static void _writeCopy(String text) => Clipboard.setData(ClipboardData(text: text));
+
   /// Copies the selection, then gives the text of [TextEntry.copyText] to the clipboard.
   void _copy(SelectionChangedCause cause, {required bool cuts}) {
     final state = editableTextKey.currentState;
     if (state == null) return;
-    final TextEditingValue(:selection, :text) = state.textEditingValue;
+    final other = _otherCopy;
     cuts ? state.cutSelection(cause) : state.copySelection(cause);
-    final change = widget.copyText;
-    if (change == null || widget.obscureText || !selection.isValid || selection.isCollapsed) return;
-    final selected = selection.textInside(text);
-    final copied = change(selected);
-    if (copied != selected) Clipboard.setData(ClipboardData(text: copied));
+    if (other != null) _writeCopy(other);
+  }
+
+  /// A screen reader copies or cuts the selection directly after this call. The different text replaces it.
+  void _onSpokenCopy() {
+    if (_otherCopy case final other?) scheduleMicrotask(() => _writeCopy(other));
   }
 
   late final Map<Type, Action<Intent>> _copyActions = {
@@ -230,6 +251,12 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
       },
     ),
   };
+
+  @override
+  void dispose() {
+    _showsHandles.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -279,8 +306,8 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             smartQuotesType: widget.autocorrect ? null : SmartQuotesType.disabled,
             enableIMEPersonalizedLearning: !widget.obscureText,
             inputFormatters: widget.inputFormatters,
-            showSelectionHandles: _showsHandles,
-            selectionControls: EntrySelectionControls.instance,
+            showSelectionHandles: _showsHandles.value,
+            selectionControls: _controls,
             contextMenuBuilder: _menu,
             magnifierConfiguration: EntryMagnifier.configuration,
             onSelectionChanged: _onSelection,

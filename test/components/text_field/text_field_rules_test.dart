@@ -1,9 +1,12 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
 import 'fields.dart';
@@ -454,4 +457,157 @@ void main() {
     expect(find.text('Three letters'), findsNothing, reason: 'No error comes at a key');
     expect(moments, [moment(MonoMoment.error, 'text-field')]);
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+  group('the box', () {
+    /// The text shows fully: no line and no end is cut.
+    void expectFull(WidgetTester tester, String text) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(text), matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(paragraph.size.height, greaterThanOrEqualTo(paragraph.getMaxIntrinsicHeight(paragraph.size.width)));
+      final box = tester.getRect(find.byType(FieldBox)), place = tester.getRect(find.text(text));
+      expect(box.contains(place.topLeft) && box.contains(place.bottomRight), isTrue);
+    }
+
+    testWidgets('text-field/prefix: a long prefix wraps, and the value has space', (tester) async {
+      const prefix = 'https://shop.example.com/';
+      for (final direction in TextDirection.values) {
+        for (final size in [1.0, 2.0]) {
+          await tester.pumpMono(
+            const MonoTextField(label: 'Address of the shop', prefix: prefix, placeholder: 'name'),
+            around: Around(size: Windows.narrow, textSize: size, direction: direction),
+          );
+          expect(tester.takeException(), isNull);
+          expect(tester.getSize(input).width, greaterThan(70), reason: '$direction $size');
+          expectFull(tester, prefix);
+        }
+      }
+    });
+
+    testWidgets('text-field/prefix: a short code stays in one line, also in a narrow column', (tester) async {
+      await tester.pumpMono(
+        const SizedBox(
+          width: 130,
+          child: MonoTextField(label: 'Price', prefix: 'EUR', initialValue: '12'),
+        ),
+        around: const Around(textSize: 2),
+      );
+      expectFull(tester, 'EUR');
+      expect(tester.getSize(find.text('EUR')).height, lessThan(60), reason: 'One line');
+      expect(tester.getSize(input).width, greaterThan(20));
+    });
+
+    testWidgets('text-field/multi-line: the grip shows more lines when there is a maximum', (tester) async {
+      final text = List.generate(20, (i) => 'line $i').join('\n');
+      for (final size in [1.0, 2.0]) {
+        await tester.pumpMono(
+          MonoTextField.multiline(key: ValueKey(size), label: 'Text', maxLines: 4, initialValue: text),
+          around: Around(density: MonoDensity.pointer, size: Windows.desktop, textSize: size),
+        );
+        final before = tester.getSize(input).height;
+        final box = tester.getRect(find.byType(FieldBox));
+        final grip = await tester.startGesture(box.bottomRight - const Offset(6, 6), kind: PointerDeviceKind.mouse);
+        await grip.moveBy(const Offset(0, 50));
+        await grip.moveBy(const Offset(0, 150));
+        await tester.pump();
+        final after = tester.getRect(find.byType(FieldBox));
+        expect(after.height, moreOrLessEquals(box.height + 200, epsilon: 1), reason: 'The box follows the mouse');
+        // The free space below the last line is less than one line.
+        expect(tester.getSize(input).height, greaterThan(before + 200 - before / 4), reason: '$size');
+        await grip.moveBy(const Offset(0, -300));
+        await grip.up();
+        await tester.pump();
+        expect(tester.getSize(input).height, before, reason: 'The maximum of the app stays');
+      }
+    });
+
+    test('a password with more lines tells the developer the cause', () {
+      for (final type in [MonoTextFieldType.password, MonoTextFieldType.newPassword]) {
+        expect(
+          () => MonoTextField.multiline(label: 'Text', type: type),
+          throwsA(isAssertionError.having((error) => '${error.message}', 'message', contains('one line'))),
+        );
+      }
+    });
+
+    testWidgets('a press below an empty field with the focus goes to the control there', (tester) async {
+      var presses = 0;
+      await tester.pumpMono(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const MonoTextField(label: 'A'),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => presses++,
+              child: const SizedBox(height: 60),
+            ),
+          ],
+        ),
+      );
+      await tester.tap(input);
+      await tester.pumpAndSettle();
+      await tester.tapAt(Offset(tester.getRect(input).left + 2, tester.getRect(find.byType(FieldBox)).bottom + 6));
+      await tester.pumpAndSettle();
+      expect(presses, 1);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+  });
+
+  group('a screen reader', () {
+    testWidgets('text-field/optional text-field/role: it reads the word optional after the label', (tester) async {
+      for (final (field, name) in [
+        (const MonoTextField(label: 'Nickname', optional: true), 'Nickname (optional)'),
+        (const MonoTextField(label: 'Nickname', optional: true, optionalLabel: 'if you want'), 'Nickname if you want'),
+        (const MonoTextField.multiline(label: 'Note', optional: true), 'Note (optional)'),
+        (const MonoMoneyField(label: 'Tip', currency: 'EUR', locale: _irish, optional: true), 'Tip (optional)'),
+      ]) {
+        await tester.pumpMono(field);
+        expect(tester.spoken().join('|'), contains(name));
+      }
+      await tester.pumpMono(const MonoTextField(label: 'Nickname'));
+      expect(tester.spoken().join(), isNot(contains('optional')));
+    });
+
+    testWidgets('a label that comes late from a server gives no error', (tester) async {
+      final late = ['', 'Name'];
+      for (final label in late) {
+        await tester.pumpMono(MonoTextField(label: label));
+        expect(tester.takeException(), isNull);
+      }
+      expect(tester.spoken().join(), contains('Name'));
+    });
+
+    testWidgets('text-field/money-minus: a copy or a cut with its action has a hyphen', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await tester.pumpMono(
+        const MonoMoneyField(label: 'Refund', currency: 'EUR', locale: _irish, initialValue: -2550),
+      );
+      await tester.showKeyboard(input);
+      final controller = tester.widget<EditableText>(input).controller;
+      Future<void> act(TextSelection selection, SemanticsAction action) async {
+        controller.selection = selection;
+        await tester.pumpAndSettle();
+        final node = tester.nodeOf(input);
+        tester.semantics.performAction(find.semantics.byPredicate((other) => other.id == node.id), action);
+        await tester.pumpAndSettle();
+      }
+
+      final all = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+      await act(all, SemanticsAction.copy);
+      expect(copied, '-25.50');
+      expect(text(tester), '\u221225.50');
+      await act(const TextSelection(baseOffset: 1, extentOffset: 3), SemanticsAction.copy);
+      expect(copied, '25', reason: 'A part with no sign is the selection itself');
+      await act(all, SemanticsAction.cut);
+      expect(copied, '-25.50');
+      expect(text(tester), '');
+    });
+  });
 }
