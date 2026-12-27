@@ -55,7 +55,7 @@ MonoDataTableView cleanView<T>(MonoDataTableView view, List<MonoDataTableColumn<
   );
 }
 
-/// The rows that have [query] in one of their texts. The query comes from [foldText].
+/// The rows that have [query] in one of their texts. The query comes from [searchForm].
 List<T> searchRows<T>(List<T> rows, List<MonoDataTableColumn<T>> columns, String query) {
   if (query.isEmpty) return rows;
   final texts = [
@@ -64,7 +64,7 @@ List<T> searchRows<T>(List<T> rows, List<MonoDataTableColumn<T>> columns, String
   ];
   return [
     for (final row in rows)
-      if (texts.any((text) => foldText(text(row) as String? ?? '').contains(query))) row,
+      if (texts.any((text) => searchForm(text(row) as String? ?? '').contains(query))) row,
   ];
 }
 
