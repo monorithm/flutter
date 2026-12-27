@@ -235,6 +235,29 @@ void main() {
       expect(tester.getSize(row()).height, greaterThan(72));
     });
 
+    testWidgets('a number never breaks, and its minus sign stays with it', (tester) async {
+      for (final (width, text) in [(200.0, 'EUR -1,234,567.00'), (150.0, '-1,234,567,890.00')]) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: MonoListRow.link(title: 'Order', value: text, onPressed: () {}),
+          ),
+          around: const Around(textSize: 2),
+        );
+        final value = tester.renderObject<RenderParagraph>(
+          find.byWidgetPredicate((it) => it is RichText && it.text.toPlainText().contains('00')),
+        );
+        final plain = value.text.toPlainText(includeSemanticsLabels: false);
+        final from = plain.indexOf('\u2212'), to = plain.lastIndexOf('0') + 1;
+        final lines = value.getBoxesForSelection(TextSelection(baseOffset: from, extentOffset: to));
+        expect(lines.map((it) => it.top.round()).toSet(), hasLength(1), reason: text);
+        final paint = MatrixUtils.transformRect(value.getTransformTo(null), Offset.zero & value.size);
+        final area = tester.getRect(row());
+        expect(paint.left, greaterThanOrEqualTo(area.left), reason: text);
+        expect(paint.right, lessThanOrEqualTo(area.right), reason: text);
+      }
+    });
+
     testWidgets('the end part goes below the texts when a word has too little space', (tester) async {
       await tester.pumpMono(
         SizedBox(

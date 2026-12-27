@@ -5,9 +5,11 @@ import '../../base/fit_row.dart';
 import '../../base/focus_after.dart';
 import '../../base/focus_ring.dart';
 import '../../base/motion.dart';
+import '../../base/plain_copy.dart';
 import '../../base/pressable.dart';
 import '../../base/text_style.dart';
 import '../../base/tinted_area.dart';
+import '../../base/whole_number.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
 import '../../l10n/direction.dart';
@@ -274,14 +276,18 @@ class _Look extends StatelessWidget {
       spacing: geometry.endGap,
       children: [
         if (hasValue)
-          DirectedText(
-            isolate(value),
-            style: textStyleOf(
-              context,
-              MonoTextSize.body,
-              color: mono.color.fgStrong,
-              weight: mono.fontWeight.strong,
-              tabular: true,
+          PlainCopy(
+            child: WholeNumber(
+              child: DirectedText(
+                isolate(keptTogether(value)),
+                style: textStyleOf(
+                  context,
+                  MonoTextSize.body,
+                  color: mono.color.fgStrong,
+                  weight: mono.fontWeight.strong,
+                  tabular: true,
+                ),
+              ),
             ),
           ),
         ?row.badge,
