@@ -26,7 +26,7 @@ const base = <String>[
   'src/base/destination.dart',
   'src/base/tone.dart',
   'src/feedback/feedback.g.dart show MonoMoment',
-  'src/feedback/moments.dart hide emitMoment',
+  'src/feedback/moments.dart hide emitMoment, momentsAt',
   'src/icons/mono_icon.dart show MonoIcon',
   'src/l10n/formats.dart',
   'src/l10n/localizations.dart',

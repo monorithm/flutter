@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/clauses.dart' show commentOrText;
 import '../../tool/exports.dart';
 
 void main() {
@@ -73,6 +74,37 @@ void main() {
     expect(text, contains('/// - `package:monorithm_ui/charts.dart`: The chart of the design.\nlibrary;'));
     expect(text, isNot(contains('media.dart')));
   });
+
+  test(
+    'exports/prefix: each name that an app gets has the word Mono, thus it is not the name of a part of the app',
+    () {
+      final export = RegExp(r"^export '([^']+)'(?: (show|hide) ([^;]+))?;", multiLine: true);
+      // The formatter puts each declaration of a file at the start of a line.
+      final type = RegExp(
+        r'^(?:(?:abstract|base|final|interface|mixin|sealed) )*(?:class|enum|extension(?: type(?: const)?)?|mixin|typedef) (\w+)',
+        multiLine: true,
+      );
+      final other = RegExp(
+        r'^(?!(?:abstract|base|class|enum|export|extension|final class|import|interface|library|mixin|part|sealed|typedef)\b)'
+        r'\w[^=;{\n]*? (\w+)(?:<[^(\n]*>)?(?:\(| =|;| \{)',
+        multiLine: true,
+      );
+      final names = <String, List<String>>{};
+      for (final text in exportsOf('.').texts.values.nonNulls.where((text) => text.contains('\nlibrary;'))) {
+        for (final match in export.allMatches(text)) {
+          final file = File('lib/${match[1]}').readAsStringSync().replaceAll(commentOrText, ' ');
+          final listed = {...?match[3]?.split(', ')};
+          names[match[1]!] = [
+            for (final name in [type, other].expand((each) => each.allMatches(file)).map((match) => match[1]!))
+              if (!name.startsWith('_') && (match[2] == null || (match[2] == 'show') == listed.contains(name))) name,
+          ];
+        }
+      }
+      expect(names['src/components/dialog/dialog.dart'], ['MonoDialogVariant', 'showMonoDialog']);
+      expect(names['src/feedback/moments.dart'], contains('MonoMomentEvent'));
+      expect(names.values.expand((names) => names).where((name) => !name.contains('Mono')), isEmpty);
+    },
+  );
 
   test('exports/not-ready: a component with only a simple body stays '
       'private', () {
