@@ -152,7 +152,85 @@ The property `isRequired` of a field adds no check: only a screen reader tells t
 
 The form knows only the fields of this package. Put a field that you draw, or a field of a different package, for example a `TextFormField`, into a `MonoFormField`: the form then examines it, sends its value, and resets it, the same as each other field.
 
-An app with more than one area, for example Home, Orders, and Account, puts its pages into a `MonoAppShell`. The shell shows a tab bar on a phone, a rail on a tablet, and a sidebar on a computer.
+## An app with more than one area
+
+An app with more than one area, for example Home, Orders, and Account, puts its pages into a `MonoAppShell`. The shell shows a tab bar on a phone, a rail on a tablet, and a sidebar on a computer. Each area keeps its state, its scroll position, and its detail pages:
+
+```dart
+class ShopAreas extends StatefulWidget {
+  const ShopAreas({super.key});
+
+  @override
+  State<ShopAreas> createState() => _ShopAreasState();
+}
+
+class _ShopAreasState extends State<ShopAreas> {
+  static const _names = ['Home', 'Orders', 'Account'];
+  int _index = 0;
+
+  void _go(int index) => setState(() => _index = index);
+
+  void _open(BuildContext context, String order) => MonoAppShell.openDetail<void>(
+    context,
+    (context) => MonoPageBody(
+      appBar: MonoAppBar.detail(title: order, backTo: 'Orders'),
+      child: const MonoText('The customer paid this order.'),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => MonoAppShell(
+    label: 'Main',
+    groups: const [
+      MonoDestinationGroup(
+        destinations: [
+          MonoDestination(label: 'Home', icon: MonoIcon(MonoIcons.home)),
+          MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.bag)),
+          MonoDestination(label: 'Account', icon: MonoIcon(MonoIcons.user)),
+        ],
+      ),
+    ],
+    currentIndex: _index,
+    onSelected: _go,
+    phoneHeaderBuilder: (context, index) => MonoAppBar.primary(title: _names[index]),
+    header: MonoAppBar.header(
+      start: const MonoAppShellToggle(),
+      child: MonoBreadcrumb(
+        items: [
+          MonoBreadcrumbItem(label: 'Sample shop', onPressed: () => _go(0)),
+          MonoBreadcrumbItem(label: _names[_index]),
+        ],
+      ),
+    ),
+    builder: (context, index) => MonoPageBody(
+      head: MonoPageHead(title: _names[index]),
+      child: index == 1
+          ? MonoList(
+              label: 'Orders',
+              flush: true,
+              children: [
+                for (final order in ['Order 1042', 'Order 1041'])
+                  MonoListRow.link(title: order, onPressed: () => _open(context, order)),
+              ],
+            )
+          : MonoText('This is the area ${_names[index]}.'),
+    ),
+  );
+}
+```
+
+The shell and the page share the bars and the title. Thus the title shows one time in each window:
+
+| Part | On a phone | From 768 px |
+| --- | --- | --- |
+| `phoneHeaderBuilder` | The app bar of the area, with its title | Does not show |
+| `header` | Does not show | The app bar above the full window. The toggle of the sidebar shows from 1024 px |
+| `MonoPageBody.head` | Its text and its actions. The app bar has the title | The title, the text, and the actions |
+| `MonoPageBody.appBar` of a detail page | The bar with Back. It covers the tab bar and moves with the page | The bar with Back, above the content |
+
+Do not give an `appBar` to the first page of an area: the shell has the bar. Only a detail page has a bar of its own.
+
+With a router, for example a `Navigator` with pages, use `MonoAppShell.router`. The router opens the detail page, and you tell the shell with `detail`. While `detail` is true, set `phoneHeader` to null, else a phone shows two bars. If the breadcrumb of the `header` also has a level for the detail page, give the page a `head`: from 768 px, the page then shows no second bar.
 
 ## The most used parts
 
