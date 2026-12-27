@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,4 +262,36 @@ void main() {
     'completed': (context) => steps(three, current: 3),
     'five': (context) => steps(five, current: 4),
   });
+
+  testWidgets('steps/narrow: a scaler that is not linear, as on Android, cuts no label', (tester) async {
+    for (var width = 560.0; width <= 1300; width += 40) {
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const _AndroidScaler()),
+            child: SizedBox(width: width, child: steps(five, current: 1)),
+          ),
+        ),
+        around: const Around(size: Size(1400, 400)),
+      );
+      final shown = [
+        for (final name in five)
+          for (final element in find.text(name).evaluate())
+            if ((element.renderObject! as RenderBox).size.width > 0) element.renderObject! as RenderParagraph,
+      ];
+      expect(shown.where((text) => text.didExceedMaxLines), isEmpty, reason: '$width');
+      expect(shown, isNotEmpty);
+    }
+  });
+}
+
+/// A text size of 200 % on Android: a small text becomes two times as large, and a large text does not change.
+class _AndroidScaler extends TextScaler {
+  const _AndroidScaler();
+
+  @override
+  double scale(double fontSize) => fontSize * (fontSize < 20 ? 2 : math.max(1, 2 - (fontSize - 20) / 80));
+
+  @override
+  double get textScaleFactor => 2;
 }
