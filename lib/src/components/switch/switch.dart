@@ -7,6 +7,7 @@ import '../../base/motion.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 
@@ -108,6 +109,13 @@ class _MonoSwitchState extends State<MonoSwitch> with FieldValue<bool, MonoSwitc
     super.dispose();
   }
 
+  // A second press can come before the next build. Thus the moment has the state of now, not of the last build.
+  void _toggle() {
+    final next = !value;
+    emitMoment(context, MonoMoment.toggle, source: 'switch', variant: next ? 'on' : 'off');
+    change(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final MonoSwitch(:label, :help, :disabledReason, :enabled) = widget;
@@ -124,9 +132,8 @@ class _MonoSwitchState extends State<MonoSwitch> with FieldValue<bool, MonoSwitc
     return Pressable(
       source: 'switch',
       enabled: enabled,
-      onPressed: () => change(!isOn),
-      moment: MonoMoment.toggle,
-      momentVariant: isOn ? 'off' : 'on',
+      onPressed: _toggle,
+      moment: null,
       focusNode: fieldFocusNode,
       autofocus: widget.autofocus,
       onFocusChange: widget.onFocusChange,

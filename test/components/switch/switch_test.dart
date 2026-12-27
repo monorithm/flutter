@@ -340,4 +340,17 @@ void main() {
   targetTests('switch', samples);
   // A dim label has no contrast rule: the cause below it does.
   contrastTests('switch', {...samples}..remove('disabled'));
+
+  testWidgets('switch/moment: two presses in one frame give on and off, and the state is off again', (tester) async {
+    final changes = <bool>[];
+    final moments = await tester.pumpMono(MonoSwitch(label: 'Alerts', onChanged: changes.add));
+    await tester.tap(find.byType(MonoSwitch));
+    await tester.tap(find.byType(MonoSwitch));
+    await tester.pumpAndSettle();
+    expect(changes, [true, false]);
+    expect(moments, [
+      moment(MonoMoment.toggle, 'switch', variant: 'on'),
+      moment(MonoMoment.toggle, 'switch', variant: 'off'),
+    ]);
+  });
 }
