@@ -384,12 +384,9 @@ class _MenuRow extends StatelessWidget {
           ExcludeSemantics(
             child: Padding(
               padding: EdgeInsetsDirectional.only(end: geometry.iconGap),
-              child: IconSize(
-                size: mono.size.icon,
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(color: isDestructive ? color.dangerText : color.fgMuted),
-                  child: icon,
-                ),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: isDestructive ? color.dangerText : color.fgMuted),
+                child: IconSize(size: mono.size.icon, child: icon),
               ),
             ),
           ),

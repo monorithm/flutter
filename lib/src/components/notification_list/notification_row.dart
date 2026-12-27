@@ -112,12 +112,9 @@ class _Look extends StatelessWidget {
           icon: DecoratedBox(
             decoration: BoxDecoration(color: circle, shape: BoxShape.circle),
             child: Center(
-              child: IconSize(
-                size: geometry.iconGlyph,
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(color: glyph),
-                  child: item.icon ?? const MonoIcon(MonoIcons.bell),
-                ),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: glyph),
+                child: IconSize(size: geometry.iconGlyph, child: item.icon ?? const MonoIcon(MonoIcons.bell)),
               ),
             ),
           ),

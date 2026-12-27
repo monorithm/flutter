@@ -184,12 +184,9 @@ class _RecorderMicrophoneState extends State<RecorderMicrophone> {
                     children: [
                       if (!_spins)
                         Center(
-                          child: IconSize(
-                            size: geometry.microphoneIcon,
-                            child: DefaultTextStyle.merge(
-                              style: TextStyle(color: isOn ? color.mediaFg : color.primaryFg),
-                              child: icon,
-                            ),
+                          child: DefaultTextStyle.merge(
+                            style: TextStyle(color: isOn ? color.mediaFg : color.primaryFg),
+                            child: IconSize(size: geometry.microphoneIcon, child: icon),
                           ),
                         ),
                       _spinner(color.primaryFg),

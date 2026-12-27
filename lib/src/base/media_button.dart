@@ -111,12 +111,9 @@ class MediaButton extends StatelessWidget {
               child: SizedBox.square(
                 dimension: side,
                 child: Center(
-                  child: IconSize(
-                    size: iconSize ?? mono.size.icon,
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(color: color.mediaFg),
-                      child: icon,
-                    ),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(color: color.mediaFg),
+                    child: IconSize(size: iconSize ?? mono.size.icon, child: icon),
                   ),
                 ),
               ),

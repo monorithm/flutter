@@ -135,10 +135,10 @@ class MonoFeedAction extends StatelessWidget {
                         child: SizedBox(
                           height: side,
                           child: Center(
-                            child: IconSize(
-                              size: geometry.actionIcon,
-                              child: DefaultTextStyle.merge(
-                                style: TextStyle(color: text),
+                            child: DefaultTextStyle.merge(
+                              style: TextStyle(color: text),
+                              child: IconSize(
+                                size: geometry.actionIcon,
                                 child: IconSwap(
                                   id: isOn && pressedIcon != null,
                                   pop: shown is MonoIcon && shown.icon == MonoIcons.saveFilled,

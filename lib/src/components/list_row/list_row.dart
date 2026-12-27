@@ -220,12 +220,9 @@ class _Look extends StatelessWidget {
       children: [
         if (start != null)
           ExcludeSemantics(
-            child: IconSize(
-              size: mono.size.iconNav,
-              child: DefaultTextStyle.merge(
-                style: TextStyle(color: color.fg2),
-                child: start,
-              ),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: color.fg2),
+              child: IconSize(size: mono.size.iconNav, child: start),
             ),
           ),
         Expanded(
