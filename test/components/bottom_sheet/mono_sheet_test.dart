@@ -228,6 +228,24 @@ void main() {
       expect(tester.sheetX, headerHeight + 3 * last.height + 34);
     });
 
+    testWidgets('bottom-sheet/short-content: that becomes shorter or longer changes the height of the sheet', (
+      tester,
+    ) async {
+      final count = ValueNotifier(4);
+      addTearDown(count.dispose);
+      await tester.openSheet(
+        opener((_) => ValueListenableBuilder(valueListenable: count, builder: (_, value, _) => orders(value))),
+        around: safe,
+      );
+      final row = tester.getSize(find.byType(MonoListRow).first).height;
+      for (final value in [4, 2, 1, 3]) {
+        count.value = value;
+        await tester.pumpAndSettle();
+        expect(tester.sheetX, headerHeight + value * row + 34, reason: '$value rows');
+        expect(tester.getRect(find.byType(MonoListRow).last).bottom, 844 - 34);
+      }
+    });
+
     testWidgets('with many rows moves the sheet to Full, and then it scrolls', (tester) async {
       await tester.openSheet(opener((_) => orders(30)), around: safe);
       expect(tester.sheetX, half);
