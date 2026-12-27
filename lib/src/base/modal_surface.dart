@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../feedback/feedback.g.dart';
@@ -30,7 +32,8 @@ final class ModalMotion {
 /// Opens a modal surface above the page and completes with the result.
 ///
 /// - The page behind gets no press, no focus, and no reading. A scrim covers it.
-/// - Escape, Back, and a press on the scrim close the surface with no result when [dismissible] is true.
+/// - Escape, Back, and a press on the scrim close the surface with no result when [dismissible] is true. A press on the scrim
+///   that closes a list or a menu of the surface does not close the surface.
 /// - The surface has the theme, the direction, and the language of [context], and it follows a change while it is open.
 /// - The focus goes into the surface. At the close, it goes back to the control that had it.
 /// - With reduced motion, the scrim and the surface only fade: 150 ms in, 100 ms out. [builder] gets the animation and must
@@ -64,7 +67,6 @@ Future<T?> showModalSurface<T>({
       dismissible: dismissible,
       label: barrierLabel ?? MonoLocalizations.of(context).commonClose,
       initialFocusNode: initialFocusNode,
-      scrim: context.mono.color.scrim,
       settings: settings,
     ),
   );
@@ -81,7 +83,6 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
     required this.surfaceBuilder,
     required this.dismissible,
     required this.label,
-    required this.scrim,
     this.initialFocusNode,
     super.settings,
   });
@@ -107,9 +108,6 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
   /// The name of the scrim for a screen reader.
   final String label;
 
-  /// The color of the scrim.
-  final Color scrim;
-
   /// The control that gets the focus at the open.
   final FocusNode? initialFocusNode;
 
@@ -123,13 +121,52 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
   bool get barrierDismissible => dismissible;
 
   @override
-  Color get barrierColor => scrim;
+  Color? get barrierColor => null;
 
   @override
   String get barrierLabel => label;
 
   @override
   TraversalEdgeBehavior get traversalEdgeBehavior => TraversalEdgeBehavior.closedLoop;
+
+  /// False when a list or a menu was open above the surface at the start of the press.
+  bool _takesPress = true;
+
+  @override
+  Widget buildModalBarrier() => FollowOpener(
+    link: link,
+    child: Builder(
+      builder: (context) {
+        final color = context.mono.color.scrim;
+        return Listener(
+          onPointerDown: (_) => _takesPress = isCurrent,
+          child: AnimatedModalBarrier(
+            color: _curve.drive(ColorTween(begin: color.withValues(alpha: 0), end: color)),
+            // When the scrim cannot close the surface, the barrier of the framework makes a sound at a press.
+            dismissible: true,
+            onDismiss: () {
+              if (dismissible && _takesPress) unawaited(navigator?.maybePop());
+              _takesPress = true;
+            },
+            semanticsLabel: label,
+            barrierSemanticsDismissible: dismissible,
+          ),
+        );
+      },
+    ),
+  );
+
+  late final CurvedAnimation _curve = CurvedAnimation(
+    parent: animation!,
+    curve: motion.enterCurve,
+    reverseCurve: motion.exitCurve,
+  );
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    super.dispose();
+  }
 
   @override
   AnimationController createAnimationController() => AnimationController(
@@ -156,11 +193,9 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
   }
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) {
-    final curved = CurvedAnimation(parent: animation, curve: motion.enterCurve, reverseCurve: motion.exitCurve);
-    return FollowOpener(
-      link: link,
-      child: AnnouncerHost(child: Builder(builder: (context) => surfaceBuilder(context, curved))),
-    );
-  }
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
+      FollowOpener(
+        link: link,
+        child: AnnouncerHost(child: Builder(builder: (context) => surfaceBuilder(context, _curve))),
+      );
 }

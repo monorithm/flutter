@@ -1,12 +1,17 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../app/mono_window.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
 import 'dismiss.dart';
+import 'field_value.dart';
+import 'kept_focus.dart';
 import 'motion.dart';
 import 'name_tip.dart';
 
@@ -62,10 +67,13 @@ enum SurfaceAlign {
 
 /// A surface next to its trigger. It is in front of each page and each dialog that is open.
 ///
-/// - It stays in the window: out of the safe areas, the on-screen keyboard, and the fold.
+/// - It stays in the window: out of the safe areas, the on-screen keyboard, and the fold. It follows its trigger at a scroll.
+///   With little free height on the two sides, for example above an on-screen keyboard, it covers its trigger.
 /// - It opens in 150 ms from a scale of 0.98 at the corner of the trigger, and it closes in 100 ms. With reduced motion, it
 ///   only fades.
-/// - Escape, Back, and a press outside close it. A press on the trigger goes to the trigger.
+/// - Escape, Back, and a press outside close it. One press closes one surface: in a dialog, the next press on the scrim closes
+///   the dialog. A press on the trigger goes to the trigger.
+/// - It closes when a new page covers its trigger, when the page of its trigger goes away, and when a parent hides its trigger.
 /// - The focus goes to [initialFocusNode], or to the first control. At the close, it goes back to the trigger, if it is
 ///   still in the surface.
 /// - The theme, the direction, and the language are those of the trigger, because the surface is below it in the tree.
@@ -133,7 +141,7 @@ class AnchoredSurface extends StatefulWidget {
   /// The control that gets the focus at the open.
   final FocusNode? initialFocusNode;
 
-  /// The control that gets the focus at the close. The default is the control that had the focus at the open.
+  /// The control that gets the focus at the close. The default is the trigger.
   final FocusNode? returnFocusNode;
 
   /// False: a press outside does not close the surface.
@@ -161,18 +169,37 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     debugLabel: 'anchored surface',
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
-  late final AnimationController _show = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve)
-    ..addStatusListener(_onStatus);
-  late final BackGuard _back = BackGuard(() => widget.controller.close());
+  final FocusNode _trigger = FocusNode(debugLabel: 'trigger', canRequestFocus: false, skipTraversal: true);
+  final _Place _place = _Place();
+  late final AnimationController _show;
+  CurvedAnimation? _fades;
+  CurvedAnimation get _fade => _fades ??= CurvedAnimation(
+    parent: _show,
+    curve: context.mono.easing.easeOut,
+    reverseCurve: context.mono.easing.easeIn,
+  );
+  late final BackGuard _back = BackGuard(_close);
+  ModalRoute<Object?>? _route;
   FocusNode? _opener;
+  FocusNode? _home;
   VoidCallback? _endTip;
   bool _open = false;
 
   @override
   void initState() {
     super.initState();
+    _show = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve)
+      ..addStatusListener(_onStatus);
+    // A surface can open at the start of a press.
+    PressWatch.hold();
     widget.controller.addListener(_onController);
     if (widget.controller.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _onController());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_open) _watchPage();
   }
 
   @override
@@ -185,13 +212,62 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
   }
 
   @override
+  void deactivate() {
+    // The trigger goes away together with the focus in its surface. The part of the page around it gets the focus.
+    if (_scope.hasFocus) {
+      final home = _home;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted && home?.context != null) home?.requestFocus();
+      });
+    }
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
+    _leavePage();
     _back.release();
+    PressWatch.release();
     _endTip?.call();
     widget.controller.removeListener(_onController);
+    _fades?.dispose();
     _show.dispose();
     _scope.dispose();
+    _trigger.dispose();
     super.dispose();
+  }
+
+  void _close() => widget.controller.close();
+
+  /// The surface is above all pages, thus it does not go away with the page of its trigger.
+  void _watchPage() {
+    final route = ModalRoute.of(context);
+    if (route == _route) return;
+    final moves = _route != null;
+    _leavePage();
+    _route = route;
+    route?.animation?.addStatusListener(_onPageLeaves);
+    route?.secondaryAnimation?.addStatusListener(_onPageCovered);
+    // A side sheet can become a modal sheet while the surface is open. The surface is then above the new route.
+    if (moves) {
+      _back
+        ..release()
+        ..hold(context);
+    }
+  }
+
+  void _leavePage() {
+    _route?.animation?.removeStatusListener(_onPageLeaves);
+    _route?.secondaryAnimation?.removeStatusListener(_onPageCovered);
+    _route = null;
+  }
+
+  void _onPageLeaves(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) _close();
+  }
+
+  void _onPageCovered(AnimationStatus status) {
+    if (status == AnimationStatus.forward) _close();
   }
 
   void _onStatus(AnimationStatus status) {
@@ -200,6 +276,10 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
 
   void _onController() {
     if (!mounted || _open == widget.controller.isOpen) return;
+    // The app can give an open controller during a build. An overlay does not change then.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      return SchedulerBinding.instance.addPostFrameCallback((_) => _onController());
+    }
     setState(() => _open = widget.controller.isOpen);
     final mono = context.mono;
     if (widget.emitsMoments) {
@@ -208,8 +288,10 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     widget.onOpenChanged?.call(_open);
     if (_open) {
       _back.hold(context);
+      _watchPage();
       _endTip = PopupTrigger.open(context, this);
-      _opener = widget.returnFocusNode ?? FocusManager.instance.primaryFocus;
+      _opener = _findOpener();
+      _home = FocusHome.maybeOf(context);
       _portal.show();
       _show
         ..duration = mono.duration.fast
@@ -217,18 +299,33 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       if (widget.movesFocus) WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
     } else {
       _back.release();
+      _leavePage();
       _endTip?.call();
       _endTip = null;
       // A press on a different control keeps its own focus.
-      if (_scope.hasFocus) (widget.returnFocusNode ?? _opener)?.requestFocus();
+      if (_scope.hasFocus) _giveFocusBack();
       _show
         ..reverseDuration = mono.duration.press
         ..reverse();
     }
   }
 
-  void _onOutside() {
-    if (_open && widget.closesOnPressOutside && _back.isTop) widget.controller.close();
+  /// The control of the trigger. A press with a finger does not give it the focus, thus a different control can have it.
+  FocusNode? _findOpener() {
+    final focused = FocusManager.instance.primaryFocus;
+    if (_trigger.hasFocus || !widget.movesFocus) return focused;
+    return _trigger.descendants.where((node) => node.canRequestFocus && !node.skipTraversal).firstOrNull ?? focused;
+  }
+
+  void _giveFocusBack() {
+    final node = widget.returnFocusNode ?? _opener;
+    if (node != null && node.context != null && node.canRequestFocus) return node.requestFocus();
+    final home = _home;
+    home?.context != null ? home?.requestFocus() : _scope.unfocus();
+  }
+
+  void _onOutside(PointerDownEvent event) {
+    if (_open && widget.closesOnPressOutside && _back.takesPress(event)) _close();
   }
 
   void _takeFocus() {
@@ -239,51 +336,67 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
   }
 
   @override
-  Widget build(BuildContext context) => Actions(
-    // Only while it is open. Else Escape goes to the surface around it, for example a dialog. The surface is below its
-    // trigger in the widget tree, thus Escape in the surface comes here.
-    actions: {
-      if (_open)
-        DismissIntent: CallbackAction<DismissIntent>(
-          onInvoke: (_) {
-            widget.controller.close();
-            return null;
-          },
+  Widget build(BuildContext context) {
+    if (_open && !(Visibility.of(context) && TickerMode.valuesOf(context).enabled)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _close();
+      });
+    }
+    return Actions(
+      // Only while it is open. Else Escape goes to the surface around it, for example a dialog. The surface is below its
+      // trigger in the widget tree, thus Escape in the surface comes here.
+      actions: {
+        if (_open)
+          DismissIntent: CallbackAction<DismissIntent>(
+            onInvoke: (_) {
+              _close();
+              return null;
+            },
+          ),
+      },
+      child: OverlayPortal.overlayChildLayoutBuilder(
+        controller: _portal,
+        overlayLocation: OverlayChildLocation.rootOverlay,
+        overlayChildBuilder: _build,
+        child: PopupTrigger(
+          isOpen: _open,
+          box: () => mounted ? context.findRenderObject() as RenderBox? : null,
+          child: OutsidePress(
+            group: this,
+            child: Focus(focusNode: _trigger, includeSemantics: false, child: widget.child),
+          ),
         ),
-    },
-    child: OverlayPortal.overlayChildLayoutBuilder(
-      controller: _portal,
-      overlayLocation: OverlayChildLocation.rootOverlay,
-      overlayChildBuilder: _build,
-      child: PopupTrigger(
-        isOpen: _open,
-        box: () => context.findRenderObject() as RenderBox?,
-        child: OutsidePress(group: this, child: widget.child),
       ),
-    ),
-  );
+    );
+  }
+
+  /// The values of the full window. A parent of the trigger can remove its own bars from the values of [context].
+  static MediaQueryData _window(BuildContext context) {
+    final overlay = Overlay.of(context, rootOverlay: true).context;
+    final element = overlay.getElementForInheritedWidgetOfExactType<MediaQuery>();
+    return element == null ? MediaQuery.of(context) : (context.dependOnInheritedElement(element) as MediaQuery).data;
+  }
 
   Widget _build(BuildContext context, OverlayChildLayoutInfo info) {
     final mono = context.mono;
     final direction = Directionality.of(context);
-    final window =
-        MediaQuery.viewPaddingOf(context).copyWith(
-          bottom: math.max(MediaQuery.viewPaddingOf(context).bottom, MediaQuery.viewInsetsOf(context).bottom),
-        ) +
-        EdgeInsets.all(widget.margin);
+    final media = _window(context);
     final anchor = MatrixUtils.transformRect(info.childPaintTransform, Offset.zero & info.childSize);
+    final bars = media.viewPadding.copyWith(bottom: math.max(media.viewPadding.bottom, media.viewInsets.bottom));
     final delegate = AnchorDelegate(
       anchor: anchor,
       direction: direction,
-      window: window,
+      window: besideHinge(bars, media.size, MonoWindow.of(context).hinge, anchor) + EdgeInsets.all(widget.margin),
       side: widget.side,
       align: widget.align,
       gap: widget.gap,
       minWidth: widget.matchesWidth ? math.max(anchor.width, widget.minWidth) : widget.minWidth,
       maxWidth: widget.maxWidth,
       maxHeight: widget.maxHeight,
+      // Three rows of a list.
+      minFreeHeight: 3 * mono.size.targetMin,
+      onPlaced: _place.take,
     );
-    final fade = CurvedAnimation(parent: _show, curve: mono.easing.easeOut, reverseCurve: mono.easing.easeIn);
     return Positioned.fill(
       child: CustomSingleChildLayout(
         delegate: delegate,
@@ -297,16 +410,11 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
               node: _scope,
               canRequestFocus: _open,
               child: FadeTransition(
-                opacity: fade,
-                child: ScaleTransition(
-                  scale: reducedMotionOf(context)
-                      ? const AlwaysStoppedAnimation(1)
-                      : Tween(begin: mono.scale.menuIn, end: 1.0).animate(fade),
-                  alignment: switch (widget.align) {
-                    SurfaceAlign.start => AlignmentDirectional.topStart,
-                    SurfaceAlign.center => AlignmentDirectional.topCenter,
-                    SurfaceAlign.end => AlignmentDirectional.topEnd,
-                  }.resolve(direction),
+                opacity: _fade,
+                child: _GrowFrom(
+                  place: _place,
+                  animation: _fade,
+                  scale: reducedMotionOf(context) ? 1 : mono.scale.menuIn,
                   child: PopupTrigger.content(Builder(builder: widget.surface)),
                 ),
               ),
@@ -315,6 +423,93 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
         ),
       ),
     );
+  }
+}
+
+/// Adds the part of the window on the other side of [hinge] to [window]. A surface stays on the side of its [anchor].
+EdgeInsets besideHinge(EdgeInsets window, Size size, Rect? hinge, Rect anchor) {
+  if (hinge == null) return window;
+  if (hinge.height >= size.height) {
+    return anchor.center.dx < hinge.center.dx
+        ? window.copyWith(right: math.max(window.right, size.width - hinge.left))
+        : window.copyWith(left: math.max(window.left, hinge.right));
+  }
+  if (hinge.width >= size.width) {
+    return anchor.center.dy < hinge.center.dy
+        ? window.copyWith(bottom: math.max(window.bottom, size.height - hinge.top))
+        : window.copyWith(top: math.max(window.top, hinge.bottom));
+  }
+  return window;
+}
+
+/// The point of the surface that is nearest to its trigger. The layout finds it, and the motion reads it.
+class _Place {
+  Offset origin = Offset.zero;
+
+  void take(Offset origin) => this.origin = origin;
+}
+
+class _GrowFrom extends SingleChildRenderObjectWidget {
+  const _GrowFrom({required this.place, required this.animation, required this.scale, required super.child});
+
+  final _Place place;
+  final Animation<double> animation;
+  final double scale;
+
+  @override
+  _RenderGrowFrom createRenderObject(BuildContext context) => _RenderGrowFrom(place, animation, scale);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderGrowFrom renderObject) => renderObject.scale = scale;
+}
+
+class _RenderGrowFrom extends RenderProxyBox {
+  _RenderGrowFrom(this.place, this.animation, this._scale);
+
+  final _Place place;
+  final Animation<double> animation;
+
+  double _scale;
+  set scale(double scale) {
+    if (_scale == scale) return;
+    _scale = scale;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    animation.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    animation.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  Matrix4? get _matrix {
+    final scale = _scale + (1 - _scale) * animation.value;
+    if (scale == 1) return null;
+    final origin = place.origin;
+    return Matrix4.translationValues(origin.dx, origin.dy, 0)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final matrix = _matrix;
+    if (matrix == null) {
+      layer = null;
+      return super.paint(context, offset);
+    }
+    layer = context.pushTransform(needsCompositing, offset, matrix, super.paint, oldLayer: layer as TransformLayer?);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (_matrix case final matrix?) transform.multiply(matrix);
   }
 }
 
@@ -331,6 +526,8 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
     this.minWidth = 0,
     this.maxWidth = double.infinity,
     this.maxHeight = double.infinity,
+    this.minFreeHeight = 0,
+    this.onPlaced,
   });
 
   /// The place of the trigger in the overlay.
@@ -360,19 +557,32 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
   /// The maximum height.
   final double maxHeight;
 
+  /// With less free height than this on the two sides, the surface has the full height of the window and covers the trigger.
+  final double minFreeHeight;
+
+  /// Tells the point of the surface that is nearest to the trigger, during the layout.
+  final ValueChanged<Offset>? onPlaced;
+
   double _below(Size size) => size.height - window.bottom - anchor.bottom - gap;
   double get _above => anchor.top - gap - window.top;
+
+  /// The free height next to the trigger, or in the window.
+  double _free(Size size) {
+    final all = math.max(0.0, size.height - window.vertical);
+    if (side == SurfaceSide.end) return all;
+    final beside = math.max(_below(size), _above);
+    return beside < math.min(minFreeHeight, all) ? all : beside;
+  }
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
     final size = constraints.biggest;
     final free = math.max(0.0, size.width - window.horizontal);
     final widest = math.min(maxWidth, free);
-    final high = side == SurfaceSide.end ? size.height - window.vertical : math.max(_below(size), _above);
     return BoxConstraints(
       minWidth: math.min(minWidth, widest),
       maxWidth: widest,
-      maxHeight: math.max(0, math.min(maxHeight, high)),
+      maxHeight: math.max(0, math.min(maxHeight, _free(size))),
     );
   }
 
@@ -398,10 +608,23 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
         SurfaceAlign.end => isLtr ? anchor.right - childSize.width : anchor.left,
       };
     }
-    return Offset(
+    final at = Offset(
       clampDouble(x, window.left, math.max(window.left, size.width - window.right - childSize.width)),
       clampDouble(y, window.top, math.max(window.top, size.height - window.bottom - childSize.height)),
     );
+    final near = switch (align) {
+      _ when side == SurfaceSide.end => at.dx >= anchor.center.dx ? at.dx : at.dx + childSize.width,
+      SurfaceAlign.center => anchor.center.dx,
+      SurfaceAlign.start => isLtr ? anchor.left : anchor.right,
+      SurfaceAlign.end => isLtr ? anchor.right : anchor.left,
+    };
+    onPlaced?.call(
+      Offset(
+        clampDouble(near - at.dx, 0, childSize.width),
+        side == SurfaceSide.end || at.dy >= anchor.center.dy ? 0 : childSize.height,
+      ),
+    );
+    return at;
   }
 
   @override
@@ -414,5 +637,6 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
       oldDelegate.gap != gap ||
       oldDelegate.minWidth != minWidth ||
       oldDelegate.maxWidth != maxWidth ||
-      oldDelegate.maxHeight != maxHeight;
+      oldDelegate.maxHeight != maxHeight ||
+      oldDelegate.minFreeHeight != minFreeHeight;
 }

@@ -14,7 +14,7 @@ import 'tip_view.dart';
 /// of the control hide it. A phone shows none, because it has no hover. It has no semantics, because the control has the
 /// name. A `MonoTooltip` of the app takes its place.
 ///
-/// It costs no render object of its own except the one that sees a press, because most tips never show.
+/// It adds no render object to the control, because most tips never show.
 class NameTip extends StatefulWidget {
   /// Shows [text] for the control [child].
   const NameTip({
@@ -229,6 +229,13 @@ class _NameTipState extends State<NameTip> implements TipOwner {
   void dismissTip() => _hide();
 
   @override
+  void pressAt(Offset position) {
+    final box = tipBox;
+    if (_isOnTip || box == null || !box.hasSize) return;
+    if ((Offset.zero & box.size).contains(box.globalToLocal(position))) dismissTip();
+  }
+
+  @override
   void pointerOnTip({required bool isOn}) {
     if (!mounted) return;
     if (isOn) {
@@ -272,8 +279,7 @@ class _NameTipState extends State<NameTip> implements TipOwner {
         _layer?.update(this, _content());
       }
     }
-    final child = Listener(onPointerDown: (_) => dismissTip(), child: widget.child);
-    return widget.isTooltip ? _TipScope(tooltip: this, child: child) : child;
+    return widget.isTooltip ? _TipScope(tooltip: this, child: widget.child) : widget.child;
   }
 }
 
