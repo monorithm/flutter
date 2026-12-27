@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/base/action_space.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -315,6 +316,24 @@ void main() {
       findsNothing,
       reason: 'The opacity of the spinner changes, and it does not turn',
     );
+  });
+
+  testWidgets('a parent can give its buttons a larger height, with the look in the full height', (tester) async {
+    Future<double> height(double? minHeight) async {
+      await tester.pumpMono(
+        ActionSpace(
+          minHeight: minHeight,
+          child: MonoButton(onPressed: () {}, child: const Text('Save')),
+        ),
+      );
+      return tester
+          .getSize(find.descendant(of: find.byType(MonoButton), matching: find.byType(DecoratedBox)).first)
+          .height;
+    }
+
+    final usual = await height(null);
+    expect(await height(60), 60);
+    expect(await height(10), usual);
   });
 
   testWidgets('button/no-direct-feedback: the button calls no service of the platform', (tester) async {
