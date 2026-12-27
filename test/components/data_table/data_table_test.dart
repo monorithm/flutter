@@ -1190,6 +1190,22 @@ void main() {
     expect(topOf('N-3') - topOf('N-2'), 73);
   });
 
+  testWidgets('data-table/list: a scroll of the page does not draw the items again', (tester) async {
+    await tester.pumpMono(
+      _inPage(_table(rows: [for (var i = 1; i < 26; i++) _order(i)])),
+      around: const Around(size: Size(390, 844)),
+    );
+    final page = tester.state<ScrollableState>(
+      find.ancestor(of: find.byType(MonoDataTable<_Order>), matching: find.byType(Scrollable)).first,
+    );
+    page.position.jumpTo(100);
+    await tester.pump();
+    final painted = await tester.paintsAfter(() => page.position.jumpTo(120));
+    final texts = painted.whereType<RenderParagraph>().map((text) => text.text.toPlainText());
+    expect(painted, isNotEmpty);
+    expect(texts.where((text) => text.contains('N-')), isEmpty);
+  });
+
   group('states', () {
     testWidgets('data-table/states a load shows as many shapes as there were rows, and the footer does not move', (
       tester,
