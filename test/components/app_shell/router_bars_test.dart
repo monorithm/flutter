@@ -9,11 +9,12 @@ const _phone = Around(padding: EdgeInsets.only(top: 47, bottom: 34));
 
 /// The app of a developer with a router. It can show a detail page above the list, or in place of it.
 class _Shop extends StatefulWidget {
-  const _Shop({super.key, this.starts = false, this.keepsList = true, this.motion = true});
+  const _Shop({super.key, this.starts = false, this.keepsList = true, this.motion = true, this.header});
 
   final bool starts;
   final bool keepsList;
   final bool motion;
+  final Widget? header;
 
   @override
   State<_Shop> createState() => _ShopState();
@@ -51,6 +52,7 @@ class _ShopState extends State<_Shop> {
       currentIndex: _index,
       onSelected: (_) {},
       detail: _isOpen,
+      header: widget.header,
       phoneHeader: _isOpen ? null : MonoAppBar.primary(title: 'First $_index'),
       child: Navigator(
         pages: [
@@ -163,6 +165,31 @@ void main() {
     expect(tabBar, findsOneWidget);
     expect(tester.getRect(list).top, closeTo(place.top, 1));
     expect(tester.getRect(page).left, greaterThan(100));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expectAtRest(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('app-shell/page-push: after a turn of the phone, the finger that goes back shows the bar of the phone', (
+    tester,
+  ) async {
+    const header = MonoAppBar.header(start: MonoAppShellToggle(), child: Text('Sample shop'));
+    final key = GlobalKey<_ShopState>();
+    final app = _Shop(key: key, header: header);
+    await tester.pumpMono(app, around: const Around(size: Size(932, 430)), alignment: null);
+    expect(find.text('Sample shop').hitTestable(), findsOneWidget);
+    expect(title, findsNothing);
+    key.currentState!.open();
+    await tester.pumpAndSettle();
+    await tester.pumpMono(app, around: _phone, alignment: null);
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(const Offset(4, 400));
+    for (var step = 0; step < 6; step++) {
+      await finger.moveBy(const Offset(40, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('Sample shop'), findsNothing);
+    expect(title, findsOneWidget);
     await finger.up();
     await tester.pumpAndSettle();
     expectAtRest(tester);

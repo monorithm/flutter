@@ -360,4 +360,70 @@ void main() {
       });
     }
   });
+
+  for (final (name, bar) in <(String, MonoAppBar Function(List<Widget> end))>[
+    ('primary', (end) => MonoAppBar.primary(title: 'Orders', end: end)),
+    ('detail', (end) => MonoAppBar.detail(title: 'Orders', backTo: 'Sales', onBack: () {}, end: end)),
+  ]) {
+    testWidgets('app-shell/focus-stays: a field in the $name bar of a page keeps its text and its focus', (
+      tester,
+    ) async {
+      const search = SizedBox(width: 180, child: _BarField());
+      final edit = MonoIconButton(label: 'Edit', icon: const MonoIcon(MonoIcons.edit), onPressed: () {});
+      Future<void> show(double width, List<Widget> end) => tester.pumpMono(
+        MonoPageBody(appBar: bar(end), child: const Text('Content')),
+        around: Around(size: Size(width, 900)),
+        alignment: null,
+      );
+      await show(800, const [search]);
+      await tester.showKeyboard(entry);
+      await tester.enterText(entry, 'Sam');
+      final before = tester.state<EditableTextState>(entry);
+      for (final (width, end) in <(double, List<Widget>)>[
+        (767, const [search]),
+        (768, const [search]),
+        (1280, const [search]),
+        (1280, [search, edit]),
+        (600, [search, edit]),
+        (600, const [search]),
+        (800, const [search]),
+      ]) {
+        await show(width, end);
+        await tester.pumpAndSettle();
+        final reason = '$width, ${end.length} actions';
+        expect(tester.state<EditableTextState>(entry), same(before), reason: reason);
+        expect(before.textEditingValue.text, 'Sam', reason: reason);
+        expect(before.widget.focusNode.hasFocus, isTrue, reason: reason);
+      }
+    });
+  }
+}
+
+/// A field of the app for the app bar, with its own state.
+class _BarField extends StatefulWidget {
+  const _BarField();
+
+  @override
+  State<_BarField> createState() => _BarFieldState();
+}
+
+class _BarFieldState extends State<_BarField> {
+  final _text = TextEditingController();
+  final _node = FocusNode();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => EditableText(
+    controller: _text,
+    focusNode: _node,
+    style: DefaultTextStyle.of(context).style,
+    cursorColor: context.mono.color.fg,
+    backgroundCursorColor: context.mono.color.fg,
+  );
 }
