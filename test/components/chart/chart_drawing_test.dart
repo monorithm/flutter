@@ -3,7 +3,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/components/chart/chart_data.dart';
 import 'package:monorithm_ui/src/components/chart/chart_layout.dart';
+import 'package:monorithm_ui/src/components/chart/chart_model.dart';
 import 'package:monorithm_ui/src/components/chart/chart_painter.dart';
 import 'package:monorithm_ui/src/components/chart/chart_plot.dart';
 
@@ -117,6 +119,58 @@ void main() {
     }
   });
 
+  testWidgets('chart/text-space: the goal and the last value have different places for many shapes', (tester) async {
+    for (final textSize in [1.0, 2.0]) {
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpChart(
+        trips(series: const [_one], projectedFrom: 7, goal: _goal),
+        around: Around(textSize: textSize),
+      );
+      final PlotLayout(:look, :model) = tester.plot;
+      for (final values in <List<double?>>[
+        [for (var i = 0; i < 10; i++) 10.0 + i * 9],
+        [for (var i = 0; i < 10; i++) 100.0 - i * 9],
+        [for (var i = 0; i < 10; i++) 50.0 + (i.isEven ? 40 : -40)],
+        List.filled(10, 60),
+        [90, 5, 5, 5, 60, 95, 95, 5, 5, 5],
+        [-40, -20, 0, 20, 40, 60, 40, 20, 0, -20],
+      ]) {
+        for (final from in [1, 2, 5, 9]) {
+          for (final distance in [-60.0, -8.0, -2.0, 0.0, 2.0, 8.0, 60.0]) {
+            for (final width in [270.0, 560.0]) {
+              final layout = PlotLayout(
+                model: ChartModel(
+                  variant: MonoChartVariant.line,
+                  categories: MonoChartCategories.dates(months(10)),
+                  series: [MonoChartSeries(label: 'Bus', values: values)],
+                  texts: model.texts,
+                  formats: MonoFormats.of(tester.element(plotFinder)),
+                  projectedFrom: from,
+                  goal: MonoChartGoal(label: 'Goal', value: values[from - 1]! + distance),
+                  unit: 'trips',
+                  labels: usualLabels,
+                ),
+                look: look,
+                width: width,
+                minHeight: 0,
+                axisTitle: 'Trips',
+                isPhone: false,
+              );
+              final (goal, last) = (layout.goalRect!, layout.lastRect!);
+              final reason = '$values from $from, goal $distance, $width px, $textSize: $goal $last';
+              expect(goal.overlaps(last), isFalse, reason: reason);
+              for (final box in [goal, last]) {
+                expect(box.left >= -0.01 && box.right <= layout.plot.width + 0.01, isTrue, reason: reason);
+                expect(box.top >= -0.01 && box.bottom <= layout.plot.height + 0.01, isTrue, reason: reason);
+              }
+              layout.dispose();
+            }
+          }
+        }
+      }
+    }
+  });
+
   testWidgets('chart/labels: the names are at the ends of the lines, or in a legend', (tester) async {
     await tester.pumpChart(trips(), around: _desktop);
     expect(tester.plot.names.map((name) => name.plainText), ['Bus', 'Train']);
@@ -179,6 +233,12 @@ void main() {
     await tester.pumpChart(_named());
     expect(tester.plot.scrolls, isFalse);
     expect(tester.plot.categories.length, 6);
+    // A word does not go on in the second line: it ends with an ellipsis.
+    for (final label in tester.plot.categories) {
+      final text = label.text.plainText;
+      final next = label.text.getLineBoundary(const TextPosition(offset: 0)).end;
+      expect(next == text.length || text[next - 1] == ' ' || text[next] == ' ' || label.text.maxLines == 1, isTrue);
+    }
     for (final textSize in [2.0, 3.0]) {
       await tester.pumpChart(
         _named(),
