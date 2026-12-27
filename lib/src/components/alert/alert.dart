@@ -32,7 +32,7 @@ export 'alert_stack.dart';
 @immutable
 final class MonoAlertAction {
   /// Makes an action with [label], which tells the step for the user, for example "Try again".
-  const MonoAlertAction(this.label, {required this.onPressed, this.disabledReason});
+  const MonoAlertAction({required this.label, required this.onPressed, this.disabledReason});
 
   /// The label.
   final String label;
@@ -51,7 +51,7 @@ final class MonoAlertAction {
 ///   tone: MonoTone.danger,
 ///   title: 'The payment did not complete',
 ///   text: 'Use a different card, or try again.',
-///   action: MonoAlertAction('Try again', onPressed: pay),
+///   action: MonoAlertAction(label: 'Try again', onPressed: pay),
 /// )
 /// ```
 ///

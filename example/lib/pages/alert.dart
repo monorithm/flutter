@@ -13,7 +13,7 @@ const _messages = [
   (MonoTone.danger, 'The payment did not complete', 'Use a different card, or try again.'),
 ];
 
-final _retry = MonoAlertAction('Try again', onPressed: () {});
+final _retry = MonoAlertAction(label: 'Try again', onPressed: () {});
 
 class _Page extends StatefulWidget {
   const _Page();
@@ -116,7 +116,7 @@ class _PageState extends State<_Page> {
             tone: MonoTone.warning,
             title: 'Your storage is almost full',
             text: 'Delete files, or get more storage.',
-            action: MonoAlertAction('Get more storage', onPressed: () {}),
+            action: MonoAlertAction(label: 'Get more storage', onPressed: () {}),
             actionBelow: true,
           ),
         ],
