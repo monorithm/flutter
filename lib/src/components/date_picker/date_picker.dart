@@ -204,6 +204,8 @@ class MonoDatePicker extends StatefulWidget {
   final ValueChanged<bool>? onFocusChange;
 
   /// Called when the calendar or the picker of the system opens and when it closes.
+  ///
+  /// It also tells the close when the app removes the field while the calendar is open, for example together with its page.
   final ValueChanged<bool>? onOpenChanged;
 
   @override
@@ -433,18 +435,15 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   Future<void> _pick() async {
     if (_isPicking) return;
     _isPicking = true;
-    emitMoment(context, MonoMoment.open, source: 'date-picker');
-    widget.onOpenChanged?.call(true);
-    try {
-      final date = await widget.systemPicker!(context, _date, widget.min, widget.max);
-      if (date != null && mounted && widget.enabled) _limits.permits(date) ? _takeDateOfUser(date) : _refuse(date);
-    } finally {
-      _isPicking = false;
-      if (mounted) {
-        emitMoment(context, MonoMoment.close, source: 'date-picker');
-        widget.onOpenChanged?.call(false);
-      }
-    }
+    await showSystemPicker(
+      this,
+      source: 'date-picker',
+      onOpenChanged: () => widget.onOpenChanged,
+      pick: () async {
+        final date = await widget.systemPicker!(context, _date, widget.min, widget.max);
+        if (date != null && mounted && widget.enabled) _limits.permits(date) ? _takeDateOfUser(date) : _refuse(date);
+      },
+    ).whenComplete(() => _isPicking = false);
   }
 
   /// The picker of the system gave a date that is not permitted. It stays as a typed text, and the error tells the correction.
@@ -554,6 +553,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       ),
       insets: (start: geometry.fieldPadding, gap: geometry.fieldIconGap, end: geometry.fieldEnd),
       boxBuilder: (context, box) => FieldSurface(
+        field: this,
         controller: _surface,
         source: 'date-picker',
         label: widget.label,

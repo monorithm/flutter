@@ -157,6 +157,8 @@ class MonoMultiCombobox<T extends Object> extends StatefulWidget {
   final ValueChanged<bool>? onFocusChange;
 
   /// Called when the list opens and when it closes.
+  ///
+  /// It also tells the close when the app removes the field while the list is open, for example together with its page.
   final ValueChanged<bool>? onOpenChanged;
 
   @override
@@ -630,6 +632,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
       enabled: isEnabled,
       onLabelPressed: () => _usesScreen ? fieldFocusNode.requestFocus() : _entry.currentState?.requestKeyboard(),
       child: FieldSurface(
+        field: this,
         controller: _surface,
         source: 'multi-combobox',
         label: widget.label,

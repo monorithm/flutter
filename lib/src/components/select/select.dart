@@ -182,6 +182,8 @@ class MonoSelect<T extends Object> extends StatefulWidget {
   final ValueChanged<bool>? onFocusChange;
 
   /// Called when the list opens and when it closes.
+  ///
+  /// It also tells the close when the app removes the field while the list is open, for example together with its page.
   final ValueChanged<bool>? onOpenChanged;
 
   @override
@@ -296,19 +298,16 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
   Future<void> _pick(Future<T?> Function(BuildContext context, T? value) pick) async {
     if (_isPicking) return;
     _isPicking = true;
-    emitMoment(context, MonoMoment.open, source: 'select');
-    widget.onOpenChanged?.call(true);
-    try {
-      final next = await pick(context, value);
-      final index = next == null ? -1 : widget.options.indexWhere((option) => option.value == next);
-      if (mounted && index >= 0) _choose(index, inSheet: false);
-    } finally {
-      _isPicking = false;
-      if (mounted) {
-        emitMoment(context, MonoMoment.close, source: 'select');
-        widget.onOpenChanged?.call(false);
-      }
-    }
+    await showSystemPicker(
+      this,
+      source: 'select',
+      onOpenChanged: () => widget.onOpenChanged,
+      pick: () async {
+        final next = await pick(context, value);
+        final index = next == null ? -1 : widget.options.indexWhere((option) => option.value == next);
+        if (mounted && index >= 0) _choose(index, inSheet: false);
+      },
+    ).whenComplete(() => _isPicking = false);
   }
 
   void _onSurface() {
@@ -409,6 +408,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
       enabled: isEnabled,
       onLabelPressed: fieldFocusNode.requestFocus,
       child: FieldSurface(
+        field: this,
         controller: _surface,
         source: 'select',
         label: widget.label,
