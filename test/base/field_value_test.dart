@@ -148,6 +148,52 @@ void main() {
     expect(registry.fields, isEmpty);
   });
 
+  testWidgets('each check with an error after a correction gives the moment', (tester) async {
+    final moments = await tester.pumpMono(
+      _Field(value: null, validator: (value) => value.isEmpty ? 'Type it' : 'Wrong'),
+    );
+    state(tester).check();
+    state(tester).check();
+    expect(moments, hasLength(1));
+    state(tester).change('b');
+    state(tester).check();
+    expect(moments, hasLength(2));
+    await tester.pump();
+    expect(find.text('b/Wrong'), findsOneWidget);
+  });
+
+  testWidgets('an error of the app that comes or goes away during a press waits for the end of the press', (
+    tester,
+  ) async {
+    Widget page(String? error) => _Field(value: 'a', error: error);
+    final moments = await tester.pumpMono(page(null));
+    final finger = await tester.startGesture(const Offset(100, 100));
+    await tester.pumpMono(page('First'), moments: moments);
+    await tester.pumpMono(page('Not correct'), moments: moments);
+    expect(find.text('a/-'), findsOneWidget);
+    expect(moments, isEmpty);
+    await finger.up();
+    await tester.pump();
+    expect(find.text('a/Not correct'), findsOneWidget);
+    expect(moments.single.moment, MonoMoment.error);
+
+    final second = await tester.startGesture(const Offset(100, 100));
+    await tester.pumpMono(page(null), moments: moments);
+    expect(find.text('a/Not correct'), findsOneWidget);
+    await second.up();
+    await tester.pump();
+    expect(find.text('a/-'), findsOneWidget);
+    expect(moments, hasLength(1));
+
+    // The field goes away in the press.
+    final third = await tester.startGesture(const Offset(100, 100));
+    await tester.pumpMono(page('Late'), moments: moments);
+    await tester.pumpMono(const SizedBox(), moments: moments);
+    await third.up();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('work after a press waits for the pointer up', (tester) async {
     PressWatch.hold();
     addTearDown(PressWatch.release);

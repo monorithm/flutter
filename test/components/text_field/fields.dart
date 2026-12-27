@@ -4,45 +4,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 
-/// A small form for the tests of a field.
-class TestForm extends FormRegistry {
-  final List<FormEntry> fields = [];
-  final Map<String, String> errors = {};
-  final List<FormEntry> submits = [];
+import '../../common/field_tests.dart';
 
+/// Puts a field in the form of the common tests.
+extension AroundForm on TestForm {
+  /// Gives the form to [child].
   Widget around(Widget child) => FormScope(registry: this, child: child);
-
-  /// The data that the form sends.
-  Map<String, Object?> get data => {
-    for (final field in fields)
-      if (field.isEnabled && field.name != null) field.name!: field.formValue,
-  };
-
-  @override
-  void add(FormEntry field) => fields.add(field);
-
-  @override
-  void remove(FormEntry field) => fields.remove(field);
-
-  @override
-  void changed(FormEntry field) => errors.remove(field.name);
-
-  @override
-  String? serverErrorOf(String name) => errors[name];
-
-  void setError(String name, String error) {
-    errors[name] = error;
-    notifyListeners();
-  }
-
-  @override
-  bool get isSending => false;
-
-  @override
-  void submitFrom(FormEntry field) => submits.add(field);
-
-  @override
-  void submit({String? action, bool validate = true}) {}
 }
 
 /// The contrast of two colors by the rule of WCAG.
