@@ -91,7 +91,8 @@ void main() {
     blocking: blocking,
     actionBelow: actionBelow,
   );
-  MonoAlertAction retry([VoidCallback? onPressed]) => MonoAlertAction('Try again', onPressed: onPressed ?? () {});
+  MonoAlertAction retry([VoidCallback? onPressed]) =>
+      MonoAlertAction(label: 'Try again', onPressed: onPressed ?? () {});
 
   testWidgets('alert/role: danger is an alert, and the other tones are a status', (tester) async {
     for (final tone in _tones) {
@@ -245,7 +246,7 @@ void main() {
           children: [
             banner(
               text: address,
-              action: MonoAlertAction('Try the payment again with a different card', onPressed: () {}),
+              action: MonoAlertAction(label: 'Try the payment again with a different card', onPressed: () {}),
               onDismiss: () {},
               actionBelow: false,
             ),
@@ -363,7 +364,9 @@ void main() {
     var button = tester.widget<MonoButton>(find.byType(MonoButton));
     expect((button.size, button.variant), (MonoButtonSize.sm, MonoButtonVariant.outline));
     await tester.pumpMono(
-      banner(action: const MonoAlertAction('Try again', onPressed: null, disabledReason: 'You are offline')),
+      banner(
+        action: const MonoAlertAction(label: 'Try again', onPressed: null, disabledReason: 'You are offline'),
+      ),
     );
     button = tester.widget<MonoButton>(find.byType(MonoButton));
     expect((button.size, button.variant), (MonoButtonSize.sm, MonoButtonVariant.secondary));
@@ -766,8 +769,16 @@ void main() {
 
     group('alert/stack-focus:', () {
       final banners = [
-        item('danger', MonoTone.danger, action: MonoAlertAction('Pay', onPressed: () {})),
-        item('warning', MonoTone.warning, action: MonoAlertAction('Free space', onPressed: () {})),
+        item(
+          'danger',
+          MonoTone.danger,
+          action: MonoAlertAction(label: 'Pay', onPressed: () {}),
+        ),
+        item(
+          'warning',
+          MonoTone.warning,
+          action: MonoAlertAction(label: 'Free space', onPressed: () {}),
+        ),
       ];
       Future<void> show(WidgetTester tester, {List<MonoAlertBanner>? items}) => tester.pumpMono(
         FocusHome(
