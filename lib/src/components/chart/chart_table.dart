@@ -59,6 +59,15 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
   final ScrollController _scroll = ScrollController();
   bool _isWide = false;
 
+  /// The cells stay the same widget when only the focus or [_isWide] changes, thus Flutter does not build them again.
+  late Widget _cells = _Cells(widget);
+
+  @override
+  void didUpdateWidget(ChartTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _cells = _Cells(widget);
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -109,17 +118,25 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
           radius: context.mono.radius.xs,
           child: WideScroller(
             controller: _scroll,
-            child: _PlainCopy(child: _buildTable(context)),
+            child: _PlainCopy(child: _cells),
           ),
         ),
       ),
     ),
   );
+}
 
-  Widget _buildTable(BuildContext context) {
+/// The cells of a [ChartTable].
+class _Cells extends StatelessWidget {
+  const _Cells(this.of);
+
+  final ChartTable of;
+
+  @override
+  Widget build(BuildContext context) {
     final mono = context.mono;
     final geometry = ChartGeometry(mono);
-    final model = widget.model;
+    final model = of.model;
     final texts = model.texts;
     final body = textStyleOf(context, MonoTextSize.small, tabular: true);
     final head = textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted);
@@ -151,7 +168,7 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
       children: [
         TableRow(
           children: [
-            cell(DirectedText(widget.categoryLabel, style: head)),
+            cell(DirectedText(of.categoryLabel, style: head)),
             for (final column in columns)
               cell(
                 DirectedText(column.head, style: head, align: TextAlign.end, semanticLabel: withoutMarks(column.head)),
@@ -162,13 +179,13 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
         for (final (index, category) in model.categories.indexed)
           TableRow(
             decoration: BoxDecoration(
-              color: index == widget.selected ? mono.color.accentSoft : null,
+              color: index == of.selected ? mono.color.accentSoft : null,
               border: Border(top: line),
             ),
             children: [
               cell(
                 Semantics(
-                  selected: index == widget.selected ? true : null,
+                  selected: index == of.selected ? true : null,
                   child: _OneLine.when(
                     model.isTime,
                     Text.rich(
@@ -216,7 +233,7 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
       ],
     );
     final goal = model.goal;
-    final title = widget.axisTitle;
+    final title = of.axisTitle;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
