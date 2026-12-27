@@ -159,6 +159,8 @@ class _TipViewState extends State<TipView> with TickerProviderStateMixin {
     for (final group in content.groups) {
       tip = OutsidePress(group: group, child: tip);
     }
+    // A press on the tip does not take the focus from a text field.
+    tip = TextFieldTapRegion(child: tip);
     return _TipPlace(
       box: widget.box,
       above: content.above,
