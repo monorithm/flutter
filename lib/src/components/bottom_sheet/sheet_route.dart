@@ -223,8 +223,13 @@ class ControlledSheet extends StatefulWidget {
   State<ControlledSheet> createState() => _ControlledSheetState();
 }
 
-class _ControlledSheetState extends State<ControlledSheet> {
+class _ControlledSheetState extends State<ControlledSheet> with AutomaticKeepAliveClientMixin {
   SheetRoute<void>? _route;
+
+  /// The sheet closes when its trigger goes away. A turn of the phone makes the page lower, and a lazy list then removes the
+  /// rows at its end.
+  @override
+  bool get wantKeepAlive => _route != null;
 
   @override
   void initState() {
@@ -275,6 +280,9 @@ class _ControlledSheetState extends State<ControlledSheet> {
       isDismissible: () => widget.dismissible,
       initialFocusNode: widget.initialFocusNode,
     );
+    updateKeepAlive();
+    // The focus is back at the trigger then.
+    unawaited(route.completed.whenComplete(() => mounted ? updateKeepAlive() : null));
     widget.onOpenChanged?.call(true);
     await navigator.push(route);
     if (!mounted) return;
@@ -286,7 +294,10 @@ class _ControlledSheetState extends State<ControlledSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }
 
 bool _always() => true;
