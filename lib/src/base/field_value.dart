@@ -35,6 +35,12 @@ abstract interface class FormEntry {
   void takeFocus();
 }
 
+/// A second value of a field with its own name, for example the last day of a range. The field shows one error for its values.
+abstract interface class FormPart implements FormEntry {
+  /// The field that shows the value and its error.
+  FormEntry get owner;
+}
+
 /// The part of a form that its fields use. The component `MonoForm` makes it.
 abstract class FormRegistry extends ChangeNotifier {
   /// Adds a field. The field calls it at its start.

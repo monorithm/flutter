@@ -657,11 +657,11 @@ class FormEngine extends FormRegistry {
 
   /// Each error in the sequence of the fields, then the errors with no field.
   List<FormProblem> _find() {
-    // One field can have two names, for example a range with a first day and a last day. It shows one error for the two.
-    final shown = <(BuildContext, String)>{};
+    // A range with a first day and a last day shows one error for the two.
+    bool isShown(FormEntry field) => field is FormPart && _problemOf(field.owner) != null;
     return [
       for (final field in _inOrder)
-        if (_problemOf(field) case final problem? when shown.add((field.context, problem.text))) problem,
+        if (!isShown(field)) ?_problemOf(field),
       for (final MapEntry(key: name, value: text) in {..._checks, ..._server}.entries)
         if (switch (_fieldOf(name)) {
           null => true,
@@ -710,15 +710,15 @@ class FormEngine extends FormRegistry {
       values.length == _seen.length &&
       values.entries.every((it) => _seen.containsKey(it.key) && _isSame(it.value, _seen[it.key]));
 
-  /// Calls the check of the app for the values of now. An error can only go away, but the error of [name] can also come.
-  void _examineAgain({String? name}) {
+  /// Calls the check of the app for the values of now. An error can only go away, but an error of [names] can also come.
+  void _examineAgain({Set<String> names = const {}}) {
     final now = _check(MonoFormData(values, action: _action));
     if (now == null) return;
     _setErrors(
       checks: {
         for (final MapEntry(:key, :value) in _checks.entries)
-          if (key != name && now.containsKey(key)) key: value,
-        ?name: ?now[name],
+          if (!names.contains(key) && now.containsKey(key)) key: value,
+        for (final name in names) name: ?now[name],
       },
     );
   }
@@ -758,7 +758,14 @@ class FormEngine extends FormRegistry {
   void _leave(FormEntry field, int round) {
     if (_live == null || _now != null || round != _round || _focused == field) return;
     if (!_current.contains(field) || !field.isEnabled) return;
-    if (field.name case final name? when _host!.widget.validator != null) _examineAgain(name: name);
+    if (_host!.widget.validator != null) {
+      final names = {
+        ?field.name,
+        for (final other in _current)
+          if (other is FormPart && other.owner == field) ?other.name,
+      };
+      if (names.isNotEmpty) _examineAgain(names: names);
+    }
     field.check();
   }
 
