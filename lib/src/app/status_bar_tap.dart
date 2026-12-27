@@ -1,0 +1,48 @@
+import 'package:flutter/widgets.dart';
+
+import '../base/motion.dart';
+import '../theme/mono_theme.dart';
+
+/// Scrolls the main list of a page to its start when the user presses the status bar of an iPhone.
+///
+/// The main list is the one of the [PrimaryScrollController], for example a vertical list with no controller of its own.
+class StatusBarTap extends StatefulWidget {
+  /// Adds the behavior to [child].
+  const StatusBarTap({super.key, required this.child});
+
+  /// The page.
+  final Widget child;
+
+  @override
+  State<StatusBarTap> createState() => _StatusBarTapState();
+}
+
+class _StatusBarTapState extends State<StatusBarTap> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void handleStatusBarTap() {
+    final scroll = PrimaryScrollController.maybeOf(context);
+    if (scroll == null || !scroll.hasClients || scroll.positions.length > 1) return;
+    if (ModalRoute.isCurrentOf(context) == false || !Visibility.of(context)) return;
+    if (reducedMotionOf(context)) {
+      scroll.jumpTo(0);
+    } else {
+      final mono = context.mono;
+      scroll.animateTo(0, duration: travelTime(mono, scroll.offset), curve: mono.easing.easeOut);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

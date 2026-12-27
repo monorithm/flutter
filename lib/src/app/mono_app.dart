@@ -9,9 +9,12 @@ import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
 import 'mono_page_route.dart';
 import 'scroll_behavior.dart';
+import 'shared_photo.dart';
 import 'tip_layer.dart';
+import 'toast_layer.dart';
 
-/// The root of an app: the theme, the pages, the scroll, the messages for a screen reader, and the layer of the tooltips.
+/// The root of an app: the theme, the pages, the scroll, the messages for a screen reader, and the layers of the
+/// toasts and the tooltips.
 ///
 /// It uses the widgets layer of Flutter. An app with `MaterialApp` or `CupertinoApp` can put a [MonoRoot] in its builder in
 /// place of this widget.
@@ -140,7 +143,12 @@ class MonoApp extends StatelessWidget {
     moreContrast: moreContrast,
     reducedMotion: reducedMotion,
     onMoment: onMoment,
-    child: Builder(builder: (context) => builder?.call(context, child) ?? child ?? const SizedBox.shrink()),
+    child: Builder(
+      builder: (context) {
+        final pages = child == null ? null : SharedPhotoScope(child: child);
+        return builder?.call(context, pages) ?? pages ?? const SizedBox.shrink();
+      },
+    ),
   );
 
   static PageRoute<T> _route<T>(RouteSettings settings, WidgetBuilder builder) =>
@@ -220,7 +228,7 @@ class _RtlLocalizations extends DefaultWidgetsLocalizations {
 }
 
 /// All that the components need above the pages: the theme, the text, the scroll, the moments, the messages for a screen
-/// reader, and the layer of the tooltips. [MonoApp] has one.
+/// reader, and the layers of the toasts and the tooltips. [MonoApp] has one.
 class MonoRoot extends StatefulWidget {
   /// Puts the parts around [child], for example around the navigator of an app.
   const MonoRoot({
@@ -283,7 +291,9 @@ class _MonoRootState extends State<MonoRoot> {
             style: textStyleOf(context, MonoTextSize.body),
             child: ColoredBox(
               color: context.mono.color.bg,
-              child: AnnouncerHost(child: TipLayer(child: widget.child)),
+              child: AnnouncerHost(
+                child: TipLayer(child: ToastLayer(child: widget.child)),
+              ),
             ),
           ),
         ),
