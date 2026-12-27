@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
@@ -24,6 +25,7 @@ class ControlledScreen extends StatefulWidget {
     required this.label,
     required this.builder,
     this.initialFocusNode,
+    this.surfaceFocusNode,
     required this.child,
   });
 
@@ -41,6 +43,9 @@ class ControlledScreen extends StatefulWidget {
 
   /// The control that gets the focus at the open.
   final FocusNode? initialFocusNode;
+
+  /// The focus of the surface itself, if no control gets it at the open.
+  final FocusNode? surfaceFocusNode;
 
   /// The control.
   final Widget child;
@@ -60,7 +65,7 @@ class _ControlledScreenState extends State<ControlledScreen> {
         navigator: navigator,
         source: widget.source,
         hasScrim: false,
-        initialFocusNode: widget.initialFocusNode,
+        initialFocusNode: widget.initialFocusNode ?? widget.surfaceFocusNode,
         motion: ModalMotion(
           enter: mono.duration.fast,
           exit: mono.duration.press,
@@ -76,13 +81,9 @@ class _ControlledScreenState extends State<ControlledScreen> {
                 child: SafeArea(
                   child: ListenableBuilder(
                     listenable: changes,
-                    builder: (context, _) => Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      scopesRoute: true,
-                      namesRoute: true,
-                      role: SemanticsRole.dialog,
+                    builder: (context, _) => SpokenDialog(
                       label: widget.label,
+                      focusNode: widget.surfaceFocusNode,
                       child: Builder(builder: widget.builder),
                     ),
                   ),
@@ -94,6 +95,46 @@ class _ControlledScreenState extends State<ControlledScreen> {
       );
     },
     child: widget.child,
+  );
+}
+
+/// The semantics of a surface: a dialog with a name.
+class SpokenDialog extends StatelessWidget {
+  /// Gives the name [label] to the surface with [child].
+  const SpokenDialog({super.key, required this.label, this.focusNode, required this.child});
+
+  /// The name of the surface.
+  final String label;
+
+  /// The focus of the surface itself, if no control gets it at the open. A screen reader then reads the name. Without it, no node
+  /// of the semantics has the focus, and Flutter on the web then gives the focus to the first control.
+  final FocusNode? focusNode;
+
+  /// The content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final node = focusNode;
+    if (node == null) return _dialog(child);
+    return Focus(
+      focusNode: node,
+      includeSemantics: false,
+      child: ListenableBuilder(listenable: node, builder: (context, child) => _dialog(child!), child: child),
+    );
+  }
+
+  Widget _dialog(Widget child) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    scopesRoute: true,
+    namesRoute: true,
+    role: SemanticsRole.dialog,
+    label: label,
+    focusable: focusNode == null ? null : true,
+    focused: focusNode?.hasPrimaryFocus,
+    onFocus: defaultTargetPlatform == TargetPlatform.iOS ? null : focusNode?.requestFocus,
+    child: child,
   );
 }
 
