@@ -190,6 +190,31 @@ void main() {
   backTests('date-picker', page: (_) => _picker(), open: _open, surface: () => _calendar);
   endTests('date-picker', build: (_) => _picker(), act: (tester) => tester.tap(_button), around: _desktop);
 
+  testWidgets('date-picker/disabled: the focus leaves the button of the calendar after the app disabled the field', (
+    tester,
+  ) async {
+    Widget page({required bool enabled}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MonoDatePicker(label: 'Date', enabled: enabled, today: const MonoDate(2026, 12, 27)),
+        MonoButton(onPressed: () {}, child: const Text('Next')),
+      ],
+    );
+    const around = Around(size: Size(1280, 800), density: MonoDensity.pointer);
+    bool isAt(String label) => FocusManager.instance.primaryFocus?.debugLabel == label;
+    await tester.pumpMono(page(enabled: true), around: around);
+    for (var i = 0; i < 6 && !isAt('open the calendar'); i++) {
+      await tester.tab();
+    }
+    expect(isAt('open the calendar'), isTrue);
+    await tester.pumpMono(page(enabled: false), around: around);
+    await tester.tab();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final next = Focus.of(tester.element(find.text('Next')));
+    expect(next.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('date-picker: a day builds again only when its look changes', (tester) async {
     int daysIn(List<Widget> built) => built
         .whereType<Pressable>()
