@@ -148,6 +148,64 @@ void main() {
     expect(registry.fields, isEmpty);
   });
 
+  testWidgets('two changes in one frame go to the app, also when the second one brings the value back', (tester) async {
+    var value = 'a';
+    final calls = <String>[];
+    await tester.pumpMono(
+      StatefulBuilder(
+        builder: (context, setState) => _Field(
+          value: value,
+          onChanged: (next) {
+            calls.add(next);
+            setState(() => value = next);
+          },
+        ),
+      ),
+    );
+    state(tester)
+      ..change('b')
+      ..change('b')
+      ..change('a');
+    await tester.pump();
+    expect(calls, ['b', 'a']);
+    expect(find.text('a/-'), findsOneWidget);
+    // An app that keeps its value gets the same change again.
+    await tester.pumpMono(_Field(value: 'a', onChanged: calls.add));
+    state(tester).change('c');
+    await tester.pump();
+    state(tester).change('c');
+    expect(calls, ['b', 'a', 'c', 'c']);
+  });
+
+  testWidgets('a value that the app gives in a reset is the first value from then on', (tester) async {
+    String value = 'a';
+    late StateSetter update;
+    await tester.pumpMono(
+      StatefulBuilder(
+        builder: (context, setState) {
+          update = setState;
+          return _Field(value: value, onChanged: (next) => setState(() => value = next));
+        },
+      ),
+    );
+    state(tester)
+      ..change('b')
+      ..reset();
+    await tester.pump();
+    expect(find.text('a/-'), findsOneWidget);
+    state(tester).change('c');
+    await tester.pump();
+    state(tester).reset();
+    update(() => value = 'x');
+    await tester.pump();
+    expect(find.text('x/-'), findsOneWidget);
+    state(tester).change('d');
+    await tester.pump();
+    state(tester).reset();
+    await tester.pump();
+    expect(find.text('x/-'), findsOneWidget);
+  });
+
   testWidgets('each check with an error after a correction gives the moment', (tester) async {
     final moments = await tester.pumpMono(
       _Field(value: null, validator: (value) => value.isEmpty ? 'Type it' : 'Wrong'),
