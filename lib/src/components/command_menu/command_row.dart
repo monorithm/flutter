@@ -41,6 +41,8 @@ class CommandGroupName extends StatelessWidget {
       ),
       child: Semantics(
         header: true,
+        // The title of a surface has the level 2.
+        headingLevel: 3,
         child: DirectedText(label, style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted)),
       ),
     );

@@ -1767,7 +1767,7 @@ void main() {
       final field = tester.semanticsOf(input);
       expect(field.flagsCollection.isTextField, isTrue);
       expect(field.label, 'Type a command or search');
-      expect(tester.semanticsOf(find.text('Pages').first).flagsCollection.isHeader, isTrue);
+      expect(tester.semanticsOf(find.text('Pages').first).headingLevel, 3);
       final option = tester.semanticsOf(row('Orders'));
       expect(option.label, contains('Orders'));
       expect(option.label, contains('3 new'));

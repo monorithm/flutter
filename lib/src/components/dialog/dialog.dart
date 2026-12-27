@@ -482,7 +482,8 @@ class _Text extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final style = textStyleOf(context, MonoTextSize.small, color: mono.color.fg2);
-    Widget node(Widget text, {bool header = false}) => Semantics(container: true, header: header, child: text);
+    Widget node(Widget text, {bool header = false}) =>
+        Semantics(container: true, header: header, headingLevel: header ? 2 : null, child: text);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

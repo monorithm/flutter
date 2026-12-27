@@ -408,6 +408,8 @@ class _CalendarState extends State<Calendar> with FocusRingState {
             child: Semantics(
               container: true,
               header: true,
+              // The title of a surface has the level 2.
+              headingLevel: 3,
               label: widget.texts.month(month),
               excludeSemantics: true,
               child: Text(
