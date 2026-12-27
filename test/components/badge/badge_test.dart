@@ -158,7 +158,7 @@ void main() {
     expect((shape().color, shape().shape), (color.accent, const StadiumBorder()));
     expect(label(tester, '3').text.style!.fontFeatures, [const FontFeature.tabularFigures()]);
     expect(label(tester, '3').text.style!.color, color.accentFg);
-    await tester.pumpMono(const MonoBadgeCount(24, max: 99, variant: MonoBadgeCountVariant.quiet));
+    await tester.pumpMono(const MonoBadgeCount(24, max: 99, variant: MonoBadgeCountVariant.quiet, decorative: true));
     expect(shape().color, color.selected);
     expect(label(tester, '24').text.style!.color, color.fg2);
   });
@@ -179,8 +179,10 @@ void main() {
     await tester.pumpMono(const MonoBadgeCount(1200));
     expect(find.text('\u20669+\u2069'), findsOneWidget);
     expect(tester.spoken(), ['1,200 new']);
-    await tester.pumpMono(const MonoBadgeCount(12, variant: MonoBadgeCountVariant.quiet));
-    expect(tester.spoken(), ['12']);
+    await tester.pumpMono(
+      const MonoBadgeCount(1200, variant: MonoBadgeCountVariant.quiet, semanticLabel: '1,200 products'),
+    );
+    expect(tester.spoken(), ['1,200 products']);
     await tester.pumpMono(const MonoBadgeCount(12, semanticLabel: '12 products'));
     expect(tester.spoken(), ['12 products']);
     await tester.pumpMono(const MonoBadgeCount(12, decorative: true));
@@ -205,10 +207,17 @@ void main() {
     'counts': (context) => const Row(
       children: [
         MonoBadgeCount(3),
-        MonoBadgeCount(1200, max: 999, variant: MonoBadgeCountVariant.quiet),
+        MonoBadgeCount(1200, max: 999, variant: MonoBadgeCountVariant.quiet, semanticLabel: '1,200 orders'),
       ],
     ),
   };
   sizeTests('badge', samples);
   contrastTests('badge', samples);
+
+  test('badge/count-name: a quiet count needs its meaning', () {
+    MonoBadgeCount quiet({bool decorative = false}) =>
+        MonoBadgeCount(24, variant: MonoBadgeCountVariant.quiet, decorative: decorative);
+    expect(quiet, throwsAssertionError);
+    expect(quiet(decorative: true).semanticLabel, isNull);
+  });
 }

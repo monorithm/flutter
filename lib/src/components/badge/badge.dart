@@ -100,7 +100,11 @@ class MonoBadgeCount extends StatelessWidget {
     this.variant = MonoBadgeCountVariant.accent,
     this.semanticLabel,
     this.decorative = false,
-  }) : assert(max > 0, 'A count has a maximum of 1 or more');
+  }) : assert(max > 0, 'A count has a maximum of 1 or more'),
+       assert(
+         variant != MonoBadgeCountVariant.quiet || semanticLabel != null || decorative,
+         'A quiet count needs a semanticLabel, for example "12 products", or decorative: true',
+       );
 
   /// The number.
   final int value;
@@ -111,7 +115,8 @@ class MonoBadgeCount extends StatelessWidget {
   /// New items, or a number that is not new.
   final MonoBadgeCountVariant variant;
 
-  /// The number with its meaning for a screen reader, for example "12 products". The default for new items is "12 new".
+  /// The number with its meaning for a screen reader, for example "12 products". The default for new items is "12 new". A quiet
+  /// count that is not [decorative] must have it, because a number with no meaning does not help.
   final String? semanticLabel;
 
   /// True: the name of the parent has the number, and a screen reader does not read the count.
