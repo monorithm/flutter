@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../base/directed_text.dart';
 import '../../base/text_style.dart';
 import '../../l10n/direction.dart';
 import '../../theme/mono_theme.dart';
@@ -100,11 +101,11 @@ class _LabelBox extends StatelessWidget {
                 weight: mono.fontWeight.strong,
               ),
             ),
-            Text(
+            signedText(
               [isolate(model.text(model.valueAt(at)!)), if (change != null) isolate(change)].join(separator),
               style: small,
             ),
-            if (total != null) Text('${isolate(model.texts.total)} ${isolate(model.text(total))}', style: small),
+            if (total != null) signedText('${isolate(model.texts.total)} ${isolate(model.text(total))}', style: small),
           ],
         ),
       ),

@@ -9,6 +9,7 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/components/chart/chart_painter.dart';
 import 'package:monorithm_ui/src/components/chart/chart_plot.dart';
 
+import '../../common/lost_signs.dart';
 import '../../common/mono_tester.dart';
 import 'chart_samples.dart';
 
@@ -23,6 +24,30 @@ final _select = moment(MonoMoment.select, 'chart');
 const _computer = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows});
 
 void main() {
+  testWidgets('chart/minus: in the summary, the sign is on the line of its amount', (tester) async {
+    for (var width = 240.0; width < 390; width += 5) {
+      await tester.pumpMono(
+        SingleChildScrollView(
+          child: SizedBox(
+            width: width,
+            child: const MonoChart(
+              title: 'Profit',
+              categoryLabel: 'Month',
+              categories: MonoChartCategories.names(['January', 'February', 'March']),
+              series: [
+                MonoChartSeries(label: 'Profit', values: [-300, 200, -20]),
+              ],
+              format: MonoChartFormat.money('USD'),
+            ),
+          ),
+        ),
+        settle: false,
+      );
+      expect(find.textContaining('lowest'), findsWidgets);
+      expect(lostSigns(tester), isEmpty, reason: '$width px');
+    }
+  });
+
   group('for a screen reader', () {
     testWidgets('chart/role: the chart is a group with its title and its summary', variant: _computer, (tester) async {
       await tester.pumpChart(

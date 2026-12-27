@@ -209,7 +209,7 @@ extension ChartTester on WidgetTester {
   /// The lines of the value label.
   List<String> get valueLabel => [
     for (final text in widgetList<Text>(find.descendant(of: labelFinder, matching: find.byType(Text))))
-      plain(text.data!),
+      plain(text.data ?? text.textSpan!.toPlainText()),
   ];
 
   /// The box of the value label.

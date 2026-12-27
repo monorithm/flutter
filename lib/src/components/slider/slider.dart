@@ -646,7 +646,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
           style: textStyleOf(context, MonoTextSize.small, weight: mono.fontWeight.strong, color: mono.color.fg2),
         ),
         end: dim(
-          Text(
+          signedText(
             // Each value keeps the sequence of its characters, and the start value is at the start side.
             [for (final value in values) isolate(_text(value))].join(' \u2013 '),
             style: textStyleOf(
@@ -871,15 +871,9 @@ class _Limits extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final style = textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted, tabular: true);
-    final layout = Directionality.of(context);
     Widget text(String text, TextAlign align) => Expanded(
-      child: Text(
-        text,
-        style: style,
-        // A text with no letter, for example 100 %, keeps its sequence.
-        textDirection: directionOf(text, TextDirection.ltr),
-        textAlign: sideOf(align, layout),
-      ),
+      // A text with no letter, for example 100 %, keeps its sequence.
+      child: DirectedText(text, style: style, align: align),
     );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

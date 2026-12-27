@@ -380,13 +380,8 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
         constraints: BoxConstraints(minWidth: math.max(StepperGeometry(mono).valueMinWidth, _widest(context, style))),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
-          child: Text(
-            text,
-            style: style,
-            textAlign: TextAlign.center,
-            // A number with no letter goes from left to right in each layout.
-            textDirection: directionOf(text, TextDirection.ltr),
-          ),
+          // A number with no letter goes from left to right in each layout.
+          child: DirectedText(text, style: style, align: TextAlign.center),
         ),
       ),
     );
