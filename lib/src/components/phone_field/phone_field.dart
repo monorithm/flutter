@@ -7,6 +7,7 @@ import '../../base/anchored_surface.dart';
 import '../../base/field_surface.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
+import '../../base/press_keys.dart';
 import '../../base/pressable.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
@@ -559,7 +560,7 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
     final key = event.logicalKey;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+    if (pressKeysInText.contains(key)) {
       if (event is KeyDownEvent) _enter();
       return KeyEventResult.handled;
     }

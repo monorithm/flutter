@@ -12,6 +12,7 @@ import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
 import 'last_input.dart';
 import 'name_tip.dart';
+import 'press_keys.dart';
 import 'touch_target.dart';
 import 'trigger_scope.dart';
 
@@ -327,14 +328,6 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
     _setDown(false);
   }
 
-  static final Set<LogicalKeyboardKey> _pressKeys = {
-    LogicalKeyboardKey.enter,
-    LogicalKeyboardKey.numpadEnter,
-    LogicalKeyboardKey.space,
-    LogicalKeyboardKey.select,
-    LogicalKeyboardKey.gameButtonA,
-  };
-
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final above = widget.onKeyEvent?.call(node, event) ?? KeyEventResult.ignored;
     if (above != KeyEventResult.ignored) return above;
@@ -343,7 +336,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
     final trigger = _trigger?.onKey?.call(event, _press) ?? KeyEventResult.ignored;
     if (trigger != KeyEventResult.ignored) return trigger;
     // A link operates only with Enter, and Space scrolls the page.
-    if (!_pressKeys.contains(event.logicalKey) ||
+    if (!pressKeys.contains(event.logicalKey) ||
         (widget.role == PressRole.link && event.logicalKey == LogicalKeyboardKey.space)) {
       return KeyEventResult.ignored;
     }

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/announcer.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
+import '../../base/press_keys.dart';
 import '../../base/pressable.dart';
 import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
@@ -177,14 +178,10 @@ class _CalendarState extends State<Calendar> with FocusRingState {
       _move(to);
       return KeyEventResult.handled;
     }
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter || LogicalKeyboardKey.space:
-        // A key that the user holds down selects one time.
-        if (event is KeyDownEvent) _select(day);
-        return KeyEventResult.handled;
-      case _:
-        return KeyEventResult.ignored;
-    }
+    if (!pressKeys.contains(event.logicalKey)) return KeyEventResult.ignored;
+    // A key that the user holds down selects one time.
+    if (event is KeyDownEvent) _select(day);
+    return KeyEventResult.handled;
   }
 
   void _onSwipeEnd() {

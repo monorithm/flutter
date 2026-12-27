@@ -202,6 +202,16 @@ void main() {
     expect(moments, hasLength(2));
   });
 
+  testWidgets('a directional pad and a game controller press as Enter does', (tester) async {
+    await tester.pumpMono(control());
+    await tester.tab();
+    for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+    }
+    expect(presses, 2);
+  });
+
   testWidgets('a link does not operate with Space', (tester) async {
     await tester.pumpMono(control(role: PressRole.link));
     await tester.tab();

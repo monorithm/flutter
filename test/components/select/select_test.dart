@@ -504,6 +504,21 @@ void main() {
       expect((changes.toString(), _list.evaluate().length), ('[games, home]', 0));
     });
 
+    testWidgets('select/list-keys: a directional pad and a game controller also open and select', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_select(onChanged: changes.add), around: _desktop);
+      await tester.tab();
+      for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(_list, findsNothing);
+      }
+      expect(changes, hasLength(2));
+    });
+
     testWidgets('select/list-keys: a key that the user holds after the open selects nothing', (tester) async {
       final changes = <String?>[];
       await tester.pumpMono(_select(onChanged: changes.add), around: _desktop);

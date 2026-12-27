@@ -1122,6 +1122,30 @@ void main() {
       expect([form.submits, focused(tester)], [2, true]);
     });
 
+    testWidgets('combobox/enter: a directional pad and a game controller select, and do not send the form', (
+      tester,
+    ) async {
+      for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
+        final form = TestForm();
+        final changes = <String?>[];
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          FormScope(
+            registry: form,
+            child: _combobox(onChanged: changes.add, name: 'category'),
+          ),
+          around: _desktop,
+        );
+        await tester.tab();
+        await press(tester, down);
+        await press(tester, down);
+        await press(tester, key);
+        expect([changes.length, text(tester), _rows], [1, 'Backpacks', findsNothing], reason: '$key');
+        await press(tester, key);
+        expect(form.submits, 0, reason: 'only Enter sends the form');
+      }
+    });
+
     testWidgets('combobox/escape: it closes, then it removes the value, then it goes to the container', (tester) async {
       final key = GlobalKey<NavigatorState>();
       final changes = <String?>[];

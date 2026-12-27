@@ -7,6 +7,7 @@ import '../../base/in_view.dart';
 import '../../base/last_input.dart';
 import '../../base/list_navigator.dart';
 import '../../base/option_row.dart';
+import '../../base/press_keys.dart';
 import '../../base/spoken.dart';
 import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
@@ -129,19 +130,11 @@ class _SelectListState extends State<SelectList> {
     _isPointing = false;
   }
 
-  static final Set<LogicalKeyboardKey> _chooses = {
-    LogicalKeyboardKey.enter,
-    LogicalKeyboardKey.numpadEnter,
-    LogicalKeyboardKey.space,
-    LogicalKeyboardKey.select,
-    LogicalKeyboardKey.gameButtonA,
-  };
-
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final isTab = event.logicalKey == LogicalKeyboardKey.tab;
     if (event is KeyDownEvent && !_byKey && !isTab) setState(() => _byKey = true);
     if (widget.list.onKey(event, typeahead: true) == KeyEventResult.handled) return KeyEventResult.handled;
-    if (_chooses.contains(event.logicalKey)) {
+    if (pressKeys.contains(event.logicalKey)) {
       final active = widget.list.active;
       if (event is KeyDownEvent && active != null) widget.onChosen(active);
       return KeyEventResult.handled;
