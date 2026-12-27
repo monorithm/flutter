@@ -229,6 +229,36 @@ void main() {
       expect([textIn(tester, 'City'), textIn(tester, 'Full name')], ['Berlin', 'Alex Kim']);
     });
 
+    testWidgets('address-field/keep: the instructions go to the next country, and stay for one with no instructions', (
+      tester,
+    ) async {
+      final app = GlobalKey<AddressAppState>();
+      const kept = {'name': 'Sam Rivera', 'phone': '+4930123456', 'instructions': 'Call on arrival'};
+      const kenya = MonoAddressFieldFormat(
+        country: 'KE',
+        parts: [
+          MonoAddressFieldPart(part: 'name', label: 'Name'),
+          MonoAddressFieldPart(part: 'phone', label: 'Phone'),
+          MonoAddressFieldPart(part: 'instructions', label: 'Notes', optional: true),
+        ],
+        lines: [],
+      );
+      await tester.pumpMono(
+        AddressApp(
+          key: app,
+          start: const MonoAddressFieldValue(country: 'GH', values: kept),
+          formats: [ghana, kenya, egypt],
+        ),
+        around: tall,
+      );
+      await tester.select('Country or region', 'Kenya');
+      expect(app.currentState!.value, const MonoAddressFieldValue(country: 'KE', values: kept));
+      expect(textIn(tester, 'Notes'), 'Call on arrival');
+      await tester.select('Country or region', 'Egypt');
+      await tester.select('Country or region', 'Ghana');
+      expect(app.currentState!.value, const MonoAddressFieldValue(country: 'GH', values: kept));
+    });
+
     testWidgets('address-field/keep: a different address of the app gets no value of the old one', (tester) async {
       final app = GlobalKey<AddressAppState>();
       await tester.pumpMono(
