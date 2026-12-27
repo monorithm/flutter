@@ -443,7 +443,7 @@ class EditorTextState extends State<EditorText>
     final keyboard = HardwareKeyboard.instance;
     final isCommand = keyboard.isControlPressed || keyboard.isMetaPressed;
     // The input method uses the plain keys while it composes a word. A phone can compose each word, thus a shortcut operates.
-    if (isComposing && !isCommand) return KeyEventResult.ignored;
+    if (isComposing && !isCommand) return WrittenText.pass(event);
     final isPlain = !isCommand && !keyboard.isAltPressed;
     if (event.logicalKey == LogicalKeyboardKey.escape && isPlain) {
       if (_touch.hideMenu()) return KeyEventResult.handled;

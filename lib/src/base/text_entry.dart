@@ -13,6 +13,7 @@ import 'directed_text.dart';
 import 'finger_menu.dart';
 import 'text_selection.dart';
 import 'text_style.dart';
+import 'written_text.dart';
 
 /// A text that the user edits, with no frame and no semantics of a field: the caret, the selection, the handles, the menu,
 /// and the keyboard. Each field with a text uses it in its `FieldBox`.
@@ -274,7 +275,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.controller, widget.focusNode]),
         builder: (context, _) {
-          final text = widget.controller.text;
+          final TextEditingValue(:text, composing: TextRange(isValid: isComposing)) = widget.controller.value;
           // An empty text has no sequence. A text with only digits goes from left to right.
           final direction = widget.textDirection ?? (text.isEmpty ? layout : directionOf(text));
           final isStart = widget.textAlign == TextAlign.start;
@@ -366,7 +367,21 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
                 child: Transform.translate(
                   // EditableText keeps a space for the caret at the right edge, also when the text starts there.
                   offset: Offset(isStart && layout == TextDirection.rtl ? TextEntry.caretSpace : 0, 0),
-                  child: Actions(actions: widget.copyText == null ? const {} : _copyActions, child: editable),
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    includeSemantics: false,
+                    onKeyEvent: (_, event) => WrittenText.pass(event),
+                    child: Actions(
+                      actions: {
+                        if (widget.copyText != null) ..._copyActions,
+                        // On macOS, the input method can also send the action of Escape.
+                        if (isComposing && defaultTargetPlatform != TargetPlatform.android)
+                          DismissIntent: DoNothingAction(),
+                      },
+                      child: editable,
+                    ),
+                  ),
                 ),
               ),
             ],

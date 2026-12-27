@@ -74,6 +74,29 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
     }, variant: _phones);
 
+    testWidgets('an Escape during a composition is for the input method, and not for a dialog around the editor', (
+      tester,
+    ) async {
+      final keys = <LogicalKeyboardKey>[];
+      await tester.pumpMono(
+        Focus(
+          canRequestFocus: false,
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent) keys.add(event.logicalKey);
+            return KeyEventResult.ignored;
+          },
+          child: const MonoRichTextEditor(label: 'Text', initialValue: 'one'),
+        ),
+        around: _tablet,
+      );
+      tester.editor.focusText();
+      await tester.pumpAndSettle();
+      await tester.send(3, 3, 'x', composing: const TextRange(start: 0, end: 4));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+      expect(keys, [LogicalKeyboardKey.f5]);
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.linux}));
+
     testWidgets('undo during a composition gives the text of before', (tester) async {
       await open(tester, 'one');
       await tester.send(3, 3, 'x', composing: const TextRange(start: 0, end: 4));

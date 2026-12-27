@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
+import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/text_field/save_state.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
@@ -501,6 +504,43 @@ void main() {
       expect(submitted, ['password', 'search']);
       expect(form.submits, 2);
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.macOS}));
+
+    testWidgets(
+      'text-field/composition: Escape is for the input method, and it does not close the sheet around the field',
+      (tester) async {
+        await tester.pumpMono(
+          Builder(
+            builder: (context) => MonoButton(
+              onPressed: () => showMonoSheet<void>(
+                context: context,
+                title: 'Address',
+                builder: (_) => const MonoTextField(label: 'Name'),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        await tester.tap(input);
+        await tester.pump();
+        compose(tester, '\u306b\u307b', const TextRange(start: 0, end: 2));
+        await tester.pump();
+        // On Android, a keyboard composes each word, also a Latin one.
+        final isForMethod = defaultTargetPlatform != TargetPlatform.android;
+        expect(await KeyEventSimulator.simulateKeyDownEvent(LogicalKeyboardKey.escape), !isForMethod);
+        await KeyEventSimulator.simulateKeyUpEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(input, isForMethod ? findsOneWidget : findsNothing);
+        if (!isForMethod) return;
+        compose(tester, '\u65e5\u672c', TextRange.empty);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(input, findsNothing);
+      },
+      variant: TargetPlatformVariant.all(),
+    );
 
     testWidgets('text-field/composition: no check and no send, and Enter confirms the text', (tester) async {
       final checked = <String>[];
