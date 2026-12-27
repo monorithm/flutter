@@ -22,6 +22,8 @@ import UIKit
 /// Plays the short sounds of the package. See lib/media/gallery_sounds.dart.
 final class GallerySounds {
   private let channel: FlutterMethodChannel
+  /// The start of the audio session can take some time, thus no call of the player is on the main thread.
+  private let queue = DispatchQueue(label: "monorithm_gallery.sounds", qos: .userInteractive)
   private var players: [String: AVAudioPlayer] = [:]
   /// The number of the last start of each sound.
   private var starts: [String: Int] = [:]
@@ -29,11 +31,14 @@ final class GallerySounds {
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "monorithm_gallery/sounds", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
-      do {
-        try self?.handle(call)
-        result(nil)
-      } catch {
-        result(FlutterError(code: "sound", message: error.localizedDescription, details: nil))
+      self?.queue.async {
+        var answer: FlutterError?
+        do {
+          try self?.handle(call)
+        } catch {
+          answer = FlutterError(code: "sound", message: error.localizedDescription, details: nil)
+        }
+        DispatchQueue.main.async { result(answer) }
       }
     }
   }
@@ -61,7 +66,7 @@ final class GallerySounds {
       guard let player = players[name], starts[name] == start else { return }
       let fade = Double(values["fade"] as? Int ?? 0) / 1000
       player.setVolume(0, fadeDuration: fade)
-      DispatchQueue.main.asyncAfter(deadline: .now() + fade) { [weak self] in
+      queue.asyncAfter(deadline: .now() + fade) { [weak self] in
         guard self?.starts[name] == start else { return }
         player.stop()
         // The next start has no delay.
