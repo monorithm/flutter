@@ -29,7 +29,9 @@ class _RenderTriggerNode extends RenderBox {
   final RenderObject trigger;
   SemanticsNode? _parent;
   int? _nextFrame;
-  bool _wasHidden = false;
+
+  /// The part of the page that had the surface in the last frame. Only a debug build knows it.
+  SemanticsNode? _last;
 
   /// The page can hide the trigger, or show it again, in each frame.
   void _watch() => _nextFrame = SchedulerBinding.instance.scheduleFrameCallback((_) {
@@ -64,18 +66,22 @@ class _RenderTriggerNode extends RenderBox {
   /// This comes after the layout, thus the answer is that of this frame. Two parents of one surface are an error in Flutter.
   @override
   void assembleSemanticsNode(SemanticsNode node, SemanticsConfiguration config, Iterable<SemanticsNode> children) {
-    var takesSurface = _isHidden;
-    // A row of a list can have the surface in its own node. Flutter then reads the new parent before the row, and only a debug
-    // build examines this. It gets the new parent in the next frame. With no such wait in the app, the cursor of a screen reader
-    // stays in the surface.
+    final isHidden = _isHidden;
+    var takesSurface = isHidden;
+    // A row of a list can have the surface in its own node, and it keeps this node. Flutter then reads the new parent before the
+    // row, and only a debug build examines this. It gets the new parent in the next frame. With no such wait in the app, the
+    // cursor of a screen reader stays in the surface.
     assert(() {
-      final wasHidden = _wasHidden;
-      _wasHidden = takesSurface;
-      if (!takesSurface || wasHidden) return true;
-      takesSurface = false;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (attached) markNeedsSemanticsUpdate();
-      });
+      if (takesSurface && (_last?.attached ?? false)) {
+        takesSurface = false;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (attached) markNeedsSemanticsUpdate();
+        });
+      }
+      _last = null;
+      for (RenderObject? part = trigger; part != null && _last == null && !isHidden; part = part.parent) {
+        if (part.debugSemantics case final node? when node.traversalParentIdentifier == portal) _last = node;
+      }
       return true;
     }());
     super.assembleSemanticsNode(node, config, [
