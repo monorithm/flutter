@@ -234,6 +234,23 @@ void main() {
       expect(await sent(_tlh, system: const []), 'tlh-US');
     });
 
+    testWidgets('locale-picker/system: a picker with no value goes into a form with the choices of the device', (
+      tester,
+    ) async {
+      final form = MonoFormController();
+      addTearDown(form.dispose);
+      final device = tester.platformDispatcher..localesTestValue = const [Locale('de', 'DE')];
+      addTearDown(device.clearLocalesTestValue);
+      await tester.pumpMono(
+        MonoForm(controller: form, onSubmit: (_) => null, children: [_picker(systemLocales: null)]),
+      );
+      expect(form.values, {'locale': 'de-DE'});
+      // The user changes the languages of the device while the page is open. This is not a change in the form.
+      device.localesTestValue = const [Locale('fr', 'GH'), Locale('de', 'DE')];
+      await tester.pumpAndSettle();
+      expect((form.values['locale'], form.isChanged), ('fr-GH', false));
+    });
+
     testWidgets('locale-picker/system: the first language and the first region of the device that the app has', (
       tester,
     ) async {

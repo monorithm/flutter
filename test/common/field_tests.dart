@@ -320,6 +320,26 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
     expect(form.fields, isEmpty);
   });
 
+  testWidgets('$id field: a field with no value goes into a form, and its value there is correct from the start', (
+    tester,
+  ) async {
+    final form = TestForm();
+    await tester.pumpMono(
+      FormScope(
+        registry: form,
+        child: KeyedSubtree(
+          key: key,
+          child: field.build(const FieldProps(name: 'field')),
+        ),
+      ),
+      around: field.around,
+    );
+    expect(form.fields, isNotEmpty);
+    for (final entry in form.fields) {
+      expect(form.entryValues[entry], entry.formValue);
+    }
+  });
+
   if (_noForm.contains(id)) return;
   testWidgets('$id field: the focus goes into the field with the node of the app, and each change comes one time', (
     tester,
@@ -473,8 +493,14 @@ final class TestForm extends FormRegistry {
     }
   }
 
+  /// The value of each field at its entry. The real form also reads it at once.
+  final Map<FormEntry, Object?> entryValues = {};
+
   @override
-  void add(FormEntry field) => fields.add(field);
+  void add(FormEntry field) {
+    fields.add(field);
+    entryValues[field] = field.formValue;
+  }
 
   @override
   void remove(FormEntry field) => fields.remove(field);
