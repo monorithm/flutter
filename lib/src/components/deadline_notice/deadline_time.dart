@@ -17,9 +17,9 @@ enum MonoDeadlineNoticeTone {
 
 /// The time zone of a limit, when it is not the time zone of the user.
 @immutable
-final class MonoDeadlineZone {
+final class MonoDeadlineNoticeZone {
   /// Makes a time zone from its short name and its difference to UTC at the end of the time.
-  const MonoDeadlineZone(this.name, {required this.offset});
+  const MonoDeadlineNoticeZone(this.name, {required this.offset});
 
   /// The short name that the notice shows after the time, for example "GMT+9".
   final String name;
@@ -28,7 +28,7 @@ final class MonoDeadlineZone {
   final Duration offset;
 
   @override
-  bool operator ==(Object other) => other is MonoDeadlineZone && other.name == name && other.offset == offset;
+  bool operator ==(Object other) => other is MonoDeadlineNoticeZone && other.name == name && other.offset == offset;
 
   @override
   int get hashCode => Object.hash(name, offset);
@@ -68,7 +68,7 @@ String deadlineText(
   required DateTime now,
   required MonoFormats formats,
   required bool showTime,
-  MonoDeadlineZone? zone,
+  MonoDeadlineNoticeZone? zone,
 }) {
   DateTime there(DateTime time) => zone == null ? time.toLocal() : time.toUtc().add(zone.offset);
   final end = there(deadline);

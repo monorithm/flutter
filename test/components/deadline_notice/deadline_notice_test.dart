@@ -63,7 +63,7 @@ void main() {
     Key? key,
     String? reference = 'Order 10421',
     bool showTime = true,
-    MonoDeadlineZone? zone,
+    MonoDeadlineNoticeZone? zone,
     ValueChanged<MonoDeadlineNoticeTone>? onToneChanged,
     VoidCallback? onPressed,
     bool hasAction = true,
@@ -391,14 +391,16 @@ void main() {
 
   testWidgets('deadline-notice/time-zone: the time of the limit, with the name of its time zone', (tester) async {
     final deadline = DateTime.utc(2026, 11, 2, 9);
-    Widget zoned(MonoDeadlineZone? zone) =>
+    Widget zoned(MonoDeadlineNoticeZone? zone) =>
         MonoDeadlineNotice(key: UniqueKey(), deadline: deadline, title: (date) => date, timeZone: zone);
     final here = deadline.toLocal();
-    await tester.pumpMono(zoned(MonoDeadlineZone('GMT+X', offset: here.timeZoneOffset + const Duration(hours: 3))));
+    await tester.pumpMono(
+      zoned(MonoDeadlineNoticeZone('GMT+X', offset: here.timeZoneOffset + const Duration(hours: 3))),
+    );
     final there = DateTime(here.year, here.month, here.day, here.hour + 3, here.minute);
     const formats = MonoIntlFormats(Locale('en', 'US'));
     expect(find.text('${formats.dayMonth(there)}, ${formats.time(there)} GMT+X'), findsOne);
-    await tester.pumpMono(zoned(MonoDeadlineZone('Here', offset: here.timeZoneOffset)));
+    await tester.pumpMono(zoned(MonoDeadlineNoticeZone('Here', offset: here.timeZoneOffset)));
     expect(find.textContaining('Here'), findsNothing);
     await tester.pumpMono(zoned(null));
     expect(find.text('${formats.dayMonth(here)}, ${formats.time(here)}'), findsOne);

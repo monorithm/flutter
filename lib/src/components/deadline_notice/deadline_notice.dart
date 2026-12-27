@@ -21,7 +21,7 @@ import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
 import 'deadline_time.dart';
 
-export 'deadline_time.dart' show MonoDeadlineNoticeTone, MonoDeadlineZone;
+export 'deadline_time.dart' show MonoDeadlineNoticeTone, MonoDeadlineNoticeZone;
 
 /// The action that has the time limit of a [MonoDeadlineNotice].
 @immutable
@@ -89,7 +89,7 @@ class MonoDeadlineNotice extends StatefulWidget {
   final bool showTime;
 
   /// The time zone of the limit. Its name shows when its time is not the time of the user. Null is the time zone of the user.
-  final MonoDeadlineZone? timeZone;
+  final MonoDeadlineNoticeZone? timeZone;
 
   /// The current time. The notice uses it for the state, for the press of the action, and for the year of the date. The default
   /// is the clock of the device.

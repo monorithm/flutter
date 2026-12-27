@@ -54,7 +54,7 @@ class _PageState extends State<_Page> {
           MonoDeadlineNotice(
             deadline: _start.add(const Duration(days: 3)),
             title: (date) => 'Pay before $date',
-            timeZone: const MonoDeadlineZone('GMT+9', offset: Duration(hours: 9)),
+            timeZone: const MonoDeadlineNoticeZone('GMT+9', offset: Duration(hours: 9)),
           ),
         ],
       ),
