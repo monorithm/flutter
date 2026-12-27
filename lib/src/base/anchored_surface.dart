@@ -19,7 +19,6 @@ import 'bar_text.dart';
 import 'dismiss.dart';
 import 'field_value.dart';
 import 'kept_focus.dart';
-import 'last_input.dart';
 import 'motion.dart';
 import 'name_tip.dart';
 import 'tab_order.dart';
@@ -295,8 +294,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
     final focused = FocusManager.instance.primaryFocus;
     final page = _scope.enclosingScope;
     // A page that removes the trigger at a change of the window has a new layout. It then has no control near the trigger.
-    final byKey = LastInput.isKey && _windowSize == _openSize;
-    if (LastInput.isKey) ignoreHeldKeys();
+    final toControl = goesByControls && _windowSize == _openSize;
+    ignoreHeldKeys();
     // Else Flutter gives the focus to the control that had it before, for example to a text field.
     _scope.unfocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -305,7 +304,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
         // The app can give the focus to a different control.
         if (page == null || !page.hasPrimaryFocus) return;
         // A global key can move the trigger to a different place.
-        mounted ? focused?.requestFocus() : _focusNear(byKey: byKey);
+        mounted ? focused?.requestFocus() : _focusNear(toControl: toControl);
       });
     });
   }
@@ -423,15 +422,15 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
   void _giveFocusBack() {
     final node = widget.returnFocusNode ?? _opener;
     if (node != null && isFocusable(node)) return node.requestFocus();
-    _focusNear(byKey: LastInput.isKey);
+    _focusNear(toControl: goesByControls);
   }
 
   Size? get _windowSize => context.getInheritedWidgetOfExactType<MediaQuery>()?.data.size;
 
-  /// Gives the focus to a place near the trigger, because the trigger cannot have it: after a key to the next control of the page,
-  /// else to the previous one, and after a press to the part of the page around the trigger.
-  void _focusNear({required bool byKey}) {
-    final next = byKey
+  /// Gives the focus to a place near the trigger, because the trigger cannot have it: to the next control of the page, else to the
+  /// previous one, and after a press to the part of the page around the trigger.
+  void _focusNear({required bool toControl}) {
+    final next = toControl
         ? nearestNode(_order, _trigger, (node) => isFocusable(node) && !node.ancestors.contains(_scope))
         : null;
     if (next != null) return showFocused(next);

@@ -6,11 +6,19 @@ import 'last_input.dart';
 import 'roving.dart';
 import 'tab_order.dart';
 
+/// True when the user goes from control to control, with a keyboard or with a screen reader. The focus then goes to a different
+/// control when its control goes away.
+///
+/// It is false after a press with a pointer. The focus then goes to a part of the page, because the user did not select the
+/// different control: the next Space scrolls the page, and it does not press this control.
+bool get goesByControls =>
+    LastInput.isKey || WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
+
 /// Moves the focus away from [leaving] before it goes out of the tree. Call it before the removal, for example in the action
 /// that removes a chip.
 ///
-/// - After a key, the focus goes to the nearest item of the same `RovingGroup`, else to the next control of the page, else to
-///   the previous one. The page scrolls until this control shows.
+/// - With a keyboard or a screen reader, the focus goes to the nearest item of the same `RovingGroup`, else to the next control
+///   of the page, else to the previous one. The page scrolls until this control shows.
 /// - After a press, and with no such control, it goes to the nearest [FocusHome]. It never goes to a text field, because this
 ///   opens the keyboard of a phone.
 ///
@@ -20,7 +28,7 @@ void keepFocusNear(BuildContext leaving) {
   final area = leaving.findRenderObject();
   final box = focused?.context?.findRenderObject();
   if (focused == null || area == null || box == null || !isInside(area, box)) return;
-  if (LastInput.isKey) {
+  if (goesByControls) {
     if (focusNearestItem(leaving)) return;
     final scope = focused.nearestScope;
     // The control with the focus is in the list also when it is not a Tab stop, because its place is the start.

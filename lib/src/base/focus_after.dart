@@ -4,13 +4,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'kept_focus.dart';
-import 'last_input.dart';
 
 /// Gives the focus to a different control when [child] goes away with the focus. The app removes [child] when it wants, and
 /// does nothing more.
 ///
-/// - After a key, the focus goes to the next control of the page that [accepts] permits, else to the previous one. A key that
-///   the user still holds down does nothing to this control.
+/// - With a keyboard or a screen reader, the focus goes to the next control of the page that [accepts] permits, else to the
+///   previous one. A key that the user still holds down does nothing to this control.
 /// - After a press, and with no such control, it goes to the nearest [FocusHome] that is still there. It never goes to a text
 ///   field, because this opens the keyboard of a phone.
 /// - When the app or an `autofocus` gives the focus to a different place, this place keeps it.
@@ -24,7 +23,7 @@ class FocusAfter extends StatefulWidget {
   /// Watches [child].
   const FocusAfter({super.key, this.accepts, this.home, required this.child});
 
-  /// The controls that can get the focus after a key. Null permits each control of the page.
+  /// The controls that can get the focus. Null permits each control of the page.
   final bool Function(FocusNode node)? accepts;
 
   /// The place that gets the focus in place of a [FocusHome], for example the rows of a table for a control of its toolbar.
@@ -108,21 +107,21 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
   void _leave(FocusNode focused) {
     final scope = focused.nearestScope;
     if (scope == null) return;
-    final byKey = LastInput.isKey;
+    final toControl = goesByControls;
     final isCovered = !focused.hasPrimaryFocus;
-    if (byKey && !isCovered) ignoreHeldKeys();
+    if (toControl && !isCovered) ignoreHeldKeys();
     _leaving = focused;
     // Else Flutter gives the focus to the control that had it before, for example to a text field.
     focused.unfocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _leaving = null;
       // The manager of the focus gives the focus to an `autofocus` in a microtask, thus this one comes after it.
-      scheduleMicrotask(() => _give(focused, scope, byKey: byKey, isCovered: isCovered));
+      scheduleMicrotask(() => _give(focused, scope, toControl: toControl, isCovered: isCovered));
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _give(FocusNode focused, FocusScopeNode scope, {required bool byKey, required bool isCovered}) {
+  void _give(FocusNode focused, FocusScopeNode scope, {required bool toControl, required bool isCovered}) {
     // Below an open page, the scope has the control that had the focus before.
     // The scope can still have the control that lost the focus.
     if (!_isThere(scope) || (isCovered ? scope.hasFocus : (scope.focusedChild ?? focused) != focused)) return;
@@ -131,7 +130,7 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
     final stays = mounted || _isThere(focused);
     final next = stays
         ? focused
-        : byKey
+        : toControl
         ? _next(focused)
         : null;
     if (next != null && !stays && !isCovered && _places.every((place) => place.shows)) {

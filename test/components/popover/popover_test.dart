@@ -400,61 +400,80 @@ void main() {
       }
     });
 
-    for (final byKey in [true, false]) {
-      testWidgets('popover/close-action: an action removes the full row and does not close: '
-          '${byKey ? 'after a key, the nearest control' : 'after a press, the part around it'} gets the focus', (
-        tester,
-      ) async {
-        final rows = ['One', 'Two', 'Three'];
-        final typed = FocusNode();
-        addTearDown(typed.dispose);
-        await tester.pumpMono(
-          FocusHome(
-            label: 'Lists',
-            child: StatefulBuilder(
-              builder: (context, setState) => Column(
-                children: [
-                  MonoTextField(label: 'Search', focusNode: typed),
-                  for (final row in rows)
-                    MonoPopover(
-                      key: ValueKey(row),
-                      title: 'Task',
-                      contentBuilder: (context, close) =>
-                          MonoButton(onPressed: () => setState(() => rows.remove(row)), child: const Text('Remove')),
-                      builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text(row)),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          around: _tablet,
-        );
-        typed.requestFocus();
-        await tester.pump();
-        for (final (row, next) in [('Two', 'Three'), ('Three', 'One')]) {
-          if (byKey) {
-            while (focused() != row) {
-              await tester.tab();
+    for (final container in MonoOverlayContainer.values) {
+      for (final closes in [true, false]) {
+        for (final way in ['a key', 'a press', 'a screen reader']) {
+          testWidgets('popover/close-action: after $way, an action removes the row${closes ? ' and closes' : ''}: '
+              '${way == 'a press' ? 'the part around it' : 'the nearest control'} gets the focus (${container.name})', (
+            tester,
+          ) async {
+            if (way == 'a screen reader') {
+              tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+                accessibleNavigation: true,
+              );
+              addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
             }
-            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-            await tester.pumpAndSettle();
-            expect(focused(), 'Remove');
-            // The user holds the key.
-            await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
-            await tester.pumpAndSettle();
-            await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
-            await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
-          } else {
-            await tester.tap(find.text(row));
-            await tester.pumpAndSettle();
-            await tester.tap(find.text('Remove'));
-          }
-          await tester.pumpAndSettle();
-          expect(find.text(row), findsNothing);
-          expect(find.text('Remove'), findsNothing);
-          expect(byKey ? focused() : FocusManager.instance.primaryFocus!.debugLabel, byKey ? next : 'focus home');
+            final rows = ['One', 'Two', 'Three'];
+            final typed = FocusNode();
+            addTearDown(typed.dispose);
+            await tester.pumpMono(
+              FocusHome(
+                label: 'Lists',
+                child: StatefulBuilder(
+                  builder: (context, setState) => Column(
+                    children: [
+                      MonoTextField(label: 'Search', focusNode: typed),
+                      for (final row in rows)
+                        MonoPopover(
+                          key: ValueKey(row),
+                          title: 'Task',
+                          container: container,
+                          contentBuilder: (context, close) => MonoButton(
+                            onPressed: () {
+                              setState(() => rows.remove(row));
+                              if (closes) close();
+                            },
+                            child: const Text('Remove'),
+                          ),
+                          builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text(row)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              around: _tablet,
+            );
+            typed.requestFocus();
+            await tester.pump();
+            for (final (row, next) in [('Two', 'Three'), ('Three', 'One')]) {
+              for (final name in [row, 'Remove']) {
+                switch (way) {
+                  case 'a key':
+                    while (focused() != name) {
+                      await tester.tab();
+                    }
+                    // The user holds the key.
+                    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+                    await tester.pumpAndSettle();
+                    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+                    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+                  case 'a press':
+                    await tester.tap(find.text(name));
+                  default:
+                    tester.semantics.tap(find.semantics.byLabel(name));
+                }
+                await tester.pumpAndSettle();
+              }
+              expect(find.text(row), findsNothing);
+              expect(find.text('Remove'), findsNothing);
+              expect(
+                focused() ?? FocusManager.instance.primaryFocus!.debugLabel,
+                way == 'a press' ? 'focus home' : next,
+              );
+            }
+          });
         }
-      });
+      }
     }
 
     testWidgets('popover/close-action: the app gives the focus to a control of its own when the row goes away', (

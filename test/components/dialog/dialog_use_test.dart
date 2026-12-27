@@ -50,7 +50,7 @@ String _focus() {
     if (element.widget is EditableText) name = 'field';
     return name == null;
   });
-  return name ?? 'other: $node';
+  return name ?? node.debugLabel ?? 'other: $node';
 }
 
 /// Presses a control with a finger, or gives it the focus and presses Enter.
@@ -195,7 +195,8 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pumpAndSettle();
           expect(_find('Two'), findsNothing);
-          expect(_focus(), 'Three');
+          // After a press, the user did not select a different row. The next Space must not press it.
+          expect(_focus(), byKey ? 'Three' : 'focus home');
         });
       }
 
@@ -224,7 +225,7 @@ void main() {
         await tester.pumpAndSettle();
         await _press(tester, 'Delete file', byKey: byKey);
         await tester.pumpAndSettle();
-        expect(_focus(), 'Before');
+        expect(_focus(), byKey ? 'Before' : 'focus home');
       });
     }
 

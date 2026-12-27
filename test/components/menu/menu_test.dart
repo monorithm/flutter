@@ -14,6 +14,7 @@ import 'package:monorithm_ui/src/components/avatar/avatar.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_route.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/chip/chip.dart';
+import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/menu/menu.dart';
 import 'package:monorithm_ui/src/components/menu/menu_list.dart';
@@ -601,6 +602,55 @@ void main() {
         expect(focus.context!.findAncestorWidgetOfExactType<MonoButton>() != null, byKey);
       }
     });
+
+    for (final container in MonoOverlayContainer.values) {
+      testWidgets(
+        'menu/confirm: after a press, a dialog removes the row of the menu, and Space presses no other control '
+        '(${container.name})',
+        (tester) async {
+          final rows = ['One', 'Two', 'Three'];
+          await tester.pumpMono(
+            StatefulBuilder(
+              builder: (context, setState) => Column(
+                children: [
+                  for (final row in rows)
+                    MonoMenu(
+                      key: ValueKey(row),
+                      label: row,
+                      container: container,
+                      items: [
+                        MonoMenuItem(
+                          label: 'Remove',
+                          onSelected: () async {
+                            final isSure = await showMonoDialog(
+                              context: context,
+                              title: 'Remove the item?',
+                              description: 'You cannot undo it.',
+                              confirmLabel: 'Yes',
+                              cancelLabel: 'No',
+                            );
+                            if (isSure) setState(() => rows.remove(row));
+                          },
+                        ),
+                      ],
+                      builder: (context, menu) => MonoButton(onPressed: menu.toggle, child: Text(row)),
+                    ),
+                ],
+              ),
+            ),
+            around: _tablet,
+          );
+          for (final name in ['Two', 'Remove', 'Yes']) {
+            await tester.tap(find.text(name).last);
+            await tester.pumpAndSettle();
+          }
+          expect(rows, ['One', 'Three']);
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.pumpAndSettle();
+          expect(menu(), findsNothing);
+        },
+      );
+    }
 
     testWidgets('menu/escape: Escape closes with no action, and Tab goes to the next control', (tester) async {
       await tester.pumpMono(
