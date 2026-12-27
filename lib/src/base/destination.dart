@@ -9,7 +9,7 @@ class MonoDestination {
     required this.icon,
     this.count,
     this.hasDot = false,
-    this.dotLabel,
+    this.badgeLabel,
     this.isPrimary = false,
     this.inTabBar = true,
     this.enabled = true,
@@ -28,8 +28,9 @@ class MonoDestination {
   /// True shows a dot in the place of a count.
   final bool hasDot;
 
-  /// The meaning of the dot or of the count for a screen reader, for example "new messages".
-  final String? dotLabel;
+  /// The text of the count or of the dot for a screen reader, for example "3 new messages". The default gives "3 new" for a
+  /// count, and "New items" for a dot.
+  final String? badgeLabel;
 
   /// True for the one main action in the bar, for example Create.
   final bool isPrimary;

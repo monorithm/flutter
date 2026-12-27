@@ -20,6 +20,7 @@ class RovingGroup extends StatefulWidget {
     this.visitsDisabled = false,
     this.returnsToSelected = false,
     this.scrollsIntoView = true,
+    this.movesByKey = true,
     required this.child,
   });
 
@@ -40,6 +41,10 @@ class RovingGroup extends StatefulWidget {
 
   /// True scrolls to the item that a key reached. False: the component scrolls by itself.
   final bool scrollsIntoView;
+
+  /// False: each item is a Tab stop, and the arrow keys do nothing. The group then only keeps the focus of an item that goes
+  /// away, for example in a tab bar.
+  final bool movesByKey;
 
   /// The content with its [RovingItem] widgets.
   final Widget child;
@@ -143,7 +148,7 @@ class RovingGroupState extends State<RovingGroup> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent || !widget.movesByKey) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
     // In a text, the arrow keys move the caret.
@@ -207,7 +212,7 @@ class RovingGroupState extends State<RovingGroup> {
     skipTraversal: true,
     includeSemantics: false,
     onKeyEvent: _onKey,
-    child: _RovingScope(group: this, version: _version, stop: _stop, child: widget.child),
+    child: _RovingScope(group: this, version: _version, stop: widget.movesByKey ? _stop : null, child: widget.child),
   );
 }
 

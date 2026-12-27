@@ -221,4 +221,35 @@ void main() {
     expect(order(TextDirection.ltr), [2, 0, 1, 3]);
     expect(order(TextDirection.rtl), [0, 2, 3, 1]);
   });
+
+  testWidgets('with no arrow keys, each item is a Tab stop, and the group keeps the focus', (tester) async {
+    Widget bar({int? without}) => RovingGroup(
+      movesByKey: false,
+      returnsToSelected: true,
+      child: Row(
+        children: [
+          for (var i = 0; i < 4; i++)
+            if (i != without)
+              RovingItem(
+                key: ValueKey(i),
+                selected: i == 1,
+                builder: (context, node, tabStop) => Pressable(
+                  source: 'tab-bar',
+                  focusNode: node,
+                  skipTraversal: !tabStop,
+                  onPressed: () {},
+                  builder: (context, state) => Text(state.focused ? '[$i]' : '$i'),
+                ),
+              ),
+        ],
+      ),
+    );
+    await tester.pumpMono(bar());
+    await tester.tab(times: 4);
+    expect(focused(), 3);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focused(), 2, reason: 'The arrow keys of the app, with no loop');
+    await tester.pumpMono(bar(without: 2));
+    expect(focused(), 1);
+  });
 }
