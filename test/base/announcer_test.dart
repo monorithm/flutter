@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/announcer.dart';
@@ -44,8 +43,9 @@ void main() {
   testWidgets('announcer/queue: each message shows for one second, then the region is empty', (tester) async {
     final context = await start(tester);
     announce(context, 'One');
-    announce(context, 'Two');
     announce(context, 'One');
+    announce(context, 'Two');
+    announce(context, 'Two');
     announce(context, '');
     await tester.pump();
     expect(region(tester), 'One');
@@ -59,18 +59,41 @@ void main() {
     await tester.pump(second);
   });
 
-  testWidgets('announcer/limit: three messages wait, and the oldest one goes away', (tester) async {
-    final context = await start(tester);
-    for (final message in ['0', '1', '2', '3', '4']) {
-      announce(context, message);
-    }
+  /// What the region tells until it is empty.
+  Future<List<String>> toEnd(WidgetTester tester) async {
     final told = <String>[];
-    for (var i = 0; i < 5; i++) {
+    for (;;) {
       await tester.pump();
+      if (region(tester).isEmpty) return told;
       told.add(region(tester));
       await tester.pump(second);
     }
-    expect(told, ['0', '2', '3', '4', '']);
+  }
+
+  testWidgets('announcer/source: each message of a different source comes', (tester) async {
+    final context = await start(tester);
+    for (var i = 0; i < 6; i++) {
+      announce(context, '$i', source: i);
+    }
+    expect(await toEnd(tester), ['0', '1', '2', '3', '4', '5']);
+  });
+
+  testWidgets('announcer/limit: three messages of one source wait, and its oldest one goes away', (tester) async {
+    final context = await start(tester);
+    announce(context, '0');
+    announce(context, 'Saved', source: 'a different one');
+    for (final message in ['1', '2', '3', '4']) {
+      announce(context, message);
+    }
+    expect(await toEnd(tester), ['0', 'Saved', '2', '3', '4']);
+  });
+
+  testWidgets('announcer/last: the last message of a component is its state now', (tester) async {
+    final context = await start(tester);
+    for (final message in ['Bold on', 'Bold off', 'Bold on', 'Bold off', 'Bold on']) {
+      announce(context, message);
+    }
+    expect((await toEnd(tester)).last, 'Bold on');
   });
 
   testWidgets('announcer/build: a component can tell a message while it builds', (tester) async {
@@ -82,8 +105,9 @@ void main() {
     await tester.pump(second);
   });
 
-  testWidgets('announcer/assertive: on Android, the message comes before the queue', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  testWidgets('announcer/assertive: on Android, an error waits only for the message now and for older errors', (
+    tester,
+  ) async {
     late BuildContext context;
     await tester.pumpMono(
       Builder(
@@ -97,20 +121,24 @@ void main() {
         child: AnnouncerHost(child: page!),
       ),
     );
-    announce(context, 'One');
-    announce(context, 'Two');
-    announce(context, 'Error', assertive: true);
-    await tester.pump();
-    expect(
-      tester.widgetList<Semantics>(find.byType(Semantics)).map((each) => each.properties.label),
-      contains('Error'),
-    );
-    await tester.pump(second);
-    expect(
-      tester.widgetList<Semantics>(find.byType(Semantics)).map((each) => each.properties.label),
-      isNot(contains('Two')),
-    );
-    debugDefaultTargetPlatformOverride = null;
+    String label() => tester
+        .widgetList<Semantics>(find.descendant(of: find.byType(AnnouncerHost).last, matching: find.byType(Semantics)))
+        .firstWhere((semantics) => semantics.properties.liveRegion ?? false)
+        .properties
+        .label!;
+    announce(context, 'One', source: 1);
+    announce(context, 'Two', source: 2);
+    announce(context, 'Error', source: 3, assertive: true);
+    announce(context, 'A second error', source: 4, assertive: true);
+    announce(context, 'Two', source: 5, assertive: true);
+    announce(context, 'Saved', source: 4);
+    final told = <String>[];
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+      told.add(label());
+      await tester.pump(second);
+    }
+    expect(told, ['One', 'Error', 'A second error', 'Two', 'Saved', '']);
   });
 
   testWidgets('announcer/end: a message for a part that went away does nothing', (tester) async {
