@@ -433,4 +433,32 @@ void main() {
   sizeTests('avatar', samples);
   targetTests('avatar', samples);
   contrastTests('avatar', samples);
+
+  testWidgets('avatar/user-size avatar/count: a count of a thousand or more is inside its circle', (tester) async {
+    final errors = <String>[];
+    for (final language in ['en', 'de', 'fr', 'ar', 'hi', 'sw']) {
+      for (final size in MonoAvatarSize.values) {
+        for (final total in [1303, 12403, 123403]) {
+          await tester.pumpMono(
+            MonoAvatarGroup(
+              items: const [
+                MonoAvatarItem(name: 'Sam Rivera'),
+                MonoAvatarItem(name: 'Alex Kim'),
+                MonoAvatarItem(name: 'Robin Lee'),
+              ],
+              total: total,
+              size: size,
+            ),
+            around: Around(locale: Locale(language)),
+          );
+          final face = find.byType(AvatarFace).last;
+          // The rectangle on the screen: a long count is smaller.
+          final width = tester.getRect(find.descendant(of: face, matching: find.byType(RichText))).width;
+          final side = tester.getSize(face).width;
+          if (width > side) errors.add('$language ${size.name} $total: ${width.round()} px in ${side.round()} px');
+        }
+      }
+    }
+    expect(errors, isEmpty);
+  });
 }
