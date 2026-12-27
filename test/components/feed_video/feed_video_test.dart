@@ -327,6 +327,21 @@ void main() {
     }
   });
 
+  testWidgets('feed-video/quiet: with a large text, the label of the data saver is below the heading', (tester) async {
+    for (final textSize in [1.0, 2.0, 3.0]) {
+      final posts = _Posts();
+      await tester.pumpMono(
+        SizedBox(width: 260, child: posts('Post', dataSaver: true, heading: const Text('For you'))),
+        around: Around(size: Windows.narrow, textSize: textSize),
+      );
+      final heading = tester.getRect(find.text('For you'));
+      final saver = tester.getRect(find.text('Data saver'));
+      expect(heading.overlaps(saver), isFalse, reason: '$textSize');
+      expect(saver.top > heading.bottom, textSize > 1, reason: '$textSize');
+      expect(heading.height, lessThan(24 * textSize * 1.2), reason: 'One line at $textSize');
+    }
+  });
+
   testWidgets('feed-video/quiet: with reduced motion or the data saver, nothing loads before the press', (
     tester,
   ) async {
