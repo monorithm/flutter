@@ -120,9 +120,17 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox());
     }
-    // The limits can change below a value of the user.
+    // The limits can change below a value of the user, also to 1.
     await tester.pumpMono(const MonoSlider(label: 'Price', value: 400, max: 300));
     expect(tester.spoken(), ['Price | 300']);
+    for (final stock in [5.0, 2.0, 1.0]) {
+      await tester.pumpMono(MonoSlider(label: 'Quantity', value: 3, min: 1, max: stock, step: 1));
+      expect(tester.takeException(), isNull, reason: 'The maximum is $stock');
+      expect(tester.spoken(), ['Quantity | ${stock > 3 ? 3 : stock.round()}']);
+    }
+    await tester.pumpMono(const MonoSliderRange(label: 'Part', value: (start: 0, end: 40), max: 1));
+    expect(tester.takeException(), isNull);
+    expect(tester.spoken().last, endsWith('| 1'));
   });
 
   testWidgets('slider/reset: a value that the app gives at one reset is the start value of the next reset', (
