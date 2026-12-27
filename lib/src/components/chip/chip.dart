@@ -150,8 +150,12 @@ class _MonoChipState extends State<MonoChip> {
     _clears = clears;
   }
 
+  // A place that stretches the chip, for example a column of a page, does not make the chip or its target wider.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Align(alignment: AlignmentDirectional.centerStart, widthFactor: 1, heightFactor: 1, child: _chip(context));
+
+  Widget _chip(BuildContext context) {
     final inSet = ChipSet.maybeOf(context) != null;
     final words = MonoLocalizations.of(context);
     final reason = widget.enabled ? null : widget.disabledReason;
