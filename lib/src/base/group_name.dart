@@ -61,6 +61,8 @@ class _ListNameState extends State<ListName> {
   @override
   Widget build(BuildContext context) {
     _isShown = _look();
+    // The same frame can hide or show a heading that builds after the list.
+    _onHeadings();
     return widget.builder(context, _isShown ? null : widget.name);
   }
 }
@@ -70,27 +72,23 @@ typedef _Place = (PageStorageBucket?, String);
 
 _Place _placeOf(BuildContext context, String text) => (PageStorage.maybeOf(context), text);
 
-/// The headings that show on all pages, and the number of each one.
+/// The headings that show on all pages.
 final _Headings _headings = _Headings();
 
 class _Headings extends ChangeNotifier {
-  final Map<_Place, int> _counts = {};
+  final Map<_Place, Set<_HeadingNameState>> _shown = {};
 
-  bool has(_Place place) => _counts.containsKey(place);
+  bool has(_Place place) => _shown[place]?.any((heading) => heading.isRead) ?? false;
 
-  void add(_Place place) {
-    _counts.update(place, (count) => count + 1, ifAbsent: () => 1);
-    if (_counts[place] == 1) notifyListeners();
+  void add(_Place place, _HeadingNameState heading) {
+    (_shown[place] ??= {}).add(heading);
+    notifyListeners();
   }
 
-  void remove(_Place place) {
-    final count = _counts[place]! - 1;
-    if (count > 0) {
-      _counts[place] = count;
-    } else {
-      _counts.remove(place);
-      notifyListeners();
-    }
+  void remove(_Place place, _HeadingNameState heading) {
+    final headings = _shown[place]!..remove(heading);
+    if (headings.isEmpty) _shown.remove(place);
+    notifyListeners();
   }
 }
 
@@ -118,8 +116,23 @@ class _HeadingNameState extends State<HeadingName> {
     final old = _place;
     if (place == old) return;
     _place = place;
-    if (old != null) _headings.remove(old);
-    if (place != null) _headings.add(place);
+    if (old != null) _headings.remove(old, this);
+    if (place != null) _headings.add(place, this);
+  }
+
+  /// False when the app hides the heading from a screen reader. No dependency tells it, thus each list looks here. The route has
+  /// parts of its own around the storage of its page.
+  bool get isRead {
+    var isRead = true;
+    context.visitAncestorElements((element) {
+      isRead = switch (element.widget) {
+        Offstage(:final offstage) => !offstage,
+        ExcludeSemantics(:final excluding) => !excluding,
+        _ => true,
+      };
+      return isRead && element.widget is! PageStorage;
+    });
+    return isRead;
   }
 
   void _look() => _set(Visibility.of(context) && !ClosedPart.isAround(context) ? _placeOf(context, widget.text) : null);
