@@ -174,6 +174,40 @@ void main() {
         await tester.pumpAndSettle();
         expect(save().hitTestable(), findsOneWidget);
       });
+
+      for (final padding in const [
+        EdgeInsets.all(16),
+        EdgeInsetsDirectional.only(start: 32, end: 8, top: 20, bottom: 40),
+      ]) {
+        testWidgets('form/actions-phone form/actions: the actions are in line with the fields, $padding', (
+          tester,
+        ) async {
+          for (final direction in TextDirection.values) {
+            for (final inScrollView in [false, true]) {
+              final child = form(fields: 20, padding: padding);
+              await show(
+                tester,
+                inScrollView ? SingleChildScrollView(child: child) : child,
+                around: around.copyWith(direction: direction),
+              );
+              final space = padding.resolve(direction);
+              final field = tester.getRect(find.byType(MonoTextField).first);
+              expect(
+                field.topLeft,
+                Offset(direction == TextDirection.ltr ? space.left : width - space.right - field.width, space.top),
+              );
+              final action = tester.getRect(save());
+              if (isPhone) {
+                expect([field.left, field.right], [space.left, width - space.right]);
+                expect([action.left, action.right], [field.left, field.right]);
+              } else {
+                expect(direction == TextDirection.ltr ? action.right - field.right : action.left - field.left, 0);
+              }
+              if (isPhone && !inScrollView) expect(action.bottom, height - 34 - 16);
+            }
+          }
+        });
+      }
     });
   }
 
