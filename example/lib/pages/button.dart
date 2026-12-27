@@ -4,87 +4,133 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 
 import '../gallery.dart';
 
-final page = GalleryPage(
-  title: 'Button',
-  group: GalleryGroup.actions,
-  builder: (context) => Column(
+final page = GalleryPage(title: 'Button', group: GalleryGroup.actions, builder: (context) => const _Page());
+
+class _Page extends StatefulWidget {
+  const _Page();
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> {
+  bool _loading = false;
+
+  static String _name(MonoButtonVariant variant) =>
+      variant.name.replaceRange(0, 1, variant.name.substring(0, 1).toUpperCase());
+
+  @override
+  Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      for (final size in MonoButtonSize.values)
+        GallerySection(
+          title: 'Size ${size.name}',
+          children: [
+            _Row(
+              children: [
+                for (final variant in MonoButtonVariant.values)
+                  MonoButton(variant: variant, size: size, onPressed: () {}, child: Text(_name(variant))),
+              ],
+            ),
+          ],
+        ),
       GallerySection(
-        title: 'Variants',
+        title: 'Icons',
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
+          _Row(
             children: [
-              for (final variant in MonoButtonVariant.values)
-                MonoButton(variant: variant, onPressed: () {}, child: Text(variant.name)),
+              MonoButton(
+                variant: MonoButtonVariant.primary,
+                startIcon: const MonoIcon(MonoIcons.plus),
+                onPressed: () {},
+                child: const Text('Add item'),
+              ),
+              MonoButton(
+                endIcon: const MonoIcon(MonoIcons.chevronRight),
+                onPressed: () {},
+                child: const Text('Continue'),
+              ),
             ],
           ),
         ],
       ),
       GallerySection(
-        title: 'Sizes and icons',
+        title: 'Loading',
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          _Row(
             children: [
-              for (final size in MonoButtonSize.values)
+              MonoButton(
+                variant: MonoButtonVariant.primary,
+                loading: _loading,
+                loadingLabel: 'Saving',
+                onPressed: () => setState(() => _loading = true),
+                child: const Text('Save'),
+              ),
+              MonoButton(loading: true, loadingLabel: 'Loading', onPressed: () {}, child: const Text('Load')),
+              MonoButton(
+                variant: MonoButtonVariant.ghost,
+                onPressed: () => setState(() => _loading = false),
+                child: const Text('Stop'),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'Disabled',
+        children: [
+          _Row(
+            children: [
+              for (final variant in MonoButtonVariant.values)
                 MonoButton(
-                  size: size,
-                  startIcon: const MonoIcon(MonoIcons.plus),
-                  onPressed: () {},
-                  child: const Text('Add product'),
+                  variant: variant,
+                  onPressed: null,
+                  disabledReason: 'Complete the form first',
+                  child: Text(_name(variant)),
                 ),
             ],
           ),
         ],
       ),
       GallerySection(
-        title: 'States',
+        title: 'A long label',
         children: [
-          const _Save(),
-          const MonoButton(onPressed: null, disabledReason: 'Add a photo first', child: Text('Disabled')),
-          MonoButton(
-            block: true,
-            variant: MonoButtonVariant.primary,
-            onPressed: () {},
-            child: const Text('Full width'),
-          ),
           SizedBox(
             width: 200,
-            child: MonoButton(onPressed: () {}, child: const Text('A long label goes to a second line')),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MonoButton(onPressed: () {}, child: const Text('Add this product to the list of the shop')),
+            ),
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'Full width',
+        children: [
+          MonoButton(
+            variant: MonoButtonVariant.primary,
+            size: MonoButtonSize.lg,
+            block: true,
+            onPressed: () {},
+            child: const Text('Continue'),
           ),
         ],
       ),
     ],
-  ),
-);
-
-class _Save extends StatefulWidget {
-  const _Save();
-
-  @override
-  State<_Save> createState() => _SaveState();
+  );
 }
 
-class _SaveState extends State<_Save> {
-  bool _saving = false;
+class _Row extends StatelessWidget {
+  const _Row({required this.children});
 
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    await Future<void>.delayed(const Duration(seconds: 2));
-    if (mounted) setState(() => _saving = false);
-  }
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => MonoButton(
-    variant: MonoButtonVariant.primary,
-    loading: _saving,
-    loadingLabel: 'Saving',
-    onPressed: _save,
-    child: const Text('Save changes'),
+  Widget build(BuildContext context) => Wrap(
+    spacing: context.mono.space.x3,
+    runSpacing: context.mono.space.x3,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: children,
   );
 }

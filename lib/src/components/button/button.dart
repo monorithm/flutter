@@ -181,7 +181,7 @@ class MonoButton extends StatelessWidget {
       autofocus: autofocus,
       label: loading ? activity : semanticLabel,
       value: loading ? words.commonBusy : null,
-      hint: onPressed == null ? joinSpoken(context, [disabledReason]) : null,
+      hint: onPressed == null && !loading ? joinSpoken(context, [disabledReason]) : null,
       builder: (context, state) {
         final look = ButtonLook.of(mono, variant, state);
         final style = textStyleOf(
@@ -194,7 +194,8 @@ class MonoButton extends StatelessWidget {
           // A link has no scale. Its opacity changes.
           pressed: state.pressed && !isLink,
           child: SmoothOpacity(
-            opacity: !state.enabled
+            // While it loads, the button keeps its look, also when the app takes the action away.
+            opacity: !state.enabled && !loading
                 ? mono.opacity.disabled
                 : state.pressed && isLink
                 ? mono.opacity.linkPressed
@@ -243,9 +244,9 @@ class MonoButton extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: geometry.iconGap,
       children: [
-        ?startIcon,
+        if (startIcon case final icon?) ExcludeSemantics(child: icon),
         Flexible(child: child),
-        ?endIcon,
+        if (endIcon case final icon?) ExcludeSemantics(child: icon),
       ],
     );
     if (!loading && loadingLabel == null) return label;
@@ -253,7 +254,7 @@ class MonoButton extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: geometry.iconGap,
       children: [
-        Spinner(stroke: geometry.spinnerStroke),
+        Spinner(stroke: geometry.spinnerStroke, delayed: false),
         Flexible(child: Text(activity)),
       ],
     );
