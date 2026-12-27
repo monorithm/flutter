@@ -119,10 +119,13 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
   void didUpdateWidget(MonoCommandMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
     final old = oldWidget.controller ?? _own;
-    if (old != _controller) {
-      old?.removeListener(_changed);
-      _controller.addListener(_changed);
-    }
+    if (old == _controller) return;
+    old?.removeListener(_changed);
+    _controller.addListener(_changed);
+    // The new controller can have a different state. The app can change its own state when it gets this, thus not in a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _changed();
+    });
   }
 
   @override
@@ -271,14 +274,15 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
           : Focus(
               focusNode: _trigger,
               includeSemantics: false,
-              child: widget.keys == MonoCommandKeys.none
-                  ? trigger
-                  : MergeSemantics(
-                      child: Semantics(
-                        hint: MonoLocalizations.of(context).commandMenuKeys(isApple: CommandKeys.isApple),
-                        child: trigger,
-                      ),
-                    ),
+              // The parts around the button do not depend on the keys, thus it keeps its focus when the app changes them.
+              child: MergeSemantics(
+                child: Semantics(
+                  hint: widget.keys == MonoCommandKeys.none
+                      ? null
+                      : MonoLocalizations.of(context).commandMenuKeys(isApple: CommandKeys.isApple),
+                  child: trigger,
+                ),
+              ),
             ),
     );
   }

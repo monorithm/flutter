@@ -162,10 +162,24 @@ class _CommandPanelState extends State<CommandPanel> {
     });
   }
 
+  /// The keys that an input method uses for a composition, and that have a different use in the menu.
+  static final Set<LogicalKeyboardKey> _keysOfMethod = {
+    ...pressKeysInText,
+    LogicalKeyboardKey.escape,
+    LogicalKeyboardKey.tab,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.pageDown,
+    LogicalKeyboardKey.pageUp,
+  };
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final composing = _text.value.composing;
-    // The key is for the input method.
-    if (composing.isValid && !composing.isCollapsed) return KeyEventResult.ignored;
+    if (composing.isValid && !composing.isCollapsed) {
+      // The key is for the input method. The route of the menu does not get it, else Escape closes the menu, and the text is
+      // lost. This was not tried on a real computer with an input method.
+      return _keysOfMethod.contains(event.logicalKey) ? KeyEventResult.skipRemainingHandlers : KeyEventResult.ignored;
+    }
     switch (event.logicalKey) {
       case LogicalKeyboardKey.escape:
         if (event is KeyDownEvent) widget.onClose();
