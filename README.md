@@ -58,7 +58,19 @@ class HomePage extends StatelessWidget {
 ```
 
 - An app with a router uses `MonoApp.router`.
-- An app with a different root, for example `MaterialApp`, puts a `MonoRoot` in the `builder` of that root.
+- An app with a different root, for example `MaterialApp`, puts a `MonoRoot` in the `builder` of that root, and gives it the brightness of its own theme:
+
+```dart
+MaterialApp(
+  theme: ThemeData.light(),
+  darkTheme: ThemeData.dark(),
+  themeMode: themeMode,
+  builder: (context, child) => MonoRoot(brightness: Theme.of(context).brightness, child: child!),
+  home: home,
+)
+```
+
+With no `brightness`, a `MonoRoot` follows the setting of the device, and not the `themeMode` of the `MaterialApp`. The components also show with no `MonoRoot`. But the toasts, the tooltips, the haptics, the sounds, and the messages for a screen reader need it.
 
 The colors and the other tokens come only from the design: an app cannot set its own accent color. The settings of the device apply: the dark or the light theme, more contrast, and reduced motion. The density is touch on Android and iOS, and pointer on a computer. To set a value for the full app, give it to `MonoApp`. To set a value for a part of the app, put a `MonoTheme` above that part. A `MonoTheme` keeps each value that it does not set:
 
@@ -111,7 +123,7 @@ class _ShopPageState extends State<ShopPage> {
     );
     if (name == null || !mounted) return;
     setState(() => _items.add(name));
-    MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Item added', text: name);
+    MonoToasts.of(context).show(title: 'Item added', text: name);
   }
 
   @override
@@ -144,7 +156,7 @@ Import each library with the name of the package, for example `import 'package:m
 
 ## Translate the texts
 
-The package has some texts of its own, for example the name of a close button for a screen reader. They are in English until the app gives a translation. To translate them, extend `MonoLocalizations` and give your class to the app with a delegate. A text that you do not translate stays in English:
+The package has some texts of its own, for example the name of a close button for a screen reader. They are in English until the app gives a translation. To translate them, extend `MonoLocalizations` and give your class to the app with a delegate:
 
 ```dart
 import 'package:flutter/foundation.dart';
@@ -182,6 +194,10 @@ Widget buildApp(Widget home) => MonoApp(
 );
 ```
 
+The package has more than 450 texts, but an app needs only the texts of the components that it uses. The name of each text starts with the name of its component, for example `comboboxCount`. The texts that more than one component uses start with `common`. The folder [`lib/src/l10n/words/`](lib/src/l10n/words) has one file for each component, with the meaning and the English text of each member.
+
+A text that you do not translate stays in English, and no message tells it. A screen reader then reads two languages. Thus translate all the texts of a component that the app uses, and the texts that start with `common`.
+
 The numbers, the dates, and the amounts of money have the format of the locale. For a different format, extend `MonoIntlFormats` and put a `MonoFormatsScope` above the app.
 
 ## Turn on the haptics and the sounds
@@ -207,6 +223,26 @@ MonoApp(
 | `onMoment` | Gets each moment, for example to count it. The haptics and the sounds do not need it |
 
 `MonoRoot` has the same parameters. The settings of the device always win: an app cannot start a haptic that the user turned off in the system.
+
+## Test an app
+
+A test finds a button by its text and a field by its label:
+
+```dart
+testWidgets('the customer saves the name', (tester) async {
+  await tester.pumpWidget(const MonoApp(home: NamePage()));
+  await tester.enterText(find.bySemanticsLabel(RegExp('^Name')), 'Sam Rivera');
+  await tester.tap(find.text('Save'));
+  await tester.pumpAndSettle();
+  expect(find.text('Hello, Sam Rivera'), findsOneWidget);
+});
+```
+
+- A tab, a destination, an option, and a step also have their text: `find.text('Orders')`.
+- The label of a necessary field also has the word "Required", and the label of a money field has the currency. Thus search for the start of the label, as in the example.
+- An icon button has its name only for a screen reader: `find.bySemanticsLabel('Close')`.
+- A combobox with `onSearch` starts the search 200 ms after the last letter: `await tester.pump(const Duration(milliseconds: 200))`.
+- `pumpAndSettle` does not come to an end while a spinner turns. For a component that loads, use `pump` with a time.
 
 ## Prepare Android for the back gesture
 
