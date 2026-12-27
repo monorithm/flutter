@@ -210,7 +210,10 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
   /// The maximum. The default is 1, as in the slider of Flutter. It can be between two steps.
   final double max;
 
-  /// The distance between two values. The default is 1, or 0.01 when the maximum is 1 more than the minimum, or less.
+  /// The distance between two values. The default is 1. It is 0.01 when the distance from the minimum to the maximum is 1 or less,
+  /// for example from 0 to 1 or from 0.5 to 1.2. But two whole numbers with a maximum above 1, for example 1 and 2, have the step 1.
+  ///
+  /// For a quantity that can have the maximum 1, give `step: 1`.
   final double? step;
 
   /// The step of Page Up, Page Down, and Shift with an arrow key. The default is one tenth of the distance from the
@@ -342,7 +345,14 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   // The values.
 
-  double get _step => widget.step ?? (widget.max - widget.min > 1 + 1e-9 ? 1 : 0.01);
+  double get _step {
+    final _Slider(:min, :max, :step) = widget;
+    if (step != null) return step;
+    final isShort = max - min <= 1 + 1e-9;
+    // A quantity from 1 to the stock has whole numbers, also when the stock is 2.
+    final isCount = max > 1 && min == min.roundToDouble() && max == max.roundToDouble();
+    return isShort && !isCount ? 0.01 : 1;
+  }
 
   /// False for an app that gives a value from 0 to 100 and no maximum. With a different maximum, a value above it is at the
   /// maximum: the limits can change while the app runs.
