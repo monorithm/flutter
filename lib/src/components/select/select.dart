@@ -32,13 +32,13 @@ import 'select_list.dart';
 /// The height of a [MonoSelect].
 enum MonoSelectSize {
   /// 28 px for pointer, 36 px for touch.
-  small,
+  sm,
 
   /// 32 px for pointer, 44 px for touch.
-  medium,
+  md,
 
   /// 40 px for pointer, 52 px for touch.
-  large,
+  lg,
 }
 
 /// One option of a [MonoSelect].
@@ -87,7 +87,7 @@ class MonoSelect<T extends Object> extends StatefulWidget {
     required this.label,
     required this.options,
     this.placeholder,
-    this.size = MonoSelectSize.medium,
+    this.size = MonoSelectSize.md,
     this.help,
     this.error,
     this.disabledReason,
@@ -464,9 +464,9 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
       locale: locale,
     );
     final height = switch (widget.size) {
-      MonoSelectSize.small => mono.size.controlSm,
-      MonoSelectSize.medium => mono.size.controlMd,
-      MonoSelectSize.large => mono.size.controlLg,
+      MonoSelectSize.sm => mono.size.controlSm,
+      MonoSelectSize.md => mono.size.controlMd,
+      MonoSelectSize.lg => mono.size.controlLg,
     };
     // A long name goes to a second line, and it keeps its distance to the border.
     final line = style.fontSize! * style.height!;

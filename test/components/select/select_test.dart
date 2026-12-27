@@ -46,7 +46,7 @@ MonoSelect<String> _select({
   String? error,
   String? placeholder = 'Select a category',
   ValueChanged<bool>? onFocusChange,
-  MonoSelectSize size = MonoSelectSize.medium,
+  MonoSelectSize size = MonoSelectSize.md,
 }) => MonoSelect(
   label: label,
   options: options,
@@ -76,8 +76,8 @@ void main() {
       initialValue: 1,
       optional: true,
     ),
-    'small': (_) => _select(size: MonoSelectSize.small, initialValue: 'home'),
-    'large': (_) => _select(size: MonoSelectSize.large, initialValue: 'home'),
+    'small': (_) => _select(size: MonoSelectSize.sm, initialValue: 'home'),
+    'large': (_) => _select(size: MonoSelectSize.lg, initialValue: 'home'),
     'error': (_) => const MonoSelect<String>(label: 'Category', options: _options, placeholder: _long, error: _long),
     'disabled': (_) => const MonoSelect(
       label: 'Category',
@@ -181,7 +181,7 @@ void main() {
     testWidgets('select/target: a small field has a target of 44 px, and an option has the medium height', (
       tester,
     ) async {
-      await tester.pumpMono(_select(size: MonoSelectSize.small));
+      await tester.pumpMono(_select(size: MonoSelectSize.sm));
       expect(tester.getSize(_trigger).height, 44);
       expect(tester.getSize(_box).height, 36);
       await tester.tapAt(tester.getTopLeft(_trigger) + const Offset(40, 1));
