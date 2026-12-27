@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/media.dart';
 
@@ -196,4 +198,43 @@ class SamplePicture extends CustomPainter {
 
   @override
   bool shouldRepaint(SamplePicture oldDelegate) => oldDelegate.time != time || oldDelegate.hue != hue;
+}
+
+/// The first picture of a [SampleVideo].
+@immutable
+class SamplePoster extends ImageProvider<SamplePoster> {
+  /// Draws the picture with the color [hue].
+  const SamplePoster(this.hue, {this.width = 540, this.height = 960});
+
+  /// The color.
+  final double hue;
+
+  /// The width, in pixels.
+  final int width;
+
+  /// The height, in pixels.
+  final int height;
+
+  @override
+  Future<SamplePoster> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(SamplePoster key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: _draw())));
+
+  ui.Image _draw() {
+    final recorder = ui.PictureRecorder();
+    SamplePicture(0.7, hue).paint(Canvas(recorder), Size(width.toDouble(), height.toDouble()));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    return image;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SamplePoster && other.hue == hue && other.width == width && other.height == height;
+
+  @override
+  int get hashCode => Object.hash(hue, width, height);
 }
