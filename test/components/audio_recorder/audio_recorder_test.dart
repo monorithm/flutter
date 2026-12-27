@@ -733,9 +733,10 @@ void main() {
     });
   });
 
-  testWidgets('audio-recorder/playback: the sound item that plays stops', (tester) async {
+  testWidgets('audio-recorder/playback: the sound item that plays stops before the question', (tester) async {
     final sound = FakeSound();
     addTearDown(sound.dispose);
+    app.device.answer = Completer();
     await tester.pumpMono(
       Column(
         mainAxisSize: MainAxisSize.min,
@@ -823,6 +824,19 @@ void main() {
         }
       });
     }
+
+    testWidgets('in a narrow place or with a very large text, the row at rest has space for two lines at most', (
+      tester,
+    ) async {
+      // The microphone needs 52 px. A line of the text needs 20 px, or 60 px with a text of 300 %.
+      for (final (width, size, height) in [(100.0, 1.0, 52), (180.0, 1.0, 52), (320.0, 3.0, 2 * 60)]) {
+        await tester.pumpMono(
+          SizedBox(width: width, child: app()),
+          around: Around(size: const Size(390, 640), textSize: size),
+        );
+        expect(tester.getSize(find.byType(MonoAudioRecorder<String>)), Size(width, 8.0 + height + 8));
+      }
+    });
 
     testWidgets('the text of a problem keeps its space until the finger leaves', (tester) async {
       for (final field in [null, const _Field()]) {
@@ -1025,6 +1039,23 @@ void main() {
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'send sound 1']);
+    });
+
+    testWidgets('the app removes the field during the wait for the microphone', (tester) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final answer = app.device.answer = Completer();
+      await tester.pumpMono(app(field: _Field(node: node)));
+      node.requestFocus();
+      await tester.pump();
+      final finger = await tester.hold();
+      await tester.pumpMono(app(), settle: false);
+      answer.complete();
+      await tester.next();
+      expect(dot, findsOneWidget);
+      expect(tester.isFocusIn(microphone), isTrue);
+      await finger.up();
+      await tester.next();
     });
 
     testWidgets('it goes away during a recording, and it keeps its text and its state', (tester) async {

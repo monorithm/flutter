@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/announcer.dart';
 import '../../base/directed_text.dart';
 import '../../base/fit_row.dart';
+import '../../base/held_size.dart';
 import '../../base/text_style.dart';
 import '../../base/written_text.dart';
 import '../../feedback/feedback.g.dart';
@@ -288,8 +289,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
   };
 
   // During a hold, nothing changes the height of the row: the microphone stays below the finger, and the page around the
-  // recorder does not move. Thus a part that does not show has its space before the hold, or keeps it. An [IndexedStack] gives
-  // this space, and it hides the part from the pointer, the focus, and a screen reader.
+  // recorder does not move. Thus the hold has its space before it starts, and the last text keeps its space until the end.
 
   @override
   Widget build(BuildContext context) {
@@ -307,24 +307,32 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     final hasMessage = _session.message != null;
     final message = _session.message ?? (_session.isHeld ? _lastMessage : null);
     final messageFill = message is RecorderFailure ? color.dangerSoft : color.raised;
+    final text = message == null ? null : _message(context, words, message);
+    // With a field, the text is above the row.
+    final inside = field == null ? text : null;
+    final above = field == null || text == null
+        ? null
+        : DecoratedBox(
+            decoration: BoxDecoration(color: messageFill, borderRadius: BorderRadius.circular(mono.radius.md)),
+            child: Padding(padding: EdgeInsets.all(mono.space.x2), child: text),
+          );
     final gap = isRound ? geometry.containerHoldGap : geometry.containerToggleGap;
-    final content = IndexedStack(
+    final hold = isRound && !hasControls ? _hold(context, words, gap) : null;
+    final shown = isRecording
+        ? hold ?? _controls(context, words, gap)
+        : hasMessage
+        ? inside
+        : null;
+    final content = HeldSize(
       alignment: AlignmentDirectional.centerStart,
-      index: isRecording
-          ? 1
-          : hasMessage && field == null
-          ? 0
-          : null,
-      children: [
-        if (message != null && field == null) _message(context, words, message) else const SizedBox.shrink(),
-        if (hasControls) _controls(context, words, gap) else if (isRound) _hold(context, words, gap),
-      ],
+      others: [if (hold != null && !isRecording) hold, if (inside != null && !hasMessage) inside],
+      child: shown ?? const SizedBox.shrink(),
     );
     final row = DecoratedBox(
       decoration: BoxDecoration(
         color: isRecording
             ? color.raised
-            : hasMessage && field == null
+            : hasMessage && inside != null
             ? messageFill
             : null,
         borderRadius: BorderRadius.circular(isRound ? geometry.containerHoldRadius : mono.radius.lg),
@@ -398,23 +406,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (message != null)
-                    IndexedStack(
-                      index: hasMessage ? 0 : null,
-                      sizing: StackFit.passthrough,
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: messageFill,
-                            borderRadius: BorderRadius.circular(mono.radius.md),
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.all(mono.space.x2),
-                            child: _message(context, words, message),
-                          ),
-                        ),
-                      ],
-                    ),
+                  if (above != null) hasMessage ? above : HiddenContent(child: above),
                   row,
                 ],
               ),
@@ -441,28 +433,34 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
   /// The dot, the time, and the text of a hold.
   Widget _hold(BuildContext context, MonoLocalizations words, double gap) {
     final style = textStyleOf(context, MonoTextSize.small, color: context.mono.color.fgMuted);
+    // At rest, it gives only the space for two lines. In a narrow place or with a very large text, a hold can be a high column of
+    // short lines, and a row at rest must not have this height.
+    final maxLines = _session.phase == RecorderPhase.recording ? null : 2;
+    final slide = _slideText(context, words, style, maxLines);
+    final stopped = DirectedText(words.audioRecorderStopped, maxLines: maxLines, style: style);
+    final release = DirectedText(
+      words.audioRecorderRelease,
+      maxLines: maxLines,
+      align: TextAlign.center,
+      style: textStyleOf(context, MonoTextSize.small, color: context.mono.color.dangerText),
+    );
+    final shown = _isArmed
+        ? release
+        : _session.isStopped
+        ? stopped
+        : slide;
     return Row(
       spacing: gap,
       children: [
         ..._time(context, words),
         Expanded(
           child: ClipRect(
-            child: IndexedStack(
-              alignment: Alignment.center,
-              index: _isArmed
-                  ? 2
-                  : _session.isStopped
-                  ? 1
-                  : 0,
-              children: [
-                _slideText(context, words, style),
-                DirectedText(words.audioRecorderStopped, style: style),
-                DirectedText(
-                  words.audioRecorderRelease,
-                  align: TextAlign.center,
-                  style: textStyleOf(context, MonoTextSize.small, color: context.mono.color.dangerText),
-                ),
+            child: HeldSize(
+              others: [
+                for (final text in [slide, stopped, release])
+                  if (text != shown) text,
               ],
+              child: shown,
             ),
           ),
         ),
@@ -516,7 +514,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
   }
 
   /// The text follows the finger 1 : 1, also with reduced motion.
-  Widget _slideText(BuildContext context, MonoLocalizations words, TextStyle style) {
+  Widget _slideText(BuildContext context, MonoLocalizations words, TextStyle style, int? maxLines) {
     final geometry = AudioRecorderGeometry(context.mono);
     return ValueListenableBuilder(
       valueListenable: _slide,
@@ -533,7 +531,9 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
               child: Transform.rotate(angle: math.pi, child: const MonoIcon(MonoIcons.chevronRight)),
             ),
           ),
-          Flexible(child: DirectedText(words.audioRecorderSlide, style: style)),
+          Flexible(
+            child: DirectedText(words.audioRecorderSlide, maxLines: maxLines, style: style),
+          ),
         ],
       ),
     );
