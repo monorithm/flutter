@@ -197,6 +197,8 @@ class _Cells extends StatelessWidget {
                         ],
                       ),
                       style: strong,
+                      // In a browser, a text can break in the exact width that it asks for.
+                      softWrap: !model.isTime,
                       semanticsLabel: index >= model.projectedFrom
                           ? texts.words.commonJoin(category.name, texts.projected)
                           : category.name,
