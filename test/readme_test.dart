@@ -54,6 +54,8 @@ class _ShopPageState extends State<ShopPage> {
       context: context,
       title: 'New item',
       builder: (context) => MonoForm(
+        // The sheet scrolls the form.
+        scrolls: false,
         submitLabel: 'Add',
         onSubmit: (form) async {
           Navigator.pop(context, form['name']);
@@ -310,23 +312,29 @@ void main() {
     expect(lines, contains('switch toggle on'));
   });
 
-  testWidgets('the page opens an item, and adds one with a form', (tester) async {
-    await tester.pumpWidget(const MonoApp(home: ShopPage()));
-    await tester.tap(find.text('Notebook'));
-    await tester.pumpAndSettle();
-    expect(find.text('This item is in stock.'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(MonoIconButton));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(EditableText), 'Water bottle');
-    await tester.tap(find.widgetWithText(MonoButton, 'Add'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(MonoListRow, 'Water bottle'), findsOneWidget);
-    expect(find.text('Item added'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pumpAndSettle();
-  });
+  for (final (name, size) in const [('a phone', Size(390, 844)), ('a wide window', Size(1280, 800))]) {
+    testWidgets('on $name, the page opens an item, and adds one with a form', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MonoApp(home: ShopPage()));
+      await tester.tap(find.text('Notebook'));
+      await tester.pumpAndSettle();
+      expect(find.text('This item is in stock.'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MonoIconButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), 'Water bottle');
+      await tester.tap(find.widgetWithText(MonoButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(MonoListRow, 'Water bottle'), findsOneWidget);
+      expect(find.text('Item added'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+    });
+  }
 
   test('the list of the components has each component one time, with a link to its file', () {
     final readme = File('README.md').readAsStringSync();

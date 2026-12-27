@@ -161,7 +161,7 @@ class MonoApp extends StatelessWidget {
   final bool? reducedMotion;
 
   /// False is the setting of the user for no haptics. The app of a phone or of a tablet has haptics, and a page in a browser has
-  /// none.
+  /// none. An Android app needs the permission `android.permission.VIBRATE` in its manifest.
   final bool haptics;
 
   /// The setting of the user for the sounds.
