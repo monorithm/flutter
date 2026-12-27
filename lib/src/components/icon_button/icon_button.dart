@@ -9,6 +9,7 @@ import '../../base/spoken.dart';
 import '../../feedback/feedback.g.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
+import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../button/button.dart';
@@ -36,6 +37,9 @@ enum MonoIconButtonVariant {
 }
 
 /// Starts an action that has only an icon.
+///
+/// With a mouse, a trackpad, or a keyboard, the button shows its name in a tooltip. A phone shows none: if the icon is not
+/// clear, use a `MonoButton` with a label there.
 ///
 /// ```dart
 /// MonoIconButton(label: 'Search', icon: const MonoIcon(MonoIcons.search), onPressed: search)
@@ -86,7 +90,8 @@ class MonoIconButton extends StatelessWidget {
   /// The cause of the disabled state, for a screen reader and for the tooltip.
   final String? disabledReason;
 
-  /// False shows no tooltip, because the label is on the screen next to the button.
+  /// False shows no tooltip, because the label is on the screen next to the button. The text of the tooltip is always the
+  /// [label] or the [disabledReason]. For a different text, for example with a key, put a `MonoTooltip` around the button.
   final bool tooltip;
 
   /// The focus of the button.
@@ -105,12 +110,20 @@ class MonoIconButton extends StatelessWidget {
     final radius = _isRound ? side / 2 : mono.radius.md;
     final isOn = pressed ?? false;
     final reason = onPressed == null ? disabledReason : null;
+    final name = joinSpoken(context, [label, badge])!;
+    final words = MonoLocalizations.of(context);
     return Pressable(
       source: 'icon-button',
-      label: joinSpoken(context, [label, badge]),
+      label: name,
       hint: reason,
-      toggled: pressed,
-      tip: tooltip ? reason ?? label : null,
+      // Not `toggled`: a phone then reads a switch. A phone reads no state for a button that is off, thus words tell it.
+      selected: pressed,
+      value: switch (pressed) {
+        null => null,
+        true => words.commonOn,
+        false => words.commonOff,
+      },
+      tip: tooltip ? reason ?? name : null,
       onPressed: onPressed,
       moment: pressed == null ? MonoMoment.press : MonoMoment.toggle,
       momentVariant: pressed == null ? null : (isOn ? 'off' : 'on'),
