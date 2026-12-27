@@ -33,6 +33,7 @@ class _Page extends StatefulWidget {
 class _PageState extends State<_Page> {
   int _sequence = 0;
   final Set<String> _sent = {};
+  final List<String> _products = ['Black shirt', 'Blue shirt', 'White cap'];
   final List<int> _numbers = [for (var number = 2000; number > 1000; number--) number];
 
   @override
@@ -57,6 +58,42 @@ class _PageState extends State<_Page> {
                     badge: order.badge,
                     onPressed: () => setState(() => _sent.add(order.name)),
                   ),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'A menu next to each row',
+        children: [
+          MonoList(
+            label: 'Products',
+            children: [
+              for (final name in _products)
+                Row(
+                  key: ValueKey(name),
+                  children: [
+                    Expanded(
+                      child: MonoListRow.link(title: name, text: 'In stock', value: 'EUR 48.00', onPressed: () {}),
+                    ),
+                    MonoMenu(
+                      label: 'Actions of $name',
+                      items: [
+                        MonoMenuItem(label: 'Edit', icon: const MonoIcon(MonoIcons.edit), onSelected: () {}),
+                        MonoMenuItem(label: 'Duplicate', icon: const MonoIcon(MonoIcons.copy), onSelected: () {}),
+                      ],
+                      destructive: MonoMenuItem(
+                        label: 'Delete product',
+                        icon: const MonoIcon(MonoIcons.delete),
+                        onSelected: () => setState(() => _products.remove(name)),
+                      ),
+                      builder: (context, controller) => MonoIconButton(
+                        label: 'Actions of $name',
+                        icon: const MonoIcon(MonoIcons.more),
+                        onPressed: controller.toggle,
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
         ],

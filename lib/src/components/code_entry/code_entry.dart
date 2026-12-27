@@ -76,7 +76,8 @@ class MonoCodeEntry extends StatefulWidget {
   /// The number of the boxes.
   final int length;
 
-  /// The digits, when the app keeps them. A space is an empty box before a digit.
+  /// The digits from the app. Null: the field keeps its own digits. A change from digits to null empties the boxes. A space is
+  /// an empty box before a digit.
   final String? value;
 
   /// The digits at the start and after a reset of the form.

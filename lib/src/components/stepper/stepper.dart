@@ -68,7 +68,8 @@ class MonoStepper<T extends num> extends StatefulWidget {
   /// The label at the start side.
   final String label;
 
-  /// The number, when the app keeps it. A number out of the limits stays until the next press.
+  /// The number from the app. Null: the stepper keeps its own number. A change from a number to null gives [min], or 0. A
+  /// number out of the limits stays until the next press.
   final T? value;
 
   /// The number at the start and after a reset of the form. The default is the minimum.

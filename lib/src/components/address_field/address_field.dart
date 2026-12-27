@@ -80,7 +80,7 @@ class MonoAddressField extends StatefulWidget {
   /// The format of each country that the app accepts.
   final List<MonoAddressFieldFormat> formats;
 
-  /// The address of the app. Null: the field keeps its own address.
+  /// The address of the app. Null: the field keeps its own address. A change from an address to null empties the field.
   final MonoAddressFieldValue? value;
 
   /// The address at the start and after a reset. With no country, it has the region of the locale, or the first format. A saved

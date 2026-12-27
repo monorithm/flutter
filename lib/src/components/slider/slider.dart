@@ -188,7 +188,8 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
   /// The name of the value, above the track, for example "Maximum price".
   final String label;
 
-  /// The value of the app. Null: the slider keeps its own value.
+  /// The value of the app. Null: the slider keeps its own value. A change from a value to null gives the minimum, or the full
+  /// range of a slider with two thumbs.
   final T? value;
 
   /// The value at the start and after a reset of the form. The default is the minimum, or the full range.

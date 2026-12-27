@@ -52,8 +52,8 @@ final class MonoCommandGroup {
 
 /// Gets the commands for [query] from a server, in the sequence of the list. An error shows a button that tries again.
 ///
-/// [cancelled] completes when the answer is no longer necessary, for example after the next key.
-typedef MonoCommandSearch = Future<List<MonoCommandGroup>> Function(String query, Future<void> cancelled);
+/// [canceled] completes when the answer is no longer necessary, for example after the next key.
+typedef MonoCommandSearch = Future<List<MonoCommandGroup>> Function(String query, Future<void> canceled);
 
 /// The keys that open the menu from each place of the page.
 enum MonoCommandKeys {

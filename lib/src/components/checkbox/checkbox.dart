@@ -71,7 +71,7 @@ class MonoCheckbox extends StatefulWidget {
   /// The cause of the disabled state. It replaces the help text while the checkbox is disabled.
   final String? disabledReason;
 
-  /// The state from the app. Null: the checkbox keeps its own state.
+  /// The state from the app. Null: the checkbox keeps its own state. A change from true to null turns it off.
   final bool? value;
 
   /// The state at the start and after a reset of the form, for a checkbox that keeps its own state.

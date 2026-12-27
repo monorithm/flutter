@@ -34,7 +34,7 @@ const _names = [
 final _cities = [for (final name in _names) MonoComboboxOption(value: name.toLowerCase(), label: name)];
 
 /// A search on a server: it answers after 1.2 s. The query "error" fails.
-Future<List<MonoComboboxOption<String>>> _search(String query, Future<void> cancelled) async {
+Future<List<MonoComboboxOption<String>>> _search(String query, Future<void> canceled) async {
   await Future<void>.delayed(const Duration(milliseconds: 1200)); // ignore-rule: The time of a sample server.
   if (query.toLowerCase().startsWith('error')) throw Exception('No connection');
   return _cities.where((city) => city.label.toLowerCase().contains(query.toLowerCase())).toList();

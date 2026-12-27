@@ -140,7 +140,7 @@ class MonoSelect<T extends Object> extends StatefulWidget {
   /// True tells a screen reader that the field is necessary. The form does not examine it: use [validator].
   final bool isRequired;
 
-  /// The value of the app. Null: the field keeps its own value.
+  /// The value of the app. Null: the field keeps its own value. A change from a value to null empties the field.
   ///
   /// The first value must be in [options], if there are options. Later, the options can change: the field shows the
   /// [placeholder] for a value with no option, and the form sends no value for it.
