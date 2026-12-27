@@ -373,4 +373,15 @@ void main() {
   sizeTests('pagination', {'pages': (context) => pages(page: 1200, count: 2400), 'more': long});
   targetTests('pagination', {'pages': (context) => pages(), 'more': long});
   contrastTests('pagination', {'pages': (context) => pages(), 'more': (context) => more()});
+
+  testWidgets('pagination/count pagination/load-more: a list whose total the app does not know', (tester) async {
+    Widget list(int shown, {bool hasMore = true}) =>
+        MonoPagination.loadMore(shown: shown, total: null, onLoadMore: hasMore ? () {} : null);
+    await tester.pumpMono(list(20));
+    expect(find.text('20 shown'), findsOneWidget);
+    expect(find.byType(MonoButton), findsOneWidget);
+    await tester.pumpMono(list(34, hasMore: false));
+    expect(find.text('34 shown'), findsOneWidget);
+    expect(find.byType(MonoButton).hitTestable(), findsNothing);
+  });
 }
