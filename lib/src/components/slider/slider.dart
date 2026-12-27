@@ -167,7 +167,7 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.onChanged,
     this.onChangeEnd,
     this.min = 0,
-    this.max = 1,
+    double? max,
     this.step,
     this.largeStep,
     this.stepped = false,
@@ -184,9 +184,11 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
-  }) : assert(label != '', 'The label is not empty: it is the name of the control for a screen reader'),
+  }) : max = max ?? 1,
+       _givesMax = max != null,
+       assert(label != '', 'The label is not empty: it is the name of the control for a screen reader'),
        assert(step == null || step > 0, 'A step is more than 0'),
-       assert(min <= max, 'The minimum is not more than the maximum');
+       assert(min <= (max ?? 1), 'The minimum is not more than the maximum');
 
   /// The name of the value, above the track, for example "Maximum price".
   final String label;
@@ -208,7 +210,13 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
   final double min;
 
   /// The maximum. The default is 1, as in the slider of Flutter. It can be between two steps.
+  ///
+  /// A value can be larger than the maximum that the app gives, for example when the stock becomes smaller. It then shows at the
+  /// maximum. With no maximum, a value above 1 is an error of the app.
   final double max;
+
+  /// True when the app gave the maximum.
+  final bool _givesMax;
 
   /// The distance between two values. The default is 1. It is 0.01 when the distance from the minimum to the maximum is 1 or less,
   /// for example from 0 to 1 or from 0.5 to 1.2. But two whole numbers with a maximum above 1, for example 1 and 2, have the step 1.
@@ -354,15 +362,11 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
     return isShort && !isCount ? 0.01 : 1;
   }
 
-  /// False for an app that gives a value from 0 to 100 and no maximum. With a different maximum, a value above it is at the
-  /// maximum: the limits can change while the app runs.
-  bool get _hasMax {
-    if (widget.max != 1) return true;
-    return [
-      ?widget.value,
-      ?widget.initialValue,
-    ].every((value) => widget._split(value).every((part) => part < 1 + 1e-6));
-  }
+  /// False for an app that gives a value from 0 to 100 and no maximum. A value above the maximum of the app is at the maximum:
+  /// the limits can change while the app runs.
+  bool get _hasMax =>
+      widget._givesMax ||
+      [?widget.value, ?widget.initialValue].every((value) => widget._split(value).every((part) => part < 1 + 1e-6));
 
   double _limit(double value) => math.min(math.max(value, widget.min), widget.max);
 
