@@ -13,6 +13,7 @@ import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/document_row/document_page.dart';
 import 'package:monorithm_ui/src/components/document_row/document_row.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/components/text/text.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
@@ -85,6 +86,22 @@ void main() {
   const refused = MonoDocumentRow.refused(name: _name, error: 'Use PDF, JPG, or PNG.', onRemove: _nothing);
   const failed = MonoDocumentRow.failed(name: _name, onRetry: _nothing, onRemove: _nothing);
   const all = {'ready': ready, 'uploading': uploading, 'examining': examining, 'refused': refused, 'failed': failed};
+
+  testWidgets(
+    'document-row/role: below a heading with the same text, a phone does not read the name of the list again',
+    (tester) async {
+      await tester.pumpMono(
+        const Column(
+          children: [
+            MonoHeading('Statements', level: 2),
+            MonoDocumentList(label: 'Statements', children: [ready]),
+          ],
+        ),
+      );
+      final list = tester.semanticsOf(find.byType(MonoDocumentList));
+      expect((list.role, list.label), (SemanticsRole.list, ''));
+    },
+  );
 
   testWidgets('document-row/role: a list with a name, and each row is a group with the file name', (tester) async {
     await tester.pumpMono(

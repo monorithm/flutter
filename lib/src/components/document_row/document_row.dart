@@ -6,6 +6,7 @@ import '../../base/directed_text.dart';
 import '../../base/file_name.dart';
 import '../../base/focus_after.dart';
 import '../../base/focus_ring.dart';
+import '../../base/group_name.dart';
 import '../../base/kept_focus.dart';
 import '../../base/last_input.dart';
 import '../../base/spinner.dart';
@@ -433,7 +434,7 @@ class _MonoDocumentListState extends State<MonoDocumentList> {
       container: true,
       explicitChildNodes: true,
       role: SemanticsRole.list,
-      label: widget.label,
+      label: listName(context, widget.label),
       child: Focus(
         focusNode: _list,
         includeSemantics: false,

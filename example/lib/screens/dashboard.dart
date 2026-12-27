@@ -231,12 +231,15 @@ class _Discover extends StatelessWidget {
                     child: ProductImage(product.photo, alt: '', radius: MonoImageFrameRadius.none, tag: product),
                   ),
                   MonoCardBody(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MonoText(product.name),
-                        MonoText(price(context, product.price), color: MonoTextColor.secondary, tabular: true),
-                      ],
+                    // The name of the card has these two texts.
+                    child: ExcludeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          MonoText(product.name),
+                          MonoText(price(context, product.price), color: MonoTextColor.secondary, tabular: true),
+                        ],
+                      ),
                     ),
                   ),
                 ],
