@@ -458,7 +458,10 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
     if (!isActive) return;
     if (!engine.isClosing) emit(MonoMoment.close);
     _leaveSpace();
+    final hadFocus = _hasFocus;
     navigator?.removeRoute(this);
+    // The next frame takes the sheet away, and the focus with it.
+    if (hadFocus) WidgetsBinding.instance.addPostFrameCallback((_) => _giveFocusBack());
   }
 
   /// Builds the content again.
@@ -532,17 +535,19 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
       ..reverseDuration = engine.leave()
       ..value = 1;
     // The user can have moved the focus from a side sheet to the page.
-    if (!_isSide || _hasFocus) {
-      outsideBuild(_origin.restore);
-      // The framework gives the focus to the side sheet below, also when the page next to it opened this sheet.
-      final below = _previous;
-      if (below is SheetRoute && below.isSide) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (below._hasFocus) _origin.restore();
-        });
-      }
-    }
+    if (!_isSide || _hasFocus) _giveFocusBack();
     return super.didPop(result);
+  }
+
+  void _giveFocusBack() {
+    outsideBuild(_origin.restore);
+    // The framework gives the focus to the side sheet below, also when the page next to it opened this sheet.
+    final below = _previous;
+    if (below is SheetRoute && below.isSide) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (below._hasFocus) _origin.restore();
+      });
+    }
   }
 
   /// The user can hold Escape down after it closed a surface above the sheet. The sheet then stays open.

@@ -781,6 +781,31 @@ void main() {
       expect(menu(), findsNothing);
     });
 
+    for (final (way, opensByKey) in [('a key', true), ('a press', false)]) {
+      testWidgets(
+        'menu/phone: after $way, the app removes the row of a menu that is open as a sheet, and Tab goes on',
+        (tester) async {
+          Widget build({required bool has}) => page(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (has) itemMenu(container: MonoOverlayContainer.sheet),
+                MonoButton(onPressed: () {}, child: const Text('Next')),
+              ],
+            ),
+            keeps: true,
+          );
+          await tester.pumpMono(build(has: true), around: _tablet);
+          opensByKey ? await openByKey(tester) : await openByPress(tester);
+          expect(menu(), findsOneWidget);
+          await tester.pumpMono(build(has: false), around: _tablet);
+          expect(menu(), findsNothing);
+          if (!opensByKey) await tester.tab();
+          expect(focusedName, 'Next');
+        },
+      );
+    }
+
     testWidgets('menu/escape: Escape closes with no action, and Tab goes to the next control', (tester) async {
       await tester.pumpMono(
         page(
