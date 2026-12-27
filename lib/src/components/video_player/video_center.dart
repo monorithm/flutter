@@ -41,7 +41,7 @@ class VideoCenterButton extends StatelessWidget {
         builder: (context, state) => PressScale(
           pressed: state.pressed,
           scale: mono.scale.pressIcon,
-          child: _Circle(
+          child: MediaCircle(
             fill: state.hovered || state.pressed ? mono.color.mediaShade : mono.color.mediaScrim,
             child: IconSize(
               size: geometry.centerIcon,
@@ -57,10 +57,15 @@ class VideoCenterButton extends StatelessWidget {
   }
 }
 
-class _Circle extends StatelessWidget {
-  const _Circle({required this.fill, required this.child});
+/// The dark circle at the center of a picture, for an icon or for the spinner.
+class MediaCircle extends StatelessWidget {
+  /// Shows [child] in a circle of the color [fill].
+  const MediaCircle({super.key, required this.fill, required this.child});
 
+  /// The color.
   final Color fill;
+
+  /// The icon or the spinner.
   final Widget child;
 
   @override
@@ -96,7 +101,7 @@ class _VideoCenterSpinnerState extends State<VideoCenterSpinner> {
         container: true,
         liveRegion: true,
         label: _shows ? widget.label : '',
-        child: _Circle(
+        child: MediaCircle(
           fill: mono.color.mediaScrim.withValues(alpha: _shows ? mono.color.mediaScrim.a : 0),
           child: Spinner(
             size: VideoPlayerGeometry(mono).centerSpinner,
