@@ -283,6 +283,11 @@ void main() {
       await tester.tapAt(between);
       await tester.pumpAndSettle();
       expect(textNode(tester).hasFocus, isTrue);
+      final line = (tester.getRect(button('Inline code')).right + tester.getRect(button('Bulleted list')).left) / 2;
+      await tester.tapAt(Offset(line, between.dy));
+      await tester.pumpAndSettle();
+      expect(textNode(tester).hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(tester.editor.selection, const TextSelection(baseOffset: 0, extentOffset: 4));
     });
 
