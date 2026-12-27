@@ -62,6 +62,7 @@ class MonoDataTable<T> extends StatefulWidget {
     super.key,
     required this.label,
     this.title,
+    this.headingLevel = 2,
     required this.rows,
     required this.rowId,
     this.rowName,
@@ -101,6 +102,9 @@ class MonoDataTable<T> extends StatefulWidget {
 
   /// A title that shows at the start of the toolbar.
   final String? title;
+
+  /// The level of the title in the page, from 1 to 6.
+  final int headingLevel;
 
   /// The records. With [remote], the rows of the page that shows.
   final List<T> rows;
@@ -638,6 +642,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
       if (title != null)
         Semantics(
           header: true,
+          headingLevel: widget.headingLevel,
           child: Text(
             title,
             style: textStyleOf(context, MonoTextSize.body, color: mono.color.fgStrong, weight: mono.fontWeight.strong),
