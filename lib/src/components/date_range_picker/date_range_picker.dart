@@ -205,6 +205,9 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
   /// The preset of the last press. Two presets can have the same days.
   String? _chosen;
 
+  /// The field had a range when the picker opened.
+  bool _hadRange = false;
+
   /// The range that the user applied. The app can give the same range back.
   MonoDateRange? _applied;
 
@@ -346,6 +349,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     if (!isEnabled || _surface.isOpen) return;
     _today = widget.today ?? MonoDate.today();
     _draft = RangeDraft.of(value);
+    _hadRange = value != null;
     _chosen = null;
     _show(value?.end ?? _limits.clamp(_today));
     // A finger does not move the focus. The picker gives it back to the control that had it.
@@ -450,7 +454,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
   }
 
   /// An empty calendar removes the range of the field, but not a necessary range.
-  bool get _canApply => _draft.range != null || (value != null && !widget.isRequired);
+  bool get _canApply => _draft.range != null || (_hadRange && !widget.isRequired);
 
   void _apply() {
     if (!isEnabled || !_surface.isOpen) return;

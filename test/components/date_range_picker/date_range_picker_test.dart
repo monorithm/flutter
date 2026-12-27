@@ -319,6 +319,30 @@ void main() {
       expect(changes.length, 1);
     });
 
+    testWidgets('date-range-picker/escape, date-range-picker/clear: Apply stays the same while the picker fades out', (
+      tester,
+    ) async {
+      final range = ValueNotifier<MonoDateRange?>(_october);
+      addTearDown(range.dispose);
+      await tester.pumpMono(
+        ValueListenableBuilder(
+          valueListenable: range,
+          builder: (context, value, _) => _picker(value: value, onChanged: (next) => range.value = next),
+        ),
+        around: _desktop,
+      );
+      await _open(tester);
+      await _tap(tester, find.widgetWithText(MonoButton, 'Clear'));
+      await tester.tap(_apply);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect([range.value, _button(tester, 'Apply').onPressed], [null, isNotNull]);
+      // The next picker has no days to apply.
+      await tester.pumpAndSettle();
+      await _open(tester);
+      expect(_button(tester, 'Apply').onPressed, isNull);
+    });
+
     testWidgets('date-range-picker/apply: in a low window, Apply stays in view', (tester) async {
       for (final around in [
         const Around(size: Size(1280, 340), density: MonoDensity.pointer),
