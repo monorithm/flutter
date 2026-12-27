@@ -22,6 +22,9 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
   /// The line of the caret in [textBox].
   Rect get caretLine;
 
+  /// True when the next text can be the Paste of the menu of the system.
+  bool get mayPaste;
+
   /// Runs after each change by the input method.
   void afterInput();
 
@@ -155,8 +158,12 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
   @override
   void updateEditingValueWithDeltas(List<TextEditingDelta> textEditingDeltas) {
     _isApplying = true;
+    var isLate = false;
     for (final delta in textEditingDeltas) {
-      if (delta.oldText != _remote.text) {
+      // One message can have more than one change. After the first one, the text can be different, for example without the
+      // marks of a format. The next changes are then for a text of before.
+      isLate = isLate || delta.oldText != _remote.text;
+      if (isLate) {
         _applyLate(delta);
         continue;
       }
@@ -168,6 +175,7 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
         _ => (0, 0, ''),
       };
       _apply(from, to, text, next);
+      isLate = _wanted.text != _remote.text;
     }
     _finish();
   }
@@ -180,9 +188,7 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
     _isLate = true;
     if (from == end && inserted.isNotEmpty) {
       final at = model.value.selection;
-      if (!at.isValid) return;
-      _change(at.start, at.end, inserted, isStart: false);
-      _afterTyping();
+      if (at.isValid && _change(at.start, at.end, inserted, isStart: false)) _afterTyping();
     } else if (inserted.isEmpty && end == from + 1) {
       model.change(model.value.deleteBack(), kind: ChangeKind.deleting);
     }
@@ -207,6 +213,9 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
     _apply(from, end, inserted, next);
   }
 
+  /// More than one word.
+  static final RegExp _words = RegExp(r'\S\s+\S');
+
   static (int, int, String) _difference(String old, String next) {
     var from = 0;
     final shorter = math.min(old.length, next.length);
@@ -222,13 +231,12 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
 
   void _apply(int from, int to, String text, TextEditingValue next) {
     final lead = _lead;
-    final before = model.value;
     final isStart = lead > 0 && from < lead && to > from;
     _remote = next;
     final hadComposing = _composing.isValid && !_composing.isCollapsed;
-    if (from != to || text.isNotEmpty) {
-      _change(math.max(0, from - lead), math.max(0, to - lead), text, isStart: isStart);
-    }
+    final isTyped =
+        (from != to || text.isNotEmpty) &&
+        _change(math.max(0, from - lead), math.max(0, to - lead), text, isStart: isStart);
     // The model can have a different text now, for example after Enter in an empty item.
     final sameText = next.text == '${'\n' * lead}${model.value.document.text}';
     if (!sameText) {
@@ -249,10 +257,9 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
           : TextRange.empty;
     }
     final isComposing = _composing.isValid && !_composing.isCollapsed;
-    final typed = text.isNotEmpty && text != '\n' && model.value.document != before.document;
     if (isComposing) {
-      _waitsForWord = _waitsForWord || typed;
-    } else if (typed || (hadComposing && _waitsForWord)) {
+      _waitsForWord = _waitsForWord || isTyped;
+    } else if (isTyped || (hadComposing && _waitsForWord)) {
       _waitsForWord = false;
       _afterTyping();
     }
@@ -264,34 +271,40 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
     if (!identical(model.value, before)) _composing = TextRange.empty;
   }
 
-  void _change(int from, int to, String text, {required bool isStart}) {
+  /// Changes the text of the model. The result is true for one typed character, which can complete a mark. More characters in
+  /// one change come from the clipboard, a suggestion, or dictation: the marks in them stay as text.
+  bool _change(int from, int to, String text, {required bool isStart}) {
     final value = model.value;
     final document = value.document;
     if (text.isEmpty) {
       final isJoin =
           isStart ||
           (to == from + 1 && document.isBreak(from) && value.selection.isCollapsed && value.selection.end == to);
-      if (isJoin) {
-        final at = value.select(TextSelection.collapsed(offset: isStart ? 0 : to));
-        return model.change(at.joinBackward(), kind: ChangeKind.deleting);
-      }
-      return model.change(value.replace(from, to, const [], marks: _marksAfter(from, to)), kind: ChangeKind.deleting);
+      final next = isJoin
+          ? value.select(TextSelection.collapsed(offset: isStart ? 0 : to)).joinBackward()
+          : value.replace(from, to, const [], marks: _marksAfter(from, to));
+      model.change(next, kind: ChangeKind.deleting);
+      return false;
     }
     if (text == '\n') {
       model
         ..select(TextSelection(baseOffset: from, extentOffset: to))
         ..enter(soft: HardwareKeyboard.instance.isShiftPressed);
-      return;
+      return false;
     }
-    if (text.contains('\n') || isCopied(text)) {
-      // The menu of the system puts a text of the clipboard here. Dictation can also give more than one line.
+    // The menu of the system and the clipboard of a keyboard also give their text here, and nothing tells that it is a paste.
+    // The words of a copy can come from a suggestion too: they get its formats only directly after the menu.
+    final hasLines = text.contains('\n');
+    if (hasLines || (mayPaste && _words.hasMatch(text) && isCopied(text))) {
       final at = value.select(TextSelection(baseOffset: from, extentOffset: to));
-      return model.change(insertPlain(at, text));
+      model.change(insertPlain(at, text, isPaste: true));
+      return false;
     }
     // The input method frequently replaces a full word for one letter. The other letters keep their formats.
     final (start, end, inserted) = _difference(document.text.substring(from, to), text);
     final at = value.select(TextSelection(baseOffset: from + start, extentOffset: from + end));
     model.change(at.insert(inserted), kind: ChangeKind.typing);
+    return inserted.characters.length == 1;
   }
 
   /// After the last letter of a format goes away, the next letters keep the format, as before the deletion.

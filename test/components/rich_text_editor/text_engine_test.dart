@@ -89,6 +89,108 @@ void main() {
       expect(model.markdown, '**bold** xy');
     }, variant: phone);
 
+    testWidgets('rich-text-editor/typing: two changes in one message, and the first one completes a mark', (
+      tester,
+    ) async {
+      await open(tester, 'tail of the text');
+      await caret(tester, 0);
+      await tester.type('**a*');
+      await tester.sendAll([
+        (from: 4, to: 4, text: '*', composing: TextRange.empty),
+        (from: 5, to: 5, text: ' ', composing: TextRange.empty),
+      ]);
+      expect(model.markdown, '**a** tail of the text');
+      expect(tester.remote.text, 'a tail of the text');
+      expect(tester.remote.selection, const TextSelection.collapsed(offset: 2));
+    }, variant: phone);
+
+    testWidgets('rich-text-editor/typing: letters and a deletion in one message with the mark of a block', (
+      tester,
+    ) async {
+      await open(tester, 'tail');
+      await caret(tester, 0);
+      await tester.type('>');
+      await tester.sendAll([
+        (from: 1, to: 1, text: ' ', composing: TextRange.empty),
+        (from: 2, to: 2, text: 'b', composing: TextRange.empty),
+        (from: 2, to: 3, text: '', composing: TextRange.empty),
+        (from: 2, to: 2, text: 'c', composing: TextRange.empty),
+      ]);
+      expect(model.markdown, '> ctail');
+      expect(tester.remote.text, '\nctail');
+      expect(tester.remote.selection, const TextSelection.collapsed(offset: 2));
+    }, variant: phone);
+
+    testWidgets('rich-text-editor/typing: Enter in an empty item and a letter in one message', (tester) async {
+      await open(tester, 'x\n\n- a\n\ntail');
+      await caret(tester, 3);
+      await tester.type('\n');
+      expect(tester.remote.text, 'x\na\n\ntail');
+      await tester.sendAll([
+        (from: 4, to: 4, text: '\n', composing: TextRange.empty),
+        (from: 5, to: 5, text: 'b', composing: TextRange.empty),
+      ]);
+      expect(model.markdown, 'x\n\n- a\n\nb\n\ntail');
+      expect(tester.remote.text, 'x\na\nb\ntail');
+    }, variant: phone);
+
+    testWidgets(
+      'rich-text-editor/paste: a text in one insertion, as the Paste of the system gives it, keeps its marks',
+      (tester) async {
+        await open(tester, '');
+        await tester.send(0, 0, 'see **x**');
+        expect(tester.remote.text, 'see **x**');
+        expect(model.markdown, r'see \*\*x\*\*');
+        // The same for a text of before, and for a part of a word that the keyboard replaces.
+        await tester.send(0, 0, '~~y~~', old: const TextEditingValue(text: 'see'));
+        expect(tester.remote.text, 'see **x**~~y~~');
+        await tester.send(0, 3, 'seen __z__');
+        expect(tester.remote.text, 'seen __z__ **x**~~y~~');
+        expect(model.formats.on, isEmpty);
+        // A typed character still completes a mark.
+        await caret(tester, tester.remote.text.length);
+        await tester.type(' *a*');
+        expect(model.markdown, endsWith(' *a*'));
+      },
+      variant: phone,
+    );
+
+    testWidgets('rich-text-editor/typing: a word of the keyboard does not get the formats of an old copy', (
+      tester,
+    ) async {
+      String? clipboard;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') clipboard = (call.arguments as Map)['text'] as String;
+        return call.method == 'Clipboard.getData' ? {'text': clipboard} : null;
+      });
+      await open(tester, '**Cotton** and:');
+      await caret(tester, 0, 6);
+      await tester.editor.copy();
+      await caret(tester, 11);
+      // The user swipes the word on the keyboard, also after a copy in a different app.
+      await tester.send(11, 11, 'Cotton');
+      expect(model.markdown, '**Cotton** and:Cotton');
+      clipboard = 'other';
+      await tester.send(17, 17, ' Cotton');
+      expect(model.markdown, '**Cotton** and:Cotton Cotton');
+
+      // Also two words, for example from a suggestion or from dictation.
+      await open(tester, '**red wool** and:');
+      await caret(tester, 0, 8);
+      await tester.editor.copy();
+      await caret(tester, 13);
+      await tester.send(13, 13, 'red wool');
+      expect(model.markdown, '**red wool** and:red wool');
+
+      // More than one line of the same copy comes from the clipboard of the keyboard.
+      await open(tester, '- a\n- **b**\n\nc');
+      await caret(tester, 0, 3);
+      await tester.editor.copy();
+      await caret(tester, 5);
+      await tester.send(6, 6, 'a\nb');
+      expect(model.markdown, '- a\n- **b**\n\nc\n\n- a\n- **b**');
+    }, variant: phone);
+
     testWidgets('a word that is not complete keeps its line, and its formats stay', (tester) async {
       await open(tester, 'a **bcd** e');
       await caret(tester, 5);

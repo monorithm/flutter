@@ -23,7 +23,7 @@ class EditorFooter extends StatelessWidget {
   /// The largest number of characters.
   final int? limit;
 
-  /// False for the text of a phone: it has no selection.
+  /// False while the user is not in the text, and for the text of a phone.
   final bool showsFormats;
 
   @override

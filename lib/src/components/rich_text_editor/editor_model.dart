@@ -86,9 +86,6 @@ class EditorModel extends ChangeNotifier {
     _show(next);
   }
 
-  /// Removes the selection: the user is not in the text.
-  void leave() => _show(EditorValue(_value.document));
-
   /// A change by the user. [tells] is false when the change tells its result itself.
   void change(EditorValue next, {ChangeKind kind = ChangeKind.step, bool tells = true}) {
     if (next.document == _value.document) {

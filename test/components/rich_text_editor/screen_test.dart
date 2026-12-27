@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/rich_text.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/toolbar.dart';
@@ -16,21 +17,22 @@ void main() {
   final values = <String>[];
   setUp(values.clear);
 
-  Widget page({String text = 'one', int? limit, String? error, bool enabled = true}) => Column(
-    children: [
-      MonoRichTextEditor(
-        label: 'Description',
-        help: 'Tell the buyer about the size.',
-        placeholder: 'Write a description',
-        initialValue: text,
-        limit: limit,
-        error: error,
-        enabled: enabled,
-        onChanged: values.add,
-      ),
-      MonoButton(onPressed: () {}, child: const Text('Save')),
-    ],
-  );
+  Widget page({String text = 'one', String label = 'Description', int? limit, String? error, bool enabled = true}) =>
+      Column(
+        children: [
+          MonoRichTextEditor(
+            label: label,
+            help: 'Tell the buyer about the size.',
+            placeholder: 'Write a description',
+            initialValue: text,
+            limit: limit,
+            error: error,
+            enabled: enabled,
+            onChanged: values.add,
+          ),
+          MonoButton(onPressed: () {}, child: const Text('Save')),
+        ],
+      );
 
   final screen = find.byType(EditorText);
   final field = find.byType(MonoRichTextEditor);
@@ -43,17 +45,85 @@ void main() {
     return moments;
   }
 
+  const longLabel = 'Description of the article for the buyers';
+
+  /// Cancel and Done are fully in the window, and the label is not below them.
+  void expectHeader(WidgetTester tester, Around around, {String label = 'Description'}) {
+    final [cancel, done] = [
+      for (final name in ['Cancel', 'Done'])
+        tester.getRect(find.ancestor(of: find.text(name), matching: find.byType(Pressable)).first),
+    ];
+    final window = Rect.fromLTWH(
+      around.padding.left,
+      0,
+      around.size.width - around.padding.horizontal,
+      around.size.height - around.keyboard,
+    );
+    final name = tester.getRect(find.text(label).last);
+    for (final part in [cancel, done, name]) {
+      expect(window.expandToInclude(part), window, reason: '$part $around');
+    }
+    expect(
+      [cancel.overlaps(done), cancel.overlaps(name), done.overlaps(name)],
+      [false, false, false],
+      reason: '$around',
+    );
+  }
+
   sizeTests(
     'rich-text-editor full screen',
-    {'a text': (_) => page(text: 'one\n\n- two\n\n```\nthree\n```', limit: 10)},
-    examine: (tester, _, around) async {
+    {
+      'a text': (_) => page(text: 'one\n\n- two\n\n```\nthree\n```', limit: 10),
+      'a long label': (_) => page(label: longLabel),
+    },
+    examine: (tester, name, around) async {
       if (around.size.width >= 768) return;
       await tester.tap(field);
       await tester.pumpAndSettle();
       expect(screen, findsOneWidget);
       expect(tester.takeException(), isNull);
+      expectHeader(tester, around, label: name == 'a text' ? 'Description' : longLabel);
     },
   );
+
+  testWidgets('rich-text-editor/screen: Cancel and Done are in the window with each text size and each label', (
+    tester,
+  ) async {
+    for (final (size, textSize) in [
+      (Windows.narrow, 1.0),
+      (Windows.narrow, 1.3),
+      (Windows.narrow, 1.5),
+      (Windows.narrow, 2.0),
+      (Windows.narrow, 3.0),
+      (const Size(360, 800), 1.5),
+      (const Size(360, 800), 2.0),
+      (Windows.phone, 2.0),
+    ]) {
+      for (final direction in TextDirection.values) {
+        for (final label in ['Text', 'Description', longLabel]) {
+          final around = Around(size: size, textSize: textSize, direction: direction);
+          await tester.pumpWidget(const SizedBox());
+          await open(
+            tester,
+            child: page(label: label),
+            around: around,
+          );
+          expect(tester.takeException(), isNull, reason: '$label $around');
+          expectHeader(tester, around, label: label);
+        }
+      }
+    }
+  });
+
+  testWidgets('rich-text-editor/screen: a label that fits is in the center of the window, on one line', (tester) async {
+    await open(tester);
+    final label = tester.getRect(find.text('Description').last);
+    expect(label.center.dx, moreOrLessEquals(Windows.phone.width / 2, epsilon: 0.5));
+    expect(label.center.dy, moreOrLessEquals(tester.getCenter(find.text('Cancel')).dy, epsilon: 0.5));
+    final header = tester.getRect(find.byType(DecoratedBox).hitTestable().first);
+    expect(header.top, 0);
+    expect(tester.getTopLeft(screen).dy, 52, reason: 'the height of the header');
+  });
 
   testWidgets('rich-text-editor/screen: a tap on the field opens the editor, with the toolbar above the keyboard', (
     tester,
@@ -81,6 +151,26 @@ void main() {
     expect(tester.getRect(find.byType(EditorButton).last).left, greaterThan(Windows.phone.width));
     expect(tester.getSize(find.byType(EditorButton).first), const Size.square(44));
     await tester.pictureOfWindow('rich-text-editor-screen');
+  });
+
+  testWidgets('rich-text-editor/screen app-shell/safe-area: in landscape, no part of the editor is below the camera', (
+    tester,
+  ) async {
+    const camera = EdgeInsets.symmetric(horizontal: 48);
+    for (final direction in TextDirection.values) {
+      final around = Around(size: const Size(740, 360), direction: direction, padding: camera);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, child: page(limit: 10), around: around);
+      expectHeader(tester, around);
+      final first = tester.getRect(find.byType(EditorButton).first);
+      final count = tester.getRect(find.text('3 of 10 characters').last);
+      for (final part in [tester.getRect(find.byType(ProseText).last), count, first]) {
+        expect(part.left, greaterThanOrEqualTo(48), reason: '$direction');
+        expect(part.right, lessThanOrEqualTo(740 - 48), reason: '$direction');
+      }
+      // The fill goes to the edge.
+      expect(tester.getSize(find.byType(EditorToolbar)).width, 740);
+    }
   });
 
   testWidgets('rich-text-editor/draft: Done gives the draft to the field, and Cancel keeps the text of before', (

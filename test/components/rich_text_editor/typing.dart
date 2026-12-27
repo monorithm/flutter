@@ -8,6 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_text.dart';
 
+/// A change by the input method: [text] in place of the characters between [from] and [to].
+typedef Delta = ({int from, int to, String text, TextRange composing});
+
 /// The input method of a phone or of a computer: it keeps its own text, and it sends each change to the editor.
 extension Typing on WidgetTester {
   EditorTextState get editor => state(find.byType(EditorText));
@@ -35,20 +38,33 @@ extension Typing on WidgetTester {
   TextEditingValue get remote => TextEditingValue.fromJSON(testTextInput.editingState!);
 
   /// Sends one change. [old] is a text of before, for a slow device.
-  Future<void> send(
-    int from,
-    int to,
-    String text, {
-    TextRange? composing,
-    TextEditingValue? old,
-    bool pumps = true,
-  }) async {
-    final before = old ?? remote;
-    final next = TextEditingValue(
-      text: before.text.replaceRange(from, to, text),
-      selection: TextSelection.collapsed(offset: from + text.length),
-      composing: composing ?? TextRange.empty,
-    );
+  Future<void> send(int from, int to, String text, {TextRange? composing, TextEditingValue? old, bool pumps = true}) =>
+      sendAll([(from: from, to: to, text: text, composing: composing ?? TextRange.empty)], old: old, pumps: pumps);
+
+  /// Sends more than one change in one message, for example a word and the space after it.
+  Future<void> sendAll(List<Delta> deltas, {TextEditingValue? old, bool pumps = true}) async {
+    var now = old ?? remote;
+    final message = <Map<String, Object?>>[];
+    for (final (:from, :to, :text, :composing) in deltas) {
+      final next = TextEditingValue(
+        text: now.text.replaceRange(from, to, text),
+        selection: TextSelection.collapsed(offset: from + text.length),
+        composing: composing,
+      );
+      message.add({
+        'oldText': now.text,
+        'deltaText': text,
+        'deltaStart': from == to && text.isEmpty ? -1 : from,
+        'deltaEnd': from == to && text.isEmpty ? -1 : to,
+        'selectionBase': next.selection.baseOffset,
+        'selectionExtent': next.selection.extentOffset,
+        'selectionAffinity': 'TextAffinity.downstream',
+        'selectionIsDirectional': false,
+        'composingBase': composing.start,
+        'composingExtent': composing.end,
+      });
+      now = next;
+    }
     int given() => testTextInput.log.where((call) => call.method == 'TextInput.setEditingState').length;
     final sent = given();
     final id = (testTextInput.log.lastWhere((call) => call.method == 'TextInput.setClient').arguments as List).first;
@@ -57,28 +73,13 @@ extension Typing on WidgetTester {
       SystemChannels.textInput.codec.encodeMethodCall(
         MethodCall('TextInputClient.updateEditingStateWithDeltas', [
           id,
-          {
-            'deltas': [
-              {
-                'oldText': before.text,
-                'deltaText': text,
-                'deltaStart': from == to && text.isEmpty ? -1 : from,
-                'deltaEnd': from == to && text.isEmpty ? -1 : to,
-                'selectionBase': next.selection.baseOffset,
-                'selectionExtent': next.selection.extentOffset,
-                'selectionAffinity': 'TextAffinity.downstream',
-                'selectionIsDirectional': false,
-                'composingBase': next.composing.start,
-                'composingExtent': next.composing.end,
-              },
-            ],
-          },
+          {'deltas': message},
         ]),
       ),
       (_) {},
     );
     // The next change starts from the text that the editor gives back, or from this one.
-    if (given() == sent) testTextInput.editingState = next.toJSON();
+    if (given() == sent) testTextInput.editingState = now.toJSON();
     if (pumps) await pump();
   }
 

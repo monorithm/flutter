@@ -225,7 +225,7 @@ final class EditorValue {
     );
   }
 
-  /// True when the user was in the text.
+  /// True when the user was in the text. The selection stays when the focus leaves, thus the caret is at the same place later.
   bool get isActive => selection.isValid;
 
   /// The block with the caret.
