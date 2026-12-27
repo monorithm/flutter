@@ -130,6 +130,23 @@ void main() {
       expect(tester.valueLabel, isNotEmpty);
     });
 
+    testWidgets('two charts in one row: a screen reader reads one chart after the other', (tester) async {
+      Widget chart(String name) => Expanded(
+        child: trips(title: 'Chart $name', summary: 'Summary $name', count: 1, series: const [bus]),
+      );
+      await tester.pumpChart(Row(spacing: 16, children: [chart('A'), chart('B')]), around: _desktop);
+      List<String> read(String name) => [
+        'Chart $name',
+        'Summary $name',
+        'View',
+        'Chart',
+        'Table',
+        'Chart $name | Summary $name',
+        'Bus, January 1, 2026, 32,000 trips',
+      ];
+      expect(tester.heard, [...read('A'), ...read('B')]);
+    });
+
     testWidgets('chart/both: the plot and the table have one title', (tester) async {
       await tester.pumpChart(trips(initialView: MonoChartView.both), around: _desktop);
       expect(find.text('Table'), findsNothing);

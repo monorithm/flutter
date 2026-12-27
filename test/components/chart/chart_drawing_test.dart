@@ -104,7 +104,8 @@ Map<String, Rect> _textsOf(PlotLayout layout) {
   Rect inPlot(Rect rect) => rect.shift(layout.plot.topLeft);
   return {
     if (layout.axisTitle case final title?) 'title of the axis': title.rect,
-    for (final item in layout.legend) 'legend ${item.name.text.plainText}': item.name.rect,
+    if (layout.legend case final legend?)
+      for (final item in legend.items) 'legend ${item.name.text.plainText}': item.name.rect,
     for (final tick in layout.ticks) 'tick ${tick.text.plainText}': tick.rect,
     for (final label in layout.categories)
       if (label.rect.left < layout.plot.width + 8)
@@ -240,7 +241,7 @@ void main() {
   testWidgets('chart/labels: the names are at the ends of the lines, or in a legend', (tester) async {
     await tester.pumpChart(trips(), around: _desktop);
     expect(tester.plot.names.map((name) => name.plainText), ['Bus', 'Train']);
-    expect(tester.plot.legend, isEmpty);
+    expect(tester.plot.legend, isNull);
     await tester.pumpChart(trips(series: _near), around: _desktop);
     final places = tester.plot.namesAt(tester.plot.model.positions);
     expect(places.any((place) => place!.moved), isTrue);
@@ -249,16 +250,16 @@ void main() {
       around: const Around(size: Windows.narrow),
     );
     expect(tester.plot.names, isEmpty);
-    expect(tester.plot.legend.length, 3);
+    expect(tester.plot.legend!.items.length, 3);
     expect(tester.heard, contains('Series, North, South and south-west region, East'));
     // Two series of bars have a legend. One series has no legend.
     await tester.pumpChart(trips(variant: MonoChartVariant.bar), around: _desktop);
-    expect(tester.plot.legend.length, 2);
+    expect(tester.plot.legend!.items.length, 2);
     await tester.pumpChart(
       trips(variant: MonoChartVariant.bar, series: const [bus]),
       around: _desktop,
     );
-    expect(tester.plot.legend, isEmpty);
+    expect(tester.plot.legend, isNull);
   });
 
   testWidgets('chart/axis-labels: 4 to 6 labels, or 3 to 5 in the layout of a phone', (tester) async {

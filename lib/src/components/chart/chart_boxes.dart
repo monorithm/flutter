@@ -98,6 +98,9 @@ class RenderTwoParts extends RenderBox
     return (width - _widget.gap - wide, wide);
   }
 
+  /// The width of the first part in a box of [width].
+  double firstWidthIn(double width) => _widths(width)?.$1 ?? width;
+
   BoxConstraints _below(double width) =>
       _widget.secondFills ? BoxConstraints.tightFor(width: width) : BoxConstraints(maxWidth: width);
 

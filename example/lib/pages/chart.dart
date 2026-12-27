@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/charts.dart';
+import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import '../gallery.dart';
@@ -40,6 +41,8 @@ const _storage = [
 /// The trips by month. A chart of fewer months shows the first values of each series.
 MonoChart _trips(
   String title, {
+  int headingLevel = 2,
+  Widget? info,
   MonoChartVariant variant = MonoChartVariant.line,
   List<MonoChartSeries> series = const [_bus, _train],
   int months = 10,
@@ -51,6 +54,8 @@ MonoChart _trips(
   VoidCallback? onRetry,
 }) => MonoChart(
   title: title,
+  headingLevel: headingLevel,
+  info: info,
   variant: variant,
   categories: MonoChartCategories.dates(_months(months)),
   categoryLabel: 'Month',
@@ -84,6 +89,18 @@ MonoChart _stacks(
   initialView: view,
 );
 
+/// The icon after the title of a chart.
+Widget _about(String text) => MonoPopover(
+  title: 'About this chart',
+  content: (context, close) => MonoText(text),
+  builder: (context, controller) => MonoIconButton(
+    size: MonoButtonSize.sm,
+    label: 'About this chart',
+    icon: const MonoIcon(MonoIcons.info),
+    onPressed: controller.toggle,
+  ),
+);
+
 final page = GalleryPage(
   title: 'Chart',
   group: GalleryGroup.display,
@@ -95,6 +112,32 @@ final page = GalleryPage(
         children: [
           _trips('Trips by month, 2026'),
           _trips('A selected point', selected: const MonoChartPoint(series: 'Train', index: 4)),
+        ],
+      ),
+      GallerySection(
+        title: 'In a card: the card is the frame',
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) => MonoCardGrid(
+              columns: constraints.maxWidth < 700 ? 1 : 2,
+              children: [
+                MonoCard(
+                  children: [
+                    _trips(
+                      'Trips by type',
+                      headingLevel: 3,
+                      info: _about('A trip counts in the month of its start.'),
+                      variant: MonoChartVariant.bar,
+                      months: 6,
+                    ),
+                  ],
+                ),
+                MonoCard(
+                  children: [_trips('Trips by month', headingLevel: 3, info: _about('The trips in all regions.'))],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
       GallerySection(

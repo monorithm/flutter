@@ -53,6 +53,8 @@ MonoChart trips({
   MonoChartCategories? categories,
   int count = 10,
   String title = 'Trips by month',
+  int headingLevel = 2,
+  Widget? info,
   String? summary,
   String? unit = 'trips',
   int? projectedFrom,
@@ -74,6 +76,8 @@ MonoChart trips({
 }) => MonoChart(
   key: key,
   title: title,
+  headingLevel: headingLevel,
+  info: info,
   summary: summary,
   variant: variant,
   categories: categories ?? MonoChartCategories.dates(months(count)),

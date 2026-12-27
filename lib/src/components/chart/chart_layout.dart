@@ -6,12 +6,10 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/direction.dart';
 import 'chart_data.dart';
+import 'chart_legend.dart';
 import 'chart_look.dart';
 import 'chart_model.dart';
 import 'chart_place.dart';
-
-/// A measured text at its place.
-typedef PlacedText = ({TextPainter text, Rect rect});
 
 /// The width of a name in em: the smallest one (about five letters), the smallest one with a larger text, and the largest
 /// one.
@@ -25,7 +23,8 @@ const String separator = ' \u00b7 ';
 
 /// The layout of a plot for one width. Dispose it, because it has the measured texts.
 class PlotLayout {
-  /// Measures [model] in a box of [width]. The plot is higher when [minHeight] is higher than the usual height.
+  /// Measures [model] in a box of [width]. The plot is higher when [minHeight] is higher than the usual height. With
+  /// [drawsLegend] false, a necessary legend is at a different place.
   PlotLayout({
     required this.model,
     required this.look,
@@ -33,27 +32,23 @@ class PlotLayout {
     double minHeight = 0,
     String? axisTitle,
     bool isPhone = false,
+    bool drawsLegend = true,
   }) {
     final geometry = look.geometry;
     final space = look.mono.space;
     final count = model.count;
 
-    final labels = [
-      for (final tick in model.scale.ticks) _text(model.axis(tick), look.axis, maxLines: 1, isValue: true),
-    ];
-    final axisWidth = highest(labels.map((t) => t.width)).ceilToDouble() + geometry.axisGap;
-
     // Each line has its name at its end. The legend replaces the names in a small width, and for two or more series of bars.
-    final names = model.bars
-        ? <TextPainter>[]
-        : [for (final s in model.series) _text(s.label, look.name, maxWidth: geometry.labelMaxWidth)];
-    final namesWidth = names.isEmpty ? 0.0 : highest(names.map((t) => t.width)).ceilToDouble();
-    final showsNames = names.isNotEmpty && width - axisWidth - namesWidth >= geometry.plotMinWidth;
-    final hasLegend = model.bars ? model.series.length > 1 : names.isNotEmpty && !showsNames;
-    final view = math.max(width - axisWidth - (showsNames ? namesWidth : 0), 0.0);
+    final SideTexts(axis: labels, :axisWidth, :namesWidth) = _side = SideTexts(model, look);
+    final hasLegend = _side.needsLegend(width);
+    names = hasLegend ? const [] : _side.names;
+    final view = math.max(width - axisWidth - (hasLegend ? 0 : namesWidth), 0.0);
 
     var top = 0.0;
-    if (hasLegend) top = _layoutLegend() + space.x3;
+    if (hasLegend && drawsLegend) {
+      final legend = this.legend = LegendLayout(model, look, width);
+      top = legend.size.height + space.x3;
+    }
     if (axisTitle != null && axisTitle.isNotEmpty) {
       final title = _text(axisTitle, look.axis, maxWidth: width);
       this.axisTitle = (text: title, rect: Offset(0, top) & title.size);
@@ -85,8 +80,6 @@ class PlotLayout {
           ),
         ),
     ];
-    this.names = showsNames ? names : const [];
-
     if (model.bars && count > 0) {
       final slot = contentWidth / count, beside = model.beside;
       // The gaps together have half of the slot or less. Thus each bar is visible.
@@ -153,8 +146,8 @@ class PlotLayout {
   /// The labels of the categories, from the start of the marks and from the bottom edge of the plot.
   final List<PlacedText> categories = [];
 
-  /// The items of the legend: the place of the key, and the name.
-  final List<({Rect key, PlacedText name, int slot})> legend = [];
+  /// The legend above the plot.
+  LegendLayout? legend;
 
   /// The title of the value axis.
   PlacedText? axisTitle;
@@ -180,6 +173,7 @@ class PlotLayout {
   /// The place of [lastText], from the start and the top edge of [plot].
   late final Rect? lastRect;
 
+  late final SideTexts _side;
   final List<TextPainter> _texts = [];
 
   /// The plot scrolls along the axis.
@@ -194,47 +188,19 @@ class PlotLayout {
   /// The space around the marks for the ring of the first and the last bar.
   double get margin => look.mono.space.x2;
 
-  TextPainter _text(
-    String data,
-    TextStyle style, {
-    double maxWidth = double.infinity,
-    int? maxLines,
-    bool isValue = false,
-  }) {
-    final text = look.text(data, style, maxWidth: maxWidth, maxLines: maxLines, isValue: isValue);
+  TextPainter _text(String data, TextStyle style, {double maxWidth = double.infinity, int? maxLines}) {
+    final text = look.text(data, style, maxWidth: maxWidth, maxLines: maxLines);
     _texts.add(text);
     return text;
   }
 
   /// Frees the texts.
   void dispose() {
+    _side.dispose();
+    legend?.dispose();
     for (final text in _texts) {
       text.dispose();
     }
-  }
-
-  double _layoutLegend() {
-    final geometry = look.geometry;
-    final size = model.bars ? geometry.legendFillSize : geometry.legendKeySize;
-    var x = 0.0, y = 0.0, line = 0.0;
-    for (final s in model.series) {
-      final name = _text(s.label, look.legend, maxWidth: width - size - geometry.legendKeyGap);
-      final item = size + geometry.legendKeyGap + name.width;
-      final height = math.max(name.height, size);
-      if (x > 0 && x + item > width) {
-        x = 0;
-        y += line + look.mono.space.x1;
-        line = 0;
-      }
-      legend.add((
-        key: Rect.fromLTWH(x, y + (height - size) / 2, size, size),
-        name: (text: name, rect: Offset(x + size + geometry.legendKeyGap, y + (height - name.height) / 2) & name.size),
-        slot: s.slot,
-      ));
-      line = math.max(line, height);
-      x += item + geometry.legendGap;
-    }
-    return y + line;
   }
 
   /// Puts the labels of the categories below the plot, and gives their height with the space above them.
