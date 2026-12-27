@@ -2,5 +2,7 @@
 library;
 
 export 'src/components/audio_player/audio_player.dart';
+export 'src/components/document_viewer/document_viewer.dart';
+export 'src/components/feed_video/feed_video.dart';
 export 'src/components/gallery/gallery.dart';
 export 'src/components/video_player/video_player.dart';

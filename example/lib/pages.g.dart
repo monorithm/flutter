@@ -2,6 +2,8 @@
 
 import 'gallery.dart';
 import 'pages/accordion.dart' as accordion_page;
+import 'pages/action_bar.dart' as action_bar_page;
+import 'pages/alert.dart' as alert_page;
 import 'pages/app_bar.dart' as app_bar_page;
 import 'pages/app_shell.dart' as app_shell_page;
 import 'pages/audio_player.dart' as audio_player_page;
@@ -22,8 +24,10 @@ import 'pages/comments.dart' as comments_page;
 import 'pages/deadline_notice.dart' as deadline_notice_page;
 import 'pages/dialog.dart' as dialog_page;
 import 'pages/document_row.dart' as document_row_page;
+import 'pages/document_viewer.dart' as document_viewer_page;
 import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
+import 'pages/feed_video.dart' as feed_video_page;
 import 'pages/file_upload.dart' as file_upload_page;
 import 'pages/gallery.dart' as gallery_page;
 import 'pages/haptics_and_sound.dart' as haptics_and_sound_page;
@@ -37,6 +41,7 @@ import 'pages/menu.dart' as menu_page;
 import 'pages/meter.dart' as meter_page;
 import 'pages/motion.dart' as motion_page;
 import 'pages/navigation_rail.dart' as navigation_rail_page;
+import 'pages/notification_list.dart' as notification_list_page;
 import 'pages/option_group.dart' as option_group_page;
 import 'pages/pagination.dart' as pagination_page;
 import 'pages/phone_dashboard.dart' as phone_dashboard_page;
@@ -70,6 +75,8 @@ import 'pages/video_player.dart' as video_player_page;
 /// The pages of the gallery.
 final List<GalleryPage> pages = [
   accordion_page.page,
+  action_bar_page.page,
+  alert_page.page,
   app_bar_page.page,
   app_shell_page.page,
   audio_player_page.page,
@@ -90,8 +97,10 @@ final List<GalleryPage> pages = [
   deadline_notice_page.page,
   dialog_page.page,
   document_row_page.page,
+  document_viewer_page.page,
   edit_product_page.page,
   empty_state_page.page,
+  feed_video_page.page,
   file_upload_page.page,
   gallery_page.page,
   haptics_and_sound_page.page,
@@ -105,6 +114,7 @@ final List<GalleryPage> pages = [
   meter_page.page,
   motion_page.page,
   navigation_rail_page.page,
+  notification_list_page.page,
   option_group_page.page,
   pagination_page.page,
   phone_dashboard_page.page,
