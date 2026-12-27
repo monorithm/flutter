@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -11,6 +12,34 @@ import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../theme/mono_theme.dart';
 import 'feed_areas.dart';
+
+/// Moves a [MonoVideoFeed] to a post, for example to the first one after a second press on the tab of the feed.
+///
+/// ```dart
+/// final feed = MonoVideoFeedController();
+///
+/// void showNew(List<Post> newPosts) {
+///   setState(() => posts = [...newPosts, ...posts]);
+///   feed.goTo(0);
+/// }
+/// ```
+class MonoVideoFeedController extends ChangeNotifier {
+  int? _target;
+
+  /// Goes to the post at [index], from 0. It counts in the posts that the app gave last, also in the same function. With
+  /// reduced motion, the post shows immediately. Before the feed is there, it is the first post that shows.
+  void goTo(int index) {
+    assert(index >= 0, 'MonoVideoFeedController: the index must be 0 or more.');
+    _target = index;
+    notifyListeners();
+  }
+
+  int? _take() {
+    final target = _target;
+    _target = null;
+    return target;
+  }
+}
 
 /// A feed of videos: one post at a time. A scroll stops at a post, and the up and down arrow keys go to the previous post and
 /// to the next post.
@@ -30,6 +59,7 @@ class MonoVideoFeed extends StatefulWidget {
   const MonoVideoFeed({
     super.key,
     required this.label,
+    this.controller,
     this.initialIndex = 0,
     this.onIndexChanged,
     this.focusNode,
@@ -39,6 +69,9 @@ class MonoVideoFeed extends StatefulWidget {
 
   /// The name for a screen reader.
   final String label;
+
+  /// Goes to a post when the app wants it.
+  final MonoVideoFeedController? controller;
 
   /// The position of the first post that shows, from 0.
   final int initialIndex;
@@ -62,7 +95,7 @@ class MonoVideoFeed extends StatefulWidget {
 
 class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
   final FeedPosts _posts = FeedPosts();
-  late int _index = widget.initialIndex.clamp(0, math.max(0, widget.children.length - 1));
+  late int _index = _inRange(widget.controller?._take() ?? widget.initialIndex);
   late final PageController _pages = PageController(initialPage: _index);
   FocusNode? _ownNode;
   FocusNode? _watched;
@@ -74,6 +107,9 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
 
   /// The post whose controls the Tab key uses. The other posts are out of view.
   late int _shown = _index;
+
+  /// The focus was in a post, and the new post is not there yet. The feed has the focus until the end of the scroll.
+  bool _keepsFocus = false;
 
   /// The part of a drag on a long text that the text did not use.
   double _rest = 0;
@@ -87,7 +123,20 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
   @override
   void initState() {
     super.initState();
+    widget.controller?.addListener(_onController);
     _watch();
+  }
+
+  int _inRange(int index) => index.clamp(0, math.max(0, widget.children.length - 1));
+
+  /// The app can give new posts at the same time. The feed has them after the frame.
+  void _onController() {
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        final target = mounted ? widget.controller?._take() : null;
+        if (target != null) _goTo(_inRange(target));
+      })
+      ..ensureVisualUpdate();
   }
 
   void _watch() {
@@ -99,25 +148,44 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
   void didUpdateWidget(MonoVideoFeed oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode) _watch();
-    final before = _index;
-    final key = before < oldWidget.children.length ? oldWidget.children[before].key : null;
-    final found = key == null ? -1 : widget.children.indexWhere((post) => post.key == key);
-    final now = found >= 0 ? found : math.min(before, math.max(0, widget.children.length - 1));
-    if (now == before) return;
-    _shown = _index = now;
-    _goal = null;
-    if (_pages.hasClients) {
-      final position = _pages.position;
-      // The post stays at its place, thus this is not a scroll.
-      position.correctPixels(position.pixels + (now - before) * position.viewportDimension);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?.removeListener(_onController);
+      widget.controller?.addListener(_onController);
     }
+    final goal = _goal;
+    final before = _index;
+    final now = _placeOf(before, oldWidget.children) ?? _inRange(before);
+    if (now != before) {
+      _shown = _index = now;
+      if (_pages.hasClients) {
+        final position = _pages.position;
+        // The post stays at its place, thus this is not a scroll.
+        position.correctPixels(position.pixels + (now - before) * position.viewportDimension);
+      }
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onIndexChanged?.call(_index);
+      });
+    }
+    if (goal == null) return;
+    // The motion continues to the same post at its new place.
+    final next = _placeOf(goal, oldWidget.children) ?? _inRange(goal + now - before);
+    if (next == goal) return;
+    _shown = _goal = next;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onIndexChanged?.call(_index);
+      if (mounted && _goal == next) _moveTo(next);
     });
+  }
+
+  /// The new place of the post that was at [index] in [before], or null.
+  int? _placeOf(int index, List<Widget> before) {
+    final key = index < before.length ? before[index].key : null;
+    final found = key == null ? -1 : widget.children.indexWhere((post) => post.key == key);
+    return found < 0 ? null : found;
   }
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_onController);
     _watched?.removeListener(_onFocus);
     _ownNode?.dispose();
     _wheel?.cancel();
@@ -125,16 +193,53 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
     super.dispose();
   }
 
-  void _onFocus() => focusChanged(_node.hasPrimaryFocus);
+  void _onFocus() => focusChanged(_node.hasPrimaryFocus && !_keepsFocus);
+
+  /// True when [place] is on the feed. A popover of a post is above the feed: its keys and its scroll are not for the feed.
+  bool _isOnFeed(BuildContext? place) {
+    final feed = context.findRenderObject();
+    var at = place?.findRenderObject();
+    while (at != null && !identical(at, feed)) {
+      at = at.parent;
+    }
+    return at != null;
+  }
+
+  /// The focus goes with the post, thus Space operates the video in view, or tries again after a failure.
+  void _moveFocus(int index) {
+    final isInPost = _node.hasFocus && !_node.hasPrimaryFocus && _isOnFeed(FocusManager.instance.primaryFocus?.context);
+    if (!isInPost && !(_keepsFocus && _node.hasPrimaryFocus)) {
+      _keepsFocus = false;
+      return;
+    }
+    final post = _posts[index];
+    _keepsFocus = post == null;
+    post == null ? _node.requestFocus() : post.takeFocus();
+  }
 
   void _go(int step) {
     if (!_pages.hasClients) return;
-    final from = _goal ?? _pages.page!.round();
-    final next = from + step;
-    if (next < 0 || next >= widget.children.length) return;
-    // The focus goes with the post, thus Space operates the video in view, or tries again after a failure.
-    if (_node.hasFocus && !_node.hasPrimaryFocus) _posts[next]?.takeFocus();
-    if (reducedMotionOf(context)) return _pages.jumpToPage(next);
+    final next = (_goal ?? _pages.page!.round()) + step;
+    if (next >= 0 && next < widget.children.length) _moveTo(next);
+  }
+
+  void _goTo(int index) {
+    if (!_pages.hasClients || widget.children.isEmpty || index == (_goal ?? _pages.page!.round())) return;
+    final position = _pages.position;
+    final way = index - position.pixels / position.viewportDimension;
+    // The posts between do not load, and the post next to the new one does not start.
+    if (way.abs() > 1 && !reducedMotionOf(context)) {
+      position.correctPixels((index - way.sign / 2) * position.viewportDimension);
+    }
+    _moveTo(index);
+  }
+
+  void _moveTo(int next) {
+    _moveFocus(next);
+    if (reducedMotionOf(context)) {
+      _goal = null;
+      return _pages.jumpToPage(next);
+    }
     _goal = next;
     setState(() => _shown = next);
     unawaited(
@@ -164,7 +269,8 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
     if (keyboard.isAltPressed || keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isShiftPressed) {
       return KeyEventResult.ignored;
     }
-    if (_usesArrows(FocusManager.instance.primaryFocus)) return KeyEventResult.ignored;
+    final focused = FocusManager.instance.primaryFocus;
+    if (_usesArrows(focused) || !_isOnFeed(focused?.context)) return KeyEventResult.ignored;
     if (event is KeyDownEvent) _go(step);
     return KeyEventResult.handled;
   }
@@ -189,16 +295,20 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
     if (notification is! ScrollEndNotification) return false;
     final index = _pages.page!.round();
     if (index != _shown) setState(() => _shown = index);
-    if (index == _index) return false;
+    if (index == _index) {
+      if (_keepsFocus) _moveFocus(index);
+      return false;
+    }
     _index = index;
     // The focus of a post that is not in view goes to the new post.
-    if (_node.hasFocus && !_node.hasPrimaryFocus) _posts[index]?.takeFocus();
+    _moveFocus(index);
     widget.onIndexChanged?.call(index);
     return false;
   }
 
   /// A drag that goes past the end of a long text goes to the next post.
   bool _onTextScroll(ScrollNotification notification) {
+    if (!_isOnFeed(notification.context)) return false;
     switch (notification) {
       case ScrollStartNotification():
         _rest = 0;
@@ -250,7 +360,9 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
                             skipTraversal: true,
                             descendantsAreTraversable: index == _shown,
                             includeSemantics: false,
-                            child: Listener(onPointerSignal: _onWheel, child: post),
+                            child: _WholePost(
+                              child: Listener(onPointerSignal: _onWheel, child: post),
+                            ),
                           ),
                         ),
                     ],
@@ -264,4 +376,22 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
       ),
     ),
   );
+}
+
+/// When a screen reader goes to an item of a post that is not in view, the full post comes into view, and not only the item.
+class _WholePost extends SingleChildRenderObjectWidget {
+  const _WholePost({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWholePost();
+}
+
+class _RenderWholePost extends RenderProxyBox {
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease, // ignore-rule: the caller of the framework gives the motion
+  }) => super.showOnScreen(rect: Offset.zero & size, duration: duration, curve: curve);
 }
