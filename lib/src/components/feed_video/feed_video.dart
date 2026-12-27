@@ -760,6 +760,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     final isIdle = !isOn && !isWaiting;
     // The state before the first press of a video that does not start.
     final isFirst = isIdle && _isQuiet && isAtStart;
+    final hasIcon = isIdle && (_isStopped || _isQuiet);
     final time = isFirst && length != null ? MonoFormats.of(context).clock(length) : null;
     return [
       Pressable(
@@ -787,34 +788,20 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
           least: leastInformation(context) + insets.bottom,
         ),
         children: [
-          LayoutId(
-            id: FeedPart.center,
-            child: IgnorePointer(
-              child: isWaiting
-                  ? VideoCenterSpinner(label: words.feedVideoLoading)
-                  : isIdle && (_isStopped || _isQuiet)
-                  ? ExcludeSemantics(
-                      child: MediaCircle(
-                        fill: mono.color.mediaScrim,
-                        child: IconSize(
-                          size: geometry.centerIcon,
-                          child: DefaultTextStyle.merge(
-                            style: TextStyle(color: mono.color.mediaFg),
-                            child: const MonoIcon(MonoIcons.playFilled),
-                          ),
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+          // The circle is below the texts, and the triangle is above their shades.
+          if (hasIcon)
+            LayoutId(
+              id: FeedPart.circle,
+              child: IgnorePointer(
+                child: MediaCircle(fill: mono.color.mediaScrim, child: const SizedBox.shrink()),
+              ),
             ),
-          ),
           if (time != null)
             LayoutId(
               id: FeedPart.length,
               // The picture tells it also when it does not show.
               child: IgnorePointer(child: ExcludeSemantics(child: _pill(context, time))),
             ),
-          // The texts are above the play icon.
           if (information.isNotEmpty)
             LayoutId(id: FeedPart.information, child: _information(context, insets, end, information, hasShade: true)),
           LayoutId(
@@ -832,6 +819,23 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                   : null,
             ),
           ),
+          if (isWaiting || hasIcon)
+            LayoutId(
+              id: FeedPart.center,
+              child: IgnorePointer(
+                child: isWaiting
+                    ? VideoCenterSpinner(label: words.feedVideoLoading)
+                    : ExcludeSemantics(
+                        child: IconSize(
+                          size: geometry.centerIcon,
+                          child: DefaultTextStyle.merge(
+                            style: TextStyle(color: mono.color.mediaFg),
+                            child: const MonoIcon(MonoIcons.playFilled),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
         ],
       ),
     ];

@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
+import '../../base/written_text.dart';
 import '../../theme/mono_theme.dart';
 import 'feed_areas.dart';
 
@@ -255,9 +256,6 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
     );
   }
 
-  /// A text field and a control that uses the arrow keys keep them.
-  static bool _usesArrows(FocusNode? node) => node?.context?.findAncestorStateOfType<EditableTextState>() != null;
-
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final step = switch (event.logicalKey) {
       LogicalKeyboardKey.arrowUp => -1,
@@ -270,7 +268,8 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
       return KeyEventResult.ignored;
     }
     final focused = FocusManager.instance.primaryFocus;
-    if (_usesArrows(focused) || !_isOnFeed(focused?.context)) return KeyEventResult.ignored;
+    // In a text, the arrow keys move the caret.
+    if (WrittenText.of(focused) != null || !_isOnFeed(focused?.context)) return KeyEventResult.ignored;
     if (event is KeyDownEvent) _go(step);
     return KeyEventResult.handled;
   }
