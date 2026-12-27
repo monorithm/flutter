@@ -194,6 +194,43 @@ void main() {
     },
   );
 
+  testWidgets('key-value-list/layout: the key is on the baseline of the name of an identity line', (tester) async {
+    for (final variant in MonoIdentityLineVariant.values) {
+      for (final density in MonoDensity.values) {
+        for (final (textSize, onPressed) in [(1.0, null), (1.0, () {}), (1.5, null)]) {
+          await tester.pumpMono(
+            MonoKeyValueList(
+              items: [
+                MonoKeyValueItem.widget(
+                  'Customer',
+                  MonoIdentityLine(
+                    name: 'Sam Rivera',
+                    handle: 'Administrator',
+                    verified: true,
+                    variant: variant,
+                    onPressed: onPressed,
+                  ),
+                ),
+              ],
+            ),
+            around: Around(density: density, textSize: textSize),
+          );
+          expect(
+            baseline(tester, 'Customer') - baseline(tester, 'Sam Rivera'),
+            closeTo(0, 0.01),
+            reason: '${variant.name}, ${density.name}, text $textSize, link: ${onPressed != null}',
+          );
+          // A parent that asks for the size before the layout gets the same line.
+          final row = tester.renderObject<RenderBox>(find.byType(MonoIdentityLine));
+          expect(
+            row.getDryBaseline(row.constraints, TextBaseline.alphabetic)! + row.localToGlobal(Offset.zero).dy,
+            closeTo(baseline(tester, 'Sam Rivera'), 0.01),
+          );
+        }
+      }
+    }
+  });
+
   testWidgets('key-value-list/layout: the two sides, one baseline, and a gap of 8 px', (tester) async {
     await tester.pumpMono(
       const MonoKeyValueList(

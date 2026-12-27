@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
@@ -118,12 +119,14 @@ class MonoIdentityLine extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: isInline ? geometry.gap : geometry.stackedGap,
       children: [
-        MonoAvatar(
-          name: name,
-          image: image,
-          kind: kind,
-          size: isInline ? MonoAvatarSize.xs : MonoAvatarSize.md,
-          decorative: true,
+        _NoBaseline(
+          child: MonoAvatar(
+            name: name,
+            image: image,
+            kind: kind,
+            size: isInline ? MonoAvatarSize.xs : MonoAvatarSize.md,
+            decorative: true,
+          ),
         ),
         Flexible(
           child: isInline
@@ -138,4 +141,20 @@ class MonoIdentityLine extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Hides the baseline of [child]. Thus the baseline of the line is the one of the name, and not of the initials.
+class _NoBaseline extends SingleChildRenderObjectWidget {
+  const _NoBaseline({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNoBaseline();
+}
+
+class _RenderNoBaseline extends RenderProxyBox {
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) => null;
+
+  @override
+  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) => null;
 }
