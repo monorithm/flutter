@@ -145,6 +145,9 @@ class SheetEngine extends ChangeNotifier {
   /// True after a release that closes the sheet, until its exit ends or a touch stops it.
   bool get isClosing => _closing;
 
+  /// True while the sheet goes out: after a release that closes it, and after its route goes away.
+  bool get isLeaving => _closing || _left;
+
   /// The part of the scrim that shows, from 0 to 1. It follows the sheet up to its lowest snap point. A side sheet has none.
   double get scrim {
     if (_side || _points.isEmpty) return 0;

@@ -149,6 +149,23 @@ void main() {
       expect(find.text('Next'), findsOneWidget);
     });
 
+    testWidgets('a toast does not move away from a user who is at its button', (tester) async {
+      await page(tester, around: phone, child: list());
+      scroll.jumpTo(600);
+      await tester.pump();
+      Focus.of(tester.element(find.text('S'))).requestFocus();
+      await show(tester, tone: MonoToastTone.danger, title: 'Not saved', text: 'A detail');
+      final start = tester.getRect(toast('Not saved'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+      await tester.pumpAndSettle();
+      scroll.jumpTo(600 + tester.getCenter(button).dy - start.center.dy);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(toast('Not saved')), start);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+      await tester.pumpAndSettle();
+      expect(isCovered(tester), isFalse, reason: 'The focus is at the control again');
+    });
+
     testWidgets('toast/not-obscured: a toast stays when a scroll view hides the control', (tester) async {
       await page(
         tester,

@@ -201,6 +201,7 @@ class _Dialog {
           engine: route.engine,
           source: _source,
           isSingle: true,
+          isDialog: true,
           openerPlace: _place,
           // With the handle, 16 px are above the title.
           padding: EdgeInsetsDirectional.fromSTEB(space.x4, space.x1, space.x4, space.x2),

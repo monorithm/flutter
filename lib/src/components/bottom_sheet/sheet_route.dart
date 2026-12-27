@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/open_surfaces.dart';
-import '../../app/toast_layer.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/announcer.dart';
 import '../../base/dismiss.dart';
@@ -641,7 +640,7 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
                   skipTraversal: true,
                   includeSemantics: false,
                   onKeyEvent: _onKey,
-                  child: ToastSpace(end: isSide ? _mono.size.sheetSideWidth : 0, child: viewBuilder(context, this)),
+                  child: viewBuilder(context, this),
                 ),
               );
             },

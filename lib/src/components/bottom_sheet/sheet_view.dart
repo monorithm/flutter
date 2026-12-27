@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
+import '../../app/toast_layer.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/drag.dart';
 import '../../base/focus_ring.dart';
@@ -36,6 +37,7 @@ class SheetView extends StatefulWidget {
     this.isSide = false,
     this.isPersistent = false,
     this.isSingle = false,
+    this.isDialog = false,
     this.openerPlace,
     this.resizeLabel,
     this.onHandleDown,
@@ -61,6 +63,9 @@ class SheetView extends StatefulWidget {
 
   /// True gives one snap point at the height of the content. The handle is then only a picture.
   final bool isSingle;
+
+  /// True for a dialog: a toast is above the full sheet, also when the text of the dialog scrolls.
+  final bool isDialog;
 
   /// The place of the control that opened the sheet, in the window. On a foldable, a bottom sheet stays on this side of the
   /// fold. With null, it is on the end side.
@@ -460,24 +465,28 @@ class _SheetViewState extends State<SheetView> {
                   : RepaintBoundary(child: footer),
             ),
     );
-    return Listener(
-      onPointerSignal: _onSignal,
-      child: Actions(
-        actions: _actions,
-        child: MediaQuery(
-          // The frame keeps all the parts out of the safe areas. Only a list of the app leaves the bottom one free itself. A
-          // part that measures its distance from the bottom edge of the window, for example the actions of a form, needs the
-          // real one. A carousel waits for the same distance as the sheet.
-          data: media
-              .removePadding(removeTop: true, removeLeft: true, removeRight: true, removeBottom: true)
-              .copyWith(
-                padding: EdgeInsets.only(bottom: hasFooter || widget.scrolls ? 0 : safe),
-                viewPadding: EdgeInsets.only(bottom: media.viewPadding.bottom),
-                gestureSettings: DeviceGestureSettings(touchSlop: geometry.carouselLock),
-              ),
-          child: DefaultTextStyle(
-            style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
-            child: FocusTraversalGroup(policy: _partOrder, child: frame),
+    return ToastSpace(
+      end: widget.isSide ? mono.size.sheetSideWidth : 0,
+      sheet: () => mounted ? _frame?.placeFor(isDialog: widget.isDialog, keyboard: _keyboard) : null,
+      child: Listener(
+        onPointerSignal: _onSignal,
+        child: Actions(
+          actions: _actions,
+          child: MediaQuery(
+            // The frame keeps all the parts out of the safe areas. Only a list of the app leaves the bottom one free itself. A
+            // part that measures its distance from the bottom edge of the window, for example the actions of a form, needs the
+            // real one. A carousel waits for the same distance as the sheet.
+            data: media
+                .removePadding(removeTop: true, removeLeft: true, removeRight: true, removeBottom: true)
+                .copyWith(
+                  padding: EdgeInsets.only(bottom: hasFooter || widget.scrolls ? 0 : safe),
+                  viewPadding: EdgeInsets.only(bottom: media.viewPadding.bottom),
+                  gestureSettings: DeviceGestureSettings(touchSlop: geometry.carouselLock),
+                ),
+            child: DefaultTextStyle(
+              style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
+              child: FocusTraversalGroup(policy: _partOrder, child: frame),
+            ),
           ),
         ),
       ),
