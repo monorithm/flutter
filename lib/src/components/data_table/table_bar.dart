@@ -336,9 +336,15 @@ class StickyBar extends StatelessWidget {
   /// The part below the bar.
   final Widget child;
 
+  /// The height that the bar around [context] covers at the top of the scroll view, also the status bar above it. It is 0 with
+  /// no bar.
+  static double coverOf(BuildContext context) => context.findAncestorRenderObjectOfType<_RenderSticky>()?._cover ?? 0;
+
   @override
   Widget build(BuildContext context) => _Sticky(
     position: Scrollable.maybeOf(context, axis: Axis.vertical)?.position,
+    // A `ListView` takes the padding away from its content, thus this is the view padding.
+    safeTop: MediaQuery.viewPaddingOf(context).top,
     bar: bar,
     body: child,
   );
@@ -347,9 +353,10 @@ class StickyBar extends StatelessWidget {
 enum _StickySlot { body, bar }
 
 class _Sticky extends SlottedMultiChildRenderObjectWidget<_StickySlot, RenderBox> {
-  const _Sticky({required this.position, required this.bar, required this.body});
+  const _Sticky({required this.position, required this.safeTop, required this.bar, required this.body});
 
   final ScrollPosition? position;
+  final double safeTop;
   final Widget? bar;
   final Widget body;
 
@@ -363,14 +370,23 @@ class _Sticky extends SlottedMultiChildRenderObjectWidget<_StickySlot, RenderBox
   };
 
   @override
-  _RenderSticky createRenderObject(BuildContext context) => _RenderSticky(position);
+  _RenderSticky createRenderObject(BuildContext context) => _RenderSticky(position, safeTop);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderSticky renderObject) => renderObject.position = position;
+  void updateRenderObject(BuildContext context, _RenderSticky renderObject) => renderObject
+    ..position = position
+    ..safeTop = safeTop;
 }
 
 class _RenderSticky extends RenderBox with SlottedContainerRenderObjectMixin<_StickySlot, RenderBox> {
-  _RenderSticky(this._position);
+  _RenderSticky(this._position, this._safeTop);
+
+  double _safeTop;
+  set safeTop(double value) {
+    if (value == _safeTop) return;
+    _safeTop = value;
+    _onScroll();
+  }
 
   ScrollPosition? _position;
   set position(ScrollPosition? value) {
@@ -424,6 +440,19 @@ class _RenderSticky extends RenderBox with SlottedContainerRenderObjectMixin<_St
     _bar?.layout(BoxConstraints.tightFor(width: size.width), parentUsesSize: true);
   }
 
+  /// The part of [viewport] below the status bar. It is 0 when an app bar is above the scroll view.
+  double _insetOf(RenderAbstractViewport viewport) {
+    if (_safeTop == 0 || viewport is! RenderBox) return 0;
+    return math.max(0, _safeTop - (viewport as RenderBox).localToGlobal(Offset.zero).dy);
+  }
+
+  double get _cover {
+    final bar = _bar;
+    if (bar == null) return 0;
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    return bar.size.height + (viewport == null ? 0 : _insetOf(viewport));
+  }
+
   /// The place of the bar now. A bar of the page at the top of the window, for example an app bar in the same scroll view, is
   /// above it.
   Offset get _place {
@@ -432,7 +461,8 @@ class _RenderSticky extends RenderBox with SlottedContainerRenderObjectMixin<_St
     if (position == null || viewport == null || !position.hasPixels || position.axisDirection != AxisDirection.down) {
       return Offset.zero;
     }
-    final above = position.pixels - viewport.getOffsetToReveal(this, 0, axis: Axis.vertical).offset;
+    final top = viewport.getOffsetToReveal(this, 0, axis: Axis.vertical).offset;
+    final above = position.pixels - top + _insetOf(viewport);
     return Offset(0, above.clamp(0, math.max(0, size.height - _bar!.size.height)));
   }
 

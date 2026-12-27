@@ -217,6 +217,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     skipTraversal: true,
   );
   final Map<String, FocusNode> _links = {};
+  final GlobalKey _search = GlobalKey();
 
   late MonoDataTableView _ownView = widget.initialView;
   late Set<String> _ownSelected = widget.initialSelected;
@@ -224,6 +225,9 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
   bool _hasBulk = false;
   String? _anchor;
   int? _newRow;
+
+  /// The index of the first row in view of the list, and null for a table with columns.
+  int? _firstRow;
   ({int count, Object what})? _last;
   int? _askedFor;
   String? _announced;
@@ -254,6 +258,9 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     if (!mounted || !_hasBulk || !_toolbarNode.hasFocus) return;
     if (focused?.nearestScope == _toolbarNode.nearestScope) _rowsNode.requestFocus();
   }
+
+  /// True when the server gave only the rows of the page of [view], and not also the rows before it.
+  bool _hasOnePage(MonoDataTableView view) => widget.remote != null && widget.rows.length <= view.pageSize!;
 
   FocusNode _nodeOf(String id) => _links[id] ??= FocusNode(debugLabel: 'data table row $id');
 
@@ -312,6 +319,10 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     assert(columns.isNotEmpty, 'The first column identifies the row');
     assert(pageSizes.isNotEmpty, 'A page has a number of rows');
     assert({for (final row in rows) rowId(row)}.length == rows.length, 'Two rows have the same id');
+    assert(
+      columns.every((column) => column.isSpoken || column == columns.first || column.place == MonoDataTablePlace.none),
+      'A column with content of the app needs a semanticValue for a screen reader, or no place in the list layout',
+    );
     final mono = context.mono;
     final geometry = DataTableGeometry(mono);
     final words = MonoLocalizations.of(context);
@@ -331,7 +342,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     final isWaiting = widget.state == MonoDataTableState.ready && rows.isEmpty && remote != null && remote.total > 0;
     final state = isWaiting ? MonoDataTableState.loading : widget.state;
 
-    final view = cleanView(widget.view ?? _ownView, columns, pageSizes);
+    var view = cleanView(widget.view ?? _ownView, columns, pageSizes);
     final pageSize = view.pageSize!;
     MonoDataTableView viewWith({int? page, Set<String>? hidden}) => MonoDataTableView(
       search: view.search,
@@ -341,6 +352,20 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
       pageSize: pageSize,
       hidden: hidden ?? view.hidden,
     );
+
+    // In the list, page 3 shows three pages. When the phone turns, the table shows the page of the first row in view.
+    final firstRow = _firstRow;
+    if (!isList) _firstRow = null;
+    if (!isList && firstRow != null && !_hasOnePage(view)) {
+      final page = firstRow ~/ pageSize + 1;
+      if (page != view.page) {
+        view = viewWith(page: page);
+        final next = view;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _setView(next);
+        });
+      }
+    }
 
     /// A change of what the rows are gives the first page.
     void changeRows(MonoDataTableView next) {
@@ -461,7 +486,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
         },
       ),
     };
-    final start = isList ? 0 : from;
+    final start = isList && !_hasOnePage(view) ? 0 : from;
     final range = isLoading
         ? words.dataTableLoading
         : total == 0
@@ -472,7 +497,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
 
     // The user can select each of the numbers of rows. Thus only the smallest one tells that there is one page.
     final isSingle = total <= pageSizes.reduce(math.min);
-    final hasMore = isReady && shown.length < total;
+    final hasMore = isReady && start + shown.length < total;
     final hasFooter = message == null && (!isSingle || hasMore || (widget.footer ?? (isLoading && total == 0)));
 
     final visible = [
@@ -567,7 +592,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
         ),
       if (searchable)
         if (TableSearch(
-              key: const ValueKey('search'),
+              key: _search,
               label: widget.searchLabel ?? words.dataTableSearch,
               placeholder: widget.searchPlaceholder,
               value: view.search,
@@ -609,7 +634,12 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     Widget goesAway(Widget child) => FocusAfter(home: _rowsNode, accepts: (_) => false, child: child);
 
     final bulkBar = hasBulk
-        ? part(1, goesAway(BulkBar(selected: selected, actions: bulkActions, onClear: _clear, isList: isList)))
+        ? part(
+            1,
+            goesAway(
+              BulkBar(selected: selected, actions: bulkActions, onClear: _clear, isList: isList, home: _rowsNode),
+            ),
+          )
         : null;
     final toolbar = controls.isEmpty
         ? null
@@ -634,7 +664,6 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
       top: controls.isEmpty && (!isList || chips == null) ? radius : Radius.zero,
       bottom: hasFooter ? Radius.zero : radius,
     );
-    final covers = hasBulk ? geometry.toolbarMinHeight : 0.0;
     final body = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -692,7 +721,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
                   all: columns,
                   caption: caption,
                   isChoosing: isChoosing,
-                  barHeight: covers,
+                  onFirstRow: (index) => _firstRow = index,
                   onLongPress: (id) {
                     emitMoment(context, MonoMoment.toggle, source: 'data-table', variant: 'on');
                     select(id, on: true, range: false);

@@ -96,6 +96,9 @@ class TableContent<T> {
   final bool hasFooter;
 }
 
+/// The sign in place of a value that is not there.
+const _noValue = '\u2013';
+
 /// The value of [column] as text, or null for no value and for content of the app.
 String? valueText<T>(MonoDataTableColumn<T> column, T row, MonoFormats formats, DateTime now) =>
     switch (column.value?.call(row)) {
@@ -117,7 +120,9 @@ String? valueText<T>(MonoDataTableColumn<T> column, T row, MonoFormats formats, 
 /// The value of [column] with its name, for a screen reader: "Status, Paid".
 String spokenValue<T>(BuildContext context, MonoDataTableColumn<T> column, T row, DateTime now) => joinSpoken(context, [
   column.header,
-  valueText(column, row, MonoFormats.of(context), now) ?? MonoLocalizations.of(context).dataTableNoValue,
+  column.semanticValue?.call(row) ??
+      valueText(column, row, MonoFormats.of(context), now) ??
+      MonoLocalizations.of(context).dataTableNoValue,
 ])!;
 
 /// The value of a cell in the look of its type.
@@ -162,7 +167,7 @@ class CellValue<T> extends StatelessWidget {
     }
     final text = valueText(column, row, MonoFormats.of(context), content.now);
     if (text == null) {
-      return Text('\u2013', style: textStyleOf(context, size, color: context.mono.color.fgMuted));
+      return Text(_noValue, style: noValueStyleOf(context));
     }
     if (column.type == TableValueType.status) {
       final MonoDataTableStatus(:label, :tone, :isOutline) = column.statuses.firstWhere(
@@ -170,15 +175,17 @@ class CellValue<T> extends StatelessWidget {
       );
       return isOutline ? MonoBadge.outline(label, dot: true) : MonoBadge(label, tone: tone, dot: true);
     }
-    final isNumber = column.type == TableValueType.number || column.type == TableValueType.amount;
     final value = MarkedText(
       TextSpan(text: text, style: styleOf(context)),
       ranges: column.type == TableValueType.text && column.searchable ? matchRanges(text, content.marks) : const [],
       direction: directionOf(text, Directionality.of(context)),
-      wraps: wraps && !isNumber,
+      wraps: wraps,
     );
-    return isNumber ? PlainCopy(child: value) : value;
+    return column.isNumber ? PlainCopy(child: value) : value;
   }
+
+  /// The style of the sign for no value.
+  TextStyle noValueStyleOf(BuildContext context) => textStyleOf(context, size, color: context.mono.color.fgMuted);
 
   /// The style of the type.
   TextStyle styleOf(BuildContext context) {
@@ -223,7 +230,9 @@ class ValueLine<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final formats = MonoFormats.of(context);
     final separator = MonoLocalizations.of(context).dataTableSeparator;
-    final base = textStyleOf(context, size, color: context.mono.color.fg2);
+    // The styles have the text size of the user, and the paragraph has no scale. Else it makes a badge larger a second time.
+    final scaler = MediaQuery.textScalerOf(context);
+    TextStyle sized(TextStyle style) => style.copyWith(fontSize: scaler.scale(style.fontSize!));
     final spans = <InlineSpan>[];
     final ranges = <TextRange>[];
     var length = 0;
@@ -236,28 +245,37 @@ class ValueLine<T> extends StatelessWidget {
       if (index > 0) add(const TextSpan(text: ' \u00b7 '));
       if (column.type == TableValueType.number) add(TextSpan(text: '${column.header}$separator'));
       final value = CellValue(column: column, row: row, content: content, size: size);
-      final text = column.type == TableValueType.text && column.cell == null
-          ? valueText(column, row, formats, content.now)
-          : null;
-      if (text == null) {
-        // A number with its sign, a date, and a badge are one piece: the line does not break in them.
+      final text = column.cell == null ? valueText(column, row, formats, content.now) : null;
+      if (column.cell != null || (text != null && column.type == TableValueType.status)) {
         add(WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: value));
-        continue;
-      }
-      if (column.searchable) {
-        for (final range in matchRanges(text, content.marks)) {
-          // The first character is the sign that isolates the direction of the value.
-          ranges.add(TextRange(start: length + 1 + range.start, end: length + 1 + range.end));
+      } else if (text == null) {
+        add(TextSpan(text: _noValue, style: sized(value.noValueStyleOf(context))));
+      } else if (column.type == TableValueType.text) {
+        if (column.searchable) {
+          for (final range in matchRanges(text, content.marks)) {
+            // The first character is the sign that isolates the direction of the value.
+            ranges.add(TextRange(start: length + 1 + range.start, end: length + 1 + range.end));
+          }
         }
+        add(TextSpan(text: isolate(text), style: sized(value.styleOf(context))));
+      } else {
+        // A number with its sign and a date are one piece: the line does not break in them.
+        final piece = text.replaceAll(' ', '\u00a0');
+        final isLtr = directionOf(text, Directionality.of(context)) == TextDirection.ltr;
+        add(TextSpan(text: '${isLtr ? '\u2066' : '\u2067'}$piece\u2069', style: sized(value.styleOf(context))));
       }
-      add(TextSpan(text: '\u2068$text\u2069', style: value.styleOf(context)));
     }
-    return MarkedText(
-      TextSpan(style: base, children: spans),
+    final line = MarkedText(
+      TextSpan(
+        style: sized(textStyleOf(context, size, color: context.mono.color.fg2)),
+        children: spans,
+      ),
       ranges: ranges,
       direction: Directionality.of(context),
       wraps: true,
+      scaler: TextScaler.noScaling,
     );
+    return columns.any((column) => column.isNumber) ? PlainCopy(child: line) : line;
   }
 }
 
@@ -265,7 +283,14 @@ class ValueLine<T> extends StatelessWidget {
 /// its width does not change.
 class MarkedText extends StatelessWidget {
   /// Makes the text.
-  const MarkedText(this.span, {super.key, required this.ranges, required this.direction, this.wraps = false});
+  const MarkedText(
+    this.span, {
+    super.key,
+    required this.ranges,
+    required this.direction,
+    this.wraps = false,
+    this.scaler,
+  });
 
   /// The text with its style.
   final InlineSpan span;
@@ -279,10 +304,13 @@ class MarkedText extends StatelessWidget {
   /// True: a long text has more than one line.
   final bool wraps;
 
+  /// The scale of the text. The default is the text size of the user.
+  final TextScaler? scaler;
+
   @override
   Widget build(BuildContext context) {
     if (ranges.isEmpty) {
-      return Text.rich(span, textDirection: direction, textAlign: _align(context), softWrap: wraps);
+      return Text.rich(span, textDirection: direction, textAlign: _align(context), softWrap: wraps, textScaler: scaler);
     }
     final mono = context.mono;
     final registrar = SelectionContainer.maybeOf(context);
@@ -291,7 +319,7 @@ class MarkedText extends StatelessWidget {
       textDirection: direction,
       textAlign: _align(context),
       softWrap: wraps,
-      textScaler: MediaQuery.textScalerOf(context),
+      textScaler: scaler ?? MediaQuery.textScalerOf(context),
       selectionRegistrar: registrar,
       selectionColor: DefaultSelectionStyle.of(context).selectionColor ?? mono.color.accentSoft,
       ranges: ranges,

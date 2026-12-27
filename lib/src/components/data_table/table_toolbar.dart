@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsInputType;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/focus_after.dart';
 import '../../base/field_frame.dart';
 import '../../base/text_entry.dart';
 import '../../base/text_style.dart';
@@ -258,6 +260,7 @@ class BulkBar extends StatefulWidget {
     required this.actions,
     required this.onClear,
     required this.isList,
+    required this.home,
   });
 
   /// The ids of the selected rows.
@@ -272,6 +275,9 @@ class BulkBar extends StatefulWidget {
   /// True for the list layout.
   final bool isList;
 
+  /// The rows. They get the focus of an action that goes away.
+  final FocusNode home;
+
   @override
   State<BulkBar> createState() => _BulkBarState();
 }
@@ -285,20 +291,38 @@ class _BulkBarState extends State<BulkBar> {
   void initState() {
     super.initState();
     _setNodes();
+    _fit = widget.actions.length;
   }
 
   @override
   void didUpdateWidget(BulkBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.actions.length != widget.actions.length) _setNodes();
+    final actions = widget.actions;
+    // With the same number, the labels can have a new language.
+    if (oldWidget.actions.length != actions.length) {
+      _setNodes([for (final action in oldWidget.actions) action.label]);
+      // The bar tells the number that fits after its layout, but only when this number is new.
+      _fit = math.min(_fit, actions.length);
+    }
   }
 
-  void _setNodes() {
-    for (final node in _nodes) {
-      node.dispose();
-    }
-    _nodes = [for (final action in widget.actions) FocusNode(debugLabel: 'data table action ${action.label}')];
-    _fit = widget.actions.length;
+  /// An action that stays keeps its node, thus it also keeps the focus.
+  void _setNodes([List<String> before = const []]) {
+    final old = [for (final (index, label) in before.indexed) (label: label, node: _nodes[index])];
+    _nodes = [
+      for (final action in widget.actions)
+        switch (old.indexWhere((entry) => entry.label == action.label)) {
+          -1 => FocusNode(debugLabel: 'data table action ${action.label}'),
+          final index => old.removeAt(index).node,
+        },
+    ];
+    // The focus goes to the rows at the end of the frame, and then the node can end.
+    if (old.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final (label: _, :node) in old) {
+        node.dispose();
+      }
+    });
   }
 
   @override
@@ -366,14 +390,19 @@ class _BulkBarState extends State<BulkBar> {
                   ),
                   actions: [
                     for (final (index, action) in actions.indexed)
-                      ExcludeFocus(
-                        excluding: index >= _fit,
-                        child: MonoButton(
-                          focusNode: _nodes[index],
-                          variant: action.destructive ? MonoButtonVariant.destructive : MonoButtonVariant.secondary,
-                          startIcon: action.icon,
-                          onPressed: () => action.onSelected(selected),
-                          child: Text(action.label),
+                      FocusAfter(
+                        key: ObjectKey(_nodes[index]),
+                        home: widget.home,
+                        accepts: (_) => false,
+                        child: ExcludeFocus(
+                          excluding: index >= _fit,
+                          child: MonoButton(
+                            focusNode: _nodes[index],
+                            variant: action.destructive ? MonoButtonVariant.destructive : MonoButtonVariant.secondary,
+                            startIcon: action.icon,
+                            onPressed: () => action.onSelected(selected),
+                            child: Text(action.label),
+                          ),
                         ),
                       ),
                   ],

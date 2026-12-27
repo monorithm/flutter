@@ -146,6 +146,7 @@ class MonoDataTableColumn<T> {
     this.place,
     this.tabletPlace,
   }) : type = TableValueType.text,
+       semanticValue = null,
        statuses = const [],
        minDecimals = null,
        maxDecimals = null,
@@ -168,6 +169,7 @@ class MonoDataTableColumn<T> {
     this.place,
     this.tabletPlace,
   }) : type = TableValueType.number,
+       semanticValue = null,
        cell = null,
        code = false,
        searchable = false,
@@ -188,6 +190,7 @@ class MonoDataTableColumn<T> {
     this.place,
     this.tabletPlace,
   }) : type = TableValueType.amount,
+       semanticValue = null,
        cell = null,
        code = false,
        searchable = false,
@@ -213,6 +216,7 @@ class MonoDataTableColumn<T> {
     this.place,
     this.tabletPlace,
   }) : type = TableValueType.date,
+       semanticValue = null,
        cell = null,
        code = false,
        searchable = false,
@@ -236,6 +240,7 @@ class MonoDataTableColumn<T> {
     this.place,
     this.tabletPlace,
   }) : type = TableValueType.status,
+       semanticValue = null,
        cell = null,
        code = false,
        searchable = false,
@@ -248,11 +253,13 @@ class MonoDataTableColumn<T> {
   /// Content of the app, for example a button in each row. The user cannot sort by it, and the search does not read it.
   ///
   /// The content must have an intrinsic width, thus a `LayoutBuilder` is not possible in it without a [width]. In the list
-  /// layout, the full item is one control: put a control into the actions of the row, and give the column no place there.
+  /// layout, the full item is one control: put a control into the actions of the row, and give the column no place there. Each
+  /// other content needs a [semanticValue], because a screen reader reads the item as one text.
   const MonoDataTableColumn.custom({
     required this.id,
     required this.header,
     required Widget Function(BuildContext context, T row) this.cell,
+    this.semanticValue,
     this.atEnd = false,
     this.optional = false,
     this.hideHeader = false,
@@ -283,8 +290,11 @@ class MonoDataTableColumn<T> {
   /// The value of a row, or null for a row with no value.
   final Object? Function(T row)? value;
 
-  /// The content of the app for a cell.
+  /// The content of the app for a cell. A screen reader gets the [value] or the [semanticValue] in its place.
   final Widget Function(BuildContext context, T row)? cell;
+
+  /// The content of the app as a text for a screen reader, for example "4 of 5". Null for a row tells that there is no value.
+  final String? Function(T row)? semanticValue;
 
   /// True for a text that is a code.
   final bool code;
@@ -302,6 +312,10 @@ class MonoDataTableColumn<T> {
   final bool hideHeader;
 
   /// The width of the column. With no value, the content sets it.
+  ///
+  /// It is the smallest width. A longer number, amount, date, or status makes the column wider, because no part of it can go
+  /// away. A longer text wraps, thus only a longer word makes the column wider. Free space of the table makes each column
+  /// wider. While the table scrolls, the first column has 40 % of the table or less.
   final double? width;
 
   /// The place in the list layout. The default: the first column is the title, a status is the status, the first amount is the
@@ -328,4 +342,16 @@ class MonoDataTableColumn<T> {
 
   /// True puts the content and the header at the end side.
   final bool atEnd;
+
+  /// True when the table knows the text of a cell for a screen reader.
+  @internal
+  bool get isSpoken => value != null || semanticValue != null;
+
+  /// True for a number and for an amount.
+  @internal
+  bool get isNumber => type == TableValueType.number || type == TableValueType.amount;
+
+  /// True when a long value has more than one line in a column with a [width].
+  @internal
+  bool get wrapsInWidth => width != null && (type == TableValueType.text || type == TableValueType.custom);
 }
