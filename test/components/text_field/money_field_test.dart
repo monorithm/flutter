@@ -11,6 +11,26 @@ import 'fields.dart';
 const _irish = Locale('en', 'IE');
 
 void main() {
+  fieldTests(
+    FieldCase<int>(
+      'text-field',
+      first: 1000,
+      second: 1200,
+      enter: (tester, field) => tester.enterText(find.descendant(of: field, matching: find.byType(EditableText)), '12'),
+      build: (props) => MonoMoneyField(
+        label: props.label,
+        currency: 'EUR',
+        value: props.value,
+        initialValue: props.initialValue,
+        onChanged: (amount) => props.onChanged?.call(amount!),
+        name: props.name,
+        enabled: props.enabled,
+        error: props.error,
+        validator: (amount) => props.validator?.call(amount!),
+      ),
+    ),
+  );
+
   final input = find.byType(MonoMoneyField);
   String text(WidgetTester tester) => tester.widget<EditableText>(find.byType(EditableText)).controller.text;
 
