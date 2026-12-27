@@ -239,6 +239,52 @@ void main() {
       expect(visited, ['', '', '', '', '', 'Name', '']);
     });
 
+    // The user corrects a field in one part, and then goes to the next error from the summary.
+    for (final kind in ['tab', 'section']) {
+      for (final around in [const Around(), computer]) {
+        testWidgets('form/summary-field: from a field in one $kind to a field in a different one, $around', (
+          tester,
+        ) async {
+          const street = MonoTextField(label: 'Street', name: 'street', validator: need);
+          const account = MonoTextField(label: 'Account', name: 'account', validator: need);
+          await show(
+            tester,
+            form([
+              if (kind == 'tab')
+                const MonoTabs<int>(
+                  label: 'Parts',
+                  tabs: [
+                    MonoTab(value: 1, label: 'Contact', panel: account),
+                    MonoTab(value: 2, label: 'Delivery', panel: street),
+                  ],
+                )
+              else
+                const MonoAccordion<int>(
+                  initialValue: {1},
+                  sections: [
+                    MonoAccordionSection(value: 1, title: 'Contact', content: account),
+                    MonoAccordionSection(value: 2, title: 'Delivery', content: street),
+                  ],
+                ),
+            ]),
+            around: around,
+          );
+          await tester.tap(save());
+          await tester.pumpAndSettle();
+          await tester.tap(entry('Account'));
+          await tester.enterText(entry('Account'), '123');
+          await tester.pumpAndSettle();
+          await tester.tap(rowOf('Street'));
+          await tester.pumpAndSettle();
+          expect(hasFocus(find.widgetWithText(MonoTextField, 'Street')), isTrue);
+          // With no control in the focus, a closed part must not take it back.
+          primaryFocus!.unfocus();
+          await tester.pumpAndSettle();
+          expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
+        });
+      }
+    }
+
     testWidgets('form/send: a tab that becomes disabled before the user opens it is not in the form', (tester) async {
       Widget page({required bool enabled}) => form([
         name,

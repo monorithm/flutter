@@ -80,10 +80,15 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
     if (widget.selected != null) _seen.add(next);
     if (old == next && (oldWidget.selected == null) == (widget.selected == null)) return;
     final scope = FocusScope.of(context);
-    final panel = _nodes[old], focused = scope.focusedChild;
-    if (panel != null && focused != null && (focused == panel || focused.ancestors.contains(panel))) {
+    bool hasFocus(Object? id) {
+      final panel = _nodes[id], focused = scope.focusedChild;
+      return focused != null && (focused == panel || focused.ancestors.contains(panel));
+    }
+
+    if (hasFocus(old)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        // The summary of a form gave the focus to a field in the new panel.
+        if (!mounted || hasFocus(widget.selectedId)) return;
         // A surface above the page, for example a dialog, keeps the focus. The tab gets it when this surface closes.
         final above = scope.hasFocus ? null : FocusManager.instance.primaryFocus;
         widget.onFocusLost();
