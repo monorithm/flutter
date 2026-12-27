@@ -91,6 +91,132 @@ void main() {
     expect(find.text('one'), findsNothing);
   });
 
+  testWidgets('a content that goes out keeps its state, and it gets no press', (tester) async {
+    var builds = 0;
+    Widget fade(String id) => CrossFade(
+      id: id,
+      child: _Counted(key: const ValueKey('content'), onStart: () => builds++),
+    );
+    await tester.pumpMono(fade('one'));
+    await tester.pumpMono(fade('two'), settle: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(builds, 2, reason: 'One start for each content');
+    expect(find.byType(_Counted).hitTestable(), findsOneWidget);
+    // Back in the middle of the fade: the first content comes back with its state.
+    await tester.pumpMono(fade('one'), settle: false);
+    await tester.pumpAndSettle();
+    expect(builds, 2);
+    expect(find.byType(_Counted), findsOneWidget);
+  });
+
+  testWidgets('a change in the middle of a fade makes no jump of the opacity', (tester) async {
+    Widget fade(String text) => CrossFade(id: text, child: Text(text));
+    double opacityOf(String text) =>
+        tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
+    await tester.pumpMono(fade('one'));
+    await tester.pumpMono(fade('two'), settle: false);
+    await tester.pump(const Duration(milliseconds: 40));
+    final before = opacityOf('two');
+    expect(before, inExclusiveRange(0, 1));
+    await tester.pumpMono(fade('three'), settle: false);
+    expect(opacityOf('two'), closeTo(before, 0.001));
+    expect(opacityOf('three'), 0);
+    await tester.pumpAndSettle();
+    expect(opacityOf('three'), 1);
+  });
+
+  testWidgets('an icon grows from 0.8, the icon of Save from 0 with a spring, and none with reduced motion', (
+    tester,
+  ) async {
+    for (final (pop, reduced, start, largest) in [
+      (false, false, 0.8, 1.0),
+      (true, false, 0.0, 1.1),
+      (false, true, 1.0, 1.0),
+      (true, true, 1.0, 1.0),
+    ]) {
+      Widget swap(bool isOn) => IconSwap(
+        key: ValueKey((pop, reduced)),
+        id: isOn,
+        pop: pop && isOn,
+        icon: SizedBox.square(key: ValueKey(isOn), dimension: 20),
+      );
+      double scale() => tester.getRect(find.byKey(const ValueKey(true))).width / 20;
+      final around = Around(reducedMotion: reduced);
+      await tester.pumpMono(swap(false), around: around);
+      await tester.pumpMono(swap(true), around: around, settle: false);
+      expect(scale(), closeTo(start, 0.001), reason: 'pop $pop, reduced $reduced');
+      var top = 0.0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        top = scale() > top ? scale() : top;
+      }
+      expect(top, closeTo(largest, 0.01), reason: 'pop $pop, reduced $reduced');
+      expect(scale(), closeTo(1, 0.001));
+      // The icon goes out: 100 ms for Save, and 150 ms for each other icon.
+      await tester.pumpMono(swap(false), around: around, settle: false);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(milliseconds: 104));
+      await tester.pump();
+      expect(find.byKey(const ValueKey(true)), pop || reduced ? findsNothing : findsOneWidget);
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('a spring tells its end one time, and never during a build', (tester) async {
+    for (final reduced in [false, true]) {
+      var ends = 0;
+      late StateSetter update;
+      var target = 0.0;
+      await tester.pumpMono(
+        StatefulBuilder(
+          key: ValueKey(reduced),
+          builder: (context, setState) {
+            update = setState;
+            return SpringValue(
+              value: target,
+              spring: context.mono.spring.control,
+              onEnd: () => setState(() => ends++),
+              builder: (_, _, _) => const SizedBox(),
+            );
+          },
+        ),
+        around: Around(reducedMotion: reduced),
+      );
+      update(() => target = 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      update(() => target = 0.5);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(ends, reduced ? 2 : 1, reason: 'reduced $reduced');
+    }
+  });
+
+  testWidgets('a motion stops at its target when the user turns on reduced motion', (tester) async {
+    final values = <double>[];
+    await tester.pumpMono(spring(0, values));
+    await tester.pumpMono(spring(1, values), settle: false);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(values.last, lessThan(1));
+    await tester.pumpMono(spring(1, values), around: const Around(reducedMotion: true), settle: false);
+    expect(values.last, 1);
+  });
+
+  testWidgets('a widget can go away in the middle of each motion', (tester) async {
+    Widget all(double value) => Column(
+      children: [
+        spring(value, []),
+        SmoothOpacity(opacity: value, child: const SizedBox()),
+        IconSwap(id: value, pop: true, icon: const SizedBox()),
+      ],
+    );
+    await tester.pumpMono(all(0));
+    await tester.pumpMono(all(1), settle: false);
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.pumpMono(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a held size keeps the box as large as the largest content', (tester) async {
     const long = Text('A much longer label'), short = Text('Label');
     await tester.pumpMono(const HeldSize(others: [long], child: short));
@@ -117,4 +243,25 @@ void main() {
       expect(tester.getSize(find.byType(Reveal)).height, 0);
     }
   });
+}
+
+class _Counted extends StatefulWidget {
+  const _Counted({super.key, required this.onStart});
+
+  final VoidCallback onStart;
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onStart();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const ColoredBox(color: Color(0xff000000), child: SizedBox.square(dimension: 40));
 }
