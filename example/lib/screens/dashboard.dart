@@ -117,6 +117,36 @@ class _Overview extends StatefulWidget {
 class _OverviewState extends State<_Overview> {
   _Period _period = _Period.month;
 
+  /// The orders with a notification, and the ones that the user read.
+  static final List<Order> _news = orders.take(4).toList();
+  final Set<String> _read = {_news.last.number};
+  final DateTime _start = DateTime.now();
+
+  List<MonoNotificationGroup> get _notifications => [
+    MonoNotificationGroup(
+      label: 'New',
+      items: [
+        for (final (index, order) in _news.indexed)
+          MonoNotification(
+            id: order.number,
+            title: order.state == OrderState.problem
+                ? 'The payment of ${order.customer} did not go through'
+                : 'New order of ${order.customer}',
+            text: '${order.number} \u00b7 ${price(context, order.total)}',
+            time: _start.subtract(Duration(minutes: 4 + 17 * index)),
+            unread: !_read.contains(order.number),
+            tone: order.state == OrderState.problem ? MonoNotificationTone.danger : MonoNotificationTone.neutral,
+            icon: MonoIcon(order.state == OrderState.problem ? MonoIcons.warning : MonoIcons.receipt),
+          ),
+      ],
+    ),
+  ];
+
+  void _openNotification(MonoNotification item) {
+    setState(() => _read.add(item.id));
+    _openOrder(context, _news.firstWhere((order) => order.number == item.id), 'Overview');
+  }
+
   void _switchShop() => showMonoSheet<void>(
     context: context,
     title: 'Switch shop',
@@ -146,11 +176,11 @@ class _OverviewState extends State<_Overview> {
         MonoAppBar.account(
           switcher: MonoAppBarSwitcher(name: shopName, onPressed: _switchShop),
           end: [
-            MonoIconButton(
-              label: 'Notifications',
-              badge: '3 new',
-              icon: const MonoIcon(MonoIcons.bell),
-              onPressed: () {},
+            MonoNotificationBell(
+              groups: _notifications,
+              onOpen: _openNotification,
+              onMarkRead: (item) => setState(() => _read.add(item.id)),
+              onMarkAllRead: () => setState(() => _read.addAll([for (final order in _news) order.number])),
             ),
           ],
         ),
