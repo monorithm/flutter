@@ -209,10 +209,13 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
 
   /// The option of [value], with the newest name that the app gives.
   MonoComboboxOption<T> _optionOf(T value) {
-    final all = widget.options
-        .followedBy([for (final group in widget.suggestions ?? const <Never>[]) ...group.options])
-        .followedBy(_search.answers);
-    return all.where((option) => option.value == value).firstOrNull ??
+    // The default list of the options has no type of a value, thus it cannot take the other options.
+    final all = <List<MonoComboboxOption<T>>>[
+      widget.options,
+      for (final group in widget.suggestions ?? const <Never>[]) group.options,
+      _search.answers,
+    ];
+    return all.expand((options) => options).where((option) => option.value == value).firstOrNull ??
         _picked[value] ??
         MonoComboboxOption(value: value, label: textOfValue(value));
   }
