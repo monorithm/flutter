@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
@@ -21,8 +23,8 @@ final page = GalleryPage(
       GallerySection(
         title: 'Below 768 px: the tab bar, and a detail screen',
         children: [
-          _Frame(width: 360, child: _Shell('A window of 360 px')),
-          _Frame(width: 360, child: _Shell('A detail screen of 360 px', detail: true)),
+          _Frame.phone(child: _Shell('A window of a phone')),
+          _Frame.phone(child: _Shell('A detail screen of a phone', detail: true)),
         ],
       ),
     ],
@@ -55,15 +57,21 @@ final _names = [
 
 /// A part of the page with its own window, because the width of the window selects the layout.
 class _Frame extends StatelessWidget {
-  const _Frame({required this.width, required this.child});
+  const _Frame({required double this.width, required this.child});
 
-  final double width;
+  /// A window of 360 px. In a page with less space, it has the width of the page, thus the two sides show.
+  const _Frame.phone({required this.child}) : width = null;
+
+  final double? width;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _frame(context, Size(width ?? math.min(360, constraints.maxWidth - 2), 560)),
+  );
+
+  Widget _frame(BuildContext context, Size size) {
     final mono = context.mono;
-    final size = Size(width, 560);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       primary: false,
