@@ -71,6 +71,7 @@ class MonoAddressField extends StatefulWidget {
     this.disabledReason,
     this.name,
     this.form,
+    this.autofocus = false,
     this.onFocusChange,
   });
 
@@ -122,6 +123,9 @@ class MonoAddressField extends StatefulWidget {
 
   /// The form of a field that is not below its form.
   final MonoFormController? form;
+
+  /// True gives the focus to the country at the start. The list stays closed.
+  final bool autofocus;
 
   /// Called when the focus comes into the address, and when it goes out. A move between two parts gives no message.
   final ValueChanged<bool>? onFocusChange;
@@ -205,6 +209,7 @@ class _MonoAddressFieldState extends AddressState {
           enabled: widget.enabled,
           disabledReason: widget.disabledReason,
           name: countryPart,
+          autofocus: widget.autofocus,
         ),
       ),
       if (summary.isNotEmpty)
