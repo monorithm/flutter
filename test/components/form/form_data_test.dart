@@ -191,7 +191,7 @@ void main() {
     });
   });
 
-  testWidgets('form/summary-field date-range-picker/value: a range with two names has one line for one error', (
+  testWidgets('form/summary-field date-range-picker/value: a range with two names is one field in the summary', (
     tester,
   ) async {
     Future<List<String>> errors(MonoFormErrors answer) async {
@@ -210,10 +210,10 @@ void main() {
 
     expect(await errors({'to': 'Too late.'}), ['Correct 1 field to continue', 'Period Too late.']);
     expect(await errors({'from': 'Not free.', 'to': 'Not free.'}), ['Correct 1 field to continue', 'Period Not free.']);
+    // The field shows only the first one of two errors.
     expect(await errors({'from': 'Too early.', 'to': 'Too late.'}), [
-      'Correct 2 fields to continue',
+      'Correct 1 field to continue',
       'Period Too early.',
-      'Period Too late.',
     ]);
   });
 }

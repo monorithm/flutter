@@ -1035,4 +1035,46 @@ void main() {
       );
     });
   });
+
+  testWidgets('date-range-picker/error: the summary counts two wrong days of one field as one field', (tester) async {
+    await tester.pumpMono(
+      MonoForm(
+        onSubmit: (_) => null,
+        validator: (data) => {
+          'from': data['from'] == null ? 'Select the first day.' : null,
+          'to': data['to'] == null ? 'Select the last day.' : null,
+        },
+        children: [_picker(startName: 'from', endName: 'to')],
+      ),
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Correct 1 field to continue'), findsOneWidget);
+    expect(find.textContaining('Select the first day.', findRichText: true), findsWidgets);
+    expect(find.textContaining('Select the last day.', findRichText: true), findsNothing);
+  });
+
+  for (final name in ['from', 'to']) {
+    testWidgets('date-range-picker/error: an error of the form for "$name" shows when the user leaves the field', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        MonoForm(
+          onSubmit: (_) => null,
+          validator: (data) => {name: 'This day is a holiday.', 'other': 'Enter a value.'},
+          children: [
+            _picker(startName: 'from', endName: 'to', initialValue: _october),
+            const MonoTextField(label: 'Other', name: 'other'),
+          ],
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(find.text('This day is a holiday.'), findsNothing);
+      await tester.showKeyboard(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      expect(find.text('This day is a holiday.'), findsOneWidget);
+      expect(find.text('Enter a value.'), findsNothing);
+    });
+  }
 }

@@ -856,10 +856,13 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
 }
 
 /// The last day, for the data of the form. The field itself gives the first day.
-class _EndDay implements FormEntry {
+class _EndDay implements FormPart {
   const _EndDay(this._field);
 
   final _MonoDateRangePickerState _field;
+
+  @override
+  FormEntry get owner => _field;
 
   @override
   String? get name => _field.widget.endName;
