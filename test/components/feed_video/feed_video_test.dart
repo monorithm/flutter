@@ -604,6 +604,25 @@ void main() {
     }
   });
 
+  testWidgets('feed-video/layout: in a wide window, the video and its heading stay out of the status bar', (
+    tester,
+  ) async {
+    for (final size in [Windows.tablet, Windows.tablet.flipped]) {
+      final posts = _Posts();
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(
+        feed(posts, build: (i) => posts('Post $i', actions: actions)),
+        around: Around(size: size, padding: const EdgeInsets.only(top: 32, bottom: 20)),
+        alignment: null,
+      );
+      await tester.look();
+      final picture = tester.getRect(pictureOf('Post 0'));
+      expect(picture.top, greaterThanOrEqualTo(32 + 16 - 0.1));
+      expect(picture.bottom, lessThanOrEqualTo(size.height - 20 - 16 + 0.1));
+      expect(tester.getRect(find.bySemanticsLabel('Share').first).bottom, closeTo(picture.bottom - 20, 0.1));
+    }
+  });
+
   testWidgets('feed-video/layout: with no feed, a low picture has the actions next to it, and the ratios are correct', (
     tester,
   ) async {

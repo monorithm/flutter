@@ -346,27 +346,34 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     if (isInFeed) {
       post = isPhone
           ? picture
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final size = constraints.biggest;
-                final side = geometry.controlSize + 2 * geometry.actionsGapWide;
-                final width = math.max(0.0, math.min(size.width - 2 * side, (size.height - 2 * mono.space.x4) * ratio));
-                return Stack(
-                  children: [
-                    Center(
-                      child: SizedBox(width: width, height: width / ratio, child: picture),
-                    ),
-                    if (isNext)
-                      PositionedDirectional(
-                        start: (size.width + width) / 2 + geometry.actionsGapWide,
-                        end: 0,
-                        top: mono.space.x4,
-                        bottom: (size.height - width / ratio) / 2 + geometry.informationOffset,
-                        child: _rail(isOnPicture: false, alignment: AlignmentDirectional.bottomStart),
+          // The video is a card in the page, thus it stays out of the status bar and of the home indicator.
+          : Padding(
+              padding: MediaQuery.paddingOf(context),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = constraints.biggest;
+                  final side = geometry.controlSize + 2 * geometry.actionsGapWide;
+                  final width = math.max(
+                    0.0,
+                    math.min(size.width - 2 * side, (size.height - 2 * mono.space.x4) * ratio),
+                  );
+                  return Stack(
+                    children: [
+                      Center(
+                        child: SizedBox(width: width, height: width / ratio, child: picture),
                       ),
-                  ],
-                );
-              },
+                      if (isNext)
+                        PositionedDirectional(
+                          start: (size.width + width) / 2 + geometry.actionsGapWide,
+                          end: 0,
+                          top: mono.space.x4,
+                          bottom: (size.height - width / ratio) / 2 + geometry.informationOffset,
+                          child: _rail(isOnPicture: false, alignment: AlignmentDirectional.bottomStart),
+                        ),
+                    ],
+                  );
+                },
+              ),
             );
     } else {
       final frame = ConstrainedBox(
