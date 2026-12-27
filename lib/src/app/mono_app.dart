@@ -160,13 +160,14 @@ class MonoApp extends StatelessWidget {
   /// Reduced motion. Null: the setting of the system.
   final bool? reducedMotion;
 
-  /// False is the setting of the user for no haptics.
+  /// False is the setting of the user for no haptics. The app of a phone or of a tablet has haptics, and a page in a browser has
+  /// none.
   final bool haptics;
 
   /// The setting of the user for the sounds.
   final MonoSoundLevel sound;
 
-  /// Plays the sounds. Null: the app has no sounds.
+  /// Plays the sounds. Null: the app has no sounds. Keep one object: a new player loads all the sounds again.
   final MonoSoundPlayer? soundPlayer;
 
   /// True while the app records with its own microphone or camera, and in a call: no haptic and no sound starts.

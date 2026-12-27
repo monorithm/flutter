@@ -237,7 +237,8 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
   bool didPop(T? result) {
     final closes = super.didPop(result);
     if (closes) {
-      emitMoment(navigator?.context ?? opener, MonoMoment.close, source: source);
+      // The part of the page that got the open also gets the close.
+      emitMoment(opener.mounted ? opener : navigator?.context ?? opener, MonoMoment.close, source: source);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // The framework gives the focus back to a control that is still there. The app can also open a different page or
         // dialog at the same time, or move the focus itself. After a press, a part of the page that closes decides.
