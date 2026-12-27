@@ -19,7 +19,7 @@ import 'dart:io';
 /// for example `src/base/part.dart show MonoPart`.
 const base = <String>[
   'src/app/mono_app.dart',
-  'src/app/mono_page_route.dart show MonoPage, MonoPageRoute',
+  'src/app/mono_page_route.dart show MonoPage, MonoPageMotion, MonoPageRoute',
   'src/app/mono_window.dart',
   'src/base/anchored_surface.dart show MonoOverlayController',
   'src/base/destination.dart',
