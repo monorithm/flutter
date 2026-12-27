@@ -135,6 +135,8 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   late T _own;
   late T _first;
   String? _checkError;
+  String? _appError;
+  bool _errorWaits = false;
   FormRegistry? _form;
   bool _hadError = false;
 
@@ -165,8 +167,17 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   String? get shownError {
     if (!isEnabled) return null;
     final name = this.name;
-    return _config.error ?? _checkError ?? (name == null ? null : _form?.serverErrorOf(name));
+    return visibleError(_appError) ?? _checkError ?? (name == null ? null : _form?.serverErrorOf(name));
   }
+
+  /// The error of the app that the field shows. A field can hide it, for example when the user corrects the value and the
+  /// app examines the new value later.
+  @protected
+  String? visibleError(String? error) => error;
+
+  /// False: the field already gave the moment for the error that shows.
+  @protected
+  bool get tellsError => !_config.readOnly;
 
   /// The form of the field.
   FormRegistry? get form => _form;
@@ -174,7 +185,9 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   @override
   void initState() {
     super.initState();
+    PressWatch.hold();
     final config = _config;
+    _appError = config.error;
     _first = config.initialValue ?? config.value ?? config.empty;
     _own = config.value ?? _first;
   }
@@ -196,11 +209,32 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
       _checkError = null;
     }
     _join();
+    _followError();
     tellError();
+  }
+
+  /// An error of the app that comes or goes away during a press shows after the press. The app often examines a field when
+  /// the focus goes away, thus at the start of a press. A control below the field then stays at the pointer.
+  void _followError() {
+    if (_errorWaits) return;
+    final error = _config.error;
+    if (error == _appError) return;
+    if (!PressWatch.isDown) {
+      _appError = error;
+      return;
+    }
+    _errorWaits = true;
+    afterPress(() {
+      _errorWaits = false;
+      if (!mounted || _config.error == _appError) return;
+      setState(() => _appError = _config.error);
+      tellError();
+    });
   }
 
   @override
   void dispose() {
+    PressWatch.release();
     _form?.remove(this);
     super.dispose();
   }
@@ -217,7 +251,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   @protected
   void tellError() {
     final has = shownError != null;
-    if (has && !_hadError && !_config.readOnly) emitMoment(context, MonoMoment.error, source: _config.source);
+    if (has && !_hadError && tellsError) emitMoment(context, MonoMoment.error, source: _config.source);
     _hadError = has;
   }
 
@@ -228,6 +262,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
       _own = next;
       _checkError = null;
     });
+    tellError();
     _config.onChanged?.call(next);
     _form?.changed(this);
   }
@@ -248,6 +283,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
       _own = next;
       _checkError = null;
     });
+    tellError();
     _form?.changed(this);
   }
 
@@ -259,7 +295,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     if (!isEnabled) return true;
     final error = errorOf(value);
     showError(error);
-    return error == null && _config.error == null;
+    return error == null && visibleError(_config.error) == null;
   }
 
   @override

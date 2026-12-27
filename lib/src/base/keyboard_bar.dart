@@ -77,28 +77,22 @@ class _KeyboardBarState extends State<KeyboardBar> {
 
   @override
   Widget build(BuildContext context) {
-    final edge = context.dependOnInheritedWidgetOfExactType<BottomEdge>();
     final shows = _portal.isShowing && MediaQuery.viewInsetsOf(context).bottom > 0;
-    return BottomEdge(
-      bars: edge?.bars ?? 0,
-      barsAboveKeyboard: (edge?.barsAboveKeyboard ?? 0) + (shows ? _heightOf(context) : 0),
-      child: _bar(context, edge?.barsAboveKeyboard ?? 0),
-    );
+    return BottomEdge(barsAboveKeyboard: shows ? _heightOf(context) : 0, child: _bar(BottomEdge.of(context)));
   }
 
-  Widget _bar(BuildContext context, double barsBelow) => OverlayPortal(
+  Widget _bar(double covered) => OverlayPortal(
     controller: _portal,
     overlayLocation: OverlayChildLocation.rootOverlay,
     overlayChildBuilder: (context) {
-      final bottom = MediaQuery.viewInsetsOf(context).bottom;
-      if (bottom == 0) return const SizedBox.shrink();
+      if (MediaQuery.viewInsetsOf(context).bottom == 0) return const SizedBox.shrink();
       final mono = context.mono;
       final words = MonoLocalizations.of(context);
       final onNext = widget.onNext;
       return Positioned(
         left: 0,
         right: 0,
-        bottom: bottom + barsBelow,
+        bottom: covered,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: mono.color.raised,

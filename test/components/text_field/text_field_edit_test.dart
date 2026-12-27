@@ -268,10 +268,10 @@ void main() {
       Widget page(TextEditingController? controller) =>
           form.around(MonoTextField(label: 'Name', name: 'name', controller: controller, onChanged: calls.add));
       await tester.pumpMono(page(text));
-      expect(form.data, {'name': 'first'});
+      expect(form.values, {'name': 'first'});
       text.text = 'second';
       await tester.pump();
-      expect(form.data, {'name': 'second'});
+      expect(form.values, {'name': 'second'});
       expect(calls, isEmpty, reason: 'The app knows its own change');
       await type(tester, 'third');
       expect(text.text, 'third');
@@ -282,9 +282,9 @@ void main() {
       final other = TextEditingController(text: 'other');
       addTearDown(other.dispose);
       await tester.pumpMono(page(other));
-      expect(form.data, {'name': 'other'});
+      expect(form.values, {'name': 'other'});
       await tester.pumpMono(page(null));
-      expect(form.data, {'name': 'other'});
+      expect(form.values, {'name': 'other'});
       await tester.pumpMono(const SizedBox());
       expect(form.fields, isEmpty);
       text.text = 'the controller is not disposed';
@@ -334,7 +334,7 @@ void main() {
       final moments = await tester.pumpMono(form.around(const MonoTextField(label: 'Name', name: 'name')));
       await type(tester, 'Sam');
       expect(form.fields.single.check(), isTrue);
-      form.setError('name', 'The name is taken');
+      form.serverErrors = {'name': 'The name is taken'};
       await tester.pumpAndSettle();
       expect(find.text('The name is taken'), findsOneWidget);
       expect(moments, [moment(field, 'text-field')]);
@@ -354,11 +354,11 @@ void main() {
       await type(tester, 'Sam');
       await tester.pumpMono(page(enabled: false));
       expect(node.hasFocus, isTrue);
-      expect(form.data, isEmpty);
+      expect(form.values, isEmpty);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      expect(form.submits, isEmpty);
+      expect(form.submits, 0);
       expect(calls, ['Sam']);
       await tester.pumpMono(page(enabled: true));
       expect(node.hasFocus, isTrue);
@@ -419,11 +419,11 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pumpAndSettle();
       expect(next.hasFocus, isTrue);
-      expect(form.submits, isEmpty);
+      expect(form.submits, 0);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(next.hasFocus, isFalse, reason: 'Done closes the keyboard');
-      expect(form.submits, isEmpty);
+      expect(form.submits, 0);
     });
 
     testWidgets('the number keyboard of an iPhone gets a bar with Next or Done', (tester) async {
@@ -460,7 +460,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(submitted, ['password', 'search']);
-      expect(form.submits, hasLength(2));
+      expect(form.submits, 2);
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.macOS}));
 
     testWidgets('text-field/composition: no check and no send, and Enter confirms the text', (tester) async {
@@ -489,14 +489,14 @@ void main() {
       expect(checked, isEmpty);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(form.submits, isEmpty);
+      expect(form.submits, 0);
       expect(checked, isEmpty);
       compose(tester, '\u65e5\u672c', TextRange.empty);
       await tester.pumpAndSettle();
       expect(find.text('Too short'), findsNothing);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(form.submits, hasLength(1));
+      expect(form.submits, 1);
     }, variant: TargetPlatformVariant.desktop());
   });
 

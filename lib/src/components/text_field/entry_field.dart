@@ -334,7 +334,6 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   @override
   void initState() {
-    PressWatch.hold();
     WidgetsBinding.instance.addObserver(this);
     if (widget.controller case final controller?) _controllerStart = widget.format.read(controller.text, widget.empty);
     super.initState();
@@ -387,7 +386,6 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _ownController?.dispose();
     _ownNode?.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    PressWatch.release();
     super.dispose();
   }
 

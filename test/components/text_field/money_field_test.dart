@@ -88,7 +88,7 @@ void main() {
     );
     await tester.pumpMono(page(enabled: true));
     await type(tester, '50');
-    expect(form.data, {'price': 1000});
+    expect(form.values, {'price': 1000});
     expect(text(tester), '50');
     await tester.pumpMono(page(enabled: false));
     expect(text(tester), '50');
@@ -268,7 +268,7 @@ void main() {
       ),
     );
     expect(text(tester), '\u22125.00');
-    expect(form.data, {'refund': -500});
+    expect(form.values, {'refund': -500});
     await tester.tap(find.byType(EditableText));
     await tester.pump();
     final state = tester.state<EditableTextState>(find.byType(EditableText));
@@ -284,7 +284,7 @@ void main() {
     }
     for (final sign in ['-', '\u2212']) {
       await type(tester, '${sign}8');
-      expect(form.data, {'refund': -800});
+      expect(form.values, {'refund': -800});
     }
   });
 
@@ -296,11 +296,11 @@ void main() {
       ),
     );
     await type(tester, 'ten');
-    expect(form.data, {'price': null});
+    expect(form.values, {'price': null});
     expect(form.fields.single.check(), isFalse);
     form.fields.single.reset();
     await tester.pumpAndSettle();
-    expect(form.data, {'price': 100});
+    expect(form.values, {'price': 100});
     expect(text(tester), '1.00');
     expect(find.textContaining('Type an amount'), findsNothing);
   });
