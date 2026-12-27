@@ -1013,14 +1013,22 @@ void main() {
       expect(find.descendant(of: _trigger, matching: find.text('Office')), findsOneWidget);
     });
 
-    testWidgets('select: the open takes the focus from a text field, thus the keyboard closes', (tester) async {
-      for (final around in [const Around(), const Around(size: Windows.tablet)]) {
+    testWidgets('select: the open takes the focus from a text field, and the close does not give it back', (
+      tester,
+    ) async {
+      Future<String?> pick(BuildContext context, String? value) async => 'home';
+      for (final (around, systemPicker) in [
+        (const Around(), null),
+        (const Around(), pick),
+        (const Around(size: Windows.tablet), null),
+      ]) {
+        final reason = '$around, ${systemPicker == null ? 'a list' : 'the picker of the system'}';
         await tester.pumpMono(const SizedBox());
         await tester.pumpMono(
           Column(
             children: [
               const MonoTextField(label: 'Name'),
-              _select(),
+              MonoSelect(label: 'Category', options: _options, systemPicker: systemPicker),
             ],
           ),
           around: around,
@@ -1028,7 +1036,18 @@ void main() {
         await tester.showKeyboard(find.byType(EditableText));
         expect(tester.testTextInput.isVisible, isTrue);
         await open(tester);
-        expect(tester.testTextInput.isVisible, isFalse, reason: '$around');
+        expect(tester.testTextInput.isVisible, isFalse, reason: reason);
+        if (systemPicker == null) {
+          await tester.tap(_option('Home'));
+          await tester.pumpAndSettle();
+        }
+        expect(
+          find.descendant(of: _trigger, matching: find.text('Home')),
+          findsOneWidget,
+          reason: reason,
+        );
+        expect(Focus.of(tester.element(_box)).hasPrimaryFocus, isTrue, reason: reason);
+        expect(tester.testTextInput.isVisible, isFalse, reason: reason);
       }
     });
   });

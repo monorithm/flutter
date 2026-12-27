@@ -277,7 +277,12 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     idOf: (index) => widget.options[index].value,
   );
 
-  void _toggle() => _surface.isOpen ? _surface.close() : _open();
+  void _toggle() {
+    if (_surface.isOpen) return _surface.close();
+    // A finger does not move the focus. The list gives it back to the control that had it.
+    fieldFocusNode.requestFocus();
+    _open();
+  }
 
   void _open() {
     final pick = widget.systemPicker;
@@ -287,8 +292,6 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
   Future<void> _pick(Future<T?> Function(BuildContext context, T? value) pick) async {
     if (_isPicking) return;
     _isPicking = true;
-    // The keyboard of a different field closes.
-    fieldFocusNode.requestFocus();
     emitMoment(context, MonoMoment.open, source: 'select');
     widget.onOpenChanged?.call(true);
     try {
@@ -313,12 +316,6 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     final needsActive = LastInput.isKey || MediaQuery.accessibleNavigationOf(context);
     _list.active = selected >= 0 ? selected : (needsActive ? 0 : null);
     setState(() {});
-  }
-
-  void _toggle() {
-    // A finger does not move the focus. The list gives it back to the control that had it.
-    if (!_surface.isOpen) fieldFocusNode.requestFocus();
-    _surface.toggle();
   }
 
   KeyEventResult _onTriggerKey(FocusNode node, KeyEvent event) {
