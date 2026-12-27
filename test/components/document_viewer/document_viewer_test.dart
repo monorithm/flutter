@@ -9,7 +9,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/media.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/rich_text.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
+import 'package:monorithm_ui/src/base/written_text.dart';
 import 'package:monorithm_ui/src/components/document_viewer/document_area.dart';
 import 'package:monorithm_ui/src/components/document_viewer/document_layout.dart';
 import 'package:monorithm_ui/src/components/document_viewer/document_page.dart';
@@ -1428,30 +1430,27 @@ void main() {
       expect(tester.spoken().first, 'Page ${shown - 1} of 9', reason: 'After a scroll, it counts from the counter');
     });
 
-    testWidgets('document-viewer/keys a field in a page keeps its keys', (tester) async {
-      await tester.open(
-        () => [
-          _text(
-            1,
-            child: const Center(child: MonoTextField(label: 'Note')),
-          ),
-          _text(2),
-        ],
-      );
-      await tester.tap(find.byType(EditableText));
-      await tester.pumpAndSettle();
-      expect(isInField(find.byType(EditableText)), isTrue);
-      final before = _page(tester, 0);
-      for (final key in [LogicalKeyboardKey.minus, LogicalKeyboardKey.equal, LogicalKeyboardKey.pageDown]) {
-        await tester.key(key);
-      }
-      expect(_zoom(tester), 1);
-      expect(_page(tester, 0), before);
-      await tester.tapAt(_page(tester, 0).topLeft + const Offset(20, 20));
-      await tester.pumpAndSettle();
-      await tester.key(LogicalKeyboardKey.equal);
-      expect(_zoom(tester), 1.5, reason: 'A press on the page gives the focus to the area');
-    });
+    for (final (name, entry) in [
+      ('a field', const MonoTextField(label: 'Note')),
+      ('a text editor', const MonoRichTextEditor(label: 'Note')),
+    ]) {
+      testWidgets('document-viewer/keys $name in a page keeps its keys', (tester) async {
+        await tester.open(() => [_text(1, child: Center(child: entry)), _text(2)]);
+        await tester.tapAt(tester.getCenter(find.byWidget(entry)) + const Offset(0, 10));
+        await tester.pumpAndSettle();
+        expect(WrittenText.focused, isNotNull);
+        final before = _page(tester, 0);
+        for (final key in [LogicalKeyboardKey.minus, LogicalKeyboardKey.equal, LogicalKeyboardKey.pageDown]) {
+          await tester.key(key);
+        }
+        expect(_zoom(tester), 1);
+        expect(_page(tester, 0), before);
+        await tester.tapAt(_page(tester, 0).topLeft + const Offset(20, 20));
+        await tester.pumpAndSettle();
+        await tester.key(LogicalKeyboardKey.equal);
+        expect(_zoom(tester), 1.5, reason: 'A press on the page gives the focus to the area');
+      });
+    }
 
     testWidgets('document-viewer/keys the ring has two lines, thus it shows on each page', (tester) async {
       await tester.open(() => _pages(2));
