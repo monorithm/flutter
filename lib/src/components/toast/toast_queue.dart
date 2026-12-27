@@ -33,6 +33,10 @@ final class MonoToastAction {
 
   /// The cause of the disabled state, for a screen reader. Also tell it in the text of the toast.
   final String? disabledReason;
+
+  /// True when the two do the same. A function that a callback makes is a different one at each call.
+  bool _isSame(MonoToastAction other) =>
+      label == other.label && onPressed == other.onPressed && disabledReason == other.disabledReason;
 }
 
 /// What a toast shows.
@@ -59,8 +63,14 @@ final class ToastContent {
   /// True: the toast has no timer, and it has a close button.
   bool get stays => tone == MonoToastTone.loading || tone == MonoToastTone.danger || action != null;
 
-  /// True when the two show the same.
-  bool isSame(ToastContent other) => tone == other.tone && title == other.title && text == other.text;
+  /// True when the two show the same and their actions do the same. An Undo of a different product is a different toast.
+  bool isSame(ToastContent other) {
+    final action = this.action, next = other.action;
+    return tone == other.tone &&
+        title == other.title &&
+        text == other.text &&
+        (action == null || next == null ? action == next : action._isSame(next));
+  }
 }
 
 /// The state of a toast in its queue.
@@ -93,6 +103,9 @@ final class ToastEntry {
 
   /// The place that gets the focus when the toast closes with the focus. The queue does not read it.
   final Object? cause;
+
+  /// True after the first build of the toast. Before it, no person saw the toast.
+  bool isBuilt = false;
 }
 
 /// The toasts of an app, and the ones that wait: a maximum of three show at the same time, in the sequence in which they
@@ -185,8 +198,14 @@ final class ToastQueue extends ChangeNotifier {
 
   void _leave(ToastEntry entry) {
     onLeave?.call(entry);
-    entry._phase = ToastPhase.leaves;
     _shown.remove(entry);
+    if (entry.isBuilt) {
+      entry._phase = ToastPhase.leaves;
+    } else {
+      // It came in the same frame. Thus it goes with no motion, no moment, and no message.
+      entry._phase = ToastPhase.gone;
+      _items.remove(entry);
+    }
   }
 
   void _pump() {

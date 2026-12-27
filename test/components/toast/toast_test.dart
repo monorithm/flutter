@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/app/toast_layer.dart';
-import 'package:monorithm_ui/src/base/announcer.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
@@ -16,114 +15,9 @@ import 'package:monorithm_ui/src/components/toast/toast_item.dart';
 
 import '../../base/choice_form.dart';
 import '../../common/common_tests.dart';
-
-const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
-const _phone = Around(size: Windows.phone);
-
-final _pageKey = GlobalKey();
-
-/// True for the test of a platform with assertive messages.
-bool _supportsAnnounce = false;
-
-/// A page with a button at the top and a button at the bottom.
-class _Page extends StatelessWidget {
-  const _Page({this.onBottom, this.hasTop = true});
-
-  final VoidCallback? onBottom;
-  final bool hasTop;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    key: _pageKey,
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      if (hasTop) MonoButton(onPressed: () {}, child: const Text('Top')) else const Text('No button'),
-      MonoButton(onPressed: onBottom ?? () {}, child: const Text('Bottom')),
-    ],
-  );
-}
+import 'toast_tester.dart';
 
 void main() {
-  MonoToasts toasts() => MonoToasts.of(_pageKey.currentContext!);
-  final undo = MonoToastAction(label: 'Undo', onPressed: () {});
-  Finder toast(String title) => find.ancestor(of: find.text(title), matching: find.byType(ToastItem));
-  Finder button(String label) => find.widgetWithText(MonoButton, label);
-  final close = find.byType(MonoIconButton);
-  bool hasFocus(WidgetTester tester, Finder finder) =>
-      tester.semanticsOf(finder).flagsCollection.isFocused == Tristate.isTrue;
-  final surface = find.descendant(
-    of: find.byType(ToastItem),
-    matching: find.byWidgetPredicate(
-      (widget) =>
-          widget is DecoratedBox &&
-          widget.decoration is BoxDecoration &&
-          ((widget.decoration as BoxDecoration).boxShadow?.length ?? 0) > 1,
-    ),
-  );
-
-  Future<List<MonoMomentEvent>> page(
-    WidgetTester tester, {
-    Around around = _desktop,
-    Widget child = const _Page(),
-  }) async {
-    // The messages go to the live region.
-    if (!tester.platformDispatcher.accessibilityFeatures.supportsAnnounce || _supportsAnnounce) {
-      return tester.pumpMono(child, around: around, alignment: null);
-    }
-    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    return tester.pumpMono(child, around: around, alignment: null);
-  }
-
-  Future<MonoToast> show(
-    WidgetTester tester, {
-    MonoToastTone tone = MonoToastTone.success,
-    String title = 'Product hidden',
-    String? text,
-    MonoToastAction? action,
-    VoidCallback? onDismiss,
-  }) async {
-    final result = toasts().show(tone: tone, title: title, text: text, action: action, onDismiss: onDismiss);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 300));
-    return result;
-  }
-
-  /// Waits, with a frame at each change of the announcer.
-  Future<void> wait(WidgetTester tester, int seconds) async {
-    for (var i = 0; i < seconds * 4; i++) {
-      await tester.pump(const Duration(milliseconds: 250));
-    }
-  }
-
-  /// The messages of the announcer, in their sequence.
-  List<String> listen(WidgetTester tester) {
-    final messages = <String>[];
-    String? last;
-    void read() {
-      for (final widget in tester.widgetList<Semantics>(
-        find.descendant(
-          of: find.byType(AnnouncerHost),
-          matching: find.byWidgetPredicate((widget) => widget is Semantics && (widget.properties.liveRegion ?? false)),
-        ),
-      )) {
-        final label = widget.properties.label ?? '';
-        if (label.isNotEmpty && label != last) messages.add(label);
-        if (label.isNotEmpty) last = label;
-      }
-    }
-
-    void each(Duration _) {
-      read();
-      WidgetsBinding.instance.addPostFrameCallback(each);
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback(each);
-    return messages;
-  }
-
   testWidgets('toast/role: a region with a name, a status message, and an alert for danger', (tester) async {
     await page(tester);
     await show(tester, text: 'Black shirt', action: undo);
@@ -177,9 +71,7 @@ void main() {
       );
       tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(supportsAnnounce: supports);
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-      _supportsAnnounce = supports;
-      addTearDown(() => _supportsAnnounce = false);
-      await page(tester);
+      await page(tester, supportsAnnounce: supports);
       final messages = listen(tester);
       await show(tester, tone: MonoToastTone.danger, title: 'Changes not saved');
       final announced = calls.whereType<Map<Object?, Object?>>().where((call) => call['type'] == 'announce').toList();
@@ -197,9 +89,9 @@ void main() {
   testWidgets('toast/role: with an open sheet, the message comes one time, also after the sheet closes', (
     tester,
   ) async {
-    await page(tester, around: _phone);
+    await page(tester, around: phone);
     unawaited(
-      showMonoSheet<void>(context: _pageKey.currentContext!, title: 'Files', builder: (_) => const Text('Content')),
+      showMonoSheet<void>(context: pageKey.currentContext!, title: 'Files', builder: (_) => const Text('Content')),
     );
     await tester.pumpAndSettle();
     final messages = listen(tester);
@@ -239,7 +131,7 @@ void main() {
         tester,
         around: Around(size: Windows.desktop, density: density),
       );
-      final mono = tester.monoAt(find.byType(_Page));
+      final mono = tester.monoAt(find.byType(ToastPage));
       final color = mono.color;
       for (final (tone, fill, front, icon) in [
         (MonoToastTone.info, color.accentSoft, color.accentText, MonoIcons.info),
@@ -289,7 +181,7 @@ void main() {
   });
 
   testWidgets('toast/wrap: a long title and a long text go on more lines', (tester) async {
-    await page(tester, around: _phone.copyWith(size: Windows.narrow, textSize: 2));
+    await page(tester, around: phone.copyWith(size: Windows.narrow, textSize: 2));
     const title = 'The documents of the full project are not in the trash at this time';
     await show(tester, tone: MonoToastTone.danger, title: title, text: title * 2, action: undo);
     expect(tester.takeException(), isNull);
@@ -308,7 +200,7 @@ void main() {
     });
 
     testWidgets('toast/direction: in a right-to-left layout, at the bottom left corner', (tester) async {
-      await page(tester, around: _desktop.copyWith(direction: TextDirection.rtl));
+      await page(tester, around: desktop.copyWith(direction: TextDirection.rtl));
       await show(tester, tone: MonoToastTone.danger, action: undo);
       final box = tester.getRect(surface);
       expect(box.bottomLeft, const Offset(16, 800 - 16));
@@ -318,7 +210,7 @@ void main() {
     });
 
     testWidgets('toast/position-phone: in the safe area, 16 px from each side', (tester) async {
-      await page(tester, around: _phone.copyWith(padding: const EdgeInsets.only(bottom: 34)));
+      await page(tester, around: phone.copyWith(padding: const EdgeInsets.only(bottom: 34)));
       await show(tester);
       expect(tester.getRect(surface).bottomLeft, const Offset(16, 844 - 34 - 16));
       expect(tester.getRect(surface).width, 390 - 32);
@@ -329,12 +221,12 @@ void main() {
       addTearDown(hasBar.dispose);
       await page(
         tester,
-        around: _phone.copyWith(padding: const EdgeInsets.only(bottom: 34)),
+        around: phone.copyWith(padding: const EdgeInsets.only(bottom: 34)),
         child: ValueListenableBuilder(
           valueListenable: hasBar,
           builder: (context, value, _) => Column(
             children: [
-              const Expanded(child: _Page()),
+              const Expanded(child: ToastPage()),
               if (value) const ToastSpace(bottom: 56, child: SizedBox(height: 90)),
             ],
           ),
@@ -350,16 +242,16 @@ void main() {
     });
 
     testWidgets('toast/position-keyboard: above the keyboard', (tester) async {
-      await page(tester, around: _phone.copyWith(keyboard: 300));
+      await page(tester, around: phone.copyWith(keyboard: 300));
       await show(tester);
       expect(tester.getRect(surface).bottom, 844 - 300 - 16);
     });
 
     for (final direction in TextDirection.values) {
       testWidgets('toast/position: next to an open side sheet (${direction.name})', (tester) async {
-        await page(tester, around: _desktop.copyWith(direction: direction));
+        await page(tester, around: desktop.copyWith(direction: direction));
         unawaited(
-          showMonoSheet<void>(context: _pageKey.currentContext!, title: 'Files', builder: (_) => const Text('Content')),
+          showMonoSheet<void>(context: pageKey.currentContext!, title: 'Files', builder: (_) => const Text('Content')),
         );
         await tester.pumpAndSettle();
         await show(tester);
@@ -374,11 +266,15 @@ void main() {
       var presses = 0;
       await page(
         tester,
-        around: _phone.copyWith(size: Windows.narrow, textSize: 2, keyboard: 300),
+        around: phone.copyWith(size: Windows.narrow, textSize: 2, keyboard: 300),
         child: Stack(
           children: [
             Positioned.fill(
-              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => presses++, child: const _Page()),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => presses++,
+                child: const ToastPage(),
+              ),
             ),
           ],
         ),
@@ -412,7 +308,7 @@ void main() {
       tester,
       child: Stack(
         children: [
-          const _Page(),
+          const ToastPage(),
           Positioned(
             right: 40,
             bottom: 30,
@@ -444,6 +340,65 @@ void main() {
     expect(rects[1].top - rects[0].bottom, 10);
     expect(rects[2].top - rects[1].bottom, 10);
     expect(rects[2].bottom, 800 - 16);
+  });
+
+  testWidgets(
+    'toast/queue-full toast/loading: a toast that goes out in its first frame shows nothing and tells nothing',
+    (tester) async {
+      final moments = await page(tester);
+      final messages = listen(tester);
+      for (final title in ['A', 'B', 'C', 'D']) {
+        toasts().show(tone: MonoToastTone.success, title: title);
+      }
+      final loading = toasts().show(tone: MonoToastTone.loading, title: 'Uploading')..close();
+      expect(loading.isClosed, isTrue);
+      await tester.pump();
+      expect(toast('A'), findsNothing);
+      expect(toast('Uploading'), findsNothing);
+      expect(moments, hasLength(3 - 1), reason: 'Uploading took the place of B');
+      await wait(tester, 4);
+      expect(messages, ['C.', 'D.']);
+      toasts()
+        ..closeAll()
+        ..show(tone: MonoToastTone.success, title: 'E')
+        ..closeAll();
+      await tester.pumpAndSettle();
+      expect(find.byType(ToastItem), findsNothing);
+
+      // A toast that shows for one frame, and that closes between its build and its message.
+      moments.clear();
+      messages.clear();
+      toasts().show(tone: MonoToastTone.success, title: 'F');
+      await tester.pump();
+      toasts().closeAll();
+      await tester.pumpAndSettle();
+      expect(find.byType(ToastItem), findsNothing);
+      expect(moments, hasLength(1));
+      final last = toasts().show(tone: MonoToastTone.success, title: 'G');
+      tester.binding.addPostFrameCallback((_) => last.close());
+      moments.clear();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byType(ToastItem), findsNothing);
+      expect(moments, isEmpty);
+    },
+  );
+
+  testWidgets('toast/no-repeat: each Undo is there, also with the same text', (tester) async {
+    await page(tester);
+    final undone = <String>[];
+    for (final product in ['shirt', 'shoes']) {
+      await show(
+        tester,
+        action: MonoToastAction(label: 'Undo', onPressed: () => undone.add(product)),
+      );
+    }
+    await tester.tap(button('Undo').last);
+    await tester.pumpAndSettle();
+    await tester.tap(button('Undo'));
+    await tester.pumpAndSettle();
+    expect(undone, ['shoes', 'shirt']);
+    expect(find.byType(ToastItem), findsNothing);
   });
 
   testWidgets(
@@ -714,7 +669,7 @@ void main() {
     await tester.tab();
     unawaited(
       showMonoDialog(
-        context: _pageKey.currentContext!,
+        context: pageKey.currentContext!,
         title: 'Delete this file?',
         description: 'The file goes to the trash.',
         confirmLabel: 'Delete file',
@@ -748,7 +703,7 @@ void main() {
     var dismissals = 0;
     await page(
       tester,
-      child: _Page(
+      child: ToastPage(
         onBottom: () =>
             toasts().show(tone: MonoToastTone.success, title: 'Hidden', action: undo, onDismiss: () => dismissals++),
       ),
@@ -813,7 +768,7 @@ void main() {
     for (final hasHome in [true, false]) {
       final home = GlobalKey();
       Widget child({required bool hasTop}) {
-        final page = _Page(hasTop: hasTop);
+        final page = ToastPage(hasTop: hasTop);
         return hasHome ? FocusHome(key: home, child: page) : page;
       }
 
@@ -897,7 +852,7 @@ void main() {
   });
 
   testWidgets('toast/reduced-motion: only a fade, and the others go to their places immediately', (tester) async {
-    await page(tester, around: _desktop.copyWith(reducedMotion: true));
+    await page(tester, around: desktop.copyWith(reducedMotion: true));
     await show(tester, title: 'First');
     final start = tester.getRect(find.text('First')).top;
     final second = toasts().show(tone: MonoToastTone.loading, title: 'Second');
@@ -934,7 +889,7 @@ void main() {
     await page(tester);
     final all = toasts();
     await show(tester);
-    Navigator.of(_pageKey.currentContext!)
+    Navigator.of(pageKey.currentContext!)
         .pushAndRemoveUntil(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Text('Next page')), (_) => false);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -959,7 +914,7 @@ void main() {
         builder: (context) {
           if (isFirst) MonoToasts.of(context).show(tone: MonoToastTone.info, title: 'In a build');
           isFirst = false;
-          return const _Page();
+          return const ToastPage();
         },
       ),
     );
@@ -969,7 +924,7 @@ void main() {
   });
 
   testWidgets('toast/contrast: the texts and the icons have the contrast', (tester) async {
-    for (final around in [_phone, _desktop]) {
+    for (final around in [phone, desktop]) {
       for (final brightness in Brightness.values) {
         await tester.pumpMono(const SizedBox());
         await page(tester, around: around.copyWith(brightness: brightness));
@@ -1000,7 +955,7 @@ void main() {
 
   sizeTests(
     'toast',
-    {'long texts': (_) => SizedBox(key: _pageKey, height: 20)},
+    {'long texts': (_) => SizedBox(key: pageKey, height: 20)},
     examine: (tester, sample, around) async {
       await show(
         tester,
