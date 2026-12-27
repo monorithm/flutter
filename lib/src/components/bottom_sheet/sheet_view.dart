@@ -19,6 +19,7 @@ import '../../tokens/tokens.g.dart';
 import 'sheet_engine.dart';
 import 'sheet_frame.dart';
 import 'sheet_scroll.dart';
+import 'sheet_snap.dart';
 
 /// The parts of a sheet around its content: the handle, the header, the scroll, and the footer. A route or a persistent sheet
 /// owns the [engine].
@@ -87,14 +88,14 @@ class SheetView extends StatefulWidget {
 class _SheetViewState extends State<SheetView> {
   final GlobalKey _frameKey = GlobalKey();
   final FocusNode _handleNode = FocusNode(debugLabel: 'sheet handle');
+  late final Map<Type, Action<Intent>> _actions = {ScrollIntent: _ScrollKeys(this)};
   late SheetScrollController _scroll = SheetScrollController(widget.engine);
   FocusNode? _seen;
   bool _footerHasFocus = false;
   double _keyboard = 0;
-  double? _natural;
 
-  /// The height of the screen below the area of the sheet, for example of a tab bar.
-  double _below = 0;
+  /// The height of the screen below the area of the sheet, for example of a tab bar. Null before the first build.
+  double? _below;
 
   RenderSheetFrame? get _frame => _frameKey.currentContext?.findRenderObject() as RenderSheetFrame?;
 
@@ -118,6 +119,8 @@ class _SheetViewState extends State<SheetView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // A route has the area of its navigator, which has a layout before the sheet opens.
+    _below ??= (widget.isPersistent ? null : _heightBelow(Overlay.maybeOf(context)?.context.findRenderObject())) ?? 0;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     if (keyboard != _keyboard) {
       _keyboard = keyboard;
@@ -164,9 +167,11 @@ class _SheetViewState extends State<SheetView> {
   /// Above the keyboard, the field goes to the middle of the content. Thus its label and the next field show.
   void _centerField() {
     final frame = mounted ? _frame : null;
-    final box = _fieldOf(FocusManager.instance.primaryFocus)?.context.findRenderObject();
-    if (frame == null || box is! RenderBox || !box.attached || !frame.hasInContent(box)) return;
-    if (!_scroll.hasClients || widget.engine.isDragged) return;
+    final field = _fieldOf(FocusManager.instance.primaryFocus);
+    final box = field?.context.findRenderObject();
+    if (frame == null || field == null || box is! RenderBox || !box.attached || !frame.hasInContent(box)) return;
+    final list = _scroll.listAround(field.context);
+    if (list == null || widget.engine.isDragged) return;
     final place = frame.placeInContent(box);
     final height = frame.contentHeight;
     final double move;
@@ -177,9 +182,8 @@ class _SheetViewState extends State<SheetView> {
     } else {
       move = math.max(0, place.bottom - height);
     }
-    final position = _scroll.position;
-    final to = (position.pixels + move).clamp(position.minScrollExtent, position.maxScrollExtent);
-    if ((to - position.pixels).abs() > 0.5) position.jumpTo(to);
+    final to = (list.pixels + move).clamp(list.minScrollExtent, list.maxScrollExtent);
+    if ((to - list.pixels).abs() > 0.5) list.jumpTo(to);
   }
 
   // The keys and the wheel.
@@ -206,39 +210,34 @@ class _SheetViewState extends State<SheetView> {
     );
   }
 
-  void _readerScroll({required bool toEnd}) {
+  void _readerScroll({required bool toEnd}) => _scrollPage(_scroll.list, toEnd: toEnd);
+
+  /// Below Full, the sheet goes up first. At Full and in a side sheet, [list] scrolls by [line], or by the most of its height.
+  void _scrollPage(SheetScrollPosition? list, {required bool toEnd, double? line}) {
     final engine = widget.engine;
     if (toEnd && !engine.isFull) return _up();
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    final to = (position.pixels + position.viewportDimension * (toEnd ? 0.8 : -0.8)).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-    if (reducedMotionOf(context)) {
-      position.jumpTo(to);
-    } else {
-      final mono = context.mono;
-      unawaited(position.animateTo(to, duration: travelTime(mono, to - position.pixels), curve: mono.easing.easeInOut));
-    }
+    if (list == null) return;
+    final distance = line ?? list.viewportDimension * 0.8;
+    final to = (list.pixels + (toEnd ? distance : -distance)).clamp(list.minScrollExtent, list.maxScrollExtent);
+    if (reducedMotionOf(context)) return list.jumpTo(to);
+    final mono = context.mono;
+    unawaited(list.animateTo(to, duration: travelTime(mono, to - list.pixels), curve: mono.easing.easeInOut));
   }
 
   bool _onMetrics(ScrollMetricsNotification notification) {
-    // A lazy list does not tell the frame that its content is longer now.
-    final natural = _scroll.naturalExtent;
-    if (natural != _natural) {
-      _natural = natural;
-      _frame?.markNeedsLayout();
-    }
+    _frame?.metricsChanged();
     return false;
   }
 
+  /// The height of the window below [area], or null before its layout.
+  double? _heightBelow(RenderObject? area) {
+    if (area is! RenderBox || !area.attached || !area.hasSize) return null;
+    return math.max(0, MediaQuery.sizeOf(context).height - area.localToGlobal(Offset(0, area.size.height)).dy);
+  }
+
   void _measureBelow() {
-    final box = mounted ? _frame : null;
-    if (box == null || !box.attached || !box.hasSize) return;
-    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
-    final below = math.max(0.0, MediaQuery.sizeOf(context).height - bottom);
-    if ((below - _below).abs() > 0.5) setState(() => _below = below);
+    final below = mounted ? _heightBelow(_frame) : null;
+    if (below != null && (below - _below!).abs() > 0.5) setState(() => _below = below);
   }
 
   Widget _handle(BuildContext context) {
@@ -281,19 +280,20 @@ class _SheetViewState extends State<SheetView> {
     final mono = context.mono;
     final geometry = BottomSheetGeometry(mono);
     final media = MediaQuery.of(context);
-    if (widget.isPersistent) WidgetsBinding.instance.addPostFrameCallback((_) => _measureBelow());
-    final keyboard = math.max(0.0, media.viewInsets.bottom - _below);
-    final safe = media.viewInsets.bottom > 0 ? 0.0 : math.max(0.0, media.padding.bottom - _below);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureBelow());
+    final keyboard = math.max(0.0, media.viewInsets.bottom - _below!);
+    final safe = media.viewInsets.bottom > 0 ? 0.0 : math.max(0.0, media.padding.bottom - _below!);
     final hasFooter = widget.footer != null;
     final side = mono.space.x4;
-    final bottomPadding = EdgeInsetsDirectional.only(bottom: hasFooter ? 0 : safe);
 
     Widget content = widget.content;
     if (widget.scrolls) {
       content = PrimaryScrollController.none(
         child: SingleChildScrollView(
           controller: _scroll,
-          padding: (widget.padding ?? EdgeInsetsDirectional.symmetric(horizontal: side)).add(bottomPadding),
+          padding: (widget.padding ?? EdgeInsetsDirectional.symmetric(horizontal: side)).add(
+            EdgeInsetsDirectional.only(bottom: hasFooter ? 0 : safe),
+          ),
           child: content,
         ),
       );
@@ -304,13 +304,6 @@ class _SheetViewState extends State<SheetView> {
         child: NotificationListener<ScrollMetricsNotification>(onNotification: _onMetrics, child: content),
       );
     }
-    content = MediaQuery(
-      // The sheet counts the keyboard and the safe areas. A carousel in the content waits for the same distance as the sheet.
-      data: media
-          .removePadding(removeTop: true, removeLeft: true, removeRight: true, removeBottom: hasFooter)
-          .copyWith(gestureSettings: DeviceGestureSettings(touchSlop: geometry.carouselLock)),
-      child: content,
-    );
 
     Widget? footer = widget.footer;
     if (footer != null) {
@@ -343,7 +336,7 @@ class _SheetViewState extends State<SheetView> {
         peek: mono.size.sheetPeek,
         handleTop: geometry.handleTop,
         handleHeight: mono.size.sheetHandleHeight,
-        topSafe: media.padding.top,
+        safe: media.padding,
         keyboard: keyboard,
       ),
       isSide: widget.isSide,
@@ -385,9 +378,22 @@ class _SheetViewState extends State<SheetView> {
     );
     return Listener(
       onPointerSignal: _onSignal,
-      child: DefaultTextStyle(
-        style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
-        child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: frame),
+      child: Actions(
+        actions: _actions,
+        child: MediaQuery(
+          // The frame keeps all the parts out of the safe areas. Only a list of the app leaves the bottom one free itself. A
+          // carousel waits for the same distance as the sheet.
+          data: media
+              .removePadding(removeTop: true, removeLeft: true, removeRight: true, removeBottom: true)
+              .copyWith(
+                padding: EdgeInsets.only(bottom: hasFooter || widget.scrolls ? 0 : safe),
+                gestureSettings: DeviceGestureSettings(touchSlop: geometry.carouselLock),
+              ),
+          child: DefaultTextStyle(
+            style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
+            child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: frame),
+          ),
+        ),
       ),
     );
   }
@@ -439,21 +445,22 @@ class _DragAreaState extends State<_DragArea> {
   }
 
   void _down(DragDownDetails details) {
-    _gesture = _engine.pointerDown(
-      details.globalPosition,
-      !widget.isContent
-          ? SheetGrab.header
-          : _isOnField(details.globalPosition)
-          ? SheetGrab.field
-          : SheetGrab.content,
-    );
+    final place = details.globalPosition;
+    if (!widget.isContent) {
+      _gesture = _engine.pointerDown(place, SheetGrab.header);
+      return;
+    }
+    // A drag that starts on a text field selects or scrolls. It does not move the sheet.
+    final parts = _partsAt(place);
+    final isOnField = parts.any((part) => part is RenderEditable);
+    _gesture = _engine.pointerDown(place, isOnField ? SheetGrab.field : SheetGrab.content);
+    if (_gesture != null) widget.view._scroll.touch(parts);
   }
 
-  /// A drag that starts on a text field selects or scrolls. It does not move the sheet.
-  bool _isOnField(Offset place) {
+  Set<HitTestTarget> _partsAt(Offset place) {
     final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(result, place, View.of(context).viewId);
-    return result.path.any((entry) => entry.target is RenderEditable);
+    return {for (final entry in result.path) entry.target};
   }
 
   void _end(void Function(SheetGesture gesture) work) {
@@ -488,6 +495,9 @@ class _DragAreaState extends State<_DragArea> {
             _TrackpadScroll: GestureRecognizerFactoryWithHandlers<_TrackpadScroll>(
               () => _TrackpadScroll(debugOwner: this),
               (scroll) => scroll
+                ..onDown = (details) {
+                  if (widget.isContent) widget.view._scroll.touch(_partsAt(details.globalPosition));
+                }
                 ..onUpdate = (details) {
                   final distance = -details.delta.dy;
                   if (!_engine.wheel(distance) && widget.isContent) _engine.content?.scrollBy(distance);
@@ -504,4 +514,32 @@ class _DragAreaState extends State<_DragArea> {
 /// A scroll with two fingers on a trackpad.
 class _TrackpadScroll extends VerticalDragGestureRecognizer {
   _TrackpadScroll({super.debugOwner}) : super(supportedDevices: {PointerDeviceKind.trackpad});
+}
+
+/// Page Down, Page Up, and the other keys of a scroll operate the content, also when the focus is on the title.
+class _ScrollKeys extends ScrollAction {
+  _ScrollKeys(this.view);
+
+  final _SheetViewState view;
+
+  /// True for a scroll to the side, and in a list that is not the one of the sheet: it scrolls as in a page.
+  static bool _isOther(ScrollIntent intent, BuildContext context) {
+    if (axisDirectionToAxis(intent.direction) == Axis.horizontal) return true;
+    final around = Scrollable.maybeOf(context, axis: Axis.vertical);
+    return around != null && around.position is! SheetScrollPosition;
+  }
+
+  @override
+  bool isEnabled(ScrollIntent intent, [BuildContext? context]) =>
+      context != null && (!_isOther(intent, context) || super.isEnabled(intent, context));
+
+  @override
+  void invoke(ScrollIntent intent, [BuildContext? context]) {
+    if (context == null || _isOther(intent, context)) return super.invoke(intent, context);
+    view._scrollPage(
+      view._scroll.listAround(context),
+      toEnd: intent.direction == AxisDirection.down,
+      line: intent.type == ScrollIncrementType.line ? sheetRow : null,
+    );
+  }
 }

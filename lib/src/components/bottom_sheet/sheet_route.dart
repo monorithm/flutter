@@ -38,7 +38,8 @@ final class SheetParts {
   /// The part at the bottom edge, above the keyboard and the safe area, for example the actions.
   final Widget? footer;
 
-  /// False: [content] has its own scroll view, for example a `ListView.builder` with no controller.
+  /// False: [content] has its own scroll view, for example a `ListView.builder` with no controller: the sheet has the
+  /// controller. When there is more than one list, the list below the finger scrolls.
   final bool scrolls;
 
   /// The space around [content] when [scrolls] is true. The default is 16 px at the two sides. The sheet adds the safe area

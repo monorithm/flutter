@@ -4,15 +4,23 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'sheet_engine.dart';
+import 'shows.dart';
 
 /// The scroll of the content of a sheet. The engine of the sheet decides if a drag moves the sheet or scrolls the content,
 /// thus the scroll view has no drag of its own.
-class SheetScrollController extends ScrollController {
+///
+/// The content can have more than one list, for example one for each tab. Then the list below the finger scrolls.
+class SheetScrollController extends ScrollController implements SheetContent {
   /// Makes the controller for the sheet of [engine].
   SheetScrollController(this.engine);
 
   /// The engine of the sheet.
   final SheetEngine engine;
+
+  /// The place of the list below the last finger.
+  ScrollContext? _touched;
+
+  Iterable<SheetScrollPosition> get _lists => positions.cast();
 
   @override
   ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
@@ -26,28 +34,106 @@ class SheetScrollController extends ScrollController {
   @override
   void attach(ScrollPosition position) {
     super.attach(position);
-    engine.content = position as SheetScrollPosition;
+    engine.content = this;
   }
 
   @override
   void detach(ScrollPosition position) {
-    if (identical(engine.content, position)) engine.content = null;
     super.detach(position);
+    if (positions.isEmpty && identical(engine.content, this)) engine.content = null;
   }
 
-  /// The height of all the content, or null before the layout.
-  double? get naturalExtent {
-    if (positions.length != 1 || !position.hasContentDimensions || !position.hasViewportDimension) return null;
-    final hidden = position.maxScrollExtent - position.minScrollExtent;
-    if (hidden > 0) return hidden + position.viewportDimension;
+  /// The list that scrolls: the list of the last touch, else the first one that shows.
+  SheetScrollPosition? get list {
+    if (positions.length < 2) return _lists.firstOrNull;
+    final shown = _lists.where((list) => list.shows).toList();
+    return shown.where((list) => list.context == _touched).firstOrNull ?? shown.firstOrNull;
+  }
+
+  /// The list around [place], else the list that scrolls.
+  SheetScrollPosition? listAround(BuildContext place) {
+    var around = place.findAncestorStateOfType<ScrollableState>();
+    while (around != null && !positions.contains(around.position)) {
+      around = around.context.findAncestorStateOfType<ScrollableState>();
+    }
+    return around == null ? list : around.position as SheetScrollPosition;
+  }
+
+  /// A finger goes down on [parts]. From now, the list below it scrolls, and a fling of this list stops.
+  void touch(Set<Object> parts) {
+    _touched = _lists.where((list) => parts.contains(list.place?.findRenderObject())).firstOrNull?.context;
+    list?.stopFling();
+  }
+
+  /// The height that the content needs for all its items, less the height that it has. It is negative for a list that is
+  /// shorter than its space, and null before the layout.
+  double? get missing {
+    double? most;
+    for (final list in _lists) {
+      final missing = positions.length < 2 || list.shows ? list.missing : null;
+      if (missing != null) most = math.max(most ?? missing, missing);
+    }
+    return most;
+  }
+
+  // The content of the engine.
+
+  @override
+  double get scrolled => list?.scrolled ?? 0;
+
+  @override
+  double scrollBy(double distance) => list?.scrollBy(distance) ?? 0;
+
+  @override
+  void sideChanged() {
+    for (final list in _lists) {
+      list.sideChanged();
+    }
+  }
+
+  @override
+  void letGo(double velocity) {
+    for (final list in _lists) {
+      list.letGo(velocity);
+    }
+  }
+}
+
+/// The scroll position of the content of a sheet.
+class SheetScrollPosition extends ScrollPositionWithSingleContext {
+  /// Makes the position.
+  SheetScrollPosition({required this.engine, required super.physics, required super.context, super.oldPosition});
+
+  /// The engine of the sheet.
+  final SheetEngine engine;
+
+  /// The place of the scroll view in the tree.
+  BuildContext? get place => context.notificationContext;
+
+  /// True when no part around the list hides it.
+  bool get shows {
+    final place = this.place;
+    return place != null && showsOnScreen(place);
+  }
+
+  /// The distance from the top of the content.
+  double get scrolled => hasPixels && hasContentDimensions ? pixels - minScrollExtent : 0;
+
+  /// True when the content is longer than its space.
+  bool get canScroll => hasContentDimensions && maxScrollExtent > minScrollExtent;
+
+  /// See [SheetScrollController.missing].
+  double? get missing {
+    if (!hasContentDimensions || !hasViewportDimension) return null;
+    if (canScroll) return maxScrollExtent - minScrollExtent;
     // A list that is shorter than its space takes all the space.
-    final view = _viewportIn(position.context.notificationContext?.findRenderObject());
-    if (view == null) return position.viewportDimension;
+    final view = _viewportIn(place?.findRenderObject());
+    if (view == null) return 0;
     var extent = 0.0;
     for (var sliver = view.firstChild; sliver != null; sliver = view.childAfter(sliver)) {
       extent += sliver.geometry?.scrollExtent ?? 0;
     }
-    return math.min(extent, position.viewportDimension);
+    return math.min(0, extent - viewportDimension);
   }
 
   static RenderViewportBase? _viewportIn(RenderObject? object) {
@@ -56,23 +142,8 @@ class SheetScrollController extends ScrollController {
     object.visitChildren((child) => found ??= _viewportIn(child));
     return found;
   }
-}
 
-/// The scroll position of the content of a sheet.
-class SheetScrollPosition extends ScrollPositionWithSingleContext implements SheetContent {
-  /// Makes the position.
-  SheetScrollPosition({required this.engine, required super.physics, required super.context, super.oldPosition});
-
-  /// The engine of the sheet.
-  final SheetEngine engine;
-
-  @override
-  double get scrolled => hasPixels && hasContentDimensions ? pixels - minScrollExtent : 0;
-
-  @override
-  bool get canScroll => hasContentDimensions && maxScrollExtent > minScrollExtent;
-
-  @override
+  /// Scrolls by [distance]. See [SheetContent.scrollBy].
   double scrollBy(double distance) {
     if (!canScroll) return 0;
     if (activity is! _SheetScroll) beginActivity(_SheetScroll(this));
@@ -88,17 +159,17 @@ class SheetScrollPosition extends ScrollPositionWithSingleContext implements She
     return distance;
   }
 
-  @override
+  /// See [SheetContent.sideChanged].
   void sideChanged() {
     if (hasContentDimensions) context.setCanDrag(canScroll);
   }
 
-  @override
+  /// Stops a fling.
   void stopFling() {
     if (activity?.isScrolling ?? false) goIdle();
   }
 
-  @override
+  /// See [SheetContent.letGo].
   void letGo(double velocity) {
     if (activity is _SheetScroll) goBallistic(velocity);
   }

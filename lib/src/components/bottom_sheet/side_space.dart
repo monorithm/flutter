@@ -69,9 +69,35 @@ class MonoSideSheetSpace extends StatelessWidget {
 
   Widget _space(BuildContext context) => ValueListenableBuilder<double>(
     valueListenable: SideSpace.of(context).width,
-    builder: (context, width, child) => _FreeSpace(width, child: child),
+    builder: (context, width, child) => EndSpace(width: width, child: child!),
     child: child,
   );
+}
+
+/// Leaves [width] free at the end side of [child]. The child is then not at the edge of the window, and it has no safe area
+/// there.
+class EndSpace extends StatelessWidget {
+  /// Makes [child] smaller by [width].
+  const EndSpace({super.key, required this.width, required this.child});
+
+  /// The free width, for example of a side sheet.
+  final double width;
+
+  /// The page.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    return _FreeSpace(
+      width,
+      child: MediaQuery(
+        data: width > 0 ? media.removeViewPadding(removeLeft: !isLtr, removeRight: isLtr) : media,
+        child: child,
+      ),
+    );
+  }
 }
 
 /// The free space at the end side of a page. It is in each page, thus it has a type of its own.

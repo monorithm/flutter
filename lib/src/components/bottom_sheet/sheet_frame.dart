@@ -39,7 +39,7 @@ final class SheetSizes {
     required this.peek,
     required this.handleTop,
     required this.handleHeight,
-    required this.topSafe,
+    required this.safe,
     required this.keyboard,
   });
 
@@ -67,8 +67,8 @@ final class SheetSizes {
   /// The height of the bar of the handle.
   final double handleHeight;
 
-  /// The top safe area.
-  final double topSafe;
+  /// The safe areas at the top edge and at the two sides of the area of the sheet.
+  final EdgeInsets safe;
 
   /// The height of the on-screen keyboard.
   final double keyboard;
@@ -84,12 +84,12 @@ final class SheetSizes {
       other.peek == peek &&
       other.handleTop == handleTop &&
       other.handleHeight == handleHeight &&
-      other.topSafe == topSafe &&
+      other.safe == safe &&
       other.keyboard == keyboard;
 
   @override
   int get hashCode =>
-      Object.hash(screen, maxWidth, sideWidth, gap, half, peek, handleTop, handleHeight, topSafe, keyboard);
+      Object.hash(screen, maxWidth, sideWidth, gap, half, peek, handleTop, handleHeight, safe, keyboard);
 }
 
 /// Puts the parts of a sheet in their places and paints its surface. It is as large as the area of the sheet, for example
@@ -278,10 +278,23 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   }
 
   double _width = 0;
+
+  /// The parts of the sheet in the safe areas at the left and at the right.
+  double _inLeft = 0, _inRight = 0;
+
+  /// The height of the handle and the header.
   double _above = 0;
+
+  /// The height of the footer, and of the keyboard above it or behind it.
+  double _below = 0;
   double _contentHeight = 0;
+
+  /// The height of the sheet with all its content and with no keyboard.
   double _natural = 0;
   double _full = 0;
+
+  /// The last value of [SheetScrollController.missing].
+  double? _missing;
 
   RenderBox? _at(SheetPart part) => childForSlot(part);
 
@@ -289,8 +302,8 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
 
   double get _keyboard => _sizes.keyboard;
 
-  /// The height that the footer takes from the content.
-  double get _footerSpace => _footerStays || _keyboard <= 0 ? _heightOf(SheetPart.footer) : 0;
+  /// The part of the keyboard that is not in front of the footer.
+  double get _lift => _below - _heightOf(SheetPart.footer);
 
   @override
   Iterable<RenderBox> get children => [for (final part in SheetPart.values) ?_at(part)];
@@ -322,46 +335,67 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   @override
   void performLayout() {
     final space = size;
+    final safe = _sizes.safe;
     _width = _isSide ? math.min(_sizes.sideWidth, space.width) : math.min(_sizes.maxWidth, space.width);
-    final loose = BoxConstraints(minWidth: _width, maxWidth: _width);
+    final left = !_isSide
+        ? (space.width - _width) / 2
+        : _textDirection == TextDirection.ltr
+        ? space.width - _width
+        : 0.0;
+    _inLeft = math.max(0, safe.left - left);
+    _inRight = math.max(0, safe.right - (space.width - left - _width));
+    final inner = math.max(0.0, _width - _inLeft - _inRight);
+    final loose = BoxConstraints(minWidth: inner, maxWidth: inner);
     _at(SheetPart.handle)?.layout(BoxConstraints(maxWidth: _width), parentUsesSize: true);
     _at(SheetPart.header)?.layout(loose, parentUsesSize: true);
     _at(SheetPart.footer)?.layout(loose, parentUsesSize: true);
     final bar = _at(SheetPart.handle) == null ? 0.0 : _sizes.handleTop + _sizes.handleHeight;
     _at(SheetPart.strip)?.layout(BoxConstraints.tightFor(width: _width, height: bar));
-    _above = (_isSide ? _sizes.topSafe : bar) + _heightOf(SheetPart.header);
-    final top = _isSide ? space.height : math.max(0.0, space.height - _sizes.topSafe - _sizes.gap);
-    final free = math.max(0.0, top - _keyboard - _above - _footerSpace);
+    final footer = _heightOf(SheetPart.footer);
+    _above = (_isSide ? safe.top : bar) + _heightOf(SheetPart.header);
+    _below = _footerStays ? footer + _keyboard : math.max(footer, _keyboard);
+    final top = _isSide ? space.height : math.max(0.0, space.height - safe.top - _sizes.gap);
+    final free = math.max(0.0, top - _above - _below);
     final content = _at(SheetPart.content)!;
     if (_isSide) {
       content.layout(loose.tighten(height: free), parentUsesSize: true);
       _contentHeight = free;
-      _natural = _above + (scroll.naturalExtent ?? free) + _footerSpace;
+      _missing = scroll.missing;
+      _natural = _above + free + (_missing ?? 0) + footer;
       _full = top;
       engine.layOut([(snap: engine.snap, x: _width)], side: true);
       return;
     }
     content.layout(loose.copyWith(maxHeight: free), parentUsesSize: true);
-    var natural = scroll.naturalExtent ?? content.size.height;
+    var natural = content.size.height + (scroll.missing ?? 0);
     if (natural < content.size.height - 0.5) {
-      content.layout(loose.copyWith(maxHeight: natural), parentUsesSize: true);
+      // A list that is shorter than its space takes all the space.
+      content.layout(loose.copyWith(maxHeight: math.max(0, natural)), parentUsesSize: true);
       natural = content.size.height;
     }
+    _missing = scroll.missing;
     _contentHeight = content.size.height;
-    _natural = _above + natural + _footerSpace;
+    _natural = _above + natural + footer;
     final points = sheetPoints(
       screen: _sizes.screen,
       top: top,
       content: _natural,
       half: _sizes.half,
-      // With a large text, the header and one row need more space.
-      peek: math.max(_sizes.peek, _above + sheetRow),
-      keyboard: _keyboard,
+      least: _above + sheetRow + footer,
+      peek: _sizes.peek,
+      keyboard: _lift,
       persistent: _isPersistent,
       single: _isSingle,
     );
     _full = points.last.x;
     engine.layOut(points, side: false);
+  }
+
+  /// A lazy list found its height, and it does not tell the frame.
+  void metricsChanged() {
+    final now = scroll.missing, before = _missing;
+    if (now == before || (now != null && before != null && (now - before).abs() < 0.5)) return;
+    markNeedsLayout();
   }
 
   // The places. Each one is from the start corner of the area.
@@ -389,7 +423,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   /// The part of the content that shows.
   Rect get _view {
     final top = _top + _above;
-    final bottom = math.min(top + _contentHeight, _footerSpace > 0 ? _footerTop : size.height - _keyboard);
+    final bottom = math.min(top + _contentHeight, math.min(_footerTop, size.height - _keyboard));
     return Rect.fromLTRB(_left, top, _left + _width, math.max(top, bottom));
   }
 
@@ -399,17 +433,17 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
       _left + (_width - _at(part)!.size.width) / 2,
       _top + _sizes.handleTop + (_sizes.handleHeight - _at(part)!.size.height) / 2,
     ),
-    SheetPart.header => Offset(_left, _top + _above - _heightOf(part)),
-    SheetPart.content => Offset(_left, _top + _above),
-    SheetPart.footer => Offset(_left, _footerTop),
+    SheetPart.header => Offset(_left + _inLeft, _top + _above - _heightOf(part)),
+    SheetPart.content => Offset(_left + _inLeft, _top + _above),
+    SheetPart.footer => Offset(_left + _inLeft, _footerTop),
   };
 
   SheetPart _partOf(RenderObject child) => SheetPart.values.firstWhere((part) => _at(part) == child);
 
   /// A part of the content is out of view at the snap point.
   bool get _isCut {
-    final shown = _isSide ? size.height - _keyboard : math.min(engine.rest, _full) - _keyboard;
-    return _natural > shown + 0.5;
+    final shown = _isSide ? size.height : math.min(engine.rest, _full);
+    return _natural > shown - _lift + 0.5;
   }
 
   @override
@@ -480,7 +514,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
       if (_at(SheetPart.header) != null) {
         context.canvas.drawRect(Rect.fromLTWH(view.left, view.top - 1, _width, 1).shift(offset), paint);
       }
-      if (_footerSpace > 0) {
+      if (_at(SheetPart.footer) != null) {
         context.canvas.drawRect(Rect.fromLTWH(view.left, _footerTop, _width, 1).shift(offset), paint);
       }
     }
@@ -505,7 +539,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   }
 
   /// Moves the sheet up until the content shows down to [bottom].
-  void showContent(double bottom) => engine.showHeight(_above + bottom + _footerSpace + _keyboard);
+  void showContent(double bottom) => engine.showHeight(_above + bottom + _below);
 
   static bool _isIn(RenderObject parent, RenderObject child) {
     for (RenderObject? object = child; object != null; object = object.parent) {
