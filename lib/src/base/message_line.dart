@@ -7,6 +7,7 @@ import '../theme/mono_theme.dart';
 import '../tokens/geometry.g.dart';
 import '../tokens/tokens.g.dart';
 import 'directed_text.dart';
+import 'field_value.dart';
 import 'motion.dart';
 import 'text_style.dart';
 
@@ -72,11 +73,8 @@ class MessageLine extends StatelessWidget {
     }
     return FadeInOnce(
       key: ValueKey(kind),
-      child: Semantics(
-        container: true,
-        liveRegion: true,
-        label: text,
-        excludeSemantics: true,
+      child: _StatusText(
+        text: text,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: geometry.errorIconGap,
@@ -93,6 +91,42 @@ class MessageLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A text that a screen reader tells when it comes or changes.
+///
+/// After a send with errors, the summary of the form tells the number of the errors, and the fields tell nothing at that time.
+class _StatusText extends StatefulWidget {
+  const _StatusText({required this.text, required this.child});
+
+  final String text;
+  final Widget child;
+
+  @override
+  State<_StatusText> createState() => _StatusTextState();
+}
+
+class _StatusTextState extends State<_StatusText> {
+  // It stays the same for one text. A text that becomes live later would speak then.
+  late bool _isLive;
+
+  void _look() => _isLive = !(FormScope.read(context)?.isQuiet ?? false);
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(_StatusText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) _look();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(container: true, liveRegion: _isLive, label: widget.text, excludeSemantics: true, child: widget.child);
 }
 
 /// Fades its child in when it comes into the tree.

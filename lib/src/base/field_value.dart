@@ -85,9 +85,12 @@ class FormScope extends InheritedNotifier<FormRegistry> {
   static FormRegistry? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FormScope>()?.notifier;
 
+  /// The registry of the nearest form, or null. A change of the form does not build the widget of [context] again.
+  static FormRegistry? read(BuildContext context) => context.getInheritedWidgetOfExactType<FormScope>()?.notifier;
+
   /// True below a form. A part that builds its content only when the user opens it has this content from the start in a form,
   /// thus the form knows its fields. A change of the form does not build the widget of [context] again.
-  static bool isAround(BuildContext context) => context.getInheritedWidgetOfExactType<FormScope>()?.notifier != null;
+  static bool isAround(BuildContext context) => read(context) != null;
 }
 
 /// Asks the lazy lists of a form to keep the row of a field. The form stops it, thus a list of the page around the form can

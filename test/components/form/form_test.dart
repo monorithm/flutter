@@ -125,10 +125,6 @@ void main() {
           (style('The payouts go here.').fontSize, style('The payouts go here.').color),
           (mono.fontSize.small, mono.color.fgMuted),
         );
-        final group = find.semantics.byPredicate(
-          (node) => node.label == 'Account' && node.hint == 'The payouts go here.',
-        );
-        expect(group, findsOne);
         for (final (words, level) in [('Account', 2), ('Delivery', 3)]) {
           expect(tester.getSemantics(find.text(words)).getSemanticsData().headingLevel, level);
         }
@@ -243,7 +239,34 @@ void main() {
       await show(tester, form(semanticLabel: 'Payout account'));
       final node = tester.getSemantics(find.bySemanticsLabel('Payout account'));
       expect(node.role, SemanticsRole.form);
-    });
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+
+    final section = MonoForm(
+      semanticLabel: 'Account',
+      onSubmit: (_) async => null,
+      children: const [
+        MonoFormSection(
+          title: 'Account',
+          description: 'The payouts go here.',
+          children: [MonoTextField(label: 'Note')],
+        ),
+      ],
+    );
+
+    testWidgets('form/section: a computer reads the title and the description as the name of the group', (
+      tester,
+    ) async {
+      await show(tester, section);
+      final group = find.semantics.byPredicate(
+        (node) => node.label == 'Account' && node.hint == 'The payouts go here.',
+      );
+      expect(group, findsOne);
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+
+    testWidgets('form/section: a phone stops one time at the title, and one time at the description', (tester) async {
+      await show(tester, section);
+      expect(tester.spoken().take(3), ['Account', 'The payouts go here.', 'Note']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
   });
 
   group('the errors', () {
@@ -384,7 +407,7 @@ void main() {
         await tester.tap(save());
         await tester.pumpAndSettle();
         final rows = find.semantics
-            .byPredicate((node) => RegExp('^(Name|Email|Plan) .').hasMatch(node.label))
+            .byPredicate((node) => RegExp('^(Name|Email|Plan), .').hasMatch(node.label))
             .evaluate();
         expect(rows, hasLength(3));
         for (final row in rows) {
@@ -392,6 +415,47 @@ void main() {
         }
       });
     }
+
+    testWidgets('form/summary: only the summary speaks after a send with errors', (tester) async {
+      final nodes = <int>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (
+        message,
+      ) async {
+        if (message case {'type': 'focus', 'nodeId': final int id}) nodes.add(id);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        ),
+      );
+      await show(tester, form());
+      Iterable<String> live() => find.semantics
+          .byPredicate((node) => node.flagsCollection.isLiveRegion && node.label.isNotEmpty)
+          .evaluate()
+          .map((node) => node.label);
+      await tester.tap(save());
+      await tester.pumpAndSettle();
+      final node = find.semantics
+          .byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue)
+          .evaluate()
+          .single;
+      expect(node.label, 'Correct 4 fields to continue');
+      expect(nodes, [node.id]);
+      expect(live(), isEmpty);
+
+      // After the send, a new error of a field speaks again.
+      await tester.showKeyboard(entry('Email'));
+      await tester.enterText(entry('Email'), 'sam@example.com');
+      await tester.tab();
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(entry('Email'));
+      await tester.enterText(entry('Email'), 'sam');
+      await tester.tab();
+      await tester.pumpAndSettle();
+      expect(live(), [_noEmail]);
+    });
 
     testWidgets('form/summary: its title is in view also when it is higher than the window', (tester) async {
       await show(

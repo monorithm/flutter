@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
@@ -11,6 +10,7 @@ import '../../base/in_view.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
+import '../../base/reader_focus.dart';
 import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
@@ -38,7 +38,7 @@ class FormSummaryController {
     // An area that is higher than the view can stay with its middle in view.
     unawaited(bringIntoView(title, margin: margin + _inset(area, title), animate: false));
     // On a phone, the keyboard focus does not move the screen reader.
-    area.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+    moveReaderTo(area);
   }
 
   /// The distance from the top edge of the area to its title.
@@ -94,60 +94,65 @@ class FormSummary extends StatelessWidget {
       tween: Tween(begin: isStill ? 1 : 0, end: 1),
       duration: isStill ? Duration.zero : mono.duration.fast,
       curve: mono.easing.standard,
-      builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
-      child: Semantics(
-        key: controller._area,
-        container: true,
-        explicitChildNodes: true,
-        label: title,
-        child: Focus(
-          focusNode: controller._node,
-          child: ListenableBuilder(
-            listenable: controller._node,
-            builder: (context, child) => FocusRing(
+      // The focus of a screen reader comes after the first frame, when the summary is still clear.
+      builder: (context, opacity, child) => Opacity(opacity: opacity, alwaysIncludeSemantics: true, child: child),
+      child: Focus(
+        focusNode: controller._node,
+        includeSemantics: false,
+        child: ListenableBuilder(
+          listenable: controller._node,
+          // The name and the focus are one node.
+          builder: (context, child) => Semantics(
+            key: controller._area,
+            container: true,
+            explicitChildNodes: true,
+            focusable: true,
+            focused: controller._node.hasPrimaryFocus,
+            label: title,
+            child: FocusRing(
               show: controller._node.hasPrimaryFocus && LastInput.isKey,
               radius: mono.radius.lg,
               child: child!,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: mono.color.dangerSoft,
-                borderRadius: BorderRadius.circular(mono.radius.lg),
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: mono.color.dangerSoft,
+              borderRadius: BorderRadius.circular(mono.radius.lg),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: geometry.summaryPaddingInline,
+                vertical: geometry.summaryPaddingBlock,
               ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: geometry.summaryPaddingInline,
-                  vertical: geometry.summaryPaddingBlock,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: geometry.summaryIconGap,
-                  children: [
-                    ExcludeSemantics(
-                      child: SizedBox(
-                        height: math.max(line, mono.size.icon),
-                        child: Center(
-                          child: MonoIcon(MonoIcons.error, size: mono.size.icon, color: mono.color.dangerText),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: geometry.summaryIconGap,
+                children: [
+                  ExcludeSemantics(
+                    child: SizedBox(
+                      height: math.max(line, mono.size.icon),
+                      child: Center(
+                        child: MonoIcon(MonoIcons.error, size: mono.size.icon, color: mono.color.dangerText),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // The name of the group is the title.
+                        ExcludeSemantics(
+                          key: controller._title,
+                          child: DirectedText(title, style: titleStyle),
                         ),
-                      ),
+                        for (final (index, problem) in problems.indexed)
+                          _Row(problem, key: ValueKey(problem.field ?? index), onPressed: onPressed),
+                      ],
                     ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // The name of the group is the title.
-                          ExcludeSemantics(
-                            key: controller._title,
-                            child: DirectedText(title, style: titleStyle),
-                          ),
-                          for (final (index, problem) in problems.indexed)
-                            _Row(problem, key: ValueKey(problem.field ?? index), onPressed: onPressed),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -182,6 +187,8 @@ class _Row extends StatelessWidget {
       source: 'form',
       moment: null,
       target: false,
+      // A screen reader makes a pause between the name and the error.
+      label: '${problem.label}, ${problem.text}',
       onPressed: () => onPressed(field),
       builder: (context, state) => FocusRing(
         show: state.ring,

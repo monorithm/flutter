@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
+import '../../base/group_name.dart';
 import '../../base/text_style.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -39,9 +40,9 @@ class MonoFormSection extends StatelessWidget {
       child: Semantics(
         container: true,
         explicitChildNodes: true,
-        label: title,
+        label: shownBefore(title),
         // A screen reader reads the description with the name of the group.
-        hint: description,
+        hint: shownBefore(description),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,6 +70,7 @@ class MonoFormSection extends StatelessWidget {
                 ),
                 if (description != null)
                   ExcludeSemantics(
+                    excluding: !stopsAtGroups,
                     child: DirectedText(
                       description,
                       style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted),
