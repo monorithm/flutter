@@ -423,7 +423,7 @@ class _AreaState extends State<_Area> {
     final ids = _idsOf(widget.groups);
     // The notifications that show stay, also when new ones come before them.
     final last = ids.lastIndexWhere(old.toSet().contains) + 1;
-    if (old.length >= _limit && last > _limit) _limit = last;
+    if (last > _limit) _limit = last;
   }
 
   @override
