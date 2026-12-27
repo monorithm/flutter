@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+// The builder of an app with Material.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialApp;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -548,5 +551,54 @@ void main() {
       await tester.pumpAndSettle();
       expect((tester.bar, inField), (null, 360));
     }, variant: _iphone);
+
+    // The context of `builder` is above the MonoRoot, thus these insets have only the keyboard.
+    Future<void> pumpLimited(WidgetTester tester, Widget page, Around around) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = around.size;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, pages) => MonoRoot(
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+              child: pages!,
+            ),
+          ),
+          home: page,
+        ),
+      );
+    }
+
+    testWidgets('in an app that limits the text size around its pages, a number', (tester) async {
+      await pumpLimited(
+        tester,
+        const MonoPageBody(
+          child: MonoTextField(label: 'Price', type: MonoTextFieldType.amount),
+        ),
+        around,
+      );
+      await tester.showKeyboard(find.byType(EditableText));
+      tester.openKeyboard(300);
+      await tester.pumpAndSettle();
+      expect(tester.bar!.bottom, 844 - 300);
+    }, variant: _iphone);
+
+    testWidgets('in an app that limits the text size around its pages, the toolbar of the text editor', (tester) async {
+      const window = Around(size: Windows.tablet);
+      await pumpLimited(
+        tester,
+        const MonoPageBody(
+          child: MonoRichTextEditor(label: 'Text', initialValue: 'one'),
+        ),
+        window,
+      );
+      await tester.tapAt(tester.getCenter(find.byType(MonoRichTextEditor)));
+      await tester.pumpAndSettle();
+      tester.openKeyboard(336);
+      await tester.pumpAndSettle();
+      expect(tester.bar!.bottom, window.size.height - 336);
+    }, variant: _phones);
   });
 }
