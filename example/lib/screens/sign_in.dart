@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import 'screen_parts.dart';
@@ -52,7 +51,10 @@ class _SignInScreenState extends State<SignInScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _CloseBar(),
+        MonoAppBar.cover(
+          onClose: () => Navigator.maybePop(context),
+          end: [MonoTextLink('Help', color: MonoTextLinkColor.secondary, onPressed: () {})],
+        ),
         Expanded(
           child: ScreenBody(
             bar: MonoActionBar(
@@ -117,35 +119,6 @@ class _Legal extends StatelessWidget {
     size: MonoTextSize.small,
     color: MonoTextColor.muted,
   );
-}
-
-/// The bar of a screen that covers the page before: Close, and Help.
-class _CloseBar extends StatelessWidget {
-  const _CloseBar();
-
-  @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    final safe = MediaQuery.paddingOf(context);
-    return Padding(
-      padding: EdgeInsets.only(left: safe.left, top: safe.top, right: safe.right),
-      child: Container(
-        padding: EdgeInsetsDirectional.only(start: mono.space.x2, end: mono.space.x4),
-        constraints: BoxConstraints(minHeight: mono.size.header),
-        child: Row(
-          children: [
-            MonoIconButton(
-              label: 'Close',
-              icon: const MonoIcon(MonoIcons.close),
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            const Spacer(),
-            MonoTextLink('Help', color: MonoTextLinkColor.secondary, onPressed: () {}),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// The second step: the code of the SMS. The sample code is 123456.
