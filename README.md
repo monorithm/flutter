@@ -134,6 +134,7 @@ class _ShopPageState extends State<ShopPage> {
     ),
     child: MonoList(
       label: 'Items',
+      flush: true,
       children: [for (final item in _items) MonoListRow.link(title: item, onPressed: () => _open(item))],
     ),
   );
@@ -141,6 +142,86 @@ class _ShopPageState extends State<ShopPage> {
 ```
 
 An app with more than one area, for example Home, Orders, and Account, puts its pages into a `MonoAppShell`. The shell shows a tab bar on a phone, a rail on a tablet, and a sidebar on a computer.
+
+## The most used parts
+
+This card shows the first lines of the parts that most apps use. The comment of each class tells the rest, thus your editor shows it:
+
+```dart
+class OrderPart extends StatelessWidget {
+  const OrderPart({super.key, required this.onSave, required this.onDelete});
+
+  final VoidCallback onSave;
+  final VoidCallback onDelete;
+
+  Future<void> _delete(BuildContext context) async {
+    final isSure = await showMonoDialog(
+      context: context,
+      title: 'Delete the order?',
+      description: 'The customer gets a message.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Keep it',
+      variant: MonoDialogVariant.destructive,
+    );
+    if (isSure) onDelete();
+  }
+
+  @override
+  Widget build(BuildContext context) => MonoCard(
+    children: [
+      MonoCardHeader(
+        title: 'Order 1042',
+        headingLevel: 2,
+        actions: [
+          MonoMenu(
+            label: 'More',
+            items: [MonoMenuItem(label: 'Print', onSelected: () => debugPrint('Print'))],
+            destructive: MonoMenuItem(label: 'Delete', onSelected: () => _delete(context)),
+            builder: (context, menu) =>
+                MonoIconButton(label: 'More', icon: const MonoIcon(MonoIcons.more), onPressed: menu.toggle),
+          ),
+        ],
+      ),
+      MonoCardBody(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: context.mono.space.x4,
+          children: [
+            const MonoBadge('Paid', tone: MonoTone.success),
+            const MonoTextField(label: 'Name', name: 'name', help: 'As on the parcel'),
+            const MonoTextField.multiline(label: 'Note', name: 'note', optional: true),
+            const MonoSelect(
+              label: 'Size',
+              name: 'size',
+              initialValue: 'm',
+              options: [
+                MonoSelectOption(value: 's', label: 'Small'),
+                MonoSelectOption(value: 'm', label: 'Medium'),
+              ],
+            ),
+            MonoDatePicker(label: 'Delivery', name: 'delivery', min: MonoDate.of(DateTime.now())),
+            const MonoCheckbox(label: 'Gift', name: 'gift'),
+            MonoButton(onPressed: onSave, variant: MonoButtonVariant.primary, child: const Text('Save')),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+```
+
+The names of the parameters are the same in all components:
+
+| Name | Meaning |
+| --- | --- |
+| `label` | The name of a control. A screen reader reads it, also when only an icon shows |
+| `title` and `text` | The heading and the sentence of a message, a row, or a page. A dialog and an option have a `description` |
+| `help` and `error` | The text below a field. The app writes each error |
+| `value` and `onChanged` | With `value`, the app keeps the value and builds the component again. With `initialValue`, or with no value, the component keeps it |
+| `isRequired` | A screen reader tells that the field is necessary. It adds no check: give the field a `validator` |
+| `start` and `end` | The place before and after the content. In a language that a person reads from right to left, the two change their sides |
+| `actions` | The buttons at the end side of a header |
+| `variant`, `size`, and `tone` | The look. No component has a parameter for a color |
 
 ## The libraries of the package
 

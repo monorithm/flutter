@@ -75,6 +75,7 @@ class _ShopPageState extends State<ShopPage> {
     ),
     child: MonoList(
       label: 'Items',
+      flush: true,
       children: [for (final item in _items) MonoListRow.link(title: item, onPressed: () => _open(item))],
     ),
   );
@@ -156,6 +157,67 @@ class _NamePageState extends State<NamePage> {
   );
 }
 
+class OrderPart extends StatelessWidget {
+  const OrderPart({super.key, required this.onSave, required this.onDelete});
+
+  final VoidCallback onSave;
+  final VoidCallback onDelete;
+
+  Future<void> _delete(BuildContext context) async {
+    final isSure = await showMonoDialog(
+      context: context,
+      title: 'Delete the order?',
+      description: 'The customer gets a message.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Keep it',
+      variant: MonoDialogVariant.destructive,
+    );
+    if (isSure) onDelete();
+  }
+
+  @override
+  Widget build(BuildContext context) => MonoCard(
+    children: [
+      MonoCardHeader(
+        title: 'Order 1042',
+        headingLevel: 2,
+        actions: [
+          MonoMenu(
+            label: 'More',
+            items: [MonoMenuItem(label: 'Print', onSelected: () => debugPrint('Print'))],
+            destructive: MonoMenuItem(label: 'Delete', onSelected: () => _delete(context)),
+            builder: (context, menu) =>
+                MonoIconButton(label: 'More', icon: const MonoIcon(MonoIcons.more), onPressed: menu.toggle),
+          ),
+        ],
+      ),
+      MonoCardBody(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: context.mono.space.x4,
+          children: [
+            const MonoBadge('Paid', tone: MonoTone.success),
+            const MonoTextField(label: 'Name', name: 'name', help: 'As on the parcel'),
+            const MonoTextField.multiline(label: 'Note', name: 'note', optional: true),
+            const MonoSelect(
+              label: 'Size',
+              name: 'size',
+              initialValue: 'm',
+              options: [
+                MonoSelectOption(value: 's', label: 'Small'),
+                MonoSelectOption(value: 'm', label: 'Medium'),
+              ],
+            ),
+            MonoDatePicker(label: 'Delivery', name: 'delivery', min: MonoDate.of(DateTime.now())),
+            const MonoCheckbox(label: 'Gift', name: 'gift'),
+            MonoButton(onPressed: onSave, variant: MonoButtonVariant.primary, child: const Text('Save')),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 /// The code with no imports, no `main`, no space, and no comma at the end of a list.
 String _plain(String code) => code
     .replaceAll(RegExp(r"^import '.*';$", multiLine: true), '')
@@ -168,7 +230,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(7));
+    expect(examples, hasLength(8));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }
@@ -288,6 +350,34 @@ void main() {
       ),
     );
     expect([words.commonClose, words.comboboxCount('2', 2), words.commonBack], ['Schliessen', '2 Ergebnisse', 'Back']);
+  });
+
+  testWidgets('the card of the most used parts operates on a phone, and its menu asks before it deletes', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    var deleted = 0;
+    var saved = 0;
+    await tester.pumpWidget(
+      MonoApp(
+        home: MonoPageBody(
+          child: OrderPart(onSave: () => saved++, onDelete: () => deleted++),
+        ),
+      ),
+    );
+    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete the order?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(MonoButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(deleted, 1);
+    await tester.tap(find.text('Save'));
+    expect(saved, 1);
   });
 
   testWidgets('an app with the haptics off and a sound player gets each moment', (tester) async {
