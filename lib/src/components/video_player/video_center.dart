@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../base/playback.dart';
 import '../../base/cross_fade.dart';
 import '../../base/motion.dart';
 import '../../base/press_scale.dart';
@@ -11,6 +12,13 @@ import '../../icons/mono_icon.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+
+/// The ratio of the picture of [playback], or null when the library does not know it. Some libraries then give 0 or a value
+/// that is not a number.
+double? pictureRatioOf(MonoVideoPlayback playback) {
+  final ratio = playback.aspectRatio;
+  return ratio != null && ratio.isFinite && ratio > 0 ? ratio : null;
+}
 
 /// The large round button at the center of a picture. It is a second target for a pointer: the keyboard and a screen reader use
 /// the control in the bar.

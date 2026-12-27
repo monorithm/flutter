@@ -99,12 +99,10 @@ void main() {
 
   /// The controls show and take a press.
   bool shows(WidgetTester tester) {
-    final ignores = tester.widget<IgnorePointer>(
-      find.ancestor(of: timeline, matching: find.byType(IgnorePointer)).first,
-    );
+    final gate = tester.widget<PointerGate>(find.ancestor(of: timeline, matching: find.byType(PointerGate)).first);
     final opacity = tester.widget<Opacity>(find.ancestor(of: timeline, matching: find.byType(Opacity)).first).opacity;
-    expect(ignores.ignoring, opacity == 0, reason: 'opacity $opacity');
-    return !ignores.ignoring;
+    expect(gate.isOpen, opacity > 0, reason: 'opacity $opacity');
+    return gate.isOpen;
   }
 
   /// A place of the picture with no control on it.
