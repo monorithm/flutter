@@ -221,7 +221,6 @@ class MonoCardChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadingShape(
-    radius: 0,
     child: alternative == null
         ? child
         : Semantics(container: true, image: true, label: alternative, excludeSemantics: true, child: child),

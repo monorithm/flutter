@@ -372,6 +372,44 @@ void main() {
       expect(find.byType(SkeletonShape), findsNothing);
     });
 
+    testWidgets('card/loading: the shape of a chart has the round corners of the other shapes', (tester) async {
+      /// The corners of the shapes as they are on the screen, one for each part below [part].
+      Set<double> cornersOf(Finder part) {
+        final corners = <double>{};
+        final shapes = find.descendant(of: part, matching: find.byType(SkeletonShape));
+        for (var i = 0; i < shapes.evaluate().length; i++) {
+          expect(
+            find.descendant(of: shapes.at(i), matching: find.byType(CustomPaint)),
+            paints..something((method, arguments) {
+              if (method != #drawRRect) return false;
+              corners.add((arguments.first as RRect).tlRadiusX);
+              return true;
+            }),
+          );
+        }
+        return corners;
+      }
+
+      for (final density in MonoDensity.values) {
+        for (final size in MonoCardSize.values) {
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpMono(
+            SingleChildScrollView(
+              child: MonoCard(size: size, loading: true, children: all()),
+            ),
+            around: Around(density: density),
+            settle: false,
+          );
+          final others = cornersOf(find.byType(MonoCardStat));
+          expect(others.single, greaterThan(0), reason: '$density, $size');
+          expect(cornersOf(find.byType(MonoCardChart)), others, reason: '$density, $size');
+          // card/inner-radius: the card cuts a photo at its edge.
+          expect(cornersOf(find.byType(MonoCardMedia)), {0}, reason: '$density, $size');
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('card/loading: a control of a card that loads gets no press and no focus', (tester) async {
       var presses = 0;
       Widget build() => MonoCard.link(
