@@ -120,6 +120,58 @@ void main() {
     expect(text(tester), '10.00');
   });
 
+  testWidgets(
+    'text-field/money-value: a wrong text of the user stays with no amount, and the app can empty the field',
+    (tester) async {
+      int? value = 1234;
+      late StateSetter change;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) {
+            change = setState;
+            return MonoMoneyField(
+              label: 'Price',
+              currency: 'EUR',
+              locale: _irish,
+              value: value,
+              onChanged: (next) => setState(() => value = next),
+            );
+          },
+        ),
+      );
+      await type(tester, '12.3x');
+      await blur(tester);
+      expect((value, text(tester)), (null, '12.3x'));
+      for (final next in [500, null]) {
+        change(() => value = next);
+        await tester.pumpAndSettle();
+        expect(text(tester), next == null ? '' : '5.00');
+      }
+    },
+  );
+
+  testWidgets('text-field/money-value: an amount that the app does not accept goes away at the end of the edit', (
+    tester,
+  ) async {
+    int? value = 1000;
+    await tester.pumpMono(
+      StatefulBuilder(
+        builder: (context, setState) => MonoMoneyField(
+          label: 'Price',
+          currency: 'EUR',
+          locale: _irish,
+          value: value,
+          onChanged: (next) => setState(() => value = null),
+        ),
+      ),
+    );
+    await type(tester, '12.34');
+    expect((value, text(tester)), (null, '12.34'));
+    await blur(tester);
+    expect(text(tester), '');
+    expect(find.textContaining('25.50'), findsNothing);
+  });
+
   testWidgets('text-field/money-currency: ISO 4217 gives the decimals, and the integer stays', (tester) async {
     for (final (currency, expected) in [('EUR', '25.50'), ('JPY', '2,550'), ('KWD', '2.550'), ('HUF', '25.50')]) {
       await tester.pumpMono(MonoMoneyField(label: 'Price', currency: currency, locale: _irish, initialValue: 2550));

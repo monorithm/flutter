@@ -528,7 +528,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   /// The app gave [now].
   void _takeFrom(T now) {
-    _draft = null;
+    // With no value, only a wrong text can stay, and not a value that the app did not take.
+    _draft = now == widget.empty ? (widget.format.read(_text, now),) : null;
     _from = now;
     if (!_isTyping) _keyboardFrom = now;
   }
@@ -611,17 +612,19 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final now = value;
     final typed = _typed;
     final isOther = (typed == null ? _last : typed.$1) != now;
+    // The app can refuse the value of the text and keep its value. Only a different value takes the place of the text, also no
+    // value.
+    final isNew = isOther && now != _last;
     if (isOther) {
       _saves.give(now, isEditing: _isFocused || _isLeaving);
       _typed = null;
-      // The app can refuse the value of the text and keep its value. Only a different value takes the place of the text.
-      if (now != _last) _takeFrom(now);
+      if (isNew) _takeFrom(now);
     }
     final text = _text;
     if (widget.format.isText) {
       _write(widget.format.write(now));
     } else if (!_isTyping) {
-      _writeValue(always: _hasNewText);
+      _writeValue(always: _hasNewText || isNew);
     }
     if (isOther || _hasNewText || _text != text) _recheck();
     _hasNewText = false;
