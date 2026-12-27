@@ -384,13 +384,15 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
       onNotification: (_) => true,
       child: FormWidth(margin: padding.horizontal, child: form),
     );
+    // On a phone, a screen reader reads a name one time: at the heading or the section that shows it, or else at the form.
+    final isShown = stopsAtGroups && widget.children.any((it) => it is MonoFormSection && it.title == label);
     return label == null
         ? form
         : Semantics(
             container: true,
             explicitChildNodes: true,
             role: SemanticsRole.form,
-            label: stopsAtGroups ? null : label,
+            label: isShown ? null : listName(context, label),
             child: form,
           );
   }
