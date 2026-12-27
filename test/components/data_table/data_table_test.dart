@@ -755,6 +755,31 @@ void main() {
       }
     });
 
+    testWidgets('data-table/bulk a test and a screen reader do not find an action that is only in the menu', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      Widget table() => _table(bulkActions: _actions(), initialSelected: {'N-100'}, layout: MonoDataTableLayout.table);
+      Future<void> expectBar(double width, List<String> texts, {required bool hasMenu}) async {
+        await tester.pumpMono(
+          table(),
+          around: Around(size: Size(width, 900), density: MonoDensity.pointer),
+        );
+        await tester.pumpAndSettle();
+        for (final text in ['Export', 'Change the status', 'Delete']) {
+          final shows = texts.contains(text) ? findsOneWidget : findsNothing;
+          expect(find.text(text), shows, reason: '$text at $width');
+          expect(find.bySemanticsLabel(text), shows, reason: '$text at $width');
+        }
+        expect(_iconButton('More actions'), hasMenu ? findsOneWidget : findsNothing, reason: '$width');
+      }
+
+      await expectBar(1180, ['Export', 'Change the status', 'Delete'], hasMenu: false);
+      await expectBar(400, ['Export'], hasMenu: true);
+      await expectBar(1180, ['Export', 'Change the status', 'Delete'], hasMenu: false);
+      handle.dispose();
+    });
+
     testWidgets('data-table/bulk an action with the focus that goes into the menu gives the focus to the menu', (
       tester,
     ) async {
