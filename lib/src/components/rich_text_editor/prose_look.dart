@@ -274,11 +274,12 @@ final class BlockLayout {
     height = painter.height;
   }
 
-  /// The indent has sufficient space for one digit in each font. Longer numbers get the width of their digits, the point,
-  /// and the gap.
+  /// The indent has sufficient space for one digit in each font. A longer number, and a larger text of the user, gets the
+  /// width of the digits, the point, and the gap.
   double _indentFor(int last) {
     final digits = '$last'.length;
-    if (digits < 2) return look.indent;
+    final size = look.base.fontSize!;
+    if (digits < 2 && look.scaler.scale(size) <= size) return look.indent;
     final zero = TextPainter(
       text: TextSpan(text: '0', style: look.markerStyle),
       textDirection: TextDirection.ltr,

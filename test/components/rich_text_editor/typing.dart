@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +14,22 @@ extension Typing on WidgetTester {
 
   RenderProseText get prose =>
       renderObject(find.descendant(of: find.byType(EditorText), matching: find.byType(ProseText)));
+
+  /// Saves a picture of the full window with its open surfaces, only when the tests run with `--dart-define=PICTURES=true`.
+  Future<void> pictureOfWindow(String name) async {
+    if (!const bool.fromEnvironment('PICTURES')) return;
+    final view = binding.renderViews.first;
+    final layer = view.debugLayer! as OffsetLayer; // ignore: invalid_use_of_protected_member
+    final ratio = this.view.devicePixelRatio;
+    await runAsync(() async {
+      final image = await layer.toImage(Offset.zero & (view.size * ratio), pixelRatio: 2 / ratio);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      final file = File('build/pictures/$name.png');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(data!.buffer.asUint8List());
+    });
+  }
 
   /// The text of the input method.
   TextEditingValue get remote => TextEditingValue.fromJSON(testTextInput.editingState!);

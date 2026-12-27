@@ -464,13 +464,16 @@ class _More extends StatelessWidget {
               container: true,
               explicitChildNodes: true,
               label: texts.more,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _item(context, texts.undo, MonoIcons.undo, EditorShortcut.undo, model.canUndo ? model.undo : null),
-                  _item(context, texts.redo, MonoIcons.redo, EditorShortcut.redo, model.canRedo ? model.redo : null),
-                ],
+              // The surface is as wide as its longest item.
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _item(context, texts.undo, MonoIcons.undo, EditorShortcut.undo, model.canUndo ? model.undo : null),
+                    _item(context, texts.redo, MonoIcons.redo, EditorShortcut.redo, model.canRedo ? model.redo : null),
+                  ],
+                ),
               ),
             ),
           ),

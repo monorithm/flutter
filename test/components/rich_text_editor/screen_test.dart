@@ -79,6 +79,7 @@ void main() {
     // The toolbar scrolls: its last button is out of the window.
     expect(tester.getRect(find.byType(EditorButton).last).left, greaterThan(Windows.phone.width));
     expect(tester.getSize(find.byType(EditorButton).first), const Size.square(44));
+    await tester.pictureOfWindow('rich-text-editor-screen');
   });
 
   testWidgets('rich-text-editor/draft: Done gives the draft to the field, and Cancel keeps the text of before', (
@@ -109,6 +110,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Discard your changes?'), findsOneWidget);
+    await tester.pictureOfWindow('rich-text-editor-discard');
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(screen, findsNothing);
