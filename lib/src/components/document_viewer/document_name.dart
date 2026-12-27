@@ -47,7 +47,7 @@ class _DocumentNameState extends State<DocumentName> with FocusRingState {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final position = _scroll.position;
-    final line = MediaQuery.textScalerOf(context).scale(context.mono.metrics(MonoTextSize.body).lineHeight);
+    final line = lineHeightOf(context, textStyleOf(context, MonoTextSize.body));
     final to = switch (event.logicalKey) {
       LogicalKeyboardKey.arrowUp => position.pixels - line,
       LogicalKeyboardKey.arrowDown => position.pixels + line,

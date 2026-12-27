@@ -81,7 +81,8 @@ class ChartLook {
   /// True in a right-to-left layout.
   bool get isRtl => direction == TextDirection.rtl;
 
-  /// The height of one line of the axes.
+  /// The height of one line of the axes. The style already has the text spacing of the user, thus `lineHeightOf` is not
+  /// necessary.
   double get axisLine => scaler.scale(axis.fontSize!) * axis.height!;
 
   /// The color of a series: the five colors in the order of the data, then the color of Other.

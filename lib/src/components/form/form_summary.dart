@@ -88,7 +88,7 @@ class FormSummary extends StatelessWidget {
       color: mono.color.fgStrong,
       weight: mono.fontWeight.strong,
     );
-    final line = MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) * titleStyle.height!;
+    final line = lineHeightOf(context, titleStyle);
     final isStill = reducedMotionOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: isStill ? 1 : 0, end: 1),
@@ -173,7 +173,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final style = textStyleOf(context, MonoTextSize.small, color: mono.color.fg2);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final line = lineHeightOf(context, style);
     // One line is as high as the target of the density.
     final padding = EdgeInsets.symmetric(vertical: math.max(0, (mono.size.targetMin - line) / 2));
     final field = problem.field;

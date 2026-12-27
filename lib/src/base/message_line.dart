@@ -64,7 +64,7 @@ class MessageLine extends StatelessWidget {
       _ => null,
     };
     final style = textStyleOf(context, size, color: color);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final line = lineHeightOf(context, style);
     if (icon == null) {
       return ExcludeSemantics(
         key: ValueKey(kind),

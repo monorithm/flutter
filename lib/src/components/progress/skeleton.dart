@@ -101,7 +101,7 @@ class MonoSkeletonShape extends StatelessWidget {
     final size = this.size;
     final shape = SkeletonShape(
       width: width,
-      height: size == null ? height : _lineHeight(context, size),
+      height: size == null ? height : lineHeightOf(context, textStyleOf(context, size)),
       radius: radius,
     );
     final factor = widthFactor;
@@ -111,11 +111,5 @@ class MonoSkeletonShape extends StatelessWidget {
       heightFactor: 1,
       child: FractionallySizedBox(widthFactor: factor, child: shape),
     );
-  }
-
-  static double _lineHeight(BuildContext context, MonoTextSize size) {
-    final style = textStyleOf(context, size);
-    final scaler = MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
-    return scaler.scale(style.fontSize!) * style.height!;
   }
 }

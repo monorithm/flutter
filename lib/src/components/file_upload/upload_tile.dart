@@ -80,10 +80,7 @@ double tileOverhang(BuildContext context) {
   return math.max(0, (mono.size.targetMin - geometry.removeSize) / 2 - geometry.labelInset);
 }
 
-double _lineOf(BuildContext context, MonoTextSize size) {
-  final style = textStyleOf(context, size);
-  return MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-}
+double _lineOf(BuildContext context, MonoTextSize size) => lineHeightOf(context, textStyleOf(context, size));
 
 /// The parts of a tile in the sequence of a screen reader. The user hears the file before its actions, in each state.
 enum _Part {

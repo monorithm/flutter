@@ -122,7 +122,7 @@ class _Status extends StatelessWidget {
       final rem = 16 * textFactorOf(context);
       if (box.maxWidth <= 6 * rem) return const SizedBox.shrink();
       final style = textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted);
-      final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+      final line = lineHeightOf(context, style);
       final space = box.maxHeight - 2 * mono.space.x1;
       // The lines that the region has space for. A screen reader gets the full text.
       final lines = switch (box.maxHeight) {

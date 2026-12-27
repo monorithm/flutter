@@ -269,11 +269,7 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     if (_height == 0 || _length <= space + 0.5) return false;
     final mono = context.mono;
     final field = TextFieldGeometry(mono);
-    final scaler = MediaQuery.textScalerOf(context);
-    double lineOf(MonoTextSize size) {
-      final style = textStyleOf(context, size);
-      return scaler.scale(style.fontSize!) * style.height!;
-    }
+    double lineOf(MonoTextSize size) => lineHeightOf(context, textStyleOf(context, size));
 
     final entry = math.max(mono.size.controlMd, lineOf(MonoTextSize.body) + 2 * field.inputBorder);
     final least = lineOf(MonoTextSize.small) + field.labelGap + entry + 2 * mono.space.x4;

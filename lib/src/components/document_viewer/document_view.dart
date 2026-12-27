@@ -470,7 +470,7 @@ class _DocumentViewState extends State<DocumentView> {
     final count = _count;
     final counterHeight = math.max(
       geometry.narrowCounterHeight,
-      MediaQuery.textScalerOf(context).scale(mono.metrics(MonoTextSize.micro).lineHeight),
+      lineHeightOf(context, textStyleOf(context, MonoTextSize.micro)),
     );
     final edge = isNarrow ? geometry.narrowPagesPadding : geometry.pagesPadding;
     final Widget content;

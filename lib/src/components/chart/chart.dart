@@ -633,8 +633,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
   Widget _buildMessage(ChartTexts texts, ChartGeometry geometry, TextStyle body) {
     final mono = context.mono;
     final isLoading = widget.state == MonoChartState.loading, isError = widget.state == MonoChartState.error;
-    final micro = shownStyleOf(context, textStyleOf(context, MonoTextSize.micro));
-    final line = MediaQuery.textScalerOf(context).scale(micro.fontSize!) * micro.height!;
+    final line = lineHeightOf(context, textStyleOf(context, MonoTextSize.micro));
     // The height of the plot with its two rows of axis texts.
     final usual = geometry.plotHeight + 2 * line + geometry.axisGap + math.max(geometry.axisGap, line / 2);
     final kept = isLoading ? _keptHeight : 0.0;
@@ -707,7 +706,7 @@ class _SummaryPlace extends StatelessWidget {
       widthFactor: 0.75,
       child: DecoratedBox(
         decoration: BoxDecoration(color: mono.color.selected, borderRadius: BorderRadius.circular(mono.radius.xs)),
-        child: SizedBox(height: MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!),
+        child: SizedBox(height: lineHeightOf(context, style)),
       ),
     );
   }
