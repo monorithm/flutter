@@ -7,6 +7,7 @@ import '../../app/toast_layer.dart';
 import '../../base/bottom_edge.dart';
 import '../../base/in_view.dart';
 import '../../base/side_clip.dart';
+import '../../base/written_text.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import 'action_bar.dart';
@@ -181,7 +182,7 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
 
   void _onFocus() {
     // A text field brings itself into view, with its label and its message.
-    if (_hasFocus && _entry == null) _reveal();
+    if (_hasFocus && WrittenText.focused == null) _reveal();
   }
 
   EditableTextState? get _entry => primaryFocus?.context?.findAncestorStateOfType<EditableTextState>();
@@ -195,6 +196,8 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (!mounted || !_hasFocus) return;
+        // The rich text editor brings its line into view itself.
+        if (WrittenText.focused?.lineOfCaret != null) return;
         bringIntoView(primaryFocus!.context!, animate: animate);
         final entry = _entry;
         // The line that the user writes can be at the end of a high field.

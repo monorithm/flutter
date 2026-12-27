@@ -1,10 +1,13 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/bottom_edge.dart';
+import 'package:monorithm_ui/src/base/written_text.dart';
 import 'package:monorithm_ui/src/components/action_bar/action_bar.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/rich_text_editor/rich_text_editor.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/components/toast/toast.dart';
 import 'package:monorithm_ui/src/components/toast/toast_item.dart';
@@ -394,6 +397,37 @@ void main() {
       expect((bar(tester).bottom, fill(tester).bottom), (844 - 34 - 16, 844));
       await tester.pumpMono(page(), alignment: null, around: const Around(padding: safe, keyboard: 300));
       expect(bar(tester).bottom, 844 - 300 - 16);
+    });
+
+    testWidgets('action-bar/focus-hidden: the line of a rich text editor stays above the bar', (tester) async {
+      final text = [for (var i = 1; i <= 40; i++) 'Line $i'].join('\n\n');
+      final view = page(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 200, bottom: 400),
+          child: MonoRichTextEditor(label: 'Text', initialValue: text),
+        ),
+      );
+      await tester.pumpMono(view, alignment: null, around: _wide);
+      Rect caret() {
+        final text = WrittenText.focused!;
+        return MatrixUtils.transformRect(text.box!.getTransformTo(null), text.lineOfCaret!);
+      }
+
+      final editor = find.byType(MonoRichTextEditor);
+      await tester.tapAt(tester.getTopLeft(editor) + const Offset(60, 160));
+      await tester.pumpAndSettle();
+      expect(caret().bottom, lessThanOrEqualTo(top(tester)));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(WrittenText.focused!.context.findAncestorWidgetOfExactType<MonoActionBarView>(), isNotNull);
+      for (final keyboard in [0.0, 300.0]) {
+        await tester.pumpMono(view, alignment: null, around: _wide.copyWith(keyboard: keyboard));
+        await tester.pumpAndSettle();
+        expect(caret().bottom, lessThanOrEqualTo(top(tester)), reason: '$keyboard');
+        expect(caret().top, greaterThanOrEqualTo(0), reason: '$keyboard');
+      }
     });
 
     testWidgets('action-bar/keyboard-inset: a panel counts only its covered part, and a sheet counts nothing', (
