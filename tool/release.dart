@@ -16,7 +16,7 @@
 //   each other type                                          no version
 // The last release is the highest tag v<version>. Its parent is the commit of main where the next release starts. With
 // no tag, the next release starts at the first commit, and its version is 0.1.0. The commits in [leftOut] make no version
-// and have no line in the notes.
+// and have no line in the notes. The commits in [newSubjects] have a line with a different text.
 import 'dart:io';
 
 /// A version of the package: three numbers.
@@ -126,6 +126,13 @@ const leftOut = {
   '65df96cacbb7347e283e05eecc53e53271f936f0', // The size of an icon in a bar.
   '5ca55ec145dd90688208f5a7ec723ec8c75461cc', // The size of a text in a bar.
   '97ce93c2e762597677821828d28a88cd7b6875bd', // The height of the actions in a column.
+  '7d513af976e27ed8b547801aa6b6147235487fa1', // The accordion in a form. It is a part of the two components.
+};
+
+/// The commits of main with a different subject in the notes: a later commit changed what the first subject tells, or the
+/// subject has a type that makes no line, but an app must know the change.
+const newSubjects = {
+  'd8c245f93cd42070feabe0c0b3763c45aacdcf75': 'feat: add the tokens, the 143 icons, and the moments of design 0.16.0',
 };
 
 /// The notes of the first version in [changelog], without its title.
@@ -144,7 +151,7 @@ typedef Gh = ProcessResult Function(List<String> args);
 
 /// The releases of the git repository in the folder [root].
 final class Releases {
-  Releases(this.root, {this.environment = const {}, this.leftOut = const {}, Gh? gh}) {
+  Releases(this.root, {this.environment = const {}, this.leftOut = const {}, this.newSubjects = const {}, Gh? gh}) {
     this.gh = gh ?? (args) => _run('gh', args);
   }
 
@@ -155,6 +162,9 @@ final class Releases {
 
   /// The full ids of the commits that make no version and have no line in the notes.
   final Set<String> leftOut;
+
+  /// The full ids of the commits that have a different subject in the notes, with this subject.
+  final Map<String, String> newSubjects;
 
   late final Gh gh;
 
@@ -212,7 +222,8 @@ final class Releases {
     final log = git(['log', '--reverse', '--format=%H %s', last == null ? 'HEAD' : '${last.tag}^..HEAD']).split('\n');
     final changes = [
       for (final line in log)
-        if (!leftOut.contains(line.split(' ').first)) ?changeOf(line.substring(line.indexOf(' ') + 1)),
+        if (line.split(' ').first case final id when !leftOut.contains(id))
+          ?changeOf(newSubjects[id] ?? line.substring(line.indexOf(' ') + 1)),
     ];
     final version = nextVersion(last, changes);
     if (version == null) return null;
@@ -289,7 +300,7 @@ final class Releases {
 }
 
 void main(List<String> args) {
-  final releases = Releases('.', leftOut: leftOut);
+  final releases = Releases('.', leftOut: leftOut, newSubjects: newSubjects);
   try {
     switch (args) {
       case ['--dry-run']:
