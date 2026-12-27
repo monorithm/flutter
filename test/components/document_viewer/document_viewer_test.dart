@@ -482,17 +482,38 @@ void main() {
           for (var i = 2; i < 20; i++) _text(i),
         ],
       );
-      await tester.enterText(find.byType(EditableText), 'Sample');
+      await tester.showKeyboard(find.byType(EditableText));
       await tester.pumpAndSettle();
       await tester.wheel(const Offset(0, 9000));
       expect(_page(tester, 0).bottom, lessThan(-7000));
-      expect(find.text('Sample', skipOffstage: false), findsOneWidget);
+      expect(find.byType(EditableText, skipOffstage: false), findsOneWidget);
       await tester.wheel(const Offset(0, -9000));
-      expect(find.text('Sample').hitTestable(), findsOneWidget);
+      expect(find.byType(EditableText).hitTestable(), findsOneWidget);
       await tester.wheel(const Offset(0, 9000));
       await tester.tapAt(tester.getCenter(_area));
       await tester.pumpAndSettle();
       expect(find.byType(EditableText, skipOffstage: false), findsNothing, reason: 'The focus went to the area');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('document-viewer/pages a page stays while a field in it has a text of the user', (tester) async {
+      await tester.open(
+        () => [
+          _text(
+            1,
+            child: const Center(child: MonoTextField(label: 'Note')),
+          ),
+          for (var i = 2; i < 20; i++) _text(i),
+        ],
+      );
+      await tester.enterText(find.byType(EditableText), 'Sample');
+      await tester.pumpAndSettle();
+      await tester.wheel(const Offset(0, 9000));
+      await tester.tapAt(tester.getCenter(_area));
+      await tester.pumpAndSettle();
+      expect(_page(tester, 0).bottom, lessThan(-7000));
+      await tester.wheel(const Offset(0, -9000));
+      expect(find.text('Sample').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
