@@ -140,6 +140,31 @@ void main() {
     });
   }
 
+  for (final place in ['the page', 'the sheet']) {
+    testWidgets('bottom-sheet/close-ways: a screen reader closes a side sheet while a popover of $place is open', (
+      tester,
+    ) async {
+      final isInSheet = place == 'the sheet';
+      await tester.openSheet(
+        Column(
+          children: [
+            SheetOpener(child: isInSheet ? popover() : const Rows()),
+            if (!isInSheet) popover(),
+          ],
+        ),
+        around: pointer,
+      );
+      await tester.click(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share'), findsOneWidget);
+      tester.semantics.tap(find.semantics.byLabel('Close'));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.text('Share'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('bottom-sheet/scroll-at-full: a drag up closes the popover in the sheet, and the sheet goes to Full', (
     tester,
   ) async {

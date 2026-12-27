@@ -438,9 +438,12 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
   @override
   void closed() => close();
 
-  /// The close button, and the down arrow on the handle at the lowest snap point: the same as Back.
+  /// The close button, and the down arrow on the handle at the lowest snap point: the same as Back, but a popover that is open in
+  /// the sheet, or in the page next to it, closes together with the sheet.
   void back() {
-    if (isActive) unawaited(navigator?.maybePop());
+    if (!isActive) return;
+    BackGuard.closeAbove(this);
+    unawaited(navigator?.maybePop());
   }
 
   /// Closes the sheet with no question to the app. The own steps of the content go away with it.
