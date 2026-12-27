@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
-import '../../base/last_input.dart';
+import '../../base/focus_spot.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
@@ -219,34 +219,17 @@ class _Level extends StatelessWidget {
 }
 
 /// The current page: a text. It gets the focus only when the level with the focus becomes the page.
-class _Page extends StatefulWidget {
+class _Page extends StatelessWidget {
   const _Page({required this.item, required this.focusNode});
 
   final MonoBreadcrumbItem item;
   final FocusNode focusNode;
 
   @override
-  State<_Page> createState() => _PageState();
-}
-
-class _PageState extends State<_Page> with FocusRingState {
-  @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    return Semantics(
-      container: true,
-      label: joinSpoken(context, [widget.item.label, MonoLocalizations.of(context).breadcrumbCurrent]),
-      child: Focus(
-        focusNode: widget.focusNode,
-        onFocusChange: focusChanged,
-        child: ExcludeSemantics(
-          child: FocusRing(
-            show: showsRing,
-            radius: mono.radius.sm,
-            child: _Crumb(item: widget.item, color: mono.color.fg),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FocusSpot(
+    focusNode: focusNode,
+    radius: context.mono.radius.sm,
+    label: joinSpoken(context, [item.label, MonoLocalizations.of(context).breadcrumbCurrent]),
+    child: _Crumb(item: item, color: context.mono.color.fg),
+  );
 }
