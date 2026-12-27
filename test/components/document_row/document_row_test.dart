@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/file_name.dart';
+import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/base/value_track.dart';
@@ -925,32 +924,65 @@ void main() {
       }
     });
 
-    testWidgets('a control of the app next to a row stays in the list, and its full target operates', (tester) async {
+    testWidgets('a control of the app next to a row stays in the list, and the row keeps its space at this side', (
+      tester,
+    ) async {
       final presses = <String>[];
       Widget control(String name) =>
           MonoIconButton(label: name, icon: const MonoIcon(MonoIcons.more), onPressed: () => presses.add(name));
       for (final direction in TextDirection.values) {
-        await tester.pumpMono(
-          card([
-            Row(
-              children: [
-                control('Before'),
-                const Expanded(child: ready),
-                control('After'),
-              ],
-            ),
-          ]),
-          around: Around(direction: direction),
-        );
-        final list = tester.getRect(find.byType(MonoDocumentList));
-        final (first, last) = (tester.getRect(byLabel('Before')), tester.getRect(byLabel('After')));
-        expect((math.min(first.left, last.left), math.max(first.right, last.right)), (list.left, list.right));
-        for (final (name, box) in [('Before', first), ('After', last)]) {
-          for (final x in [box.left + 1, box.right - 1]) {
-            await tester.tapAt(Offset(x, box.center.dy));
-            expect(presses.removeLast(), name);
+        for (final (isBefore, isAfter) in [(false, true), (true, false), (true, true), (false, false)]) {
+          await tester.pumpMono(
+            card([
+              Row(
+                children: [
+                  if (isBefore) control('Before'),
+                  const Expanded(child: ready),
+                  if (isAfter) control('After'),
+                ],
+              ),
+            ]),
+            around: Around(direction: direction),
+          );
+          final isLtr = direction == TextDirection.ltr;
+          final reason = '${direction.name}, before $isBefore, after $isAfter';
+          final list = tester.getRect(find.byType(MonoDocumentList));
+          // The space from the start side of the list to the start and to the end of a part.
+          (double, double) place(Finder part) {
+            final box = tester.getRect(part);
+            return isLtr
+                ? (box.left - list.left, box.right - list.left)
+                : (list.right - box.right, list.right - box.left);
+          }
+
+          final page = place(find.byType(DocumentPage));
+          final download = place(byLabel('Download $_name'));
+          expect(page.$1, isBefore ? place(byLabel('Before')).$2 + 14 : 0, reason: reason);
+          expect(download.$2, isAfter ? place(byLabel('After')).$1 - 14 : list.width, reason: reason);
+          if (isBefore) expect(place(byLabel('Before')).$1, 0, reason: reason);
+          if (isAfter) expect(place(byLabel('After')).$2, list.width, reason: reason);
+          for (final name in [if (isBefore) 'Before', if (isAfter) 'After']) {
+            final box = tester.getRect(byLabel(name));
+            for (final x in [box.left + 1, box.right - 1]) {
+              await tester.tapAt(Offset(x, box.center.dy));
+              expect(presses.removeLast(), name, reason: reason);
+            }
           }
         }
+      }
+    });
+
+    testWidgets('the focus ring is around the content of the row, and the line has the width of the list', (
+      tester,
+    ) async {
+      await tester.pumpMono(card([uploading, ready]));
+      final list = tester.getRect(find.byType(MonoDocumentList));
+      for (final part in [
+        find.descendant(of: row(), matching: find.byType(FocusRing)).first,
+        find.ancestor(of: row(1), matching: find.byType(DecoratedBox)).first,
+      ]) {
+        final box = tester.getRect(part);
+        expect((box.left, box.right), (list.left, list.right));
       }
     });
 

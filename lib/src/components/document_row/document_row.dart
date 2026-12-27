@@ -22,6 +22,8 @@ import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
 import '../icon_button/icon_button.dart';
+import '../list_row/list_item.dart';
+import '../list_row/list_scope.dart';
 import 'document_page.dart';
 import 'document_parts.dart';
 import 'upload_line.dart';
@@ -267,6 +269,7 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
         ),
     ];
 
+    final out = ListScope.outOf(context);
     // When the row goes away, a place near it gets the focus.
     return FocusAfter(
       child: Semantics(
@@ -277,45 +280,52 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
           focusNode: _row,
           includeSemantics: false,
           onFocusChange: (_) => setState(() => _showsRing = _row.hasPrimaryFocus && LastInput.isKey),
-          child: FocusRing(
-            show: _showsRing,
-            radius: mono.radius.md,
+          child: RowMark(
+            isOutline: false,
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: _FlushScope.of(context) ? 0 : geometry.rowPaddingInline,
-                vertical: geometry.rowPaddingBlock,
-              ),
-              child: DocumentParts(
-                gap: geometry.rowGap,
-                textGap: geometry.textGap,
-                // With a text size of 200 %, the texts get 224 px. Up to 130 %, the name can be cut to three dots and a letter.
-                minTextWidth: wraps ? 9 * 16 * textFactorOf(context) - 64 : 24 * textFactorOf(context),
-                isMessage: hasProblem,
-                wraps: wraps,
-                page: DocumentPage(type: type, hasProblem: hasProblem),
-                // The row has the name for a screen reader.
-                name: ExcludeSemantics(
-                  child: FileName(
-                    name,
-                    style: textStyleOf(
-                      context,
-                      MonoTextSize.body,
-                      weight: mono.fontWeight.strong,
-                      color: color.fgStrong,
-                    ),
+              // In a list with `flush`, the row goes out of the list by this space, but not at a side with a control of the app.
+              padding: out ?? EdgeInsets.zero,
+              child: FocusRing(
+                show: _showsRing,
+                radius: mono.radius.md,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: out == null ? geometry.rowPaddingInline : 0,
+                    vertical: geometry.rowPaddingBlock,
                   ),
-                ),
-                line: line,
-                actions: actions.isEmpty
-                    ? null
-                    : Semantics(
-                        sortKey: const OrdinalSortKey(1),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: state == _State.ready ? geometry.rowGap : 0,
-                          children: actions,
+                  child: DocumentParts(
+                    gap: geometry.rowGap,
+                    textGap: geometry.textGap,
+                    // With a text size of 200 %, the texts get 224 px. Up to 130 %, the name can be cut to three dots and a letter.
+                    minTextWidth: wraps ? 9 * 16 * textFactorOf(context) - 64 : 24 * textFactorOf(context),
+                    isMessage: hasProblem,
+                    wraps: wraps,
+                    page: DocumentPage(type: type, hasProblem: hasProblem),
+                    // The row has the name for a screen reader.
+                    name: ExcludeSemantics(
+                      child: FileName(
+                        name,
+                        style: textStyleOf(
+                          context,
+                          MonoTextSize.body,
+                          weight: mono.fontWeight.strong,
+                          color: color.fgStrong,
                         ),
                       ),
+                    ),
+                    line: line,
+                    actions: actions.isEmpty
+                        ? null
+                        : Semantics(
+                            sortKey: const OrdinalSortKey(1),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: state == _State.ready ? geometry.rowGap : 0,
+                              children: actions,
+                            ),
+                          ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -390,18 +400,6 @@ class MonoDocumentList extends StatefulWidget {
   State<MonoDocumentList> createState() => _MonoDocumentListState();
 }
 
-/// Tells a row that its content is at the edge of the list.
-class _FlushScope extends InheritedWidget {
-  const _FlushScope({required this.flush, required super.child});
-
-  final bool flush;
-
-  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_FlushScope>()?.flush ?? false;
-
-  @override
-  bool updateShouldNotify(_FlushScope oldWidget) => flush != oldWidget.flush;
-}
-
 class _MonoDocumentListState extends State<MonoDocumentList> {
   final FocusNode _list = FocusNode(debugLabel: 'document list', canRequestFocus: false, skipTraversal: true);
 
@@ -429,7 +427,8 @@ class _MonoDocumentListState extends State<MonoDocumentList> {
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
-    final line = BorderSide(color: mono.color.lineSubtle, width: DocumentRowGeometry(mono).rowLine);
+    final geometry = DocumentRowGeometry(mono);
+    final line = BorderSide(color: mono.color.lineSubtle, width: geometry.rowLine);
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -438,25 +437,20 @@ class _MonoDocumentListState extends State<MonoDocumentList> {
       child: Focus(
         focusNode: _list,
         includeSemantics: false,
-        child: _FlushScope(
-          flush: widget.flush,
+        child: ListScope(
+          out: widget.flush ? EdgeInsetsDirectional.symmetric(horizontal: geometry.rowPaddingInline) : null,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (index, row) in widget.children.indexed)
-                Semantics(
+                DecoratedBox(
                   // The item moves with its row. A global key can be in the tree only one time, thus the item has a key of its own.
                   key: row.key == null ? null : ValueKey(('item', row.key)),
-                  container: true,
-                  explicitChildNodes: true,
-                  role: SemanticsRole.listItem,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(border: index == 0 ? null : Border(top: line)),
-                    child: Padding(
-                      padding: EdgeInsets.only(top: index == 0 ? 0 : line.width),
-                      child: row,
-                    ),
+                  decoration: BoxDecoration(border: index == 0 ? null : Border(top: line)),
+                  child: Padding(
+                    padding: EdgeInsets.only(top: index == 0 ? 0 : line.width),
+                    child: ListItem(isFirst: true, child: row),
                   ),
                 ),
             ],
