@@ -33,6 +33,9 @@ class EditorModel extends ChangeNotifier {
   /// Letters that the user types with less time between them are one change.
   static const Duration stepTime = Duration(seconds: 1);
 
+  /// The app can give a text back for this time after the last change of the user. An older text after it is a new one.
+  static const Duration answerTime = Duration(seconds: 2);
+
   /// Called at each change of the text by the user, with the Markdown.
   ValueChanged<String>? onChanged;
 
@@ -50,6 +53,7 @@ class EditorModel extends ChangeNotifier {
 
   /// The texts that the app got and did not give back yet.
   final List<String> _sent = [];
+  Timer? _answers;
 
   final List<EditorValue> _undo = [];
   final List<EditorValue> _redo = [];
@@ -75,6 +79,7 @@ class EditorModel extends ChangeNotifier {
   @override
   void dispose() {
     _pause?.cancel();
+    _answers?.cancel();
     super.dispose();
   }
 
@@ -155,6 +160,12 @@ class EditorModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ends the time for late answers of the app, for example when the user leaves the field.
+  void endAnswers() {
+    _answers?.cancel();
+    _sent.clear();
+  }
+
   /// Shows a text of the app, if it is a new one. It is not a change by the user, and it removes the history.
   void show(String markdown) {
     // An app can give a text back late, for example after it is saved. The user has typed more by then: the text stays.
@@ -167,7 +178,7 @@ class EditorModel extends ChangeNotifier {
   /// Shows a text of the app with no history. The caret goes to the end if the user is in the text.
   void load(String markdown) {
     _given = markdown;
-    _sent.clear();
+    endAnswers();
     final document = ProseDocument(parseProse(markdown));
     _written = writeProse(document.blocks);
     _show(_value.isActive ? EditorValue.caret(document, document.length) : EditorValue(document));
@@ -185,6 +196,8 @@ class EditorModel extends ChangeNotifier {
       _given = _written;
       _sent.add(_written);
       if (_sent.length > steps) _sent.removeAt(0);
+      _answers?.cancel();
+      _answers = Timer(answerTime, _sent.clear);
       onChanged?.call(_written);
     }
     notifyListeners();

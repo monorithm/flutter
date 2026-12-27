@@ -24,15 +24,19 @@ import 'texts.dart';
 import 'toolbar.dart';
 
 /// Opens the full-screen editor of a phone. The result is the new text, or null when the text of before stays.
+///
+/// [error] is of the app and stays. [textError] is of the form, about [text]: it goes away with the first change.
 Future<String?> showEditorScreen({
   required BuildContext context,
   required String text,
   required String label,
-  String? hint,
+  String? semanticLabel,
+  String? help,
+  String? error,
+  String? textError,
   String? placeholder,
   int? limit,
   bool isRequired = false,
-  bool invalid = false,
   MonoRichTextEditorMessages? messages,
   MonoRichTextClipboard? clipboard,
 }) {
@@ -56,11 +60,13 @@ Future<String?> showEditorScreen({
         child: _Screen(
           text: text,
           label: label,
-          hint: hint,
+          semanticLabel: semanticLabel,
+          help: help,
+          error: error,
+          textError: textError,
           placeholder: placeholder,
           limit: limit,
           isRequired: isRequired,
-          invalid: invalid,
           messages: messages,
           clipboard: clipboard,
           focusNode: focus,
@@ -74,11 +80,13 @@ class _Screen extends StatefulWidget {
   const _Screen({
     required this.text,
     required this.label,
-    required this.hint,
+    required this.semanticLabel,
+    required this.help,
+    required this.error,
+    required this.textError,
     required this.placeholder,
     required this.limit,
     required this.isRequired,
-    required this.invalid,
     required this.messages,
     required this.clipboard,
     required this.focusNode,
@@ -86,10 +94,9 @@ class _Screen extends StatefulWidget {
 
   final String text;
   final String label;
-  final String? hint;
-  final String? placeholder;
+  final String? semanticLabel, help, error, textError, placeholder;
   final int? limit;
-  final bool isRequired, invalid;
+  final bool isRequired;
   final MonoRichTextEditorMessages? messages;
   final MonoRichTextClipboard? clipboard;
   final FocusNode focusNode;
@@ -110,14 +117,17 @@ class _ScreenState extends State<_Screen> {
   final GlobalKey<EditorToolbarState> _toolbar = GlobalKey();
   final GlobalKey<SelectionMenuState> _menu = GlobalKey();
   bool _hasChange = false;
-  bool _wasOver = false;
+  int _over = 0;
   bool _asks = false;
 
   EditorTexts get _texts => EditorTexts.of(context, widget.messages);
 
+  int get _overNow => widget.limit == null ? 0 : math.max(0, _draft.count - widget.limit!);
+
   @override
   void initState() {
     super.initState();
+    _over = _overNow;
     widget.focusNode.addListener(_onFocus);
   }
 
@@ -137,12 +147,11 @@ class _ScreenState extends State<_Screen> {
   void _onFormat(EditorFormat format, {required bool on}) => announce(context, _texts.changed(format, on: on));
 
   void _onChanged(String text) {
-    final limit = widget.limit;
-    final over = limit == null ? 0 : math.max(0, _draft.count - limit);
-    if (over > 0 && !_wasOver) announce(context, _texts.overLimit(context, over));
+    final over = _overNow;
+    if (over > 0 && _over == 0) announce(context, _texts.overLimit(context, over));
     setState(() {
       _hasChange = text != widget.text && text != _clean;
-      _wasOver = over > 0;
+      _over = over;
     });
   }
 
@@ -172,13 +181,10 @@ class _ScreenState extends State<_Screen> {
     final texts = _texts;
     final insets = MediaQuery.viewInsetsOf(context), safe = MediaQuery.viewPaddingOf(context);
     final bottom = math.max(insets.bottom, safe.bottom);
-    final spoken = spokenField(
-      context,
-      label: widget.label,
-      isRequired: widget.isRequired,
-      error: widget.invalid ? widget.hint : null,
-      help: widget.hint,
-    );
+    final error =
+        widget.error ?? (_hasChange ? null : widget.textError) ?? (_over > 0 ? texts.overLimit(context, _over) : null);
+    final name = widget.semanticLabel ?? widget.label;
+    final spoken = spokenField(context, label: name, isRequired: widget.isRequired, error: error, help: widget.help);
     // The text and the controls stay out of the safe areas at the sides, for example of a camera. The fills go to the edge.
     final sides = EdgeInsets.symmetric(horizontal: geometry.screenTextPaddingInline)
         .add(safe.copyWith(top: 0, bottom: 0));
@@ -192,7 +198,7 @@ class _ScreenState extends State<_Screen> {
         explicitChildNodes: true,
         scopesRoute: true,
         namesRoute: true,
-        label: widget.label,
+        label: name,
         child: ColoredBox(
           color: mono.color.bg,
           child: Column(
@@ -222,7 +228,7 @@ class _ScreenState extends State<_Screen> {
                     ])!,
                     placeholder: widget.placeholder,
                     fills: true,
-                    invalid: widget.invalid || _wasOver,
+                    invalid: error != null,
                     required: widget.isRequired,
                     clipboard: widget.clipboard,
                     keepsSelection: true,

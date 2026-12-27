@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../theme/mono_theme.dart';
 import '../prose/prose_model.dart';
 import 'clipboard.dart';
+import 'document.dart';
 import 'editor_model.dart';
 
 /// The connection of the editor with the input method: the on-screen keyboard, a hardware keyboard, and dictation.
@@ -229,7 +230,31 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
     return (from, old.length - end, next.substring(from, next.length - end));
   }
 
+  /// The characters after a composed word that waits for its end. Null when the change is a different one.
+  String? _afterWord(int from, int to, String text, TextRange composing) {
+    final word = _composing, caret = model.value.selection;
+    if (!_waitsForWord || !word.isValid || word.isCollapsed) return null;
+    if (!caret.isCollapsed || caret.extentOffset != word.end) return null;
+    final end = word.end + _lead;
+    // The input method goes on with the word, for example for a letter.
+    if (composing.isValid && !composing.isCollapsed && composing.start < end) return null;
+    final (start, rest, inserted) = _difference(_remote.text.substring(from, to), text);
+    return from + start == end && from + rest == end && inserted.isNotEmpty ? inserted : null;
+  }
+
   void _apply(int from, int to, String text, TextEditingValue next) {
+    if (_afterWord(from, to, text, next.composing) case final added?) {
+      // The mark at the end of the word becomes a format. Then the new character comes after it.
+      _waitsForWord = false;
+      final before = model.value;
+      _afterTyping();
+      if (!identical(model.value, before)) {
+        _remote = next;
+        final at = model.value.selection.extentOffset;
+        if (_change(at, at, added, isStart: false)) _afterTyping();
+        return;
+      }
+    }
     final lead = _lead;
     final isStart = lead > 0 && from < lead && to > from;
     _remote = next;
@@ -277,12 +302,17 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
     final value = model.value;
     final document = value.document;
     if (text.isEmpty) {
-      final isJoin =
-          isStart ||
-          (to == from + 1 && document.isBreak(from) && value.selection.isCollapsed && value.selection.end == to);
-      final next = isJoin
-          ? value.select(TextSelection.collapsed(offset: isStart ? 0 : to)).joinBackward()
-          : value.replace(from, to, const [], marks: _marksAfter(from, to));
+      final caret = value.selection;
+      final EditorValue next;
+      if (isStart) {
+        // The hidden line break is the format of the first block. A longer deletion also removes the text after it.
+        final rest = to > 0 ? value.replace(0, to, const []) : value;
+        next = rest.select(const TextSelection.collapsed(offset: 0)).joinBackward();
+      } else if (to == from + 1 && document.isBreak(from) && caret.isCollapsed && caret.end == to) {
+        next = value.joinBackward();
+      } else {
+        next = value.replace(from, to, const [], marks: _marksAfter(from, to));
+      }
       model.change(next, kind: ChangeKind.deleting);
       return false;
     }

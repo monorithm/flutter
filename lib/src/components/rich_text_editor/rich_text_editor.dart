@@ -204,6 +204,9 @@ class MonoRichTextEditor extends StatefulWidget {
   final ValueChanged<String>? onChanged;
 
   /// Called with the number of the characters at each change of the text, directly after [onChanged].
+  ///
+  /// It is also called after the frame when the first text, a text of the app, or a new [limit] gives a different number or
+  /// state.
   final ValueChanged<MonoRichTextEditorDetail>? onDetailChanged;
 
   /// An example that shows while the field is empty.
@@ -260,6 +263,8 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
   bool _tellsOver = false;
   String? _shown;
   int _over = 0;
+  // The last state that the app got. An empty text at the start is not news.
+  MonoRichTextEditorDetail _told = const MonoRichTextEditorDetail(count: 0, overLimit: false);
 
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'text'));
 
@@ -277,6 +282,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     onChanged: widget.onChanged,
     name: widget.name,
     enabled: widget.enabled,
+    readOnly: widget.readOnly,
     error: widget.error,
     validator: widget.validator,
   );
@@ -299,11 +305,25 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
 
   int _overOf(int count) => widget.limit == null ? 0 : math.max(0, count - widget.limit!);
 
+  void _tellDetail(int count, {bool always = false}) {
+    final tell = widget.onDetailChanged;
+    final detail = MonoRichTextEditorDetail(count: count, overLimit: _overOf(count) > 0);
+    if (tell == null || (detail == _told && !always)) return;
+    _told = detail;
+    tell(detail);
+  }
+
+  /// Tells the state of a text that the user did not write.
+  void _tellDetailLater() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _tellDetail(_model.count);
+  });
+
   @override
   void initState() {
     super.initState();
     PressWatch.hold();
     _over = _overOf(_model.count);
+    _tellDetailLater();
     _area.addListener(_onFocus);
     _node.addListener(_onFocus);
   }
@@ -324,9 +344,10 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     super.didUpdateWidget(oldWidget);
     _model.show(value);
     _over = _overOf(_model.count);
+    _tellDetailLater();
     _chooseLayout();
     // The error can be a different one with the new text.
-    didChangeDependencies();
+    tellError();
   }
 
   @override
@@ -358,12 +379,13 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     });
     if (leaves) {
       _isHeld = true;
+      _model.endAnswers();
       afterPress(() {
         if (!mounted || !_isHeld) return;
         _isHeld = false;
         _chooseLayout();
-        // The base part examines the error here: an error that waited emits its moment now.
-        didChangeDependencies();
+        // An error that waited emits its moment now.
+        tellError();
         setState(() {});
       });
     }
@@ -378,7 +400,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     if (over > 0 && _over == 0 && !_isOpen) announce(context, _texts.overLimit(context, over));
     _over = over;
     change(text);
-    widget.onDetailChanged?.call(MonoRichTextEditorDetail(count: count, overLimit: over > 0));
+    _tellDetail(count, always: true);
   }
 
   @override
@@ -393,6 +415,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     _model.load(value);
     _over = _overOf(_model.count);
     _tellsOver = false;
+    _tellDetail(_model.count);
   }
 
   void _onEscape() {
@@ -403,27 +426,30 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
   }
 
   Future<void> _openScreen() async {
-    final hint = _spoken().hint;
+    final isOfApp = widget.error != null;
     setState(() => _isOpen = true);
     final text = await showEditorScreen(
       context: context,
       text: value,
       label: widget.label,
-      hint: hint,
+      semanticLabel: widget.semanticLabel,
+      help: widget.help,
+      error: isOfApp ? _appError : null,
+      textError: isOfApp ? null : _appError,
       placeholder: widget.placeholder,
       limit: widget.limit,
       isRequired: widget.isRequired,
-      invalid: shownError != null,
       messages: widget.messages,
       clipboard: widget.clipboard,
     );
     if (!mounted) return;
-    _isOpen = false;
+    // The full-screen editor already told a text that is too long.
     if (text != null) _give(text, proseLength(parseProse(text)));
+    _isOpen = false;
     _model.show(value);
     _over = _overOf(_model.count);
     _chooseLayout();
-    didChangeDependencies();
+    tellError();
     setState(() {});
     _node.requestFocus();
   }
