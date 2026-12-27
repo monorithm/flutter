@@ -5,9 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../theme/mono_theme.dart';
+import '../prose/prose_model.dart';
 import 'clipboard.dart';
 import 'editor_model.dart';
-import 'prose_model.dart';
 
 /// The connection of the editor with the input method: the on-screen keyboard, a hardware keyboard, and dictation.
 ///

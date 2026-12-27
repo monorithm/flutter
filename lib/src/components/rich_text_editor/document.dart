@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
-import 'prose_model.dart';
+import '../prose/prose_model.dart';
 
 // The text of the editor and its changes. A change is a function of a value that gives a new value. Thus the history is a
 // list of values, and a test needs no widget.

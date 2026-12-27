@@ -36,8 +36,9 @@ final class ProseLook {
     required this.inlineRadius,
   });
 
-  /// Takes the look from the theme, the language, and the text size of the user.
-  factory ProseLook.of(BuildContext context) {
+  /// Takes the look from the theme, the language, and the text size of the user. [locale] is the language of the text, when
+  /// it is not the language of the page.
+  factory ProseLook.of(BuildContext context, {Locale? locale}) {
     final mono = context.mono;
     final geometry = ProseGeometry(mono);
     final isBold = MediaQuery.boldTextOf(context);
@@ -56,6 +57,7 @@ final class ProseLook {
         MonoTextSize.prose,
         weight: weight,
         italic: marks & ProseMarks.italic != 0,
+        locale: locale,
       ).copyWith(decoration: marks & ProseMarks.strike != 0 ? TextDecoration.lineThrough : TextDecoration.none);
     }
 
@@ -131,6 +133,41 @@ final class ProseLook {
   /// The style of the text with no format.
   TextStyle get base => styles[0];
 
+  /// The space for the bullets of a list, or for its numbers up to [last]. It is sufficient for one digit in each font. A
+  /// longer number, and a larger text of the user, gets the width of the digits, the point, and the gap.
+  double indentFor(int last) {
+    final digits = '$last'.length;
+    final size = base.fontSize!;
+    if (digits < 2 && scaler.scale(size) <= size) return indent;
+    final zero = TextPainter(
+      text: TextSpan(text: '0', style: markerStyle),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final width = math.max(indent, zero.width * (digits + 1));
+    zero.dispose();
+    return width;
+  }
+
+  /// The space between the number of an item and its text.
+  double get numberGap => scaler.scale(base.fontSize!) / 4;
+
+  /// Paints the bullet of an item. [edge] is the start edge of the first line of its text, with the [baseline] of the letters.
+  /// An item of the second level has an open circle. The sizes are those of a browser: a third of the text, at the height of
+  /// the middle of the small letters.
+  void paintBullet(Canvas canvas, Offset edge, double baseline, TextDirection direction, {required bool open}) {
+    final size = scaler.scale(base.fontSize!);
+    final radius = size / 6;
+    final x = direction == TextDirection.ltr ? -size * 0.9 : size * 0.9;
+    final paint = Paint()..color = markerStyle.color!;
+    if (open) {
+      paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+    }
+    canvas.drawCircle(edge + Offset(x, baseline - size / 3), open ? radius - 0.5 : radius, paint);
+  }
+
   List<Object> get _parts => [
     ...styles,
     codeStyle,
@@ -150,6 +187,56 @@ final class ProseLook {
 
   @override
   int get hashCode => Object.hash(base, codeStyle, scaler, direction, fill);
+}
+
+/// A part of a text with its style. The style of inline code has no other format.
+typedef StyledRun = ({String text, bool isCode, TextStyle style});
+
+/// The spans of [runs]. A text has no padding, thus the last character before inline code and the last character of the code
+/// get more space. [write] makes the spans of a part that starts at a place of the text.
+List<InlineSpan> proseSpans(
+  List<StyledRun> runs,
+  ProseLook look,
+  Iterable<InlineSpan> Function(String text, int at, TextStyle style) write,
+) {
+  final spans = <InlineSpan>[];
+  var at = 0;
+  for (final (i, (:text, :isCode, :style)) in runs.indexed) {
+    final beforeCode = i + 1 < runs.length && runs[i + 1].isCode;
+    if ((isCode || beforeCode) && !text.endsWith('\n')) {
+      final last = text.length - text.characters.last.length;
+      final spaced = style.copyWith(letterSpacing: (style.letterSpacing ?? 0) + look.inlinePadding.left);
+      spans
+        ..addAll(write(text.substring(0, last), at, style))
+        ..addAll(write(text.substring(last), at + last, spaced));
+    } else {
+      spans.addAll(write(text, at, style));
+    }
+    at += text.length;
+  }
+  return spans;
+}
+
+/// The fills of inline code, one for each line. [boxes] are the boxes of its characters. The last character has the space of
+/// the padding at the end side.
+List<Rect> codeFills(Iterable<TextBox> boxes, ProseLook look, TextDirection direction) {
+  final lines = <Rect>[];
+  for (final box in boxes) {
+    final rect = box.toRect();
+    final isSameLine = lines.isNotEmpty && (lines.last.center.dy - rect.center.dy).abs() < rect.height / 2;
+    isSameLine ? lines.last = lines.last.expandToInclude(rect) : lines.add(rect);
+  }
+  final pad = look.inlinePadding;
+  final isLtr = direction == TextDirection.ltr;
+  return [
+    for (final (i, line) in lines.indexed)
+      Rect.fromLTRB(
+        line.left - (isLtr ? pad.left : 0),
+        line.top - pad.top,
+        line.right + (isLtr && i == lines.length - 1 ? 0 : pad.right),
+        line.bottom + pad.bottom,
+      ),
+  ];
 }
 
 /// The place of an item in its list: its number, the largest number of its list, and the largest number of the list around it.
@@ -253,8 +340,8 @@ final class BlockLayout {
         height = painter.height + look.codePadding.vertical;
         return;
       case ProseKind.bullets || ProseKind.numbers:
-        final parent = block.level > 0 ? _indentFor(place?.parentLast ?? 0) : 0.0;
-        start = parent + _indentFor(block.kind == ProseKind.numbers ? place?.last ?? 0 : 0);
+        final parent = block.level > 0 ? look.indentFor(place?.parentLast ?? 0) : 0.0;
+        start = parent + look.indentFor(block.kind == ProseKind.numbers ? place?.last ?? 0 : 0);
         if (block.kind == ProseKind.numbers) {
           _marker = TextPainter(
             text: TextSpan(text: '${place?.number ?? 1}.', style: look.markerStyle),
@@ -274,46 +361,20 @@ final class BlockLayout {
     height = painter.height;
   }
 
-  /// The indent has sufficient space for one digit in each font. A longer number, and a larger text of the user, gets the
-  /// width of the digits, the point, and the gap.
-  double _indentFor(int last) {
-    final digits = '$last'.length;
-    final size = look.base.fontSize!;
-    if (digits < 2 && look.scaler.scale(size) <= size) return look.indent;
-    final zero = TextPainter(
-      text: TextSpan(text: '0', style: look.markerStyle),
-      textDirection: TextDirection.ltr,
-      textScaler: look.scaler,
-    )..layout();
-    final indent = math.max(look.indent, zero.width * (digits + 1));
-    zero.dispose();
-    return indent;
-  }
-
   /// The styled text. The line below the composing text divides a run.
   TextSpan _span() {
     if (_isCode) return TextSpan(children: _pieces(block.text, 0, look.codeStyle));
-    final spans = <InlineSpan>[];
-    var at = 0;
-    for (var i = 0; i < block.runs.length; i++) {
-      final ProseRun(:text, :marks) = block.runs[i];
-      final isCode = marks & ProseMarks.code != 0;
-      final beforeCode = i + 1 < block.runs.length && block.runs[i + 1].marks & ProseMarks.code != 0;
-      var style = look.styles[marks];
-      if (block.kind == ProseKind.quote) style = style.copyWith(color: look.quoteColor);
-      // A text has no padding. The last character before the code and the last character of the code get more space.
-      if ((isCode || beforeCode) && !text.endsWith('\n')) {
-        final last = text.length - text.characters.last.length;
-        final spaced = style.copyWith(letterSpacing: (style.letterSpacing ?? 0) + look.inlinePadding.left);
-        spans
-          ..addAll(_pieces(text.substring(0, last), at, style))
-          ..addAll(_pieces(text.substring(last), at + last, spaced));
-      } else {
-        spans.addAll(_pieces(text, at, style));
-      }
-      at += text.length;
-    }
-    return TextSpan(style: look.base, children: spans);
+    final runs = [
+      for (final ProseRun(:text, :marks) in block.runs)
+        (
+          text: text,
+          isCode: marks & ProseMarks.code != 0,
+          style: block.kind == ProseKind.quote
+              ? look.styles[marks].copyWith(color: look.quoteColor)
+              : look.styles[marks],
+        ),
+    ];
+    return TextSpan(style: look.base, children: proseSpans(runs, look, _pieces));
   }
 
   List<TextSpan> _pieces(String text, int at, TextStyle style) {
@@ -349,7 +410,8 @@ final class BlockLayout {
     var at = 0;
     for (final ProseRun(:text, :marks) in block.runs) {
       if (marks & ProseMarks.code != 0) {
-        for (final box in _codeBoxes(at, at + text.length)) {
+        final boxes = painter.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + text.length));
+        for (final box in codeFills(boxes, look, direction)) {
           canvas.drawRRect(
             RRect.fromRectAndRadius(box.shift(offset + textOffset), Radius.circular(look.inlineRadius)),
             fill,
@@ -358,26 +420,6 @@ final class BlockLayout {
       }
       at += text.length;
     }
-  }
-
-  /// The boxes of inline code, one for each line. The last character has the space of the padding at the end side.
-  Iterable<Rect> _codeBoxes(int from, int to) {
-    final lines = <Rect>[];
-    for (final box in painter.getBoxesForSelection(TextSelection(baseOffset: from, extentOffset: to))) {
-      final rect = box.toRect();
-      final isSameLine = lines.isNotEmpty && (lines.last.center.dy - rect.center.dy).abs() < rect.height / 2;
-      isSameLine ? lines.last = lines.last.expandToInclude(rect) : lines.add(rect);
-    }
-    final pad = look.inlinePadding;
-    return [
-      for (final (i, line) in lines.indexed)
-        Rect.fromLTRB(
-          line.left - (direction == TextDirection.ltr ? pad.left : 0),
-          line.top - pad.top,
-          line.right + (direction == TextDirection.ltr && i == lines.length - 1 ? 0 : pad.right),
-          line.bottom + pad.bottom,
-        ),
-    ];
   }
 
   /// Paints the text, and the bullet or the number of an item. [below] paints between the fill and the text, for example the
@@ -401,24 +443,18 @@ final class BlockLayout {
   void _paintMarker(Canvas canvas, Offset offset) {
     final isLtr = direction == TextDirection.ltr;
     final edge = isLtr ? textOffset.dx : painter.width;
-    final size = look.scaler.scale(look.base.fontSize!);
     if (_marker case final marker?) {
-      final gap = size / 4;
-      final x = isLtr ? edge - gap - marker.width : edge + gap;
+      final x = isLtr ? edge - look.numberGap - marker.width : edge + look.numberGap;
       return marker.paint(canvas, offset + Offset(x, 0));
     }
-    // The sizes of a browser: a third of the text, at the height of the middle of the small letters.
-    final line = painter.preferredLineHeight;
     final baseline = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    final radius = size / 6;
-    final center = Offset(isLtr ? edge - size * 0.9 : edge + size * 0.9, math.min(line, baseline) - size / 3);
-    final paint = Paint()..color = look.markerStyle.color!;
-    if (block.level > 0) {
-      paint
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1;
-    }
-    canvas.drawCircle(offset + center, block.level > 0 ? radius - 0.5 : radius, paint);
+    look.paintBullet(
+      canvas,
+      offset + Offset(edge, 0),
+      math.min(painter.preferredLineHeight, baseline),
+      direction,
+      open: block.level > 0,
+    );
   }
 
   /// Ends the use of the layout.

@@ -1,5 +1,5 @@
+import '../prose/prose_model.dart';
 import 'document.dart';
-import 'prose_model.dart';
 
 // The typed marks: each function gets the text after a typed character, and gives the text with the format and without the
 // marks. The result is null when the character ends no mark.

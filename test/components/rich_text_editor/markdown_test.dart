@@ -1,9 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monorithm_ui/src/components/rich_text_editor/prose_model.dart';
-import 'package:monorithm_ui/src/components/rich_text_editor/prose_read.dart';
-import 'package:monorithm_ui/src/components/rich_text_editor/prose_write.dart';
+import 'package:monorithm_ui/src/components/prose/prose_model.dart';
+import 'package:monorithm_ui/src/components/prose/prose_read.dart';
+import 'package:monorithm_ui/src/components/prose/prose_write.dart';
 
 /// The parts of a text that a reader of Markdown can read in a wrong way.
 const _parts = [
