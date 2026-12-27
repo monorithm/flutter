@@ -206,7 +206,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('QTD'));
     await tester.pumpAndSettle();
     expect(find.textContaining('\u20ac213.00'), findsOneWidget);
-    await tester.tap(find.text('Sam Rivera'));
+    await tester.tap(find.text('SK-1048'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mark as sent'));
     await tester.pump(const Duration(seconds: 1));
@@ -279,6 +279,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Switch shop'), findsOneWidget);
     expect(before - tester.getRect(find.byType(MonoPageBody)).right, 400);
+  });
+
+  testWidgets('seller: the table of the orders filters, changes a selection, and keeps its view behind an order', (
+    tester,
+  ) async {
+    await start(tester, const SellerDashboardScreen(), size: const Size(1280, 1400));
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1 of 5'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), 'alex');
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.text('Sam Rivera'), findsNothing);
+    // The search marks a part of the name.
+    expect(find.text('Alex Kim', findRichText: true), findsWidgets);
+    await picture(tester, 'screen-orders-search');
+
+    await tester.tap(find.text('SK-1043'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as sent'), findsOneWidget);
+    expect(find.byType(MonoSidebar).hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Sam Rivera'), findsNothing);
+    expect(find.text('SK-1043'), findsOneWidget);
+  });
+
+  testWidgets('seller: an action changes the selected orders', (tester) async {
+    await start(tester, const SellerDashboardScreen(), size: const Size(1280, 1400));
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    final ready = find.descendant(of: find.byType(MonoBadge), matching: find.text('Ready for pickup'));
+    final before = ready.evaluate().length;
+    for (final number in ['SK-1048', 'SK-1036']) {
+      await tester.tap(find.bySemanticsLabel('Select $number'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('2 selected'), findsOneWidget);
+    await picture(tester, 'screen-orders-selected');
+    await tester.tap(find.widgetWithText(MonoButton, 'Ready for pickup'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 orders are ready'), findsOneWidget);
+    expect(ready.evaluate().length, before + 2);
   });
 
   testWidgets('seller: a turn of a tablet keeps the table of a chart, and the account opens a sheet', (tester) async {

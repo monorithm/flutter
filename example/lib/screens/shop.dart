@@ -48,7 +48,7 @@ enum OrderState {
 
 /// An order of a customer.
 final class Order {
-  const Order(this.number, this.customer, this.count, this.total, this.state);
+  const Order(this.number, this.customer, this.count, this.total, this.state, this.day);
 
   final String number;
   final String customer;
@@ -56,16 +56,35 @@ final class Order {
   final int total;
   final OrderState state;
 
+  /// The day in December.
+  final int day;
+
+  DateTime get date => DateTime(2026, 12, day);
+
   String get items => count == 1 ? '1 item' : '$count items';
 }
 
 const orders = [
-  Order('SK-1048', 'Sam Rivera', 2, 48000, OrderState.paid),
-  Order('SK-1043', 'Alex Kim', 1, 15000, OrderState.ready),
-  Order('SK-1041', 'Robin Meyer', 2, 26000, OrderState.problem),
-  Order('SK-1036', 'Noa Lind', 3, 13800, OrderState.paid),
-  Order('SK-1031', 'Kai Moreau', 1, 8900, OrderState.paid),
-  Order('SK-1029', 'Jo Silva', 4, 7200, OrderState.ready),
+  Order('SK-1048', 'Sam Rivera', 2, 48000, OrderState.paid, 27),
+  Order('SK-1043', 'Alex Kim', 1, 15000, OrderState.ready, 26),
+  Order('SK-1041', 'Robin Meyer', 2, 26000, OrderState.problem, 24),
+  Order('SK-1036', 'Noa Lind', 3, 13800, OrderState.paid, 22),
+  Order('SK-1031', 'Kai Moreau', 1, 8900, OrderState.paid, 19),
+  Order('SK-1029', 'Jo Silva', 4, 7200, OrderState.ready, 18),
+];
+
+/// The orders of the full month, for a table with pages.
+final List<Order> allOrders = [
+  ...orders,
+  for (var i = 0; i < 38; i++)
+    Order(
+      'SK-${1028 - i}',
+      orders[(i * 5 + 2) % orders.length].customer,
+      i % 4 + 1,
+      4200 + i * 37 % 29 * 1450,
+      OrderState.values[i % 7 == 3 ? 2 : i % 2],
+      18 - i ~/ 3,
+    ),
 ];
 
 /// The text of an amount in cents.
