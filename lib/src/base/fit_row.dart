@@ -19,6 +19,8 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
     this.gap = 0,
     this.runGap = 0,
     this.minTextWidth = 0,
+    this.textWraps = true,
+    this.endAddsHeight = true,
     this.crossAxisAlignment = CrossAxisAlignment.center,
     this.endAlignment = AlignmentDirectional.centerStart,
   }) : assert(crossAxisAlignment != CrossAxisAlignment.stretch, 'The two parts keep their own heights');
@@ -37,6 +39,14 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
 
   /// A limit of the contract, for example 14 times the text size.
   final double minTextWidth;
+
+  /// False: the text does not wrap in a row. The end part goes below it when the two do not have their own widths next to each
+  /// other. An end part without a limit gets all the width next to the text.
+  final bool textWraps;
+
+  /// False: in a row, an end part that is higher than the text does not make the row higher, for example a small chart next to
+  /// a value.
+  final bool endAddsHeight;
 
   /// The alignment of the two parts in a row. With `baseline`, the first lines of the two parts are on one line.
   final CrossAxisAlignment crossAxisAlignment;
@@ -58,6 +68,8 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
     gap: gap,
     runGap: runGap,
     minTextWidth: minTextWidth,
+    textWraps: textWraps,
+    endAddsHeight: endAddsHeight,
     crossAxisAlignment: crossAxisAlignment,
     endAlignment: endAlignment,
     direction: Directionality.of(context),
@@ -69,6 +81,8 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
       ..gap = gap
       ..runGap = runGap
       ..minTextWidth = minTextWidth
+      ..textWraps = textWraps
+      ..endAddsHeight = endAddsHeight
       ..crossAxisAlignment = crossAxisAlignment
       ..endAlignment = endAlignment
       ..direction = Directionality.of(context);
@@ -91,6 +105,8 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     required this._gap,
     required this._runGap,
     required this._minTextWidth,
+    required this._textWraps,
+    required this._endAddsHeight,
     required this._crossAxisAlignment,
     required this._endAlignment,
     required this._direction,
@@ -120,6 +136,24 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
   set minTextWidth(double value) {
     if (value == _minTextWidth) return;
     _minTextWidth = value;
+    markNeedsLayout();
+  }
+
+  /// True when the text can have more than one line in a row.
+  bool get textWraps => _textWraps;
+  bool _textWraps;
+  set textWraps(bool value) {
+    if (value == _textWraps) return;
+    _textWraps = value;
+    markNeedsLayout();
+  }
+
+  /// True when the row is as high as its end part.
+  bool get endAddsHeight => _endAddsHeight;
+  bool _endAddsHeight;
+  set endAddsHeight(bool value) {
+    if (value == _endAddsHeight) return;
+    _endAddsHeight = value;
     markNeedsLayout();
   }
 
@@ -176,16 +210,24 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     final width = constraints.maxWidth;
     if (text == null) return const _FitLayout.empty();
     if (end == null) return _FitLayout(size: measure(text, _fullWidth(width)));
-    final endConstraints = BoxConstraints(maxWidth: width);
-    final endSize = measure(end, endConstraints);
-    final free = width - gap - endSize.width;
+    final own = textWraps ? 0.0 : text.getMaxIntrinsicWidth(double.infinity);
     // The sum of three widths can have a small error.
     const error = 0.01;
-    final below =
-        width.isFinite &&
-        (free + error < width / 3 ||
-            free + error < math.min(minTextWidth, width) ||
-            free + error < text.getMinIntrinsicWidth(double.infinity));
+    var below = false;
+    var endConstraints = BoxConstraints(maxWidth: width);
+    if (!textWraps && width.isFinite) {
+      final rest = width - gap - own;
+      below = rest + error < end.getMaxIntrinsicWidth(double.infinity);
+      if (!below) endConstraints = BoxConstraints(maxWidth: math.max(0, rest));
+    }
+    final endSize = measure(end, endConstraints);
+    final free = width - gap - endSize.width;
+    if (textWraps && width.isFinite) {
+      below =
+          free + error < width / 3 ||
+          free + error < math.min(minTextWidth, width) ||
+          free + error < text.getMinIntrinsicWidth(double.infinity);
+    }
     final isLtr = direction == TextDirection.ltr;
     if (below) {
       final textSize = measure(text, _fullWidth(width));
@@ -200,7 +242,7 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     final textSize = measure(text, textConstraints);
     var textTop = 0.0;
     var endTop = 0.0;
-    var height = math.max(textSize.height, endSize.height);
+    var height = endAddsHeight ? math.max(textSize.height, endSize.height) : textSize.height;
     switch (crossAxisAlignment) {
       case CrossAxisAlignment.start || CrossAxisAlignment.stretch:
         break;
@@ -216,10 +258,12 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
         final line = math.max(textLine, endLine);
         textTop = line - textLine;
         endTop = line - endLine;
-        height = math.max(textTop + textSize.height, endTop + endSize.height);
+        height = textTop + textSize.height;
+        if (endAddsHeight) height = math.max(height, endTop + endSize.height);
     }
     return _FitLayout(
       size: Size(textSize.width + gap + endSize.width, height),
+      textWidth: textSize.width,
       text: Offset(isLtr ? 0 : endSize.width + gap, textTop),
       end: Offset(isLtr ? textSize.width + gap : 0, endTop),
     );
@@ -258,9 +302,7 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     final layout = _dry(constraints);
     final width = constraints.maxWidth;
     final end = _end;
-    final textWidth = end == null || layout.isBelow
-        ? width
-        : width - gap - end.getDryLayout(BoxConstraints(maxWidth: width)).width;
+    final textWidth = end == null || layout.isBelow ? width : layout.textWidth;
     final line = text.getDryBaseline(_fullWidth(textWidth), baseline);
     return line == null ? null : line + layout.text.dy;
   }
@@ -281,6 +323,7 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     final text = _text?.getMaxIntrinsicWidth(double.infinity) ?? 0;
     final end = _end?.getMaxIntrinsicWidth(double.infinity);
     if (end == null) return text;
+    if (!textWraps) return text + gap + end;
     // One third of the width is for the text, thus the width is also sufficient for a short text with a long end part.
     return math.max(math.max(text, minTextWidth) + gap + end, (gap + end) * 3 / 2);
   }
@@ -313,11 +356,18 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
 }
 
 class _FitLayout {
-  const _FitLayout({required this.size, this.text = Offset.zero, this.end = Offset.zero, this.isBelow = false});
+  const _FitLayout({
+    required this.size,
+    this.textWidth = 0,
+    this.text = Offset.zero,
+    this.end = Offset.zero,
+    this.isBelow = false,
+  });
 
   const _FitLayout.empty() : this(size: Size.zero);
 
   final Size size;
+  final double textWidth;
   final Offset text;
   final Offset end;
   final bool isBelow;

@@ -1,0 +1,716 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/announcer.dart';
+import 'package:monorithm_ui/src/base/chart_sparkline.dart';
+import 'package:monorithm_ui/src/base/focus_ring.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/base/skeleton.dart';
+import 'package:monorithm_ui/src/components/badge/badge.dart';
+import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/card/card.dart';
+import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/components/text/text.dart';
+import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart';
+
+import '../../common/common_tests.dart';
+
+// n/a card/tv-focus: this package has no TV.
+// n/a card/tv-press: this package has no TV.
+// n/a card/tv-title: this package has no TV.
+// n/a card/car: this package has no car display.
+// n/a card/xr: this package has no headset.
+
+const _title = 'Sample bag';
+
+void main() {
+  Finder card() => find.byType(MonoCard);
+
+  /// The link or the button of a card.
+  Finder target() => find.descendant(of: card(), matching: find.byType(Pressable)).first;
+  RenderParagraph paragraph(WidgetTester tester, String words) =>
+      tester.renderObject(find.textContaining(words, findRichText: true).first);
+  Rect box(WidgetTester tester, String words) => tester.getRect(find.textContaining(words, findRichText: true).first);
+
+  BoxDecoration ring(WidgetTester tester) =>
+      tester
+              .widgetList<DecoratedBox>(find.descendant(of: card(), matching: find.byType(DecoratedBox)))
+              .firstWhere((box) => box.position == DecorationPosition.foreground)
+              .decoration
+          as BoxDecoration;
+  Color ringColor(WidgetTester tester) => (ring(tester).border! as Border).top.color;
+  double scale(WidgetTester tester) => tester
+      .widget<Transform>(find.descendant(of: card(), matching: find.byType(Transform)).first)
+      .transform
+      .entry(0, 0);
+
+  List<Widget> parts({VoidCallback? onSave, String title = _title}) => [
+    MonoCardHeader(title: title, level: 3),
+    const MonoCardBody(child: Text('Sample shop')),
+    if (onSave != null)
+      MonoCardFooter(
+        children: [MonoButton(onPressed: onSave, child: const Text('Save'))],
+      ),
+  ];
+
+  testWidgets('card/role card/name card/link-or-button: one link or one button with the title as its name', (
+    tester,
+  ) async {
+    await tester.pumpMono(MonoCard.link(onPressed: () {}, children: parts()));
+    expect(tester.getSemantics(target()), isSemantics(label: _title, isLink: true, hasTapAction: true));
+    expect(tester.semanticsOf(target()).flagsCollection.isButton, isFalse);
+    expect(tester.spoken(), [_title, 'Sample shop']);
+    await tester.pumpMono(MonoCard.button(onPressed: () {}, children: parts()));
+    expect(tester.getSemantics(target()), isSemantics(label: _title, isButton: true, hasTapAction: true));
+    await tester.pumpMono(MonoCard.button(onPressed: () {}, semanticLabel: 'Open the bag', children: parts()));
+    expect(tester.spoken(), ['Open the bag', 'Sample shop']);
+    await tester.pumpMono(
+      MonoCard.link(
+        onPressed: () {},
+        children: const [MonoCardStat(label: 'Visits', level: 3, value: '12')],
+      ),
+    );
+    expect(tester.spoken(), ['Visits', '12']);
+  });
+
+  testWidgets('card/static: a card with no action has a heading, and no focus, hover, or press', (tester) async {
+    final moments = await tester.pumpMono(MonoCard(children: parts()));
+    final semantics = tester.semanticsOf(find.text(_title));
+    expect((semantics.flagsCollection.isHeader, semantics.headingLevel), (true, 3));
+    expect(find.descendant(of: card(), matching: find.byType(Pressable)), findsNothing);
+    await tester.tab();
+    expect(
+      find.ancestor(of: find.byElementPredicate((it) => it == primaryFocus!.context), matching: card()),
+      findsNothing,
+    );
+    final before = ringColor(tester);
+    await tester.hover(card());
+    await tester.pumpAndSettle();
+    expect(ringColor(tester), before);
+    await tester.tap(card());
+    expect(moments, isEmpty);
+  });
+
+  testWidgets('card/keyboard: Enter presses the card, and Space only a button card', (tester) async {
+    for (final (isLink, presses) in [(true, 1), (false, 2)]) {
+      var count = 0;
+      final children = parts();
+      await tester.pumpMono(
+        isLink
+            ? MonoCard.link(key: UniqueKey(), onPressed: () => count++, children: children)
+            : MonoCard.button(key: UniqueKey(), onPressed: () => count++, children: children),
+      );
+      await tester.tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(count, presses);
+    }
+  });
+
+  testWidgets('card/one-target card/nested-control card/nested-moment card/nested-target: the control in a card', (
+    tester,
+  ) async {
+    final log = <String>[];
+    final moments = await tester.pumpMono(
+      MonoCard.link(
+        onPressed: () => log.add('card'),
+        children: parts(onSave: () => log.add('save')),
+      ),
+    );
+    for (final point in [
+      tester.getCenter(find.text(_title)),
+      tester.getCenter(find.text('Sample shop')),
+      tester.getTopLeft(card()) + const Offset(4, 30),
+      tester.getBottomRight(card()) - const Offset(6, 20),
+    ]) {
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+    }
+    expect(log, List.filled(4, 'card'));
+    expect(moments, List.filled(4, moment(MonoMoment.press, 'card')));
+
+    log.clear();
+    moments.clear();
+    final press = await tester.startGesture(tester.getCenter(find.byType(MonoButton)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(scale(tester), 1, reason: 'The card does not show a press on its control');
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(log, ['save']);
+    expect(moments, [moment(MonoMoment.press, 'button')]);
+    expect(tester.getSize(find.byType(MonoButton)).height, greaterThanOrEqualTo(44));
+    expect(tester.spoken(), [_title, 'Sample shop', 'Save']);
+
+    log.clear();
+    await tester.tab();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.tab();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(log, ['card', 'save'], reason: 'The focus goes to the card first');
+  });
+
+  testWidgets('card/surface card/no-shadow card/density card/padding card/sections: the box', (tester) async {
+    for (final (density, radius) in [(MonoDensity.pointer, 12.0), (MonoDensity.touch, 14.0)]) {
+      for (final (size, padding) in [(MonoCardSize.md, 16.0), (MonoCardSize.lg, 20.0)]) {
+        await tester.pumpMono(
+          SizedBox(
+            width: 300,
+            child: MonoCard(size: size, children: parts()),
+          ),
+          around: Around(density: density),
+        );
+        final color = tester.monoAt(card()).color;
+        final boxes = tester
+            .widgetList<DecoratedBox>(find.descendant(of: card(), matching: find.byType(DecoratedBox)))
+            .map((box) => box.decoration as BoxDecoration);
+        expect(boxes.first.color, color.surface);
+        expect(boxes.first.borderRadius, BorderRadius.circular(radius));
+        expect(boxes.every((box) => box.boxShadow == null), isTrue);
+        expect(ring(tester).border, Border.all(color: color.line));
+        expect(tester.getSize(card()).width, 300);
+        final outer = tester.getRect(card());
+        final header = tester.getRect(find.byType(MonoCardHeader));
+        final body = tester.getRect(find.byType(MonoCardBody));
+        expect(header.topLeft - outer.topLeft, Offset(padding, padding));
+        expect(outer.bottomRight - body.bottomRight, Offset(padding, padding));
+        expect(body.top - header.bottom, 24);
+      }
+    }
+  });
+
+  testWidgets('card/inner-radius: a photo at the edge has the radius of the card at the top corners', (tester) async {
+    await tester.pumpMono(
+      const SizedBox(
+        width: 200,
+        child: MonoCard(
+          children: [
+            MonoCardMedia(child: AspectRatio(aspectRatio: 1)),
+            MonoCardHeader(title: _title, level: 3),
+          ],
+        ),
+      ),
+    );
+    final clip = tester.widget<ClipRRect>(
+      find.ancestor(of: find.byType(MonoCardMedia), matching: find.byType(ClipRRect)),
+    );
+    expect(clip.borderRadius, const BorderRadius.vertical(top: Radius.circular(14)));
+    expect(tester.getRect(find.byType(MonoCardMedia)).topLeft, tester.getRect(card()).topLeft);
+    expect(tester.getSize(find.byType(MonoCardMedia)), const Size.square(200));
+  });
+
+  testWidgets('card/header card/title card/direction: the title at the start side, the actions at the end side', (
+    tester,
+  ) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpMono(
+        MonoCard(
+          children: [
+            MonoCardHeader(
+              title: 'Storage',
+              level: 3,
+              actions: [
+                for (final name in ['Edit', 'More'])
+                  MonoIconButton(label: name, icon: const MonoIcon(MonoIcons.more), onPressed: () {}),
+              ],
+            ),
+          ],
+        ),
+        around: Around(direction: direction),
+      );
+      final isLtr = direction == TextDirection.ltr;
+      final outer = tester.getRect(card());
+      final title = tester.getRect(find.text('Storage'));
+      final edit = tester.getRect(find.byType(MonoIconButton).first);
+      final more = tester.getRect(find.byType(MonoIconButton).last);
+      expect(isLtr ? title.left - outer.left : outer.right - title.right, moreOrLessEquals(16, epsilon: 0.01));
+      expect(isLtr ? outer.right - more.right : more.left - outer.left, moreOrLessEquals(16, epsilon: 0.01));
+      expect(isLtr ? more.left - edit.right : edit.left - more.right, moreOrLessEquals(8, epsilon: 0.01));
+      expect(title.center.dy, moreOrLessEquals(edit.center.dy, epsilon: 0.51));
+    }
+    final mono = tester.monoAt(card());
+    final style = paragraph(tester, 'Storage').text.style!;
+    expect((style.fontSize, style.fontWeight, style.color), (17, mono.fontWeight.strong, mono.color.fgStrong));
+    expect(style.letterSpacing, moreOrLessEquals(-0.17));
+    expect(style.height! * 17, moreOrLessEquals(22));
+  });
+
+  testWidgets('card/hover: a mouse gives the strong line color in 150 ms', (tester) async {
+    await tester.pumpMono(MonoCard.link(onPressed: () {}, children: parts()));
+    final color = tester.monoAt(card()).color;
+    expect(ringColor(tester), color.line);
+    await tester.hover(card());
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(ringColor(tester), isNot(anyOf(color.line, color.lineStrong)));
+    await tester.pump(const Duration(milliseconds: 76));
+    expect(ringColor(tester), color.lineStrong);
+  });
+
+  testWidgets('card/press card/motion: the card scales to 0.97, and not with reduced motion', (tester) async {
+    for (final reduced in [false, true]) {
+      await tester.pumpMono(
+        MonoCard.link(onPressed: () {}, children: parts()),
+        around: Around(reducedMotion: reduced),
+      );
+      final press = await tester.startGesture(tester.getCenter(card()));
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(scale(tester), reduced ? 1 : moreOrLessEquals(0.97));
+      expect(ringColor(tester), tester.monoAt(card()).color.lineStrong);
+      await press.up();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('card/press: a scroll that starts on a card shows no press', (tester) async {
+    var presses = 0;
+    await tester.pumpMono(
+      ListView(
+        children: [
+          for (var i = 0; i < 12; i++)
+            MonoCard.link(
+              onPressed: () => presses++,
+              children: parts(title: 'Bag $i'),
+            ),
+        ],
+      ),
+      alignment: null,
+    );
+    final drag = await tester.startGesture(tester.getCenter(card().at(1)));
+    for (var i = 0; i < 8; i++) {
+      await drag.moveBy(const Offset(0, -10));
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(scale(tester), 1);
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(presses, 0);
+  });
+
+  testWidgets('card/focus: a key shows the ring around the full card, and a press does not', (tester) async {
+    await tester.pumpMono(MonoCard.link(onPressed: () {}, children: parts()));
+    FocusRing focus() => tester.widget(find.descendant(of: card(), matching: find.byType(FocusRing)));
+    await tester.click(card());
+    await tester.pumpAndSettle();
+    expect(focus().show, isFalse);
+    await tester.pumpMono(MonoCard.link(key: UniqueKey(), onPressed: () {}, children: parts()));
+    await tester.tab();
+    expect((focus().show, focus().radius, focus().form), (true, 14, FocusRingForm.outside));
+    expect(tester.getSize(find.byType(FocusRing)), tester.getSize(card()));
+  });
+
+  testWidgets('card/disabled card/focus-stays card/state-sign: the focus stays, and the cause is in words', (
+    tester,
+  ) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    Widget build({required bool enabled}) => MonoCard.link(
+      onPressed: enabled ? () {} : null,
+      disabledReason: 'The item is not available',
+      focusNode: node,
+      children: parts(),
+    );
+    final moments = await tester.pumpMono(build(enabled: true));
+    await tester.tab();
+    await tester.pumpMono(build(enabled: false), moments: moments);
+    expect(node.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.tap(card());
+    expect(moments, isEmpty);
+    expect(
+      tester.getSemantics(target()),
+      isSemantics(label: _title, isLink: true, isEnabled: false, hint: 'The item is not available'),
+    );
+    final opacity = tester.widget<Opacity>(find.descendant(of: card(), matching: find.byType(Opacity)).first);
+    expect(opacity.opacity, tester.monoAt(card()).opacity.disabled);
+  });
+
+  group('card/loading:', () {
+    List<Widget> all() => [
+      const MonoCardMedia(counter: 'Photo 1 of 4', child: SizedBox(height: 100)),
+      ...parts(onSave: () {}),
+      const MonoCardStat(label: 'Visits', level: 3, value: '12', change: '+1%', period: 'in 30 days'),
+      const MonoCardChart(child: SizedBox(height: 60)),
+    ];
+
+    testWidgets('card/loading: the shapes cover the parts, and the size does not change', (tester) async {
+      await tester.pumpMono(SingleChildScrollView(child: MonoCard(children: all())));
+      final before = tester.getSize(card());
+      final element = tester.element(find.text(_title));
+      await tester.pumpMono(SingleChildScrollView(child: MonoCard(loading: true, children: all())), settle: false);
+      expect(tester.getSize(card()), before);
+      expect(find.byType(SkeletonShape), findsNWidgets(8));
+      expect(tester.spoken(), isEmpty);
+      expect(tester.element(find.text(_title, skipOffstage: false)), same(element));
+      await tester.pumpMono(SingleChildScrollView(child: MonoCard(children: all())));
+      expect(find.byType(SkeletonShape), findsNothing);
+    });
+
+    testWidgets('card/loading: a control of a card that loads gets no press and no focus', (tester) async {
+      var presses = 0;
+      Widget build() => MonoCard.link(
+        onPressed: () => presses++,
+        loading: true,
+        children: parts(onSave: () => presses++),
+      );
+      await tester.pumpMono(build(), settle: false);
+      await tester.tap(card());
+      await tester.tap(find.text('Save'), warnIfMissed: false);
+      await tester.tab(times: 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(presses, 0);
+    });
+
+    /// The text of the live region.
+    String told(WidgetTester tester) => tester
+        .widgetList<Semantics>(find.descendant(of: find.byType(AnnouncerHost), matching: find.byType(Semantics)))
+        .where((semantics) => semantics.properties.liveRegion ?? false)
+        .map((semantics) => semantics.properties.label ?? '')
+        .join();
+
+    testWidgets('card/loading: after 5 s, the shimmer stops and a status shows one time', (tester) async {
+      Widget build({required bool loading}) => MonoCard(loading: loading, children: parts());
+      await tester.pumpMono(build(loading: true), settle: false);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpMono(build(loading: false), settle: false);
+      await tester.pumpMono(build(loading: true), settle: false);
+      await tester.pump(const Duration(milliseconds: 4900));
+      expect(find.text('Loading'), findsNothing, reason: 'The limit starts again with each load');
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Loading'), findsOneWidget);
+      expect(told(tester), 'Loading');
+      expect(tester.getCenter(find.text('Loading')).dy, moreOrLessEquals(tester.getCenter(card()).dy, epsilon: 1));
+      await tester.pumpAndSettle();
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pump(const Duration(seconds: 6));
+      expect(told(tester), '');
+      await tester.pumpMono(build(loading: false));
+      expect(find.text('Loading'), findsNothing);
+    });
+
+    testWidgets('card/loading: the cards of a group show no status, and an empty text gives none', (tester) async {
+      await tester.pumpMono(
+        SkeletonRegion(
+          label: 'Loading the cards',
+          child: Column(children: [for (var i = 0; i < 3; i++) MonoCard(loading: true, children: parts())]),
+        ),
+        settle: false,
+      );
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Loading'), findsNothing);
+      await tester.pumpMono(MonoCard(loading: true, loadingLabel: '', children: parts()), settle: false);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.byType(Center).evaluate().length, lessThan(3));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('card/loading: with reduced motion, there is no shimmer', (tester) async {
+      await tester.pumpMono(
+        MonoCard(loading: true, children: parts()),
+        around: const Around(reducedMotion: true),
+        settle: false,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  fingerAndMouse('card/moment: a press emits press at the release', (tester, press) async {
+    var presses = 0;
+    final moments = await tester.pumpMono(MonoCard.button(onPressed: () => presses++, children: parts()));
+    await press(card());
+    expect(presses, 1);
+    expect(moments, [moment(MonoMoment.press, 'card')]);
+  });
+
+  testWidgets('card/no-direct-feedback: no haptic and no sound', (tester) async {
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpMono(MonoCard.link(onPressed: () {}, children: parts()));
+    calls.clear();
+    await tester.tap(card());
+    expect(calls.where((call) => call.startsWith('HapticFeedback') || call.startsWith('SystemSound')), isEmpty);
+  });
+
+  testWidgets('card/stat card/stat-value card/stat-change: the label, the value, and the change with its period', (
+    tester,
+  ) async {
+    for (final (density, gap, size, height) in [
+      (MonoDensity.pointer, 10.0, 20.0, 24.0),
+      (MonoDensity.touch, 8.0, 22.0, 28.0),
+    ]) {
+      await tester.pumpMono(
+        const MonoCard(
+          children: [
+            MonoCardStat(label: 'Visits', level: 3, value: '18,420', change: '+12%', period: 'in the last 30 days'),
+          ],
+        ),
+        around: Around(density: density),
+      );
+      final mono = tester.monoAt(card());
+      expect(box(tester, '18,420').top - box(tester, 'Visits').bottom, gap);
+      expect(box(tester, '12%').top - box(tester, '18,420').bottom, gap);
+      final label = paragraph(tester, 'Visits').text.style!;
+      expect((label.fontSize, label.color), (mono.fontSize.small, mono.color.fg2));
+      final value = paragraph(tester, '18,420').text.style!;
+      expect((value.fontSize, value.fontWeight), (size, mono.fontWeight.strong));
+      expect(value.height! * size, moreOrLessEquals(height));
+      expect(value.fontFeatures, [const FontFeature.tabularFigures()]);
+      final change = paragraph(tester, '12%').text;
+      expect(change.style!.fontSize, mono.fontSize.caption);
+      expect(change.toPlainText(includeSemanticsLabels: false), '\u2068+12%\u2069 in the last 30 days');
+    }
+    expect(tester.spoken(), ['Visits', '18,420', '+12% in the last 30 days']);
+    expect(() => MonoCardStat(label: 'Visits', level: 3, value: '1', change: '+1%'), throwsAssertionError);
+  });
+
+  testWidgets('card/stat-trend: the trend is next to the value, or below it, and does not make the line higher', (
+    tester,
+  ) async {
+    Widget build(double width, {required bool fills, bool withTrend = true}) {
+      const line = MonoChartSparkline(label: 'The visits increased', values: [1, 2, 4, 3]);
+      return SizedBox(
+        width: width,
+        child: MonoCard(
+          children: [
+            MonoCardStat(
+              label: 'Visits',
+              level: 3,
+              value: '1,204',
+              trend: !withTrend
+                  ? null
+                  : fills
+                  ? const SizedBox(width: double.infinity, child: line)
+                  : line,
+            ),
+          ],
+        ),
+      );
+    }
+
+    final trend = find.byType(MonoChartSparkline);
+    await tester.pumpMono(build(320, fills: false, withTrend: false));
+    final height = tester.getSize(card()).height;
+    await tester.pumpMono(build(320, fills: false));
+    expect(tester.getSize(card()).height, height);
+    expect(tester.getSize(trend), const Size(104, 32));
+    expect(tester.getRect(card()).right - tester.getRect(trend).right, moreOrLessEquals(16, epsilon: 0.01));
+    expect(tester.getCenter(trend).dy, moreOrLessEquals(box(tester, '1,204').center.dy, epsilon: 0.51));
+    await tester.pumpMono(build(320, fills: true));
+    expect(tester.getSize(trend).width, greaterThan(180));
+    for (final fills in [false, true]) {
+      await tester.pumpMono(build(160, fills: fills));
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(trend).top, greaterThan(box(tester, '1,204').bottom));
+      expect(tester.getSize(trend).width, greaterThanOrEqualTo(104));
+    }
+  });
+
+  testWidgets('card/minus: a hyphen of a negative number becomes the true minus sign', (tester) async {
+    Future<List<String>> spoken(String value, String change) async {
+      await tester.pumpMono(
+        MonoCard(
+          children: [MonoCardStat(label: 'Total', level: 3, value: value, change: change, period: 'on 2026-12-25')],
+        ),
+      );
+      return tester.spoken().sublist(1);
+    }
+
+    expect(await spoken(r'-$12,345.00', '-5 (-3%)'), ['\u2212\$12,345.00', '\u22125 (\u22123%) on 2026-12-25']);
+    expect(await spoken('CHF-5.00', '-3%'), ['CHF\u22125.00', '\u22123% on 2026-12-25']);
+    expect(await spoken('TOP-10', '+3%'), ['TOP-10', '+3% on 2026-12-25']);
+  });
+
+  testWidgets('card/direction: a value with no letter keeps its sequence', (tester) async {
+    await tester.pumpMono(
+      const MonoCard(
+        children: [MonoCardStat(label: 'Visits', level: 3, value: '+12%')],
+      ),
+      around: const Around(direction: TextDirection.rtl),
+    );
+    final value = paragraph(tester, '12%');
+    double left(int index) =>
+        value.getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1)).first.left;
+    expect(left(1), lessThan(left(2)));
+    expect(left(3), lessThan(left(4)));
+    expect(tester.getRect(card()).right - box(tester, '12%').right, moreOrLessEquals(16, epsilon: 0.01));
+  });
+
+  testWidgets('card/chart: the title, the info icon, and the legend are on one line, and the chart has a text', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      MonoCard(
+        children: [
+          MonoCardHeader(
+            title: 'Visits',
+            level: 3,
+            info: MonoIconButton(label: 'About this chart', icon: const MonoIcon(MonoIcons.info), onPressed: () {}),
+            legend: const MonoText('2026', size: MonoTextSize.caption),
+          ),
+          const MonoCardChart(
+            alternative: '40 visits in January and 95 in June',
+            child: SizedBox(height: 80, child: Text('A label of an axis')),
+          ),
+        ],
+      ),
+    );
+    final line = box(tester, 'Visits').center.dy;
+    expect(tester.getCenter(find.byType(MonoIconButton)).dy, moreOrLessEquals(line, epsilon: 0.51));
+    expect(box(tester, '2026').center.dy, moreOrLessEquals(line, epsilon: 0.51));
+    expect(tester.spoken(), ['Visits', 'About this chart', '2026', '40 visits in January and 95 in June']);
+    expect(tester.semanticsOf(find.byType(MonoCardChart)).flagsCollection.isImage, isTrue);
+  });
+
+  Widget content({double width = 256, String? counter = 'Photo 1 of 4', String? badge, String stock = 'In stock'}) =>
+      SizedBox(
+        width: width,
+        child: MonoCard.link(
+          onPressed: () {},
+          children: [
+            MonoCardMedia(
+              counter: counter,
+              badge: badge,
+              child: Semantics(image: true, label: 'A brown bag', child: const AspectRatio(aspectRatio: 1)),
+            ),
+            const MonoCardHeader(title: _title, level: 3),
+            MonoCardBody(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const MonoText('Sample shop'),
+                  Wrap(spacing: 8, children: [const MonoText('EUR 48.00', strong: true), MonoBadge(stock)]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  testWidgets('card/content card/availability: the photo, the title, the owner, the price, and the stock in words', (
+    tester,
+  ) async {
+    await tester.pumpMono(content(stock: 'Sold out'));
+    expect(tester.spoken(), [_title, 'A brown bag', 'Photo 1 of 4', 'Sample shop', 'EUR 48.00', 'Sold out']);
+  });
+
+  testWidgets('card/content: a screen reader gets each photo with its own texts when two cards are on one line', (
+    tester,
+  ) async {
+    Widget media(String photo, String counter) => MonoCard(
+      children: [
+        MonoCardMedia(
+          counter: counter,
+          badge: 'New',
+          child: Semantics(image: true, label: photo, child: const SizedBox(height: 120)),
+        ),
+      ],
+    );
+    await tester.pumpMono(MonoCardGrid(children: [media('A brown bag', '1 of 4'), media('A red bag', '1 of 2')]));
+    expect(tester.spoken(), ['A brown bag', '1 of 4', 'New', 'A red bag', '1 of 2', 'New']);
+  });
+
+  testWidgets('card/content-counter: the counter is at the start corner, and the badge at the end corner', (
+    tester,
+  ) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpMono(
+        content(badge: 'New'),
+        around: Around(direction: direction),
+      );
+      final isLtr = direction == TextDirection.ltr;
+      final outer = tester.getRect(card());
+      Rect label(String words) =>
+          tester.getRect(find.ancestor(of: find.text(words), matching: find.byType(DecoratedBox)).first);
+      final counter = label('Photo 1 of 4');
+      expect(counter.top - outer.top, 8);
+      expect(isLtr ? counter.left - outer.left : outer.right - counter.right, moreOrLessEquals(8, epsilon: 0.01));
+      final badge = label('New');
+      expect(badge.top, counter.top);
+      expect(isLtr ? outer.right - badge.right : badge.left - outer.left, moreOrLessEquals(8, epsilon: 0.01));
+
+      await tester.pumpMono(
+        content(badge: 'New', width: 140),
+        around: Around(direction: direction, textSize: 2),
+      );
+      expect(label('New').overlaps(label('Photo 1 of 4')), isFalse);
+      expect(label('New').top, greaterThanOrEqualTo(label('Photo 1 of 4').bottom));
+      final narrow = tester.getRect(card());
+      expect(
+        isLtr ? narrow.right - label('New').right : label('New').left - narrow.left,
+        moreOrLessEquals(8, epsilon: 0.01),
+      );
+    }
+    final mono = tester.monoAt(card());
+    expect(paragraph(tester, 'Photo 1 of 4').text.style!.color, mono.color.mediaFg);
+    await tester.pumpMono(content(counter: null));
+    expect(find.descendant(of: find.byType(MonoCardMedia), matching: find.byType(Text)), findsNothing);
+  });
+
+  testWidgets('card/large-text card/gap: one column from a text size of 160 %, in the same sequence', (tester) async {
+    Widget grid() => MonoCardGrid(
+      children: [
+        for (final name in ['One', 'Two', 'Three'])
+          MonoCard(
+            children: [MonoCardStat(label: name, level: 3, value: name == 'Two' ? '1' : '2', period: 'today')],
+          ),
+      ],
+    );
+    await tester.pumpMono(grid(), around: const Around(textSize: 1.59));
+    final (one, two, three) = (
+      tester.getRect(card().at(0)),
+      tester.getRect(card().at(1)),
+      tester.getRect(card().at(2)),
+    );
+    expect(two.left - one.right, 16);
+    expect((two.top, two.height), (one.top, one.height));
+    expect(three.top - one.bottom, 16);
+    expect(three.width, one.width);
+    await tester.pumpMono(grid(), around: const Around(textSize: 1.6));
+    expect(tester.getRect(card().at(0)).width, 390);
+    expect(tester.getRect(card().at(1)).top, tester.getRect(card().at(0)).bottom + 16);
+    expect(tester.spoken().where((text) => text.length > 2), ['One', 'today', 'Two', 'today', 'Three', 'today']);
+  });
+
+  final samples = <String, WidgetBuilder>{
+    'static': (context) => MonoCard(
+      children: [
+        MonoCardHeader(
+          title: 'Speicherplatzverwaltung der Bestellungen',
+          level: 3,
+          actions: [MonoIconButton(label: 'Mehr', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
+        ),
+        const MonoCardBody(child: Text('Sie verwenden 12 GB von 50 GB Speicherplatz.')),
+        MonoCardFooter(
+          children: [MonoButton(onPressed: () {}, child: const Text('Mehr Speicherplatz kaufen'))],
+        ),
+      ],
+    ),
+    'stat': (context) => const MonoCard(
+      children: [
+        MonoCardStat(
+          label: 'Neue Benutzerkonten',
+          level: 3,
+          value: '1.204.000,00 EUR',
+          trend: MonoChartSparkline(label: 'Mehr Konten', values: [1, 3, 2, 4]),
+          change: '+12 %',
+          period: 'in den letzten 30 Tagen',
+        ),
+      ],
+    ),
+    'content': (context) => content(badge: 'Neu', width: 200),
+  };
+  sizeTests('card', samples);
+  targetTests('card', samples);
+  contrastTests('card', samples);
+}

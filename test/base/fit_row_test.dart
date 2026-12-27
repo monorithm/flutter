@@ -152,6 +152,44 @@ void main() {
     expect(row(tester).isBelow, isFalse, reason: 'Its natural width has space for the two parts');
   });
 
+  testWidgets('fit-row/natural: a text that does not wrap keeps its width, and the end part gets the rest', (
+    tester,
+  ) async {
+    Widget build(double width, {Widget? end}) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: width,
+          child: FitRow(
+            gap: 10,
+            runGap: 4,
+            textWraps: false,
+            endAddsHeight: false,
+            endAlignment: AlignmentDirectional.centerEnd,
+            text: _words('aaaa aaaa', _text),
+            end: end ?? const SizedBox(key: _end, width: 100, height: 30),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(build(200));
+    expect(row(tester).isBelow, isFalse);
+    expect(tester.getRect(find.byKey(_end)), const Rect.fromLTWH(100, -10, 100, 30));
+    expect(tester.getSize(find.byType(FitRow)).height, 10, reason: 'The end part does not add to the height');
+    await tester.pumpWidget(build(199));
+    expect(row(tester).isBelow, isTrue);
+    expect(tester.getRect(find.byKey(_end)), const Rect.fromLTWH(99, 14, 100, 30));
+    expect(tester.getSize(find.byType(FitRow)).height, 44);
+    // A part with no limit gets all the width next to the text.
+    const greedy = SizedBox(key: _end, width: double.infinity, child: SizedBox(width: 100, height: 8));
+    await tester.pumpWidget(build(300, end: greedy));
+    expect(tester.getRect(find.byKey(_end)).left, 100);
+    expect(tester.getSize(find.byKey(_end)).width, 200);
+    await tester.pumpWidget(build(150, end: greedy));
+    expect(tester.getSize(find.byKey(_end)).width, 150);
+  });
+
   testWidgets('fit-row/press: each part gets its presses', (tester) async {
     final presses = <String>[];
     Widget part(String name, Key key) => GestureDetector(
