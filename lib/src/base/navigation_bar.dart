@@ -72,27 +72,27 @@ class NavigationSide extends StatelessWidget {
                 child: RovingGroup(
                   movesByKey: false,
                   returnsToSelected: true,
-                  // Its own list: a press on the status bar of an iPhone scrolls the page, and not the navigation.
-                  child: CustomScrollView(
-                    primary: false,
-                    slivers: [
-                      if (footer == null)
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => CustomScrollView(
+                      // Its own list: a press on the status bar of an iPhone scrolls the page, and not the navigation.
+                      primary: false,
+                      slivers: [
                         SliverToBoxAdapter(
-                          child: Padding(padding: space, child: child),
-                        )
-                      else
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Padding(
-                            padding: space,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [child, footer!],
+                          child: ConstrainedBox(
+                            // The footer is at the bottom edge of a bar that has more space than its parts need.
+                            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                            child: Padding(
+                              padding: space,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [child, ?footer],
+                              ),
                             ),
                           ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
