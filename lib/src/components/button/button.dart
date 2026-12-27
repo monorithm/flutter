@@ -132,7 +132,10 @@ class MonoButton extends StatelessWidget {
   /// True while the action is in progress. The button keeps its look, its width, and the focus.
   final bool loading;
 
-  /// The activity, for example "Saving". Give it also while [loading] is false, thus the button keeps its width.
+  /// The activity, for example "Saving". Give it also while [loading] is false: the button then has the width for it.
+  ///
+  /// Null: the button keeps the width of its label, and it shows the word Loading only if there is space. A screen reader always
+  /// gets the activity.
   final String? loadingLabel;
 
   /// The cause of the disabled state, for a screen reader. Also show the cause on the screen.
@@ -158,6 +161,7 @@ class MonoButton extends StatelessWidget {
     final activity = loadingLabel ?? words.buttonLoading;
     final isLink = variant == MonoButtonVariant.link;
     final form = _submits ? FormScope.maybeOf(context) : null;
+    assert(!_submits || form != null || this.onPressed != null, 'MonoButton.submit needs a MonoForm around it');
     final onPressed = !_submits
         ? this.onPressed
         : enabled
@@ -253,14 +257,54 @@ class MonoButton extends StatelessWidget {
       ],
     );
     if (!loading && loadingLabel == null) return label;
+    final spinner = Spinner(stroke: geometry.spinnerStroke, delayed: false);
     final progress = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: geometry.iconGap,
       children: [
-        Spinner(stroke: geometry.spinnerStroke, delayed: false),
+        spinner,
         Flexible(child: Text(activity)),
       ],
     );
+    if (loadingLabel == null) {
+      return HeldSize(
+        others: [label],
+        child: Positioned.fill(
+          child: _IfItFits(text: activity, more: geometry.iconGap, other: spinner, child: progress),
+        ),
+      );
+    }
     return HeldSize(others: [if (loading) label else progress], child: loading ? progress : label);
   }
+}
+
+/// Shows [child] when an icon, [more], and [text] in one line fit in the width, else [other].
+class _IfItFits extends StatelessWidget {
+  const _IfItFits({required this.text, required this.more, required this.other, required this.child});
+
+  final String text;
+  final double more;
+  final Widget other;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style;
+    final line = TextPainter(
+      text: TextSpan(text: text, style: MediaQuery.boldTextOf(context) ? style.merge(_bold) : style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = context.mono.size.icon + more + line.width.ceil();
+    line.dispose();
+    return LayoutBuilder(
+      builder: (context, space) => width <= space.maxWidth
+          ? Center(child: child)
+          // The label can be narrower than the spinner.
+          : OverflowBox(minWidth: 0, minHeight: 0, maxWidth: double.infinity, maxHeight: double.infinity, child: other),
+    );
+  }
+
+  static const TextStyle _bold = TextStyle(fontWeight: FontWeight.bold);
 }
