@@ -36,10 +36,15 @@ class ControlledRoute extends StatefulWidget {
   State<ControlledRoute> createState() => _ControlledRouteState();
 }
 
-class _ControlledRouteState extends State<ControlledRoute> {
+class _ControlledRouteState extends State<ControlledRoute> with AutomaticKeepAliveClientMixin {
   ModalSurfaceRoute<void>? _route;
   MonoMomentHandler? _moments;
   final ValueNotifier<int> _changes = ValueNotifier(0);
+
+  /// The surface closes when its control goes away. A turn of the phone makes the page lower, and a lazy list then removes the
+  /// rows at its end.
+  @override
+  bool get wantKeepAlive => _route != null;
 
   @override
   void initState() {
@@ -100,6 +105,9 @@ class _ControlledRouteState extends State<ControlledRoute> {
     final navigator = Navigator.of(context, rootNavigator: true);
     _moments = momentsAt(context);
     final route = _route = widget.route(context, navigator, _changes);
+    updateKeepAlive();
+    // The focus is back at the control then.
+    unawaited(route.completed.whenComplete(() => mounted ? updateKeepAlive() : null));
     await navigator.push(route);
     if (_route != route) return;
     _route = null;
@@ -107,5 +115,8 @@ class _ControlledRouteState extends State<ControlledRoute> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }
