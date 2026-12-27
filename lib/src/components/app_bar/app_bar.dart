@@ -23,7 +23,8 @@ enum _Variant { header, primary, account, detail, cover }
 /// The bar at the top edge of the screen. It adds the top safe area to its height, and its fill continues behind the status
 /// bar.
 ///
-/// The text of the bar grows with the text size of the user to 130 %, and the height does not change.
+/// The text of the bar grows with the text size of the user to 130 %, and the height does not change. A title takes 60 % of
+/// the change.
 ///
 /// ```dart
 /// MonoAppBar.detail(
@@ -253,6 +254,8 @@ class MonoAppBar extends StatelessWidget {
           color: mono.color.fgStrong,
           weight: mono.fontWeight.strong,
         ),
+        // [context] is above [BarText], thus the title takes its part of the full text size of the user.
+        textScaler: titleScalerOf(context).clamp(maxScaleFactor: mono.ratio.barTextMax),
       ),
     );
   }
