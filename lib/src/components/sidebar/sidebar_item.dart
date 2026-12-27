@@ -64,8 +64,9 @@ class SidebarItem extends StatelessWidget {
       MonoTextSize.body,
       weight: current ? mono.fontWeight.strong : mono.fontWeight.regular,
     );
-    // A script such as Arabic has higher lines, and the row of one line has the same height.
-    final line = style.fontSize! * style.height!;
+    // A script such as Arabic has higher lines, and the row of one line has the same height. The space above and below
+    // a larger text does not change, thus this line has the usual text size.
+    final line = lineHeightOf(context, style, textScaler: TextScaler.noScaling);
     return FocusRing(
       show: state.ring,
       radius: mono.radius.md,

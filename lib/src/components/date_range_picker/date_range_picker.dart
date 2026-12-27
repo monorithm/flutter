@@ -809,8 +809,8 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
       tabular: true,
       locale: locale,
     );
-    // Two lines of a large text keep their distance to the border.
-    final line = style.fontSize! * style.height!;
+    // Two lines of a large text keep their distance to the border, thus this line has the usual text size.
+    final line = lineHeightOf(context, style, textScaler: TextScaler.noScaling);
     final inset = math.max(geometry.fieldBorder, (mono.size.controlMd - line) / 2 - geometry.fieldBorder);
     return ListenableBuilder(
       listenable: fieldFocusNode,

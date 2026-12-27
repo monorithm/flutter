@@ -73,7 +73,7 @@ class ChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final style = textStyleOf(context, MonoTextSize.body);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final line = lineHeightOf(context, style);
     Widget onFirstLine(Widget child) => SizedBox(
       height: line,
       child: Center(widthFactor: 1, child: child),

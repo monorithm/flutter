@@ -12,11 +12,8 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 
-/// The height of one line of [size] with the text size of the user.
-double lineOf(BuildContext context, MonoTextSize size) {
-  final style = textStyleOf(context, size);
-  return MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-}
+/// The height of one line of [size] with the text size and the text spacing of the user.
+double lineOf(BuildContext context, MonoTextSize size) => lineHeightOf(context, textStyleOf(context, size));
 
 /// The smallest height of the information on a picture: one line and the space below it.
 double leastInformation(BuildContext context) =>

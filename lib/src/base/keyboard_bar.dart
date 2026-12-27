@@ -103,7 +103,7 @@ class _KeyboardBarState extends State<KeyboardBar> with BarAboveKeyboard {
   static double _heightOf(BuildContext context) {
     final mono = context.mono;
     final style = textStyleOf(context, MonoTextSize.body);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final line = lineHeightOf(context, style);
     return math.max(mono.size.targetMin, line + 2 * mono.space.x2);
   }
 

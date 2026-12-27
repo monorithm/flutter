@@ -730,6 +730,16 @@ void main() {
       expect(tester.getRect(find.text('1 / 3')).bottom, inInclusiveRange(800, 830));
     });
 
+    testWidgets('document-viewer/counter in the full screen, higher lines of the user do not cut it', (tester) async {
+      tester.useTextOptions();
+      for (final size in [1.0, 2.0]) {
+        await tester.open(() => _pages(3), around: _phone.copyWith(textSize: size));
+        final counter = tester.renderObject<RenderParagraph>(find.text('1 / 3'));
+        expect(counter.size.height, counter.getMaxIntrinsicHeight(double.infinity), reason: 'Text size $size');
+        await tester.key(LogicalKeyboardKey.escape);
+      }
+    });
+
     testWidgets('document-viewer/direction the header has a mirror, and the pages and the name do not', (tester) async {
       await tester.open(
         () => [_text(1), _text(2, child: const Text('\u05e9\u05dc\u05d5\u05dd'))],

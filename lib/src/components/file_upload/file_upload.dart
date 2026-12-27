@@ -1308,7 +1308,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     final mono = context.mono;
     final geometry = FileUploadGeometry(mono);
     final style = textStyleOf(context, MonoTextSize.small, color: mono.color.dangerText);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final line = lineHeightOf(context, style);
     return Semantics(
       container: true,
       explicitChildNodes: true,

@@ -344,10 +344,7 @@ class _NotificationContentState extends State<NotificationContent> {
 }
 
 /// The height of one line of text.
-double _lineHeight(BuildContext context, MonoTextSize size) {
-  final style = textStyleOf(context, size);
-  return MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-}
+double _lineHeight(BuildContext context, MonoTextSize size) => lineHeightOf(context, textStyleOf(context, size));
 
 /// The action that opens the full page.
 class _SeeAll extends StatelessWidget {

@@ -476,8 +476,9 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
       MonoSelectSize.md => mono.size.controlMd,
       MonoSelectSize.lg => mono.size.controlLg,
     };
-    // A long name goes to a second line, and it keeps its distance to the border.
-    final line = style.fontSize! * style.height!;
+    // A long name goes to a second line, and it keeps its distance to the border. A larger text also keeps it, thus
+    // this line has the usual text size.
+    final line = lineHeightOf(context, style, textScaler: TextScaler.noScaling);
     final inset = math.max(geometry.triggerBorder, (height - line) / 2 - geometry.triggerBorder);
     return ListenableBuilder(
       listenable: fieldFocusNode,

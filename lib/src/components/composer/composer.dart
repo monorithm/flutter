@@ -665,7 +665,7 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
     final mono = context.mono;
     final geometry = ComposerGeometry(mono);
     final style = textStyleOf(context, MonoTextSize.body, color: mono.color.fg);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final line = lineHeightOf(context, style);
     final block = math.max(geometry.fieldPaddingBlockMin, (mono.size.controlMd - line) / 2);
     // In a low window, the field takes 40 % of the height in view.
     final view = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom;
