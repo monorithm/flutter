@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' show MaterialApp, Scaffold;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import '../../common/common_tests.dart';
@@ -321,5 +322,42 @@ void main() {
       expect(entry.first.hitTestable(), findsOneWidget);
       expect(tester.state<EditableTextState>(entry.first).widget.focusNode.hasFocus, isTrue);
     });
+  });
+
+  group('app-shell/app-bar: from 768 px, the end of the bar of a page is in line with the content:', () {
+    final icon = MonoIconButton(label: 'Edit', icon: const MonoIcon(MonoIcons.edit), onPressed: () {});
+    final button = MonoButton(variant: MonoButtonVariant.outline, onPressed: () {}, child: const Text('Edit'));
+    for (final (name, end) in [
+      ('an icon button', [icon]),
+      ('a widget of the app with an icon button', [Builder(builder: (context) => icon)]),
+      ('a button with a text', [button]),
+      ('a widget of the app with a button with a text', [icon, Builder(builder: (context) => button)]),
+    ]) {
+      testWidgets(name, (tester) async {
+        for (final around in const [
+          Around(size: Size(800, 1000)),
+          Around(size: Size(1280, 800), density: MonoDensity.pointer),
+          Around(size: Size(800, 1000), direction: TextDirection.rtl),
+        ]) {
+          await tester.pumpMono(
+            MonoPageBody(
+              appBar: MonoAppBar.primary(title: 'Orders', end: end),
+              child: const SizedBox(key: ValueKey('content'), height: 20, width: double.infinity),
+            ),
+            around: around,
+            alignment: null,
+          );
+          final shown = tester.getRect(
+            end.length == 1 && !name.endsWith('text') ? find.byType(MonoIcon) : find.byType(MonoButton),
+          );
+          final content = tester.getRect(find.byKey(const ValueKey('content')));
+          if (around.direction == TextDirection.rtl) {
+            expect(shown.left, closeTo(content.left, 0.5), reason: '$around');
+          } else {
+            expect(shown.right, closeTo(content.right, 0.5), reason: '$around');
+          }
+        }
+      });
+    }
   });
 }
