@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -15,6 +18,7 @@ import '../../l10n/localizations.dart';
 import '../../l10n/scripts.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
 import '../bottom_sheet/sheet_header.dart';
 import '../bottom_sheet/sheet_route.dart';
 import '../combobox/search_box.dart';
@@ -34,7 +38,8 @@ export 'mono_date.dart' show MonoDate;
 /// The value is a [MonoDate], which has no time and no time zone. The form sends it in ISO 8601, for example 2026-10-27. The field shows
 /// it in the language of the app: 27 Oct 2026.
 ///
-/// On a phone, the calendar opens in a bottom sheet, and the user can also type the date.
+/// On a phone, the calendar opens in a bottom sheet, or the app opens the picker of the system with [systemPicker]. The user can also
+/// type the date.
 ///
 /// ```dart
 /// MonoDatePicker(
@@ -76,6 +81,7 @@ class MonoDatePicker extends StatefulWidget {
     this.autofillHints,
     this.textInputAction,
     this.onSubmitted,
+    this.systemPicker,
     this.focusNode,
     this.onFocusChange,
     this.onOpenChanged,
@@ -161,13 +167,33 @@ class MonoDatePicker extends StatefulWidget {
   /// Called for Enter and for the action key of the keyboard.
   final ValueChanged<MonoDate?>? onSubmitted;
 
+  /// Opens the date picker of the system on a phone and on a tablet. Null: the calendar of the package opens.
+  ///
+  /// It gets the date of now and the two limits, and it gives the new date, or null for no change. The field examines the new date: a
+  /// date that is not permitted stays as a text, with its error.
+  ///
+  /// The app connects the picker, for example with a channel. Its code for Android opens a `DatePickerDialog`, its code for iOS shows a
+  /// `UIDatePicker`, and each one answers with a date in ISO 8601:
+  ///
+  /// ```dart
+  /// systemPicker: (context, value, min, max) async {
+  ///   final text = await const MethodChannel('shop/dates').invokeMethod<String>('pick', {
+  ///     'value': '${value ?? MonoDate.today()}',
+  ///     'min': min?.toString(),
+  ///     'max': max?.toString(),
+  ///   });
+  ///   return text == null ? null : MonoDate.tryParse(text);
+  /// }
+  /// ```
+  final Future<MonoDate?> Function(BuildContext context, MonoDate? value, MonoDate? min, MonoDate? max)? systemPicker;
+
   /// The focus of the text.
   final FocusNode? focusNode;
 
   /// Called when the focus comes into the field or its calendar, and when it goes out of the two.
   final ValueChanged<bool>? onFocusChange;
 
-  /// Called when the calendar opens and when it closes.
+  /// Called when the calendar or the picker of the system opens and when it closes.
   final ValueChanged<bool>? onOpenChanged;
 
   @override
@@ -205,9 +231,17 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   /// True: the focus goes back to the button. With a finger, a focus in the text opens the keyboard.
   bool _returnsToButton = false;
 
+  /// The picker of the system is open.
+  bool _isPicking = false;
+
   FocusNode get _textNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: widget.label));
-  MonoDate? get _date => _entry.currentState?.value ?? widget.value ?? widget.initialValue;
   MonoDate get _today => widget.today ?? MonoDate.today();
+
+  /// The date of the field. Null: the field is empty, or its text is not a permitted date.
+  MonoDate? get _date {
+    final entry = _entry.currentState;
+    return entry == null ? widget.value ?? widget.initialValue : entry.value;
+  }
 
   static DateLimits _limitsOf(MonoDatePicker widget) => DateLimits(
     min: widget.min,
@@ -322,9 +356,11 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
     _setWrong();
   }
 
-  /// The end of the edit. A text that is not a date stays.
+  /// The end of the edit. A text that is not a date stays, but not when the app keeps its own date.
   void _onLeave() {
-    if (!_isWrong) _text = '';
+    if (_isWrong && _date == null) return;
+    _text = '';
+    _setWrong();
   }
 
   void _onChanged(MonoDate? date) {
@@ -357,11 +393,38 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
 
   void _open() {
     if (!widget.enabled || _surface.isOpen) return;
-    _view = _texts.startOfMonth(_date ?? _limits.clamp(_today));
     _returnsToButton = LastInput.instance.value == InputKind.touch;
     // The text gives the focus away, thus the keyboard closes.
     if (_returnsToButton) _buttonNode.requestFocus();
+    // A narrow window of a computer has a sheet, but a computer has no picker of the system.
+    if (widget.systemPicker != null && context.mono.density == MonoDensity.touch) return unawaited(_pick());
+    _view = _texts.startOfMonth(_date ?? _limits.clamp(_today));
     _surface.open();
+  }
+
+  Future<void> _pick() async {
+    if (_isPicking) return;
+    _isPicking = true;
+    emitMoment(context, MonoMoment.open, source: 'date-picker');
+    widget.onOpenChanged?.call(true);
+    try {
+      final date = await widget.systemPicker!(context, _date, widget.min, widget.max);
+      if (date != null && mounted && widget.enabled) _limits.permits(date) ? _takeDateOfUser(date) : _refuse(date);
+    } finally {
+      _isPicking = false;
+      if (mounted) {
+        emitMoment(context, MonoMoment.close, source: 'date-picker');
+        widget.onOpenChanged?.call(false);
+      }
+    }
+  }
+
+  /// The picker of the system gave a date that is not permitted. It stays as a typed text, and the error tells the correction.
+  void _refuse(MonoDate date) {
+    _onText(_texts.date(date));
+    _entry.currentState?.choose(null);
+    // The app gives its answer in this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _entry.currentState?.check());
   }
 
   void _onSurface() => setState(() {});
@@ -375,16 +438,22 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
 
   void _select(MonoDate date) {
     if (!widget.enabled || !_surface.isOpen) return;
+    _takeDateOfUser(date);
+    _surface.close();
+  }
+
+  void _takeDateOfUser(MonoDate date) {
     emitMoment(context, MonoMoment.select, source: 'date-picker');
-    _text = '';
-    _isWrong = false;
+    setState(() {
+      _text = '';
+      _isWrong = false;
+    });
     _isOfUser = true;
     _isPassed = false;
     _last = date;
     void give() => _entry.currentState?.choose(date);
     // The app can open a dialog for the new date. The field must have the focus before that, thus it gets it back at the end.
-    MonoWindow.of(context).opensSheets ? afterFocusMoves(give) : give();
-    _surface.close();
+    _surface.isOpen && MonoWindow.of(context).opensSheets ? afterFocusMoves(give) : give();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -396,6 +465,11 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
     _open();
     return KeyEventResult.handled;
   }
+
+  /// The user can type the month as a word. The keyboard for a date has letters only on iOS.
+  TextInputType get _keyboard => widget.calendar.hasMonthNumbers && defaultTargetPlatform == TargetPlatform.iOS
+      ? TextInputType.datetime
+      : TextInputType.text;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +501,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       valueLocale: _texts.locale,
       staysAtStart: true,
       isTabular: true,
-      keyboardType: widget.calendar.hasMonthNumbers ? TextInputType.datetime : TextInputType.text,
+      keyboardType: _keyboard,
       textInputAction: widget.textInputAction,
       autocorrect: false,
       autofillHints: widget.autofillHints,
@@ -514,8 +588,12 @@ class _DateFormat extends EntryFormat<MonoDate?> {
   final _MonoDatePickerState _field;
   final DateTexts _texts;
 
+  // With no date, a text that is not a permitted date stays.
   @override
-  String write(MonoDate? value) => value == null ? '' : _texts.date(value);
+  String write(MonoDate? value) => switch (value) {
+    final date? => _texts.date(date),
+    null => _field._isWrong ? _field._text : '',
+  };
 
   @override
   MonoDate? read(String text, MonoDate? from) => _field._read(text);
