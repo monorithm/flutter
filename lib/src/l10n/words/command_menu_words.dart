@@ -32,4 +32,13 @@ mixin CommandMenuWords on CommonWords {
 
   /// What Enter does.
   String get commandMenuOpen => 'Open';
+
+  /// The problem when the app cannot get the commands.
+  String get commandMenuError => 'Cannot load the commands.';
+
+  /// The button that gets the commands again.
+  String get commandMenuRetry => commonRetry;
+
+  /// The keys that open the menu, for a screen reader. [isApple] is true for a keyboard with the command key.
+  String commandMenuKeys({required bool isApple}) => isApple ? 'Command K' : 'Control K';
 }

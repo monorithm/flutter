@@ -1,0 +1,351 @@
+import 'dart:math' as math;
+
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../app/mono_window.dart';
+import '../../base/anchored_surface.dart';
+import '../../base/controlled_route.dart';
+import '../../base/field_surface.dart';
+import '../../base/modal_surface.dart';
+import '../../base/motion.dart';
+import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
+import '../../l10n/localizations.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../bottom_sheet/sheet_focus.dart';
+import 'command.dart';
+import 'command_keys.dart';
+import 'command_panel.dart';
+
+export 'command.dart';
+
+/// Finds a page or an action with a search.
+///
+/// The user opens the menu with Control K (Command K on an Apple keyboard), with the key "/" outside a text, or with a
+/// button:
+///
+/// ```dart
+/// MonoCommandMenu(
+///   groups: [
+///     MonoCommandGroup(label: 'Pages', commands: [
+///       MonoCommand(id: 'orders', label: 'Orders', detail: '3 new', onSelected: _openOrders),
+///     ]),
+///   ],
+///   builder: (context, controller) => MonoIconButton(
+///     label: 'Search',
+///     icon: const MonoIcon(MonoIcons.search),
+///     onPressed: controller.open,
+///   ),
+/// )
+/// ```
+///
+/// - Give only the commands that the user can do. The label of an action starts with a verb. If the user cannot undo the
+///   action, its [MonoCommand.onSelected] opens a dialog that confirms it.
+/// - Put the menu on the page that has the keys, for example in the bar of the app. While a dialog or a different page covers
+///   this page, the keys do nothing.
+/// - Below 768 px and on a phone, the menu fills the window.
+class MonoCommandMenu extends StatefulWidget {
+  /// Makes the menu for [groups].
+  const MonoCommandMenu({
+    super.key,
+    required this.groups,
+    this.onSearch,
+    this.keys = MonoCommandKeys.all,
+    this.label,
+    this.placeholder,
+    this.controller,
+    this.onOpenChanged,
+    this.onCloseRequest,
+    this.builder,
+  });
+
+  /// The commands. With [onSearch], they show while the input is empty.
+  final List<MonoCommandGroup> groups;
+
+  /// Gets the commands from a server. Null: the menu searches in [groups].
+  final MonoCommandSearch? onSearch;
+
+  /// The keys that open the menu.
+  final MonoCommandKeys keys;
+
+  /// The name of the menu for a screen reader. Null gives the text of the package.
+  final String? label;
+
+  /// The name of the input, and the text in the empty input. Null gives the text of the package.
+  final String? placeholder;
+
+  /// Opens and closes the menu.
+  final MonoOverlayController? controller;
+
+  /// Called when the menu opens and when it closes.
+  final ValueChanged<bool>? onOpenChanged;
+
+  /// Called when the user closes the menu with Back, Escape, the scrim, or the close button. False keeps the menu open. Null
+  /// closes it.
+  final bool Function()? onCloseRequest;
+
+  /// Builds the button that opens the menu, for a user who does not know the keys. A screen reader tells the keys after the
+  /// name of the button. Null shows nothing.
+  final Widget Function(BuildContext context, MonoOverlayController controller)? builder;
+
+  @override
+  State<MonoCommandMenu> createState() => _MonoCommandMenuState();
+}
+
+class _MonoCommandMenuState extends State<MonoCommandMenu> {
+  MonoOverlayController? _own;
+  final FocusNode _trigger = FocusNode(debugLabel: 'command menu trigger', canRequestFocus: false, skipTraversal: true);
+  final FocusNode _input = FocusNode(debugLabel: 'command menu input');
+  late final CommandKeys _keys = CommandKeys(onToggle: _onKeys);
+  FocusOrigin? _origin;
+  bool _wasOpen = false;
+
+  MonoOverlayController get _controller => widget.controller ?? (_own ??= MonoOverlayController());
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_changed);
+    _wasOpen = _controller.isOpen;
+    _keys.connect();
+  }
+
+  @override
+  void didUpdateWidget(MonoCommandMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.controller ?? _own;
+    if (old != _controller) {
+      old?.removeListener(_changed);
+      _controller.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _keys.disconnect();
+    _controller.removeListener(_changed);
+    // The menu can fade out after this widget.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _own?.dispose();
+      _input.dispose();
+    });
+    _trigger.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    final isOpen = _controller.isOpen;
+    if (isOpen == _wasOpen) return;
+    _wasOpen = isOpen;
+    if (isOpen) {
+      _origin = FocusOrigin.of(context);
+    } else {
+      afterFocusMoves(_returnFocus);
+    }
+    widget.onOpenChanged?.call(isOpen);
+  }
+
+  /// The place that had the focus can be gone, for example a row that the app removed. The button then gets it, or the nearest
+  /// control.
+  void _returnFocus() {
+    if (!mounted) return;
+    final now = FocusManager.instance.primaryFocus;
+    if (now != null && now is! FocusScopeNode && now.context != null && now != _input) return;
+    final trigger = _trigger.descendants.where((node) => node.canRequestFocus && !node.skipTraversal).firstOrNull;
+    trigger == null ? _origin?.restore() : trigger.requestFocus();
+  }
+
+  /// True while a dialog or a page is above the page of the menu.
+  bool get _isCovered => !(ModalRoute.of(context)?.isCurrent ?? true);
+
+  bool _onKeys({required bool isSlash}) {
+    switch (widget.keys) {
+      case MonoCommandKeys.none:
+        return false;
+      case MonoCommandKeys.controlK when isSlash:
+        return false;
+      case MonoCommandKeys.controlK || MonoCommandKeys.all:
+        break;
+    }
+    if (_controller.isOpen) {
+      // In the open menu, "/" is a character of the query.
+      if (isSlash) return false;
+      _close();
+      return true;
+    }
+    if (!TickerMode.valuesOf(context).enabled || _isCovered) return false;
+    _controller.open();
+    return true;
+  }
+
+  void _close() {
+    if (widget.onCloseRequest?.call() ?? true) _controller.close();
+  }
+
+  void _run(MonoCommand command) {
+    if (!_controller.isOpen) return;
+    emitMoment(context, MonoMoment.select, source: 'command-menu');
+    _controller.close();
+    // The focus is back at its place, thus the command can move it or open a dialog.
+    afterFocusMoves(command.onSelected);
+  }
+
+  ModalSurfaceRoute<void> _route(BuildContext context, NavigatorState navigator, Listenable changes) {
+    final mono = context.mono;
+    return modalSurfaceRoute<void>(
+      context: context,
+      navigator: navigator,
+      source: 'command-menu',
+      initialFocusNode: _input,
+      barrierLabel: MonoLocalizations.of(context).commandMenuClose,
+      motion: ModalMotion(
+        enter: mono.duration.fast,
+        exit: mono.duration.press,
+        enterCurve: mono.easing.easeOut,
+        exitCurve: mono.easing.easeIn,
+      ),
+      builder: (context, animation) => ListenableBuilder(
+        listenable: changes,
+        builder: (context, _) => PopScope(
+          canPop: widget.onCloseRequest == null,
+          onPopInvokedWithResult: (didPop, _) {
+            // Each Back asks the app again.
+            if (!didPop) _close();
+          },
+          child: _Surface(
+            animation: animation,
+            label: widget.label ?? MonoLocalizations.of(context).commandMenuLabel,
+            builder: (context, {required fills}) => CommandPanel(
+              groups: widget.groups,
+              onSearch: widget.onSearch,
+              placeholder: widget.placeholder,
+              focusNode: _input,
+              fills: fills,
+              onRun: _run,
+              onClose: _close,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trigger = widget.builder?.call(context, _controller);
+    return ControlledRoute(
+      controller: _controller,
+      route: _route,
+      child: trigger == null
+          ? const SizedBox.shrink()
+          : Focus(
+              focusNode: _trigger,
+              includeSemantics: false,
+              child: widget.keys == MonoCommandKeys.none
+                  ? trigger
+                  : MergeSemantics(
+                      child: Semantics(
+                        hint: MonoLocalizations.of(context).commandMenuKeys(isApple: CommandKeys.isApple),
+                        child: trigger,
+                      ),
+                    ),
+            ),
+    );
+  }
+}
+
+/// The place and the look of the menu.
+class _Surface extends StatelessWidget {
+  const _Surface({required this.animation, required this.label, required this.builder});
+
+  final Animation<double> animation;
+  final String label;
+  final Widget Function(BuildContext context, {required bool fills}) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = CommandMenuGeometry(mono);
+    final fills = MonoWindow.of(context).opensSheets;
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final safe = media.padding;
+    final top = math.max(geometry.surfaceTop, safe.top + geometry.surfaceMargin);
+    final room = media.size.height - top - geometry.surfaceMargin - math.max(keyboard, safe.bottom);
+    final content = MediaQuery.removeViewInsets(
+      context: context,
+      removeBottom: true,
+      child: MediaQuery.removePadding(
+        context: context,
+        removeLeft: true,
+        removeTop: true,
+        removeRight: true,
+        // The keyboard covers the safe area at the bottom.
+        removeBottom: !fills || keyboard > 0,
+        child: Builder(builder: (context) => builder(context, fills: fills)),
+      ),
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: fills
+            ? EdgeInsets.zero
+            : safe.copyWith(top: top, bottom: 0) + EdgeInsets.symmetric(horizontal: geometry.surfaceMargin),
+        child: FadeTransition(
+          opacity: animation,
+          child: _Grow(
+            animation: animation,
+            from: fills || reducedMotionOf(context) ? 1 : mono.scale.menuIn,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              scopesRoute: true,
+              namesRoute: true,
+              role: SemanticsRole.dialog,
+              label: label,
+              child: ConstrainedBox(
+                constraints: fills
+                    ? const BoxConstraints.expand()
+                    : BoxConstraints(
+                        minWidth: math.min(geometry.surfaceWidth, media.size.width),
+                        maxWidth: geometry.surfaceWidth,
+                        maxHeight: math.max(geometry.inputHeight, math.min(geometry.surfaceMaxHeight, room)),
+                      ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: mono.color.raised,
+                    borderRadius: fills ? null : BorderRadius.circular(mono.radius.lg),
+                    boxShadow: fills ? null : mono.shadow.overlay,
+                  ),
+                  child: Padding(
+                    // The surface goes on behind the keyboard, because the keyboard of a phone can have round corners.
+                    padding: fills ? safe.copyWith(bottom: keyboard) : EdgeInsets.zero,
+                    child: ClipRRect(borderRadius: BorderRadius.circular(fills ? 0 : mono.radius.lg), child: content),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The scale of the entrance. At the close, the menu only fades.
+class _Grow extends AnimatedWidget {
+  const _Grow({required Animation<double> animation, required this.from, required this.child})
+    : super(listenable: animation);
+
+  final double from;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final animation = listenable as Animation<double>;
+    final way = animation.status == AnimationStatus.reverse ? 1.0 : animation.value;
+    return Transform.scale(scale: from + (1 - from) * way, alignment: Alignment.topCenter, child: child);
+  }
+}
