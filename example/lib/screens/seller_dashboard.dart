@@ -4,66 +4,45 @@ import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
+import 'edit_product.dart';
 import 'order.dart';
+import 'product_photo.dart';
 import 'shop.dart';
+import 'shop_parts.dart';
 
-/// The numbers of a period.
-enum _Period {
-  week('7d', 'compared to the 7 days before', 421000, 21, 20000, [0.06, 0.17, -0.02]),
-  month('30d', 'compared to the 30 days before', 1842000, 86, 21400, [0.12, 0.1, -0.03]),
-  quarter('QTD', 'compared to the last quarter', 3176000, 149, 21300, [0.18, 0.16, 0.01]);
-
-  const _Period(this.label, this.note, this.sales, this.orders, this.average, this.changes);
-
-  final String label;
-  final String note;
-  final int sales;
-  final int orders;
-  final int average;
-  final List<double> changes;
-}
-
-/// The dashboard of a seller in a wide window: the numbers, two charts, and the orders to send. In a narrow window, all
-/// parts are in one column.
+/// The dashboard of a seller, for a computer and a tablet. On a phone, all the parts are in one column.
 class SellerDashboardScreen extends StatefulWidget {
-  const SellerDashboardScreen({super.key});
+  const SellerDashboardScreen(this.shop, {super.key});
+
+  final Shop shop;
 
   @override
   State<SellerDashboardScreen> createState() => _SellerDashboardScreenState();
 }
 
 class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
+  static const _settings = 5;
+
   int _index = 0;
-  _Period _period = _Period.month;
+  Period _period = Period.month;
 
   // The open search stays when a different window gives a different header.
   final GlobalKey _search = GlobalKey();
 
-  /// The search for the orders and for the periods of the numbers. [context] is a place in the shell.
-  Widget _searchButton(BuildContext context) => MonoCommandMenu(
+  void _go(int index) => setState(() => _index = index);
+
+  Widget _searchButton() => OrderSearch(
+    widget.shop,
     key: _search,
-    groups: [
+    backTo: 'Overview',
+    commands: [
       MonoCommandGroup(
-        label: 'Orders',
+        label: 'Numbers',
         commands: [
-          for (final order in orders)
-            MonoCommand(
-              id: order.number,
-              label: order.customer,
-              icon: const MonoIcon(MonoIcons.receipt),
-              detail: order.number,
-              keywords: [order.state.label],
-              onSelected: () => _openOrder(context, order),
-            ),
-        ],
-      ),
-      MonoCommandGroup(
-        label: 'Actions',
-        commands: [
-          for (final period in _Period.values)
+          for (final period in Period.values)
             MonoCommand(
               id: period.name,
-              label: 'Show the numbers of ${period.label}',
+              label: 'Show the last ${period.days} days',
               icon: const MonoIcon(MonoIcons.calendar),
               onSelected: () => setState(() {
                 _index = 0;
@@ -73,21 +52,13 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
         ],
       ),
     ],
-    builder: (context, controller) => MonoIconButton(
-      variant: MonoWindow.of(context).layout == MonoLayout.phone
-          ? MonoIconButtonVariant.ghost
-          : MonoIconButtonVariant.round,
-      label: 'Search',
-      icon: const MonoIcon(MonoIcons.search),
-      onPressed: controller.open,
-    ),
   );
 
   /// The actions of the account, next to the control in a wide window and in a sheet on a phone.
   Widget _account(Widget Function(VoidCallback open) builder) => MonoMenu(
-    label: 'Sam Rivera',
+    label: userName,
     items: [
-      MonoMenuItem(label: 'Profile', icon: const MonoIcon(MonoIcons.user), onSelected: () {}),
+      MonoMenuItem(label: 'Settings', icon: const MonoIcon(MonoIcons.settings), onSelected: () => _go(_settings)),
       MonoMenuItem(
         label: 'Leave the demo',
         icon: const MonoIcon(MonoIcons.back),
@@ -98,67 +69,91 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => MonoAppShell(
-    label: 'Seller',
-    groups: const [
-      MonoDestinationGroup(
-        label: 'Sell',
-        destinations: [
-          MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.chart)),
-          MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.receipt), count: 12),
-          MonoDestination(label: 'Products', icon: MonoIcon(MonoIcons.bag)),
-          MonoDestination(label: 'Payouts', icon: MonoIcon(MonoIcons.wallet)),
-        ],
-      ),
-      MonoDestinationGroup(
-        label: 'Shop',
-        destinations: [
-          MonoDestination(label: 'Posts', icon: MonoIcon(MonoIcons.comment), inTabBar: false),
-          MonoDestination(label: 'Settings', icon: MonoIcon(MonoIcons.settings)),
-        ],
-      ),
-    ],
-    currentIndex: _index,
-    onSelected: (index) => setState(() => _index = index),
-    header: MonoAppBar.header(
-      start: const MonoAppShellToggle(),
-      end: [
-        Builder(builder: _searchButton),
-        _account((open) => MonoAvatarButton(name: 'Sam Rivera', onPressed: open)),
-      ],
-      child: const Text(shopName),
-    ),
-    phoneHeaderBuilder: (context, index) => MonoAppBar.account(
-      switcher: _account((open) => MonoAppBarSwitcher(name: shopName, onPressed: open)),
-      end: [_searchButton(context)],
-    ),
-    builder: (context, index) => index == 0
-        ? _Overview(
-            period: _period,
-            onPeriod: (value) => setState(() => _period = value),
-            onAllOrders: () => setState(() => _index = 1),
-          )
-        : index == 1
-        ? const _OrdersPage()
-        : const MonoPageBody(
-            child: MonoEmptyState(
-              icon: MonoIcon(MonoIcons.bag),
-              title: 'Not in this demo',
-              text: 'Only the overview and the orders have content.',
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.shop,
+    builder: (context, _) => MonoAppShell(
+      label: 'Seller',
+      groups: [
+        MonoDestinationGroup(
+          label: 'Sell',
+          destinations: [
+            const MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.chart)),
+            MonoDestination(
+              label: 'Orders',
+              icon: const MonoIcon(MonoIcons.receipt),
+              count: widget.shop.openOrders.length,
             ),
-          ),
+            const MonoDestination(label: 'Products', icon: MonoIcon(MonoIcons.tag)),
+            const MonoDestination(label: 'Payouts', icon: MonoIcon(MonoIcons.wallet)),
+          ],
+        ),
+        const MonoDestinationGroup(
+          label: 'Shop',
+          destinations: [
+            MonoDestination(label: 'Posts', icon: MonoIcon(MonoIcons.video), inTabBar: false),
+            MonoDestination(label: 'Settings', icon: MonoIcon(MonoIcons.settings)),
+          ],
+        ),
+      ],
+      currentIndex: _index,
+      onSelected: _go,
+      header: MonoAppBar.header(
+        start: const MonoAppShellToggle(),
+        end: [
+          _searchButton(),
+          _account((open) => MonoAvatarButton(name: userName, onPressed: open)),
+        ],
+        child: Text(widget.shop.name),
+      ),
+      phoneHeaderBuilder: (context, index) => MonoAppBar.account(
+        switcher: _account((open) => MonoAppBarSwitcher(name: widget.shop.name, onPressed: open)),
+        end: [_searchButton()],
+      ),
+      builder: (context, index) => switch (index) {
+        0 => _Overview(
+          widget.shop,
+          period: _period,
+          onPeriod: (value) => setState(() => _period = value),
+          onAllOrders: () => _go(1),
+        ),
+        1 => _Orders(widget.shop),
+        2 => _Products(widget.shop),
+        3 => _Payouts(widget.shop),
+        4 => _Page(title: 'Posts', text: 'The videos of the shop.', children: [PostGrid(widget.shop)]),
+        _ => _Settings(widget.shop),
+      },
+    ),
   );
 }
 
-/// Opens an order.
-void _openOrder(BuildContext context, Order order, {String backTo = 'Overview'}) =>
-    MonoAppShell.openDetail<void>(context, (_) => OrderScreen(order, backTo: backTo));
+/// A page with its title and its parts.
+class _Page extends StatelessWidget {
+  const _Page({required this.title, this.text, this.actions = const [], required this.children});
+
+  final String title;
+  final String? text;
+  final List<Widget> actions;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => MonoPageBody(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.mono.space.x4,
+      children: [
+        MonoPageHead(title: title, text: text, actions: actions),
+        ...children,
+      ],
+    ),
+  );
+}
 
 class _Overview extends StatefulWidget {
-  const _Overview({required this.period, required this.onPeriod, required this.onAllOrders});
+  const _Overview(this.shop, {required this.period, required this.onPeriod, required this.onAllOrders});
 
-  final _Period period;
-  final ValueChanged<_Period> onPeriod;
+  final Shop shop;
+  final Period period;
+  final ValueChanged<Period> onPeriod;
   final VoidCallback onAllOrders;
 
   @override
@@ -168,65 +163,68 @@ class _Overview extends StatefulWidget {
 class _OverviewState extends State<_Overview> {
   // The charts keep their state when a turn of a tablet puts them next to each other.
   final GlobalKey _sales = GlobalKey();
-  final GlobalKey _categories = GlobalKey();
+  final GlobalKey _products = GlobalKey();
 
-  /// The width of the content from which the two charts are next to each other.
-  static const double _wideContent = 640;
+  /// Copies the orders of the period as a table.
+  void _export() {
+    final orders = widget.shop.sold(widget.period.days);
+    final lines = [
+      'number,customer,date,items,total',
+      for (final order in orders)
+        [
+          order.id,
+          order.customer,
+          order.placed.toIso8601String().substring(0, 10),
+          order.amounts.count,
+          (order.amounts.total / 100).toStringAsFixed(2),
+        ].join(','),
+    ];
+    Clipboard.setData(ClipboardData(text: lines.join('\n')));
+    MonoToasts.of(context).show(title: '${orders.length} orders are copied', text: 'Paste them into a table.');
+  }
 
   @override
-  Widget build(BuildContext context) => MonoPageBody(
-    // An open side sheet makes the content narrower, thus the width of the window is not sufficient to select the columns.
-    child: LayoutBuilder(builder: (context, constraints) => _parts(context, constraints.maxWidth >= _wideContent)),
-  );
-
-  Widget _parts(BuildContext context, bool isWide) {
+  Widget build(BuildContext context) {
     final gap = context.mono.space.x4;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: gap,
-      children: [
-        MonoPageHead(
-          title: 'Overview',
-          text: 'The sales in this period, the orders to send, and the next payout.',
-          actions: [
-            MonoSegmentedControl<_Period>(
-              label: 'Period',
-              value: widget.period,
-              onChanged: widget.onPeriod,
-              segments: [for (final period in _Period.values) MonoSegment(value: period, label: period.label)],
-            ),
-            MonoButton(
-              variant: MonoButtonVariant.outline,
-              startIcon: const MonoIcon(MonoIcons.export),
-              onPressed: () => MonoToasts.of(context).show(title: 'Export is ready', text: 'orders.csv'),
-              child: const Text('Export'),
-            ),
-          ],
+    final sales = _Sales(widget.shop, widget.period, key: _sales);
+    final products = _ProductShare(widget.shop, widget.period, key: _products);
+    return _Page(
+      title: 'Overview',
+      text: 'Your sales, the open orders, and the next payout.',
+      actions: [
+        PeriodControl(value: widget.period, onChanged: widget.onPeriod),
+        MonoButton(
+          variant: MonoButtonVariant.outline,
+          startIcon: const MonoIcon(MonoIcons.copy),
+          onPressed: _export,
+          child: const Text('Copy the orders'),
         ),
-        _Stats(widget.period, columns: isWide ? 4 : 2),
-        if (isWide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: gap,
-            children: [
-              Expanded(flex: 2, child: _Sales(key: _sales)),
-              Expanded(child: _Categories(key: _categories)),
-            ],
-          )
-        else ...[
-          _Sales(key: _sales),
-          _Categories(key: _categories),
-        ],
+      ],
+      children: [
+        NumberCards(widget.shop, widget.period),
+        // An open side sheet makes the content narrower, thus the width of the window is not sufficient to select the columns.
+        LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth < 640
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: [sales, products])
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: gap,
+                  children: [
+                    Expanded(flex: 2, child: sales),
+                    Expanded(child: products),
+                  ],
+                ),
+        ),
         MonoDataTable<Order>(
-          label: 'Orders to send',
-          title: 'Orders to send',
-          rows: orders.take(4).toList(),
-          rowId: _numberOf,
-          columns: _orderColumns(),
+          label: 'Open orders',
+          title: 'Open orders',
+          rows: widget.shop.openOrders.take(5).toList(),
+          rowId: _idOf,
+          columns: _columns(),
           searchable: false,
           filterable: false,
-          empty: _noOrders,
-          onRowOpen: (order) => _openOrder(context, order),
+          empty: const MonoDataTableMessage(title: 'No open orders', text: 'A new order shows here.'),
+          onRowOpen: (order) => openOrder(context, widget.shop, order, backTo: 'Overview'),
           toolbar: [
             MonoButton(
               variant: MonoButtonVariant.ghost,
@@ -241,115 +239,109 @@ class _OverviewState extends State<_Overview> {
   }
 }
 
-class _Stats extends StatelessWidget {
-  const _Stats(this.period, {required this.columns});
+/// The sales of the period day by day, and of the same number of days before it.
+class _Sales extends StatelessWidget {
+  const _Sales(this.shop, this.period, {super.key});
 
-  final _Period period;
-  final int columns;
+  final Shop shop;
+  final Period period;
 
   @override
   Widget build(BuildContext context) {
+    final days = period.days,
+        step = switch (period) {
+          Period.week => 1,
+          Period.month => 3,
+          Period.quarter => 9,
+        };
+    final now = DateTime.now();
     final formats = MonoFormats.of(context);
-    String change(int index) => formats.percent(period.changes[index], plusSign: true);
-    return MonoCardGrid(
-      columns: columns,
+    final sales = shop.numbers(days).sales, change = sales / shop.numbers(days, before: days).sales - 1;
+    // The sum from the first day of the period to each point.
+    List<double> sums({int before = 0}) => [
+      for (var day = step; day <= days; day += step) shop.numbers(day, before: before + days - day).sales / 100,
+    ];
+    return MonoCard(
       children: [
-        for (final (index, (label, value)) in [
-          ('Total sales', price(context, period.sales)),
-          ('Orders', formats.number(period.orders)),
-          ('Average order', price(context, period.average)),
-        ].indexed)
-          MonoCard(
-            children: [
-              MonoCrossFade(
-                id: period,
-                child: MonoCardStat(
-                  label: label,
-                  headingLevel: 2,
-                  value: value,
-                  change: change(index),
-                  period: period.note,
-                ),
-              ),
-            ],
-          ),
-        MonoCard(
-          children: [MonoCardStat(label: 'Next payout', headingLevel: 2, value: price(context, 324000))],
+        MonoChart(
+          title: 'Sales, day by day',
+          summary:
+              '${roundPrice(context, sales)} in these $days days. That is ${formats.percent(change.abs(), decimals: 0)} '
+              '${change < 0 ? 'less' : 'more'} than in the $days days before.',
+          variant: MonoChartVariant.area,
+          categories: MonoChartCategories.dates([
+            for (var day = step; day <= days; day += step) DateTime(now.year, now.month, now.day - days + day),
+          ]),
+          categoryLabel: 'Day',
+          valueLabel: 'Sum of the sales (EUR)',
+          format: const MonoChartFormat.money(currency, decimals: 0),
+          series: [
+            MonoChartSeries(label: 'This period', values: sums()),
+            MonoChartSeries(
+              label: 'Before',
+              values: sums(before: days),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-/// In a card, the title and the controls of the chart are in the header of the card.
-class _Sales extends StatelessWidget {
-  const _Sales({super.key});
+/// The three best products of the period, and the other ones together.
+class _ProductShare extends StatelessWidget {
+  const _ProductShare(this.shop, this.period, {super.key});
+
+  final Shop shop;
+  final Period period;
 
   @override
-  Widget build(BuildContext context) => MonoCard(
-    children: [
-      MonoChart(
-        title: 'Cumulative sales, December',
-        headingLevel: 2,
-        categories: MonoChartCategories.dates([for (var day = 1; day <= 31; day += 3) DateTime(2026, 12, day)]),
-        categoryLabel: 'Day',
-        valueLabel: 'Sales (EUR)',
-        format: const MonoChartFormat.money(currency, decimals: 0),
-        projectedFrom: 9,
-        series: const [
-          MonoChartSeries(
-            label: 'Sales',
-            values: [320, 1450, 3100, 4900, 6800, 8900, 11200, 14100, 16900, 18420, 20600],
-          ),
-        ],
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final sums = <Product, int>{};
+    for (final order in shop.sold(period.days)) {
+      for (final line in order.amounts.lines) {
+        final amount = line.amount * (100 - order.amounts.percentOff) ~/ 100;
+        sums.update(line.product, (sum) => sum + amount, ifAbsent: () => amount);
+      }
+    }
+    final parts = sums.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final others = 'Other (${parts.length - 3})';
+    return MonoCard(
+      children: [
+        const MonoCardHeader(title: 'Sales by product', headingLevel: 2),
+        MonoChartShare(
+          label: 'Sales by product',
+          format: const MonoChartFormat.money(currency, decimals: 0),
+          parts: [
+            for (final part in parts.take(3)) MonoChartPart(label: part.key.name, value: part.value / 100),
+            if (parts.length > 3)
+              MonoChartPart(label: others, value: parts.skip(3).fold(0, (sum, part) => sum + part.value) / 100),
+          ],
+          messages: MonoChartMessages(other: others),
+        ),
+      ],
+    );
+  }
 }
 
-class _Categories extends StatelessWidget {
-  const _Categories({super.key});
-
-  @override
-  Widget build(BuildContext context) => MonoCard(
-    children: [
-      const MonoCardHeader(title: 'Sales by category', headingLevel: 2),
-      MonoCardStat(label: 'In 8 categories', headingLevel: 3, value: price(context, 1842000)),
-      const MonoChartShare(
-        label: 'Sales by category',
-        format: MonoChartFormat.money(currency, decimals: 0),
-        parts: [
-          MonoChartPart(label: 'Fashion', value: 7740),
-          MonoChartPart(label: 'Beauty', value: 4790),
-          MonoChartPart(label: 'Home', value: 3130),
-          MonoChartPart(label: 'Other (5)', value: 2760),
-        ],
-        messages: MonoChartMessages(other: 'Other (5)'),
-      ),
-    ],
-  );
-}
-
-String _numberOf(Order order) => order.number;
-
-const _noOrders = MonoDataTableMessage(title: 'No orders', text: 'A new order shows here.');
+String _idOf(Order order) => order.id;
 
 /// The columns of the two tables. In the full table, the user can sort the rows.
-List<MonoDataTableColumn<Order>> _orderColumns({bool isSortable = false, OrderState Function(Order order)? state}) => [
-  const MonoDataTableColumn.text(id: 'number', header: 'Order', value: _numberOf, code: true),
-  MonoDataTableColumn.text(id: 'customer', header: 'Client', value: (order) => order.customer, sortable: isSortable),
-  MonoDataTableColumn.date(id: 'date', header: 'Date', value: (order) => order.date, sortable: isSortable),
+List<MonoDataTableColumn<Order>> _columns({bool sortable = false}) => [
+  const MonoDataTableColumn.text(id: 'number', header: 'Order', value: _idOf, code: true),
+  MonoDataTableColumn.text(id: 'customer', header: 'Customer', value: (order) => order.customer, sortable: sortable),
+  MonoDataTableColumn.date(id: 'date', header: 'Date', value: (order) => order.placed, sortable: sortable),
   MonoDataTableColumn.number(
     id: 'items',
     header: 'Items',
-    value: (order) => order.count,
-    optional: isSortable,
+    value: (order) => order.amounts.count,
+    optional: sortable,
     place: MonoDataTablePlace.none,
   ),
   MonoDataTableColumn.status(
     id: 'state',
     header: 'State',
-    value: (order) => (state?.call(order) ?? order.state).name,
+    value: (order) => order.state.name,
     statuses: [
       for (final state in OrderState.values)
         MonoDataTableStatus(value: state.name, label: state.label, tone: state.tone),
@@ -358,74 +350,200 @@ List<MonoDataTableColumn<Order>> _orderColumns({bool isSortable = false, OrderSt
   MonoDataTableColumn.amount(
     id: 'total',
     header: 'Total',
-    value: (order) => MonoDataTableAmount(order.total, currency),
-    sortable: isSortable,
+    value: (order) => MonoDataTableAmount(order.amounts.total, currency),
+    sortable: sortable,
   ),
 ];
 
 /// All the orders, with the search, the filter, the sort, the pages, and the actions on the selected rows.
-class _OrdersPage extends StatefulWidget {
-  const _OrdersPage();
+class _Orders extends StatefulWidget {
+  const _Orders(this.shop);
+
+  final Shop shop;
 
   @override
-  State<_OrdersPage> createState() => _OrdersPageState();
+  State<_Orders> createState() => _OrdersState();
 }
 
-class _OrdersPageState extends State<_OrdersPage> {
-  final Set<String> _ready = {};
+class _OrdersState extends State<_Orders> {
   Set<String> _selected = {};
 
-  void _makeReady(Set<String> numbers) {
-    setState(() {
-      _ready.addAll(numbers);
-      _selected = {};
+  void _send(Set<String> ids) {
+    final orders = [
+      for (final order in widget.shop.openOrders)
+        if (ids.contains(order.id)) order,
+    ];
+    widget.shop.update(() {
+      for (final order in orders) {
+        order.state = OrderState.sent;
+      }
     });
-    MonoToasts.of(
-      context,
-    ).show(title: numbers.length == 1 ? '${numbers.single} is ready for pickup' : '${numbers.length} orders are ready');
+    setState(() => _selected = {});
+    MonoToasts.of(context).show(
+      title: switch (orders) {
+        [] => 'These orders are not open',
+        [final order] => '${order.id} is sent',
+        _ => '${orders.length} orders are sent',
+      },
+    );
   }
 
   @override
-  Widget build(BuildContext context) => MonoPageBody(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.mono.space.x4,
-      children: [
-        const MonoPageHead(title: 'Orders', text: 'All the orders of December.'),
-        MonoDataTable<Order>(
-          label: 'Orders',
-          rows: allOrders,
-          rowId: _numberOf,
-          columns: _orderColumns(
-            isSortable: true,
-            state: (order) => _ready.contains(order.number) ? OrderState.ready : order.state,
-          ),
-          searchLabel: 'Search the orders',
-          searchPlaceholder: 'Client or number',
-          empty: _noOrders,
-          onRowOpen: (order) => _openOrder(context, order, backTo: 'Orders'),
-          selected: _selected,
-          onSelectedChanged: (selected) => setState(() => _selected = selected),
-          bulkActions: [
-            MonoDataTableBulkAction(
-              label: 'Ready for pickup',
-              icon: const MonoIcon(MonoIcons.box),
-              onSelected: _makeReady,
+  Widget build(BuildContext context) => _Page(
+    title: 'Orders',
+    text: 'All the orders of the last 180 days.',
+    children: [
+      MonoDataTable<Order>(
+        label: 'Orders',
+        rows: widget.shop.orders,
+        rowId: _idOf,
+        columns: _columns(sortable: true),
+        searchLabel: 'Search the orders',
+        searchPlaceholder: 'Customer or number',
+        empty: const MonoDataTableMessage(title: 'No orders', text: 'A new order shows here.'),
+        onRowOpen: (order) => openOrder(context, widget.shop, order, backTo: 'Orders'),
+        selected: _selected,
+        onSelectedChanged: (selected) => setState(() => _selected = selected),
+        bulkActions: [
+          MonoDataTableBulkAction(label: 'Mark as sent', icon: const MonoIcon(MonoIcons.truck), onSelected: _send),
+        ],
+        rowActions: (order) => MonoDataTableRowActions(
+          items: [
+            if (order.state.isOpen) MonoMenuItem(label: 'Mark as sent', onSelected: () => _send({order.id})),
+            MonoMenuItem(
+              label: 'Copy the number',
+              onSelected: () {
+                Clipboard.setData(ClipboardData(text: order.id));
+                MonoToasts.of(context).show(title: '${order.id} is copied');
+              },
             ),
           ],
-          rowActions: (order) => MonoDataTableRowActions(
-            items: [
-              MonoMenuItem(label: 'Ready for pickup', onSelected: () => _makeReady({order.number})),
-              MonoMenuItem(
-                label: 'Copy the number',
-                onSelected: () => Clipboard.setData(ClipboardData(text: order.number)),
-              ),
-            ],
-          ),
-          pageSizes: const [10, 25, 50],
-          maxHeight: double.infinity,
+        ),
+        pageSizes: const [10, 25, 50],
+        maxHeight: double.infinity,
+      ),
+    ],
+  );
+}
+
+/// The products with their sales. A press opens the form of the product.
+class _Products extends StatelessWidget {
+  const _Products(this.shop);
+
+  final Shop shop;
+
+  void _edit(BuildContext context, Product? product) =>
+      MonoAppShell.openDetail<void>(context, (_) => EditProductScreen(shop, product: product, backTo: 'Products'));
+
+  @override
+  Widget build(BuildContext context) {
+    final sold = <Product, int>{};
+    for (final line in shop.sold(30).expand((order) => order.amounts.lines)) {
+      sold.update(line.product, (count) => count + line.count, ifAbsent: () => line.count);
+    }
+    return _Page(
+      title: 'Products',
+      text: 'A product that is not active does not show in the shop.',
+      actions: [
+        MonoButton(
+          variant: MonoButtonVariant.primary,
+          startIcon: const MonoIcon(MonoIcons.plus),
+          onPressed: () => _edit(context, null),
+          child: const Text('New product'),
         ),
       ],
-    ),
+      children: [
+        MonoList(
+          flush: true,
+          label: 'Products',
+          children: [
+            for (final product in shop.products)
+              MonoListRow.link(
+                start: ProductThumbnail(product.photo),
+                title: product.name,
+                text: '${sold[product] ?? 0} sold in 30 days',
+                value: price(context, product.price),
+                badge: product.isActive
+                    ? const MonoBadge('Active', tone: MonoTone.success)
+                    : const MonoBadge('Not active'),
+                onPressed: () => _edit(context, product),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The next payout with its calculation, and the ones before it.
+class _Payouts extends StatelessWidget {
+  const _Payouts(this.shop);
+
+  final Shop shop;
+
+  @override
+  Widget build(BuildContext context) {
+    final formats = MonoFormats.of(context);
+    final next = shop.payout(0);
+    String days(Payout payout) => '${formats.dayMonth(payout.from)} to ${formats.dayMonth(payout.to)}';
+    return _Page(
+      title: 'Payouts',
+      text: 'Each Wednesday, you get the money for the orders of the week before.',
+      children: [
+        MonoCard(
+          children: [
+            MonoCardStat(
+              label: 'Next payout',
+              headingLevel: 2,
+              value: price(context, next.sales - next.fee),
+              period: 'on ${formats.date(next.date)}',
+            ),
+            MonoKeyValueList(
+              items: [
+                MonoKeyValueItem('Sales, ${days(next)}', price(context, next.sales), numeric: true),
+                MonoKeyValueItem('Fee of ${formats.percent(0.03)}', price(context, -next.fee), numeric: true),
+                MonoKeyValueItem('Payout', price(context, next.sales - next.fee), numeric: true, strong: true),
+              ],
+            ),
+          ],
+        ),
+        const MonoHeading('Paid', level: 2, size: MonoTextSize.title3),
+        MonoKeyValueList(
+          items: [
+            for (final payout in [for (var week = 1; week <= 6; week++) shop.payout(week)])
+              MonoKeyValueItem(formats.date(payout.date), price(context, payout.sales - payout.fee), numeric: true),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The options of the shop. Each switch operates immediately.
+class _Settings extends StatelessWidget {
+  const _Settings(this.shop);
+
+  final Shop shop;
+
+  Widget _delivery(Delivery delivery, String label, String help) => MonoSwitch(
+    label: label,
+    help: help,
+    value: shop.deliveries.contains(delivery),
+    onChanged: (isOn) => shop.update(() => isOn ? shop.deliveries.add(delivery) : shop.deliveries.remove(delivery)),
+  );
+
+  @override
+  Widget build(BuildContext context) => _Page(
+    title: 'Settings',
+    children: [
+      _delivery(Delivery.pickup, 'Pickup at the shop', 'Customers can collect their order.'),
+      _delivery(Delivery.express, 'Express delivery', 'The parcel arrives on the next day.'),
+      MonoSwitch(
+        label: 'Email for each new order',
+        help: 'We send it to the owner of the shop.',
+        value: shop.sendsEmail,
+        onChanged: (isOn) => shop.update(() => shop.sendsEmail = isOn),
+      ),
+    ],
   );
 }
