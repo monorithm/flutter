@@ -1,0 +1,374 @@
+import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../base/directed_text.dart';
+import '../../base/focus_ring.dart';
+import '../../base/key_sign.dart';
+import '../../base/list_navigator.dart';
+import '../../base/motion.dart';
+import '../../base/pressable.dart';
+import '../../base/text_style.dart';
+import '../../icons/icons.g.dart';
+import '../../icons/mono_icon.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
+import 'menu_items.dart';
+
+/// The item that gets the focus at the open.
+enum MenuStart {
+  /// No item, after a press with a pointer. The first arrow key goes to an item.
+  none,
+
+  /// The first item.
+  first,
+
+  /// The last item, after the up arrow.
+  last,
+}
+
+/// The items of a menu, for the menu and for its sheet.
+class MenuList extends StatefulWidget {
+  /// Makes the list.
+  const MenuList({
+    super.key,
+    required this.label,
+    required this.sections,
+    this.destructive,
+    this.inSheet = false,
+    this.showsShortcuts = false,
+    required this.start,
+    required this.focusNode,
+    required this.onSelected,
+    this.onTab,
+  });
+
+  /// The name of the menu.
+  final String label;
+
+  /// The groups.
+  final List<MonoMenuSection> sections;
+
+  /// The last item.
+  final MonoMenuItem? destructive;
+
+  /// True for the action sheet: the items are buttons with a gap.
+  final bool inSheet;
+
+  /// True shows the keys of the items.
+  final bool showsShortcuts;
+
+  /// The item that gets the focus when [focusNode] gets it.
+  final MenuStart start;
+
+  /// The focus of the menu.
+  final FocusNode focusNode;
+
+  /// Gets the item that the user selected.
+  final ValueChanged<MenuEntry> onSelected;
+
+  /// Called at Tab. Null: Tab moves the focus in the list.
+  final void Function({required bool back})? onTab;
+
+  @override
+  State<MenuList> createState() => _MenuListState();
+}
+
+class _MenuListState extends State<MenuList> {
+  final ListNavigator _navigator = ListNavigator(loop: true);
+  final Map<Object, FocusNode> _nodes = {};
+  List<Object> _ids = const [];
+  bool _hasStarted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _navigator.addListener(_onActive);
+    widget.focusNode.addListener(_onFocus);
+    _onFocus();
+  }
+
+  @override
+  void didUpdateWidget(MenuList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode == widget.focusNode) return;
+    oldWidget.focusNode.removeListener(_onFocus);
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_onFocus);
+    _navigator.dispose();
+    for (final node in _nodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  /// The menu gets the focus at the open. After a key, it gives the focus to an item.
+  void _onFocus() {
+    if (_hasStarted || !widget.focusNode.hasPrimaryFocus) return;
+    _hasStarted = true;
+    switch (widget.start) {
+      case MenuStart.none:
+        break;
+      case MenuStart.first:
+        _navigator.first();
+      case MenuStart.last:
+        _navigator.last();
+    }
+  }
+
+  void _onActive() {
+    final active = _navigator.active;
+    if (active == null) return;
+    final node = _nodes[_ids[active]]!;
+    if (node.hasPrimaryFocus) return;
+    for (final policy in [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(node, alignmentPolicy: policy);
+    }
+  }
+
+  KeyEventResult _onKey(KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.tab && widget.onTab != null) {
+      if (event is KeyDownEvent) widget.onTab!(back: HardwareKeyboard.instance.isShiftPressed);
+      return KeyEventResult.handled;
+    }
+    return _navigator.onKey(event, typeahead: true);
+  }
+
+  /// Gives an id to each item, thus the item with the focus keeps it when the app changes the list.
+  void _setItems(List<MenuEntry> entries) {
+    final counts = <String, int>{};
+    final ids = [
+      for (final entry in entries)
+        (entry.label, counts.update(entry.label, (count) => count + 1, ifAbsent: () => 0)) as Object,
+    ];
+    final hadItem = _navigator.active != null;
+    _ids = ids;
+    _navigator.setItems(entries.length, labelOf: (index) => entries[index].label, idOf: (index) => ids[index]);
+    for (final id in ids) {
+      _nodes.putIfAbsent(id, () => FocusNode(debugLabel: 'menu item'));
+    }
+    // The item with the focus went away. The menu gets the focus, not a different item: Enter must not start it.
+    if (hadItem && _navigator.active == null) widget.focusNode.requestFocus();
+    final gone = _nodes.keys.where((id) => !ids.contains(id)).toList();
+    if (gone.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final id in gone) {
+        if (!_ids.contains(id)) _nodes.remove(id)?.dispose();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = MenuGeometry(mono);
+    final inSheet = widget.inSheet;
+    final side = inSheet ? geometry.sheetPadding : geometry.menuPadding;
+    final gap = inSheet ? geometry.sheetGap : 0.0;
+    final groups = [
+      for (final section in widget.sections) (section.label, entriesOf(section)),
+      if (widget.destructive case final item?) (null, [MenuEntry.of(item)]),
+    ];
+    _setItems([for (final (_, entries) in groups) ...entries]);
+
+    var index = 0;
+    final parts = <Widget>[];
+    for (final (place, (label, entries)) in groups.indexed) {
+      if (place > 0) {
+        parts.add(
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: geometry.separatorMargin),
+            child: SizedBox(
+              height: geometry.separatorHeight,
+              child: ColoredBox(color: mono.color.lineSubtle),
+            ),
+          ),
+        );
+      }
+      final items = Padding(
+        padding: EdgeInsets.symmetric(horizontal: side),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: [
+            if (label != null)
+              ExcludeSemantics(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    geometry.groupLabelPaddingSide,
+                    geometry.groupLabelPaddingTop,
+                    geometry.groupLabelPaddingSide,
+                    geometry.groupLabelPaddingBottom,
+                  ),
+                  child: DirectedText(
+                    label,
+                    style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted),
+                  ),
+                ),
+              ),
+            for (final entry in entries)
+              _item(entry, index++, isDestructive: widget.destructive != null && place == groups.length - 1),
+          ],
+        ),
+      );
+      parts.add(
+        label == null ? items : Semantics(container: true, explicitChildNodes: true, label: label, child: items),
+      );
+    }
+    final list = Focus(
+      focusNode: widget.focusNode,
+      skipTraversal: true,
+      includeSemantics: false,
+      // An item gives its keys to the list first.
+      onKeyEvent: (node, event) => node.hasPrimaryFocus ? _onKey(event) : KeyEventResult.ignored,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: parts),
+    );
+    if (inSheet) return list;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      role: SemanticsRole.menu,
+      label: widget.label,
+      child: SingleChildScrollView(
+        primary: false,
+        padding: EdgeInsets.symmetric(vertical: side),
+        child: IntrinsicWidth(child: list),
+      ),
+    );
+  }
+
+  Widget _item(MenuEntry entry, int index, {required bool isDestructive}) {
+    final inSheet = widget.inSheet;
+    final node = _nodes[_ids[index]]!;
+    final shortcut = widget.showsShortcuts ? entry.shortcut : null;
+    final isChoice = entry.checked != null;
+    return Pressable(
+      key: ValueKey(_ids[index]),
+      source: 'menu',
+      onPressed: entry.onSelected == null ? null : () => widget.onSelected(entry),
+      moment: null,
+      focusNode: node,
+      // In a menu, Tab closes it. In a sheet, Tab goes from item to item.
+      skipTraversal: !inSheet && _navigator.active != index,
+      onFocusChange: (focused) {
+        if (focused && index < _ids.length) _navigator.active = index;
+      },
+      // One item is active: the one below the mouse gets the focus.
+      onHoverChange: (hovered) {
+        if (hovered) {
+          node.requestFocus();
+        } else if (node.hasPrimaryFocus) {
+          _navigator.active = null;
+          widget.focusNode.requestFocus();
+        }
+      },
+      onKeyEvent: (_, event) => _onKey(event),
+      target: false,
+      label: entry.label,
+      value: shortcut,
+      hint: entry.reason,
+      role: inSheet ? PressRole.button : PressRole.none,
+      semanticsRole: inSheet
+          ? null
+          : isChoice
+          ? SemanticsRole.menuItemRadio
+          : SemanticsRole.menuItem,
+      checked: inSheet ? null : entry.checked,
+      inGroup: inSheet || !isChoice ? null : true,
+      selected: inSheet ? entry.checked : null,
+      builder: (context, state) =>
+          _MenuRow(entry: entry, state: state, shortcut: shortcut, isDestructive: isDestructive),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({required this.entry, required this.state, required this.shortcut, required this.isDestructive});
+
+  final MenuEntry entry;
+  final PressState state;
+  final String? shortcut;
+  final bool isDestructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final color = mono.color;
+    final geometry = MenuGeometry(mono);
+    final isChecked = entry.checked ?? false;
+    final active = isDestructive ? color.dangerSoft : color.selected;
+    final fill = state.pressed && !isDestructive
+        ? color.pressed
+        : state.pressed || state.focused || state.hovered
+        ? active
+        : active.withValues(alpha: 0);
+    Widget content = Row(
+      children: [
+        if (entry.icon case final icon?)
+          ExcludeSemantics(
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(end: geometry.iconGap),
+              child: IconSize(
+                size: mono.size.icon,
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: isDestructive ? color.dangerText : color.fgMuted),
+                  child: icon,
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: DirectedText(
+            entry.label,
+            style: textStyleOf(
+              context,
+              MonoTextSize.body,
+              color: isDestructive
+                  ? color.dangerText
+                  : isChecked
+                  ? color.fgStrong
+                  : color.fg,
+              weight: isChecked ? mono.fontWeight.strong : mono.fontWeight.regular,
+            ),
+          ),
+        ),
+        if (shortcut case final shortcut?)
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: geometry.shortcutGap),
+            child: KeySign([shortcut]),
+          ),
+        if (isChecked)
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: geometry.shortcutGap),
+            child: MonoIcon(MonoIcons.check, size: mono.size.icon, color: color.accent),
+          ),
+      ],
+    );
+    // The fill and the ring of the focus stay clear.
+    if (!state.enabled) content = Opacity(opacity: mono.opacity.disabled, child: content);
+    return FocusRing(
+      show: state.ring && !state.hovered,
+      radius: mono.radius.sm,
+      child: SmoothBox(
+        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(mono.radius.sm)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: mono.size.controlMd),
+          child: Padding(
+            // A label of two lines does not touch the edges of the item.
+            padding: EdgeInsets.symmetric(horizontal: geometry.itemPadding, vertical: geometry.menuPadding),
+            child: content,
+          ),
+        ),
+      ),
+    );
+  }
+}
