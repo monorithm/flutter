@@ -601,6 +601,24 @@ void main() {
     }
   });
 
+  testWidgets('the count is one space of the text after the label, and an icon keeps its larger gap', (tester) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpMono(
+        Directionality(
+          textDirection: direction,
+          child: MonoChip(label: 'Paid', count: 26, pressed: true, onChanged: (_) {}),
+        ),
+      );
+      double gap(Finder first, Finder second) {
+        final (a, b) = (tester.getRect(first), tester.getRect(second));
+        return direction == TextDirection.ltr ? b.left - a.right : a.left - b.right;
+      }
+
+      expect(gap(find.text('Paid'), find.text('26')), 4, reason: '$direction');
+      expect(gap(find.byType(MonoIcon), find.text('Paid')), 6, reason: '$direction');
+    }
+  });
+
   testWidgets('the count of a filter has the format of the language', (tester) async {
     for (final (locale, text) in [(const Locale('en'), '1,240'), (const Locale('de'), '1.240')]) {
       await tester.pumpMono(
