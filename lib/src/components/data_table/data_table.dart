@@ -669,8 +669,17 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> with TellsWhenShown
     final title = widget.title ?? (hasOther || !selectable ? null : widget.label);
     final endControls = [
       ?sortMenu,
+      if (isList && selectable)
+        MonoButton(
+          onPressed: () => setState(() => _choosing = !_choosing),
+          // The button keeps its width when its word changes.
+          child: HeldSize(
+            others: [Text(_choosing ? words.dataTableSelect : words.dataTableDone)],
+            child: Text(_choosing ? words.dataTableDone : words.dataTableSelect),
+          ),
+        ),
       ...widget.toolbar,
-      if (optional.isNotEmpty)
+      if (!isList && optional.isNotEmpty)
         ColumnsMenu<T>(
           columns: optional,
           hidden: view.hidden,
@@ -700,31 +709,20 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> with TellsWhenShown
               ? // On a phone, the search is on one line with Sort and Select. It gets the rest of the line.
                 BarItem.grow(basis: geometry.searchWidth * 0.6, child: search)
               : SizedBox(width: geometry.searchWidth, child: search),
-      if (!isList) ...[
-        ?chips,
-        if (endControls.isNotEmpty)
-          BarItem.end(
-            child: Wrap(
-              spacing: geometry.toolbarGap,
-              runSpacing: geometry.toolbarGap,
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: endControls,
-            ),
+      if (!isList) ?chips,
+      // The search of a phone fills its line. With no search, the controls go to the end side as in the other layouts.
+      if (isList && searchable)
+        ...endControls
+      else if (endControls.isNotEmpty)
+        BarItem.end(
+          child: Wrap(
+            spacing: geometry.toolbarGap,
+            runSpacing: geometry.toolbarGap,
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: endControls,
           ),
-      ] else ...[
-        ?sortMenu,
-        if (selectable)
-          MonoButton(
-            onPressed: () => setState(() => _choosing = !_choosing),
-            // The button keeps its width when its word changes.
-            child: HeldSize(
-              others: [Text(_choosing ? words.dataTableSelect : words.dataTableDone)],
-              child: Text(_choosing ? words.dataTableDone : words.dataTableSelect),
-            ),
-          ),
-        ...widget.toolbar,
-      ],
+        ),
     ];
 
     Widget part(int order, Widget child) =>
