@@ -1,11 +1,9 @@
-import 'dart:async';
-
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
 import 'anchored_surface.dart';
+import 'controlled_route.dart';
 import 'modal_surface.dart';
 
 /// Opens a surface that fills the window, for a control on a phone, for example a list or a search.
@@ -49,101 +47,47 @@ class ControlledScreen extends StatefulWidget {
 }
 
 class _ControlledScreenState extends State<ControlledScreen> {
-  ModalSurfaceRoute<void>? _route;
-  final ValueNotifier<int> _version = ValueNotifier(0);
-
   @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_changed);
-    if (widget.controller.isOpen) _afterBuild(_changed);
-  }
-
-  @override
-  void didUpdateWidget(ControlledScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_changed);
-      widget.controller.addListener(_changed);
-      _afterBuild(_changed);
-    }
-    if (_route != null) _afterBuild(() => _version.value++);
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_changed);
-    final route = _route;
-    _route = null;
-    _afterBuild(() {
-      if (route != null && route.isActive) route.navigator?.removeRoute(route);
-      _version.dispose();
-    }, always: true);
-    super.dispose();
-  }
-
-  void _afterBuild(VoidCallback action, {bool always = false}) => SchedulerBinding.instance.addPostFrameCallback((_) {
-    if (mounted || always) action();
-  });
-
-  void _changed() {
-    if (!mounted) return;
-    // The app can open the controller during a build, and a navigator does not change then.
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) return _afterBuild(_changed);
-    if (widget.controller.isOpen) {
-      if (_route == null) unawaited(_open());
-      return;
-    }
-    final route = _route;
-    _route = null;
-    if (route == null || !route.isActive) return;
-    route.isCurrent ? route.navigator?.pop() : route.navigator?.removeRoute(route);
-  }
-
-  Future<void> _open() async {
-    final mono = context.mono;
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final route = _route = modalSurfaceRoute<void>(
-      context: context,
-      navigator: navigator,
-      source: widget.source,
-      hasScrim: false,
-      initialFocusNode: widget.initialFocusNode,
-      motion: ModalMotion(
-        enter: mono.duration.fast,
-        exit: mono.duration.press,
-        enterCurve: mono.easing.easeOut,
-        exitCurve: mono.easing.easeIn,
-      ),
-      builder: (context, animation) => FadeTransition(
-        opacity: animation,
-        child: Builder(
-          builder: (context) => ColoredBox(
-            color: context.mono.color.bg,
-            child: SafeArea(
-              child: ValueListenableBuilder(
-                valueListenable: _version,
-                builder: (context, _, _) => Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  scopesRoute: true,
-                  namesRoute: true,
-                  role: SemanticsRole.dialog,
-                  label: widget.label,
-                  child: Builder(builder: widget.builder),
+  Widget build(BuildContext context) => ControlledRoute(
+    controller: widget.controller,
+    route: (context, navigator, changes) {
+      final mono = context.mono;
+      return modalSurfaceRoute<void>(
+        context: context,
+        navigator: navigator,
+        source: widget.source,
+        hasScrim: false,
+        initialFocusNode: widget.initialFocusNode,
+        motion: ModalMotion(
+          enter: mono.duration.fast,
+          exit: mono.duration.press,
+          enterCurve: mono.easing.easeOut,
+          exitCurve: mono.easing.easeIn,
+        ),
+        builder: (context, animation) => FadeTransition(
+          opacity: animation,
+          child: Builder(
+            builder: (context) => ColoredBox(
+              color: context.mono.color.bg,
+              child: SafeArea(
+                child: ListenableBuilder(
+                  listenable: changes,
+                  builder: (context, _) => Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    scopesRoute: true,
+                    namesRoute: true,
+                    role: SemanticsRole.dialog,
+                    label: widget.label,
+                    child: Builder(builder: widget.builder),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await navigator.push(route);
-    if (_route != route) return;
-    _route = null;
-    if (mounted) widget.controller.close();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
+      );
+    },
+    child: widget.child,
+  );
 }
