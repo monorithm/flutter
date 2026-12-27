@@ -159,22 +159,36 @@ class ChipButton extends StatelessWidget {
       children: [
         if (startIcon case final data?) icon(data),
         Flexible(
-          child: DirectedText(
-            text,
-            style: textStyleOf(
-              context,
-              MonoTextSize.small,
-              color: color,
-              weight: isOn ? mono.fontWeight.strong : mono.fontWeight.regular,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            // The count is a part of the text, thus only the space of a word is before it.
+            spacing: mono.space.x1,
+            children: [
+              Flexible(
+                child: DirectedText(
+                  text,
+                  style: textStyleOf(
+                    context,
+                    MonoTextSize.small,
+                    color: color,
+                    weight: isOn ? mono.fontWeight.strong : mono.fontWeight.regular,
+                  ),
+                ),
+              ),
+              if (count case final count?)
+                Text(
+                  count,
+                  maxLines: 1,
+                  style: textStyleOf(
+                    context,
+                    MonoTextSize.caption,
+                    color: isOn ? color : mono.color.fgMuted,
+                    tabular: true,
+                  ),
+                ),
+            ],
           ),
         ),
-        if (count case final count?)
-          Text(
-            count,
-            maxLines: 1,
-            style: textStyleOf(context, MonoTextSize.caption, color: isOn ? color : mono.color.fgMuted, tabular: true),
-          ),
         if (endIcon case final data?) icon(data),
       ],
     );
