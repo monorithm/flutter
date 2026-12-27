@@ -119,6 +119,7 @@ class FieldBox extends StatelessWidget {
     this.minHeight,
     this.alignment = CrossAxisAlignment.center,
     this.padding,
+    this.gap,
     this.leading,
     this.start,
     this.prefix,
@@ -147,6 +148,9 @@ class FieldBox extends StatelessWidget {
 
   /// The padding in the box. The default is the horizontal padding of a text field.
   final EdgeInsetsGeometry? padding;
+
+  /// The gap between [start], the content, and [end]. The default is the gap of a text field.
+  final double? gap;
 
   /// A control at the start edge, with the full height of the box and with no padding. A line is after it.
   final Widget? leading;
@@ -202,7 +206,7 @@ class FieldBox extends StatelessWidget {
 
     Widget content = Row(
       crossAxisAlignment: alignment,
-      spacing: geometry.addOnGap,
+      spacing: gap ?? geometry.addOnGap,
       children: [
         ?start,
         Expanded(child: child),
