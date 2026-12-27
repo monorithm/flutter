@@ -101,6 +101,19 @@ void main() {
     }
   });
 
+  testWidgets('button/wrap: two lines have the padding and the border above and below them', (tester) async {
+    await tester.pumpMono(
+      SizedBox(
+        width: 160,
+        child: Center(
+          child: MonoButton(onPressed: () {}, child: const Text('Save this product and show it')),
+        ),
+      ),
+    );
+    // Two lines of 22 px, the padding of 2 px, and the border of 1 px.
+    expect(tester.getSize(box()).height, 50);
+  });
+
   testWidgets('button/block: the button takes the full width and keeps its height', (tester) async {
     await tester.pumpMono(MonoButton(block: true, onPressed: () {}, child: const Text('Save')));
     expect(tester.getSize(box()), const Size(390, 44));
