@@ -792,7 +792,8 @@ void main() {
       }
     });
 
-    for (final (width, size) in [(390.0, 1.0), (390.0, 2.0), (320.0, 1.6), (320.0, 2.0)]) {
+    // At 360 px, only the text after a stop needs a second line.
+    for (final (width, size) in [(390.0, 1.0), (390.0, 2.0), (360.0, 1.6), (320.0, 1.6), (320.0, 2.0)]) {
       testWidgets('the microphone stays below the finger ($width px, text $size)', (tester) async {
         for (final field in [null, const _Field()]) {
           app = RecorderApp();
