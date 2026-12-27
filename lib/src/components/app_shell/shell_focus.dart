@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
@@ -31,6 +32,7 @@ enum ShellPart {
 /// - A control of an app bar that goes away with a change of the window gives it to the app bar that shows.
 /// - Each other control that goes away gives it to the content.
 /// - A page that opens does not take the focus from a bar.
+/// - Tab goes past a page with no control.
 class ShellFocus {
   /// Watches the focus. Call [dispose].
   ShellFocus({required this.layout, required this.current}) {
@@ -119,8 +121,13 @@ class ShellFocus {
         if (focused != null && _isEmptyPage(focused)) focused.unfocus();
         return;
       }
-      // A page that opens takes the focus from a bar. The bar gets it back at once.
       if (focused != null && _isEmptyPage(focused) && last.part != ShellPart.content && _shows(last.node)) {
+        // Tab goes past a page with no control. Else it never leaves the bar.
+        final keys = HardwareKeyboard.instance;
+        if (keys.isLogicalKeyPressed(LogicalKeyboardKey.tab)) {
+          return (_besideContent(isForward: !keys.isShiftPressed) ?? last.node).requestFocus();
+        }
+        // A page that opens takes the focus from a bar. The bar gets it back at once.
         return last.node.requestFocus();
       }
       return _settleSoon();
@@ -142,6 +149,18 @@ class ShellFocus {
       _last = null;
     }
     // Else a sheet or a dialog has the focus.
+  }
+
+  /// The first control after the content, or the last one before it. At the end of the shell, it starts again.
+  FocusNode? _besideContent({required bool isForward}) {
+    const parts = ShellPart.values;
+    final content = parts.indexOf(ShellPart.content);
+    for (var step = 1; step < parts.length; step++) {
+      final part = parts[(content + (isForward ? step : -step)) % parts.length];
+      final controls = readingOrder(areas[part]!.traversalDescendants.where((node) => node is! FocusScopeNode));
+      if (controls.isNotEmpty) return isForward ? controls.first : controls.last;
+    }
+    return null;
   }
 
   /// First, the parts of the page and an `autofocus` can take the focus.
