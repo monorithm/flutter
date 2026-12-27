@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
@@ -15,7 +16,7 @@ class _Page extends StatefulWidget {
 }
 
 class _PageState extends State<_Page> {
-  double _value = 32;
+  double _value = 0.32;
   bool _loading = true;
   Timer? _timer;
 
@@ -23,8 +24,8 @@ class _PageState extends State<_Page> {
     _timer?.cancel();
     setState(() => _value = 0);
     _timer = Timer.periodic(const Duration(milliseconds: 400), (timer) {
-      setState(() => _value = (_value + 4).clamp(0, 100));
-      if (_value == 100) timer.cancel();
+      setState(() => _value = math.min(1, _value + 0.04));
+      if (_value == 1) timer.cancel();
     });
   }
 
