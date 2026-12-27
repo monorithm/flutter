@@ -148,7 +148,8 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
     _controller.removeListener(_changed);
     if (_open) leaveSurface(_controller, this, around: _around, onClose: () => widget.onOpenChanged?.call(false));
     // The menu can fade out after this widget.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _surface?.completed;
       _own?.dispose();
       _input.dispose();
     });

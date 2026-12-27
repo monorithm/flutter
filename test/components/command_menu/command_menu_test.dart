@@ -87,6 +87,40 @@ void main() {
   setUp(done.clear);
 
   group('the open and the close', () {
+    testWidgets('command-menu/run: a command can remove the part of the page with the menu', (tester) async {
+      final signedIn = ValueNotifier(true);
+      addTearDown(signedIn.dispose);
+      await tester.pumpMono(
+        ValueListenableBuilder(
+          valueListenable: signedIn,
+          builder: (context, value, _) => value
+              ? MonoCommandMenu(
+                  groups: [
+                    MonoCommandGroup(
+                      label: 'Account',
+                      commands: [MonoCommand(id: '1', label: 'Sign out', onSelected: () => signedIn.value = false)],
+                    ),
+                  ],
+                  builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Open')),
+                )
+              : const Text('Sign in'),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      // The keyboard goes down while the menu goes out.
+      for (var i = 0; i < 20; i++) {
+        tester.view.viewInsets = FakeViewPadding(bottom: (336 - i * 21).clamp(0, 336).toDouble());
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in'), findsOneWidget);
+    });
+
     testWidgets('command-menu/open-keys: Control K opens the menu, and a second press closes it', (tester) async {
       await tester.pumpMono(const Sample(), around: desktop);
       await tester.controlK();
