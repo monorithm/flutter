@@ -68,8 +68,21 @@ class ClosedPart extends StatelessWidget {
   /// The content.
   final Widget child;
 
+  /// True in a part that closes or that is closed, also in a [Reveal]. A `Visibility` tells it only after the motion.
+  static bool isAround(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ClosedScope>()?.isClosed ?? false;
+
   @override
-  Widget build(BuildContext context) => child;
+  Widget build(BuildContext context) => _ClosedScope(isClosed: onOpen != null || isAround(context), child: child);
+}
+
+class _ClosedScope extends InheritedWidget {
+  const _ClosedScope({required this.isClosed, required super.child});
+
+  final bool isClosed;
+
+  @override
+  bool updateShouldNotify(_ClosedScope oldWidget) => isClosed != oldWidget.isClosed;
 }
 
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
@@ -144,7 +157,10 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
         excluding: !open,
         child: IgnorePointer(
           ignoring: !open,
-          child: KeyedSubtree(key: _content, child: widget.child),
+          child: _ClosedScope(
+            isClosed: !open || ClosedPart.isAround(context),
+            child: KeyedSubtree(key: _content, child: widget.child),
+          ),
         ),
       ),
     );

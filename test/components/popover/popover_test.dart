@@ -8,12 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/app/destination_stack.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
+import 'package:monorithm_ui/src/base/reveal.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_route.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/popover/popover.dart';
+import 'package:monorithm_ui/src/components/tabs/tabs.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
@@ -665,6 +667,7 @@ void main() {
       'an IndexedStack': (part, {required shows}) =>
           IndexedStack(index: shows ? 0 : 1, children: [part, const SizedBox()]),
       'an Offstage': (part, {required shows}) => Offstage(offstage: !shows, child: part),
+      'a part that closes': (part, {required shows}) => Reveal(open: shows, keepsContent: true, child: part),
     };
     for (final MapEntry(key: name, value: hide) in ways.entries) {
       // The finders do not search in a hidden part, although its popover shows above the page.
@@ -783,6 +786,39 @@ void main() {
         expect(read(), ['After']);
       });
     }
+
+    testWidgets('popover/trigger-hidden: a tab that goes away keeps the popover with its text and its focus', (
+      tester,
+    ) async {
+      Widget build(String value) => page(
+        keeps: true,
+        MonoTabs<String>(
+          label: 'Views',
+          value: value,
+          tabs: [
+            MonoTab(
+              value: 'a',
+              label: 'First',
+              panel: popover(content: (_, _) => const MonoTextField(label: 'Note')),
+            ),
+            const MonoTab(value: 'b', label: 'Second', panel: Text('The second view')),
+          ],
+        ),
+      );
+      final note = find.text('typed on', skipOffstage: false).hitTestable();
+      await tester.pumpMono(build('a'), around: _tablet);
+      await openByPress(tester);
+      await tester.enterText(find.byType(MonoTextField), 'typed');
+      await tester.pumpMono(build('b'), around: _tablet);
+      await tester.pumpAndSettle();
+      tester.testTextInput.enterText('typed on');
+      await tester.pump();
+      expect(note, findsOne);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+      expect(FocusManager.instance.primaryFocus, isNot(isA<FocusScopeNode>()), reason: 'A control has the focus');
+    });
 
     testWidgets('popover/trigger-hidden: the app can open and close the popover of a hidden trigger', (tester) async {
       final controller = MonoOverlayController();
