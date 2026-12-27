@@ -383,6 +383,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   void dispose() {
     _controller.removeListener(_onController);
     _node.removeListener(_onFocus);
+    FieldFocus.forget(_onFocus);
     _ownController?.dispose();
     _ownNode?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -619,6 +620,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   void _onFocus() {
     if (_node.hasFocus == _isFocused) return;
+    if (_node.hasFocus) FieldFocus.comes(_onFocus);
     setState(() => _isFocused = _node.hasFocus);
     if (_isFocused) {
       _afterFrame(() => bringIntoView(context));
