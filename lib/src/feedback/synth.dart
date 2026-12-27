@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'feedback.g.dart';
-import 'sound_specs.dart';
 
 // The functions of dart:math can be different in the last bit between two platforms, and the samples must be the same on all
 // of them. Thus exp, cos, and sin use only the four operations and a round.
@@ -118,8 +117,8 @@ _Sides _renderNotes(SoundSpec sound, int rate, int total) {
   for (final note in sound.notes) {
     final attack = note.attackMs == null ? soundAttack : note.attackMs! * rate / 1000;
     final pitch = frequencyOf(note.pitch);
-    final start = _samples(note.startMs, rate);
-    final length = math.min(_samples(note.lengthMs, rate), total - start);
+    final start = _samples(note.t, rate);
+    final length = math.min(_samples(note.d, rate), total - start);
     final tau = (note.decayMs ?? sound.decayMs) * rate / 1000;
     final amplitude = _pow10(note.gainDb / 20) / detunes.length;
     // The two sides have the same phase, thus one loudspeaker plays the full sound.

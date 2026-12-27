@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
-import 'package:monorithm_ui/src/feedback/sound_specs.dart';
 import 'package:monorithm_ui/src/feedback/synth.dart';
 
 import '../tokens/ir.dart';
@@ -65,7 +64,7 @@ void main() {
       for (final (index, note) in value.notes.indexed) {
         final expected = notes[index];
         expect(
-          (note.startMs, note.pitch, note.lengthMs, note.pan, note.gainDb, note.decayMs, note.attackMs),
+          (note.t, note.pitch, note.d, note.pan, note.gainDb, note.decayMs, note.attackMs),
           (
             expected['t'],
             expected['pitch'],

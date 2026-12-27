@@ -103,28 +103,39 @@ enum _Call {
   final AsyncCallback start;
 }
 
-/// The call of the system for [pattern], or null for no haptic.
+/// The call for [pattern]: the first haptic of the design that Flutter has. It is null for no haptic.
 _Call? _callOf(HapticPattern pattern) => kIsWeb
     ? null
     : switch (defaultTargetPlatform) {
-        TargetPlatform.iOS => switch (pattern) {
-          HapticPattern.tick => _Call.selectionClick,
-          HapticPattern.toggleOn || HapticPattern.toggleOff || HapticPattern.disarm => _Call.lightImpact,
-          HapticPattern.lift || HapticPattern.arm => _Call.mediumImpact,
-          HapticPattern.success => _Call.successNotification,
-          HapticPattern.warning => _Call.warningNotification,
-          HapticPattern.error => _Call.errorNotification,
-          HapticPattern.ring => _Call.heavyImpact,
-        },
-        // On Android, heavyImpact is CONTEXT_CLICK, selectionClick is CLOCK_TICK,
-        // and vibrate is LONG_PRESS. The system has no haptic for a warning. The notification channel of the app makes the ring.
-        TargetPlatform.android => switch (pattern) {
-          HapticPattern.tick || HapticPattern.toggleOn || HapticPattern.arm => _Call.heavyImpact,
-          HapticPattern.toggleOff || HapticPattern.disarm => _Call.selectionClick,
-          HapticPattern.lift => _Call.vibrate,
-          HapticPattern.success => _Call.successNotification,
-          HapticPattern.error => _Call.errorNotification,
-          HapticPattern.warning || HapticPattern.ring => null,
-        },
+        TargetPlatform.iOS => pattern.ios.map(_onIOS).nonNulls.firstOrNull,
+        TargetPlatform.android => pattern.android.map(_onAndroid).nonNulls.firstOrNull,
         _ => null,
       };
+
+_Call? _onIOS(IosHaptic haptic) => switch (haptic) {
+  IosHaptic.selection => _Call.selectionClick,
+  IosHaptic.impactLight => _Call.lightImpact,
+  IosHaptic.impactMedium => _Call.mediumImpact,
+  IosHaptic.impactHeavy => _Call.heavyImpact,
+  IosHaptic.notificationSuccess => _Call.successNotification,
+  IosHaptic.notificationWarning => _Call.warningNotification,
+  IosHaptic.notificationError => _Call.errorNotification,
+  IosHaptic.impactRigid || IosHaptic.impactSoft => null,
+};
+
+/// On Android, the calls of Flutter start a different constant than their name tells. Before Android 11, the system has no
+/// answer to `confirm` and `reject`, and Flutter does not tell the version.
+_Call? _onAndroid(AndroidHaptic haptic) => switch (haptic) {
+  AndroidHaptic.contextClick => _Call.heavyImpact,
+  AndroidHaptic.clockTick => _Call.selectionClick,
+  AndroidHaptic.longPress => _Call.vibrate,
+  AndroidHaptic.virtualKey => _Call.lightImpact,
+  AndroidHaptic.confirm => _Call.successNotification,
+  AndroidHaptic.reject => _Call.errorNotification,
+  AndroidHaptic.segmentTick ||
+  AndroidHaptic.toggleOn ||
+  AndroidHaptic.toggleOff ||
+  AndroidHaptic.dragStart ||
+  AndroidHaptic.gestureThresholdActivate ||
+  AndroidHaptic.gestureThresholdDeactivate => null,
+};

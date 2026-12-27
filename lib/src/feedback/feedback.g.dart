@@ -86,45 +86,121 @@ const Map<MonoMoment, MomentOutput> momentOutputs = {
 /// In this time after a haptic pattern, only a pattern with a higher priority plays.
 const Duration hapticMinGap = Duration(milliseconds: 50);
 
+/// The haptics of iOS that the design uses: the generator with its style or its type.
+enum IosHaptic {
+  /// The haptic selection.
+  selection,
+
+  /// The haptic impact light.
+  impactLight,
+
+  /// The haptic impact medium.
+  impactMedium,
+
+  /// The haptic impact rigid.
+  impactRigid,
+
+  /// The haptic impact soft.
+  impactSoft,
+
+  /// The haptic notification success.
+  notificationSuccess,
+
+  /// The haptic notification warning.
+  notificationWarning,
+
+  /// The haptic notification error.
+  notificationError,
+
+  /// The haptic impact heavy.
+  impactHeavy,
+}
+
+/// The haptics of Android that the design uses: the constants of the system.
+enum AndroidHaptic {
+  /// The constant SEGMENT_TICK.
+  segmentTick,
+
+  /// The constant CONTEXT_CLICK.
+  contextClick,
+
+  /// The constant TOGGLE_ON.
+  toggleOn,
+
+  /// The constant TOGGLE_OFF.
+  toggleOff,
+
+  /// The constant CLOCK_TICK.
+  clockTick,
+
+  /// The constant DRAG_START.
+  dragStart,
+
+  /// The constant LONG_PRESS.
+  longPress,
+
+  /// The constant GESTURE_THRESHOLD_ACTIVATE.
+  gestureThresholdActivate,
+
+  /// The constant GESTURE_THRESHOLD_DEACTIVATE.
+  gestureThresholdDeactivate,
+
+  /// The constant CONFIRM.
+  confirm,
+
+  /// The constant VIRTUAL_KEY.
+  virtualKey,
+
+  /// The constant REJECT.
+  reject,
+}
+
 /// The haptic patterns of the design.
 enum HapticPattern {
   /// A value changed in a set of discrete values.
-  tick(priority: 1, gap: Duration(milliseconds: 100)),
+  tick(priority: 1, gap: Duration(milliseconds: 100), ios: [IosHaptic.selection], android: [AndroidHaptic.segmentTick, AndroidHaptic.contextClick]),
 
   /// A binary control changed to on.
-  toggleOn(priority: 2, gap: Duration(milliseconds: 50)),
+  toggleOn(priority: 2, gap: Duration(milliseconds: 50), ios: [IosHaptic.impactLight], android: [AndroidHaptic.toggleOn, AndroidHaptic.contextClick]),
 
   /// A binary control changed to off.
-  toggleOff(priority: 2, gap: Duration(milliseconds: 50)),
+  toggleOff(priority: 2, gap: Duration(milliseconds: 50), ios: [IosHaptic.impactLight], android: [AndroidHaptic.toggleOff, AndroidHaptic.clockTick]),
 
   /// An item started to follow the finger.
-  lift(priority: 2, gap: Duration(milliseconds: 50)),
+  lift(priority: 2, gap: Duration(milliseconds: 50), ios: [IosHaptic.impactMedium], android: [AndroidHaptic.dragStart, AndroidHaptic.longPress]),
 
   /// A gesture crossed the point where a release does an action.
-  arm(priority: 2, gap: Duration(milliseconds: 50)),
+  arm(priority: 2, gap: Duration(milliseconds: 50), ios: [IosHaptic.impactRigid, IosHaptic.impactMedium], android: [AndroidHaptic.gestureThresholdActivate, AndroidHaptic.contextClick]),
 
   /// A gesture went back across that point. A release at this position does no action.
-  disarm(priority: 2, gap: Duration(milliseconds: 50)),
+  disarm(priority: 2, gap: Duration(milliseconds: 50), ios: [IosHaptic.impactSoft, IosHaptic.impactLight], android: [AndroidHaptic.gestureThresholdDeactivate, AndroidHaptic.clockTick]),
 
   /// A task completed as the user wanted.
-  success(priority: 3, gap: Duration(milliseconds: 1000)),
+  success(priority: 3, gap: Duration(milliseconds: 1000), ios: [IosHaptic.notificationSuccess], android: [AndroidHaptic.confirm, AndroidHaptic.virtualKey]),
 
   /// The user must see a condition, and nothing failed.
-  warning(priority: 3, gap: Duration(milliseconds: 1000)),
+  warning(priority: 3, gap: Duration(milliseconds: 1000), ios: [IosHaptic.notificationWarning], android: []),
 
   /// An action failed, or the system refused an input.
-  error(priority: 3, gap: Duration(milliseconds: 1000)),
+  error(priority: 3, gap: Duration(milliseconds: 1000), ios: [IosHaptic.notificationError], android: [AndroidHaptic.reject, AndroidHaptic.longPress]),
 
   /// A call or an alarm must get the attention of the user immediately. The pattern pulses on the accents of the ring cycle.
-  ring(priority: 4, gap: Duration(milliseconds: 6000));
+  ring(priority: 4, gap: Duration(milliseconds: 6000), ios: [IosHaptic.impactHeavy], android: []);
 
-  const HapticPattern({required this.priority, required this.gap});
+  const HapticPattern({required this.priority, required this.gap, required this.ios, required this.android});
 
   /// A pattern with a higher number is more important.
   final int priority;
 
   /// The same pattern does not play again in this time.
   final Duration gap;
+
+  /// The haptic of iOS, and then the one for a system or a toolkit that does not have the first one.
+  final List<IosHaptic> ios;
+
+  /// The haptic of Android, and then the one for a system or a toolkit that does not have the first one. It is empty for a
+  /// pattern that the app does not start.
+  final List<AndroidHaptic> android;
 }
 
 /// The times of the moment ring. The haptic, the sound, and the motion have the same cycle.
@@ -269,3 +345,249 @@ enum FeedbackSound {
   /// True if the sound plays only one time in each session of the app.
   final bool once;
 }
+
+/// The voice of all sounds: the harmonic partials of a note, and its envelope. A name with Ms is a time in ms.
+abstract final class SoundVoice {
+  /// The value a4 of the design.
+  static const double a4 = 440;
+
+  /// The value partialDamping of the design.
+  static const double partialDamping = 0.12;
+
+  /// The value unisonCents of the design.
+  static const double unisonCents = 5;
+
+  /// The value unisonVoices of the design.
+  static const double unisonVoices = 3;
+
+  /// The value tiltHz of the design.
+  static const double tiltHz = 1100;
+
+  /// The value bloom of the design.
+  static const double bloom = 1;
+
+  /// The value attackMs of the design.
+  static const double attackMs = 40;
+
+  /// The value releaseMs of the design.
+  static const double releaseMs = 60;
+
+  /// The value fadeOutMs of the design.
+  static const double fadeOutMs = 60;
+
+  /// The value lowCutHz of the design.
+  static const double lowCutHz = 55;
+
+  /// The ratio of each partial to the pitch, and its level.
+  static const List<(double ratio, double level)> partials = [(1, 1), (2, 0.85), (3, 0.72), (4, 0.62), (5, 0.55), (6, 0.5), (7, 0.45), (8, 0.41), (9, 0.37), (10, 0.34), (11, 0.31), (12, 0.28), (13, 0.25), (14, 0.22), (15, 0.2), (16, 0.18), (17, 0.16), (18, 0.14), (19, 0.12), (20, 0.1)];
+}
+
+/// The rooms of the reverb. A name with Ms is a time in ms, and a name with Db is a level in dB.
+enum SoundRoom {
+  /// The room small.
+  small(rt60Ms: 800, preDelayMs: 6, wetDb: -10, width: 0.8, hfRatio: 0.45),
+
+  /// The room hall.
+  hall(rt60Ms: 2000, preDelayMs: 16, wetDb: -5, width: 0.8, hfRatio: 0.35),
+
+  /// The room large.
+  large(rt60Ms: 3500, preDelayMs: 24, wetDb: -4, width: 0.8, hfRatio: 0.3);
+
+  const SoundRoom({required this.rt60Ms, required this.preDelayMs, required this.wetDb, required this.width, required this.hfRatio});
+
+  /// The value rt60Ms of the design.
+  final double rt60Ms;
+
+  /// The value preDelayMs of the design.
+  final double preDelayMs;
+
+  /// The value wetDb of the design.
+  final double wetDb;
+
+  /// The value width of the design.
+  final double width;
+
+  /// The value hfRatio of the design.
+  final double hfRatio;
+}
+
+/// One note of a sound.
+final class SoundNote {
+  /// A note that starts [t] ms after the start of the sound, and has a length of [d] ms.
+  const SoundNote(this.t, this.pitch, this.d, {this.pan = 0, this.gainDb = 0, this.decayMs, this.attackMs});
+
+  /// The time from the start of the sound, in ms.
+  final double t;
+
+  /// The name of the pitch, for example `C#4`.
+  final String pitch;
+
+  /// The length, in ms.
+  final double d;
+
+  /// The place, from -1 (left) to 1 (right).
+  final double pan;
+
+  /// The level relative to the sound, in dB.
+  final double gainDb;
+
+  /// The time of the decay, in ms, or null for the one of the sound.
+  final double? decayMs;
+
+  /// The time to the full level, in ms, or null for the one of the sound.
+  final double? attackMs;
+}
+
+/// The parameters of one sound.
+final class SoundSpec {
+  /// The parameters of a sound with [notes].
+  const SoundSpec({
+    required this.decayMs,
+    required this.gainDb,
+    required this.room,
+    this.attackMs,
+    this.releaseMs,
+    required this.notes,
+  });
+
+  /// The time of the decay of a note, in ms.
+  final double decayMs;
+
+  /// The level of the sound, in dB.
+  final double gainDb;
+
+  /// The room.
+  final SoundRoom room;
+
+  /// The time to the full level of a note, in ms, or null for the one of the voice.
+  final double? attackMs;
+
+  /// The time to silence at the end of a note, in ms, or null for the one of the voice.
+  final double? releaseMs;
+
+  /// The notes.
+  final List<SoundNote> notes;
+}
+
+/// The parameters of each sound.
+const Map<FeedbackSound, SoundSpec> soundSpecs = {
+  FeedbackSound.success: SoundSpec(decayMs: 260, gainDb: -21.69, room: SoundRoom.hall, notes: [
+    SoundNote(0, 'B2', 140, pan: 0, gainDb: -3),
+    SoundNote(0, 'B3', 140, pan: 0.35, gainDb: -6),
+    SoundNote(0, 'F#4', 140, pan: -0.35, gainDb: -6),
+    SoundNote(0, 'B4', 140, pan: 0.55, gainDb: -8),
+    SoundNote(150, 'E2', 250, pan: 0),
+    SoundNote(150, 'E3', 250, pan: -0.35, gainDb: -3),
+    SoundNote(150, 'B3', 250, pan: 0.35, gainDb: -5),
+    SoundNote(150, 'E4', 250, pan: -0.55, gainDb: -5),
+    SoundNote(150, 'G#4', 250, pan: 0.55, gainDb: -7),
+    SoundNote(150, 'B4', 250, pan: -0.7, gainDb: -8),
+    SoundNote(150, 'E5', 250, pan: 0.7, gainDb: -10),
+    SoundNote(150, 'F#5', 250, pan: 0.2, gainDb: -12),
+  ]),
+  FeedbackSound.warning: SoundSpec(decayMs: 220, gainDb: -21.92, room: SoundRoom.hall, notes: [
+    SoundNote(0, 'C#3', 180, pan: 0),
+    SoundNote(0, 'C#4', 180, pan: -0.4, gainDb: -3),
+    SoundNote(0, 'G#4', 180, pan: 0.4, gainDb: -3),
+    SoundNote(0, 'C#5', 180, pan: -0.6, gainDb: -5),
+    SoundNote(0, 'G#5', 180, pan: 0.6, gainDb: -8),
+    SoundNote(200, 'C#3', 200, pan: 0),
+    SoundNote(200, 'C#4', 200, pan: -0.4, gainDb: -3),
+    SoundNote(200, 'G#4', 200, pan: 0.4, gainDb: -3),
+    SoundNote(200, 'C#5', 200, pan: -0.6, gainDb: -5),
+    SoundNote(200, 'G#5', 200, pan: 0.6, gainDb: -8),
+  ]),
+  FeedbackSound.error: SoundSpec(decayMs: 260, gainDb: -21.06, room: SoundRoom.hall, notes: [
+    SoundNote(0, 'B2', 140, pan: 0, gainDb: -3),
+    SoundNote(0, 'B3', 140, pan: 0.35, gainDb: -6),
+    SoundNote(0, 'F#4', 140, pan: -0.35, gainDb: -6),
+    SoundNote(0, 'B4', 140, pan: 0.55, gainDb: -8),
+    SoundNote(150, 'G#2', 250, pan: 0),
+    SoundNote(150, 'G#3', 250, pan: -0.4, gainDb: -3),
+    SoundNote(150, 'G#4', 250, pan: 0.4, gainDb: -4),
+    SoundNote(150, 'G#5', 250, pan: 0, gainDb: -8),
+  ]),
+  FeedbackSound.notify: SoundSpec(decayMs: 420, gainDb: -22.62, room: SoundRoom.hall, attackMs: 80, notes: [
+    SoundNote(0, 'F#2', 600, pan: 0),
+    SoundNote(0, 'F#3', 600, pan: -0.35, gainDb: -3),
+    SoundNote(0, 'C#4', 600, pan: 0.35, gainDb: -5),
+    SoundNote(0, 'F#4', 600, pan: -0.55, gainDb: -5),
+    SoundNote(0, 'C#5', 600, pan: 0.55, gainDb: -7),
+    SoundNote(0, 'F#5', 600, pan: -0.7, gainDb: -9),
+    SoundNote(0, 'G#5', 600, pan: 0.7, gainDb: -11),
+    SoundNote(200, 'G#5', 400, pan: 0.4, gainDb: -10),
+  ]),
+  FeedbackSound.send: SoundSpec(decayMs: 200, gainDb: -19.47, room: SoundRoom.hall, attackMs: 25, notes: [
+    SoundNote(0, 'B2', 220, pan: 0),
+    SoundNote(0, 'B3', 220, pan: 0.35, gainDb: -3),
+    SoundNote(0, 'F#4', 220, pan: -0.35, gainDb: -3),
+    SoundNote(0, 'B4', 220, pan: 0.55, gainDb: -5),
+    SoundNote(60, 'F#5', 160, pan: 0.5, gainDb: -8),
+    SoundNote(60, 'B5', 160, pan: -0.5, gainDb: -10),
+  ]),
+  FeedbackSound.toggle: SoundSpec(decayMs: 45, gainDb: -23.94, room: SoundRoom.small, attackMs: 6, releaseMs: 20, notes: [
+    SoundNote(0, 'E2', 90, pan: 0),
+    SoundNote(0, 'E3', 90, pan: -0.35, gainDb: -3),
+    SoundNote(0, 'B3', 90, pan: 0.35, gainDb: -5),
+    SoundNote(0, 'E4', 90, pan: -0.55, gainDb: -5),
+  ]),
+  FeedbackSound.select: SoundSpec(decayMs: 38, gainDb: -22.83, room: SoundRoom.small, attackMs: 6, releaseMs: 20, notes: [
+    SoundNote(0, 'F#2', 70, pan: 0),
+    SoundNote(0, 'F#3', 70, pan: -0.35, gainDb: -3),
+    SoundNote(0, 'C#4', 70, pan: 0.35, gainDb: -5),
+    SoundNote(0, 'F#4', 70, pan: -0.55, gainDb: -5),
+  ]),
+  FeedbackSound.ring: SoundSpec(decayMs: 420, gainDb: -18.09, room: SoundRoom.large, attackMs: 30, notes: [
+    SoundNote(0, 'E2', 400, pan: 0),
+    SoundNote(0, 'E3', 400, pan: -0.35, gainDb: -3),
+    SoundNote(0, 'B3', 400, pan: 0.35, gainDb: -5),
+    SoundNote(0, 'E4', 400, pan: -0.55, gainDb: -8),
+    SoundNote(0, 'G#4', 400, pan: 0.55, gainDb: -12),
+    SoundNote(400, 'E2', 800, pan: 0),
+    SoundNote(400, 'E3', 800, pan: -0.35, gainDb: -3),
+    SoundNote(400, 'B3', 800, pan: 0.35, gainDb: -5),
+    SoundNote(400, 'E4', 800, pan: -0.55, gainDb: -8),
+    SoundNote(400, 'G#4', 800, pan: 0.55, gainDb: -12),
+    SoundNote(1200, 'B2', 1800, pan: 0, gainDb: -6, attackMs: 60),
+    SoundNote(1200, 'B3', 1800, pan: 0.35, gainDb: -9, attackMs: 60),
+    SoundNote(1200, 'F#4', 1800, pan: -0.45, gainDb: -12, attackMs: 60),
+    SoundNote(1200, 'B4', 1800, pan: 0.55, gainDb: -18, attackMs: 60),
+    SoundNote(3000, 'C#3', 400, pan: 0),
+    SoundNote(3000, 'C#4', 400, pan: -0.4, gainDb: -3),
+    SoundNote(3000, 'G#4', 400, pan: 0.4, gainDb: -6),
+    SoundNote(3000, 'C#5', 400, pan: -0.55, gainDb: -12),
+    SoundNote(3400, 'C#3', 400, pan: 0),
+    SoundNote(3400, 'C#4', 400, pan: -0.4, gainDb: -3),
+    SoundNote(3400, 'G#4', 400, pan: 0.4, gainDb: -6),
+    SoundNote(3400, 'C#5', 400, pan: -0.55, gainDb: -12),
+    SoundNote(3800, 'B2', 800, pan: 0, gainDb: -6, attackMs: 60),
+    SoundNote(3800, 'B3', 800, pan: 0.35, gainDb: -9, attackMs: 60),
+    SoundNote(3800, 'F#4', 800, pan: -0.45, gainDb: -12, attackMs: 60),
+    SoundNote(3800, 'B4', 800, pan: 0.55, gainDb: -18, attackMs: 60),
+    SoundNote(4600, 'E2', 1400, pan: 0, gainDb: -6, attackMs: 60),
+    SoundNote(4600, 'E3', 1400, pan: -0.35, gainDb: -9, attackMs: 60),
+    SoundNote(4600, 'B3', 1400, pan: 0.35, gainDb: -11, attackMs: 60),
+    SoundNote(4600, 'E4', 1400, pan: -0.55, gainDb: -14, attackMs: 60),
+    SoundNote(4600, 'G#4', 1400, pan: 0.55, gainDb: -18, attackMs: 60),
+    SoundNote(0, 'G#4', 400, pan: 0.1, decayMs: 600, attackMs: 30),
+    SoundNote(400, 'B4', 400, pan: 0.1, decayMs: 600, attackMs: 30),
+    SoundNote(800, 'E5', 400, pan: 0.1, gainDb: -6, decayMs: 600, attackMs: 50),
+    SoundNote(1200, 'C#5', 1000, pan: 0.1, gainDb: -5, decayMs: 600, attackMs: 60),
+    SoundNote(3000, 'C#5', 400, pan: 0.1, decayMs: 600, attackMs: 30),
+    SoundNote(3400, 'B4', 400, pan: 0.1, decayMs: 600, attackMs: 30),
+    SoundNote(3800, 'G#4', 400, pan: 0.1, gainDb: -6, decayMs: 600, attackMs: 50),
+    SoundNote(4200, 'F#4', 400, pan: 0.1, gainDb: -6, decayMs: 600, attackMs: 50),
+    SoundNote(4600, 'E4', 1000, pan: 0.1, gainDb: -5, decayMs: 600, attackMs: 60),
+  ]),
+  FeedbackSound.signature: SoundSpec(decayMs: 600, gainDb: -18.14, room: SoundRoom.hall, attackMs: 120, notes: [
+    SoundNote(0, 'E2', 900, pan: 0, gainDb: -2),
+    SoundNote(0, 'E3', 900, pan: -0.3, gainDb: -3),
+    SoundNote(120, 'B3', 780, pan: 0.4, gainDb: -3),
+    SoundNote(120, 'E4', 780, pan: -0.5, gainDb: -2),
+    SoundNote(240, 'G#4', 660, pan: 0.6, gainDb: -4),
+    SoundNote(240, 'B4', 660, pan: -0.7, gainDb: -5),
+    SoundNote(360, 'E5', 540, pan: 0.75, gainDb: -7),
+    SoundNote(360, 'F#5', 540, pan: -0.75, gainDb: -9),
+    SoundNote(480, 'G#5', 420, pan: 0.3, gainDb: -10),
+  ]),
+};
