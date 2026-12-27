@@ -23,6 +23,7 @@ import '../../common/common_tests.dart';
 void main() {
   Finder chip([String label = 'On sale']) =>
       find.byWidgetPredicate((widget) => widget is MonoChip && widget.label == label);
+  Finder control([String label = 'On sale']) => find.descendant(of: chip(label), matching: find.byType(Pressable));
   Finder box([String label = 'On sale']) => find.descendant(of: chip(label), matching: find.byType(FocusRing));
   BoxDecoration look(WidgetTester tester, [String label = 'On sale']) =>
       tester
@@ -46,12 +47,12 @@ void main() {
     testWidgets('chip/role chip/name: a screen reader gets a button with the label and the state', (tester) async {
       await tester.pumpMono(onSale(pressed: false));
       expect(
-        tester.getSemantics(chip()),
+        tester.getSemantics(control()),
         isSemantics(label: 'On sale', isButton: true, isSelected: false, hasToggledState: false, isEnabled: true),
       );
       final off = tester.semanticsOf(chip()).value;
       await tester.pumpMono(onSale(pressed: true));
-      expect(tester.getSemantics(chip()), isSemantics(label: 'On sale', isSelected: true));
+      expect(tester.getSemantics(control()), isSemantics(label: 'On sale', isSelected: true));
       expect(tester.semanticsOf(chip()).value, isNot(off));
       expect(find.text('On sale'), findsOne);
     });
@@ -185,7 +186,7 @@ void main() {
       expect(tester.widget<Opacity>(find.byType(Opacity).first).opacity, tester.monoAt(chip()).opacity.disabled);
       await tester.tab();
       expect(
-        tester.getSemantics(chip()),
+        tester.getSemantics(control()),
         isSemantics(label: 'On sale', hint: 'No item has this filter', isEnabled: false, isFocused: true),
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -236,12 +237,15 @@ void main() {
   group('a menu chip', () {
     testWidgets('chip/menu-role chip/menu-value: the state of the menu, and the value in the label', (tester) async {
       await tester.pumpMono(MonoChip.menu(label: 'Size', onPressed: () {}));
-      expect(tester.getSemantics(chip('Size')), isSemantics(label: 'Size', isButton: true, isExpanded: false));
+      expect(tester.getSemantics(control('Size')), isSemantics(label: 'Size', isButton: true, isExpanded: false));
       expect(icon(MonoIcons.chevron), findsOne);
       final closed = tester.semanticsOf(chip('Size')).value;
       expect(visible(look(tester, 'Size').color), isNull);
       await tester.pumpMono(MonoChip.menu(label: 'Size', value: 'Medium', expanded: true, onPressed: () {}));
-      expect(tester.getSemantics(chip('Size')), isSemantics(label: 'Size: Medium', isExpanded: true, isSelected: true));
+      expect(
+        tester.getSemantics(control('Size')),
+        isSemantics(label: 'Size: Medium', isExpanded: true, isSelected: true),
+      );
       expect(tester.semanticsOf(chip('Size')).value, isNot(closed), reason: 'iOS does not read the expanded state');
       expect(look(tester, 'Size').color, tester.monoAt(chip('Size')).color.accentSoft);
       expect(icon(MonoIcons.check), findsNothing);
@@ -529,6 +533,52 @@ void main() {
     remove: (item) => find.descendant(of: chip(item), matching: find.byType(NameTip)),
     key: LogicalKeyboardKey.backspace,
   );
+
+  testWidgets('chip/long-label: a chip keeps its own width in a place that stretches it', (tester) async {
+    final chips = [
+      const MonoChip(label: 'On sale'),
+      MonoChip.menu(label: 'Size', onPressed: () {}),
+      MonoChip.input(label: 'Blue', onRemove: () {}),
+    ];
+    for (final direction in TextDirection.values) {
+      final around = Around(direction: direction);
+      for (final chip in chips) {
+        await tester.pumpMono(Center(child: chip), around: around);
+        final look = find.descendant(of: find.byType(MonoChip), matching: find.byType(DecoratedBox)).first;
+        final own = tester.getSize(look);
+        for (final place in [
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [chip]),
+          Row(children: [Expanded(child: chip)]),
+          SizedBox(width: 300, height: 120, child: chip),
+        ]) {
+          await tester.pumpMono(SizedBox(width: 300, child: place), around: around);
+          expect(tester.getSize(look), own);
+          final box = tester.getRect(find.byType(MonoChip));
+          final rect = tester.getRect(look);
+          expect(box.width, 300);
+          expect(direction == TextDirection.ltr ? rect.left - box.left : box.right - rect.right, moreOrLessEquals(0));
+        }
+      }
+    }
+  });
+
+  testWidgets('chip/target: the free space next to a chip is not a target', (tester) async {
+    var changes = 0;
+    await tester.pumpMono(
+      SizedBox(
+        width: 300,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [MonoChip(label: 'On sale', onChanged: (_) => changes++)],
+        ),
+      ),
+    );
+    final box = tester.getRect(find.byType(MonoChip));
+    await tester.tapAt(box.centerRight - const Offset(20, 0));
+    expect(changes, 0);
+    await tester.tapAt(box.centerLeft + const Offset(20, 0));
+    expect(changes, 1);
+  });
 
   testWidgets('chip/trigger: a disabled chip gets the hover and the focus of a trigger', (tester) async {
     final node = FocusNode();
