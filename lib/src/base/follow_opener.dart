@@ -9,13 +9,15 @@ import '../theme/theme_defaults.dart';
 /// A route is not below the widget that opened it. Thus the route keeps this link, and [FollowOpener] gives the values to
 /// its content. A change of the theme while the surface is open goes to the surface.
 final class OpenerLink {
-  OpenerLink._(this._values, this._live, this._themes);
+  OpenerLink._(this._opener, this._navigator, this._values, this._live, this._themes);
 
   /// Reads the place of [opener]. [to] is the context of the navigator or the overlay that shows the surface.
   factory OpenerLink.of(BuildContext opener, {required BuildContext to}) {
     final scope = opener.getInheritedWidgetOfExactType<ThemeScope>();
     final values = ThemeValues.of(opener);
     return OpenerLink._(
+      opener,
+      Navigator.maybeOf(opener),
       ThemeValues(
         tokens: values.tokens,
         reducedMotion: values.reducedMotion,
@@ -25,6 +27,18 @@ final class OpenerLink {
       scope?.live,
       InheritedTheme.capture(from: opener, to: to),
     );
+  }
+
+  final BuildContext _opener;
+  final NavigatorState? _navigator;
+
+  /// The place that opened the surface around [context], or null when no surface is there. When the opener is gone, for example
+  /// a row that scrolled away, it is the navigator of its page.
+  static BuildContext? openerOf(BuildContext context) {
+    final link = context.findAncestorWidgetOfExactType<FollowOpener>()?.link;
+    if (link == null) return null;
+    if (link._opener.mounted) return link._opener;
+    return link._navigator?.mounted ?? false ? link._navigator!.context : null;
   }
 
   final ThemeValues _values;

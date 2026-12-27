@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
@@ -43,7 +44,7 @@ class MonoPageHead extends StatelessWidget {
     final mono = context.mono;
     final geometry = AppShellGeometry(mono);
     final isPhone = MonoWindow.of(context).layout == MonoLayout.phone;
-    final hasTitle = !isPhone || !(titleInBar ?? ShellScope.maybeOf(context)?.hasTitleInBar ?? false);
+    final hasTitle = !isPhone || !(titleInBar ?? PageBarScope.maybeOf(context)?.hasTitle ?? false);
     final text = this.text;
     // With only a title in the app bar, no line stays at the top of the content.
     if (!hasTitle && text == null && actions.isEmpty) return const SizedBox.shrink();
@@ -53,7 +54,19 @@ class MonoPageHead extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: geometry.pageHeadGap,
             children: [
-              if (hasTitle) MonoHeading(title, level: headingLevel, size: MonoTextSize.title1),
+              if (hasTitle)
+                Semantics(
+                  container: true,
+                  header: true,
+                  headingLevel: headingLevel,
+                  // Android reads the name of a new page. iOS reads the heading.
+                  namesRoute: switch (defaultTargetPlatform) {
+                    TargetPlatform.iOS || TargetPlatform.macOS => null,
+                    _ when headingLevel == 1 => true,
+                    _ => null,
+                  },
+                  child: MonoText(title, size: MonoTextSize.title1),
+                ),
               if (text != null) MonoText(text, color: MonoTextColor.secondary),
             ],
           )

@@ -9,7 +9,9 @@ import '../../app/shared_photo.dart';
 import '../../app/toast_layer.dart';
 import '../../base/destination.dart';
 import '../../base/destination_control.dart';
+import '../../base/follow_opener.dart';
 import '../../base/kept_focus.dart';
+import '../../base/scroll_relay.dart';
 import '../../base/shell_scope.dart';
 import '../../base/spoken.dart';
 import '../../base/tab_order.dart';
@@ -19,6 +21,7 @@ import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../app_bar/app_bar.dart';
+import '../bottom_sheet/sheet_focus.dart';
 import '../bottom_sheet/side_space.dart';
 import '../icon_button/icon_button.dart';
 import '../navigation_rail/navigation_rail.dart';
@@ -65,7 +68,8 @@ class MonoAppShell extends StatefulWidget {
   /// Makes a shell that keeps the content of each destination: its state, its scroll position, and its detail pages. The shell
   /// makes a [Navigator] for each destination.
   ///
-  /// The content of a different destination comes with a cross-fade of 150 ms.
+  /// With the tab bar, the content of a different destination comes with a cross-fade of 150 ms. Next to a rail or a sidebar, the
+  /// old content goes out, and then the new content comes in.
   const MonoAppShell({
     super.key,
     required this.label,
@@ -82,6 +86,7 @@ class MonoAppShell extends StatefulWidget {
     this.sidebarFooter,
     this.skipLabel,
     this.contentLabel,
+    this.observersBuilder,
     required IndexedWidgetBuilder this.builder,
   }) : phoneHeader = null,
        detail = false,
@@ -89,7 +94,8 @@ class MonoAppShell extends StatefulWidget {
 
   /// Makes a shell for a router that gives the content, for example a `Navigator` or the child of a shell route.
   ///
-  /// The router opens the detail pages, and it tells the shell with [detail]. Give [onReselected] to show the first level.
+  /// The router opens the detail pages, and it tells the shell with [detail]. Give each detail page a [MonoAppBar.detail] of its
+  /// own, for example in [MonoPageBody.appBar]: the bar then moves with its page. Give [onReselected] to show the first level.
   const MonoAppShell.router({
     super.key,
     required this.label,
@@ -109,6 +115,7 @@ class MonoAppShell extends StatefulWidget {
     this.contentLabel,
     required Widget this.child,
   }) : builder = null,
+       observersBuilder = null,
        phoneHeaderBuilder = null;
 
   /// The name of the navigation for a screen reader, for example Main.
@@ -141,12 +148,11 @@ class MonoAppShell extends StatefulWidget {
   /// Builds the app bar of a destination below 768 px. The default is [header]. Give the [MonoAppBar] itself, as for [header].
   final IndexedWidgetBuilder? phoneHeaderBuilder;
 
-  /// The app bar of the current screen below 768 px, with a router. The default is [header]. Give the [MonoAppBar] itself, as for
-  /// [header]. Back closes the page on top in the navigator of the
-  /// content. With no such navigator, give `onBack`.
+  /// The app bar of the first level below 768 px, with a router. The default is [header]. Give the [MonoAppBar] itself, as for
+  /// [header]. With [detail], it is the bar of the detail page, but it does not move with the page: give the page its own bar.
   final Widget? phoneHeader;
 
-  /// True for a detail screen of a router: below 768 px, no tab bar shows. Give a [phoneHeader] with Back.
+  /// True for a detail page of a router: below 768 px, the page has the full window, with no tab bar and no [header].
   final bool detail;
 
   /// True: the rail takes the place of the sidebar, also from 1024 px. Null: the shell keeps the state.
@@ -167,6 +173,10 @@ class MonoAppShell extends StatefulWidget {
   /// The name of the content for a screen reader. Give it only when two shells show at the same time.
   final String? contentLabel;
 
+  /// Makes the observers for the pages of a destination, for example for the statistics of the app. The shell calls it one time
+  /// for each destination, because an observer can have only one navigator. The observers of the [MonoApp] do not see these pages.
+  final List<NavigatorObserver> Function(MonoDestination destination)? observersBuilder;
+
   /// Builds the content of a destination, for the first time when the user goes to it. Use a [MonoPageBody] in it, or the full
   /// space.
   final IndexedWidgetBuilder? builder;
@@ -174,23 +184,48 @@ class MonoAppShell extends StatefulWidget {
   /// The content of the router.
   final Widget? child;
 
-  /// Opens a detail page, for example one order of a list.
+  /// Opens a detail page, for example one order of a list. The page belongs to the destination of [context].
   ///
-  /// Below 768 px, the page covers the full shell, also the tab bar. In a wider window, it opens in the destination of
-  /// [context], and the sidebar or the rail stays. Give the page a [MonoAppBar.detail] with Back.
+  /// Below 768 px, the page covers the full shell, also the tab bar. In a wider window, the sidebar or the rail stays. Give the
+  /// page a [MonoAppBar.detail] with Back, in [MonoPageBody.appBar]:
   ///
-  /// [context] is a context in the shell, or in a page that [openDetail] opened. The future gives the result of the page.
-  static Future<T?> openDetail<T extends Object?>(BuildContext context, WidgetBuilder builder) =>
-      _navigatorOf(context).push(MonoPageRoute<T>(builder: builder));
+  /// ```dart
+  /// MonoAppShell.openDetail<void>(
+  ///   context,
+  ///   (context) => MonoPageBody(
+  ///     appBar: const MonoAppBar.detail(title: 'Order 1047', backTo: 'Orders'),
+  ///     child: OrderView(),
+  ///   ),
+  ///   settings: const RouteSettings(name: 'order'),
+  /// );
+  /// ```
+  ///
+  /// [context] is a context in the shell, the one of the shell itself, or one in a surface that a page of the shell opened. While
+  /// a sheet or a dialog covers the page, the detail page opens above it, in the full window. To open it in the destination, close
+  /// the surface first.
+  ///
+  /// The future gives the result of the page. After the system stopped the app, the first level comes back with its state, and the
+  /// detail pages do not.
+  static Future<T?> openDetail<T extends Object?>(
+    BuildContext context,
+    WidgetBuilder builder, {
+    RouteSettings? settings,
+  }) => _navigatorOf(context).push(MonoPageRoute<T>(settings: settings, builder: builder));
 
   static NavigatorState _navigatorOf(BuildContext context) {
-    final nearest = Navigator.of(context);
-    final shell = context.findAncestorStateOfType<_MonoAppShellState>();
-    if (shell == null) return nearest;
-    final around = Navigator.of(shell.context);
-    if (shell._layout == MonoLayout.phone) return around;
-    // A control of a bar has no destination around it.
-    return nearest == around ? shell._current?.navigator ?? around : nearest;
+    final surface = ModalRoute.of(context);
+    if (surface is PopupRoute && surface.isActive) {
+      final isBeside = surface is FocusSurface && (surface as FocusSurface).pageBeside != null;
+      if (!isBeside) return Navigator.of(context);
+    }
+    for (BuildContext? place = context; place != null; place = OpenerLink.openerOf(place)) {
+      final shell = place is StatefulElement && place.state is _MonoAppShellState
+          ? place.state as _MonoAppShellState
+          : place.findAncestorStateOfType<_MonoAppShellState>();
+      if (shell != null) return shell._navigatorAt(place);
+    }
+    assert(false, 'No MonoAppShell is around the context of openDetail, or around the page that opened its surface.');
+    return Navigator.of(context);
   }
 
   @override
@@ -200,6 +235,7 @@ class MonoAppShell extends StatefulWidget {
 class _MonoAppShellState extends State<MonoAppShell> {
   final GlobalKey _content = GlobalKey();
   final GlobalKey _tabBar = GlobalKey();
+  final Map<ShellPart, GlobalKey> _parts = {for (final part in ShellPart.values) part: GlobalKey()};
   final Map<String, GlobalKey<DestinationPagesState>> _pages = {};
   final PageTabOrder _tabOrder = PageTabOrder();
   late final OrderedTraversalPolicy _partOrder = OrderedTraversalPolicy(
@@ -217,6 +253,14 @@ class _MonoAppShellState extends State<MonoAppShell> {
 
   /// The pages of the current destination, or null with a router.
   DestinationPagesState? get _current => _pages[_idAt(widget.currentIndex)]?.currentState;
+
+  /// The navigator for a detail page that opens from [place].
+  NavigatorState _navigatorAt(BuildContext place) {
+    final pages = place.findAncestorStateOfType<DestinationPagesState>();
+    if (_pages.values.any((key) => pages != null && key.currentState == pages)) return pages!.navigator!;
+    // A control of a bar has no destination around it.
+    return _current?.navigator ?? Navigator.of(place);
+  }
 
   String? _idAt(int index) => index < 0 ? null : _destinations.elementAtOrNull(index)?.id;
 
@@ -269,16 +313,17 @@ class _MonoAppShellState extends State<MonoAppShell> {
     widget.onReselected?.call(index);
   }
 
-  /// A window that becomes narrow can have a detail page in the content. The page then has the full window.
+  /// The bars of a phone go into the first level while a detail page is above it.
   void _onDetail() {
     if (_layout == MonoLayout.phone) setState(() {});
   }
 
   /// The toasts keep out of the tab bar, also when a label goes to a second line.
   void _measure() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final height = _tabBar.currentContext?.size?.height;
-    if (!mounted || height == null) return;
-    final free = height - MediaQuery.viewPaddingOf(context).bottom;
+    final bar = _tabBar.currentContext;
+    // Below a detail page, the bar has no layout.
+    if (!mounted || bar == null || !isPageShown(bar)) return;
+    final free = bar.size!.height - MediaQuery.viewPaddingOf(context).bottom;
     if (free != _tabBarHeight) setState(() => _tabBarHeight = free);
   });
 
@@ -293,12 +338,14 @@ class _MonoAppShellState extends State<MonoAppShell> {
     final isLtr = direction == TextDirection.ltr;
     _layout = MonoWindow.of(context).layout;
     final isPhone = _layout == MonoLayout.phone;
-    final hasOwnDetail = isPhone && (_current?.hasDetail ?? false);
+    // On a phone, a detail page covers the bars, and the bars move with the first level below it.
+    final fills = isPhone && widget.builder != null;
+    final isCovered = fills && (_current?.hasDetail ?? false);
     final phoneHeader = isPhone
         ? widget.phoneHeaderBuilder?.call(context, widget.currentIndex) ?? widget.phoneHeader
         : null;
-    final bar = hasOwnDetail ? null : phoneHeader ?? widget.header;
-    final hasTabBar = isPhone && !widget.detail && !hasOwnDetail;
+    final bar = phoneHeader ?? (isPhone && widget.detail ? null : widget.header);
+    final hasTabBar = isPhone && !widget.detail;
     // A tab bar that comes back can have a different height.
     if (!hasTabBar) _tabBarHeight = null;
     // The keyboard covers the tab bar. While it comes in, and with the low bar of a hardware keyboard, the tab bar still shows.
@@ -312,13 +359,41 @@ class _MonoAppShellState extends State<MonoAppShell> {
           removeRight: !isPhone && !isLtr,
           removeBottom: isAboveTabBar,
         );
+    final bars = [
+      if (hasTabBar)
+        _part(
+          ShellPart.tabBar,
+          ToastSpace(
+            bottom: isCovered ? 0 : _tabBarHeight ?? mono.size.tabBar,
+            child: NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) {
+                _measure();
+                return true;
+              },
+              child: SizeChangedLayoutNotifier(key: _tabBar, child: _tabs(context)),
+            ),
+          ),
+        ),
+      if (bar != null) _part(ShellPart.header, bar),
+    ];
+    Widget firstLevel(int index, Widget child) => _FirstLevel(
+      bars: isCovered && index == widget.currentIndex ? bars : const [],
+      isTyping: isTyping,
+      around: data,
+      child: MediaQuery(
+        data: inner,
+        child: PageBarScope(
+          hasPhoneBar: phoneHeader != null || widget.detail,
+          hasTitle: isPhone && bar is MonoAppBar && bar.hasMainHeading,
+          child: child,
+        ),
+      ),
+    );
     return MonoSideSheetSpace(
       child: ShellScope(
         layout: _layout,
         isCollapsed: _isCollapsed,
         onCollapsedChanged: _setCollapsed,
-        hasPhoneBar: phoneHeader != null,
-        hasTitleInBar: isPhone && bar is MonoAppBar && bar.hasMainHeading,
         child: DestinationNodes(
           nodeOf: _focus.nodeOf,
           child: ColoredBox(
@@ -329,16 +404,19 @@ class _MonoAppShellState extends State<MonoAppShell> {
                 delegate: ShellLayout(
                   direction: direction,
                   isTyping: isTyping,
+                  fills: fills,
                   skip: Offset((isLtr ? safe.left : safe.right) + geometry.skipOffset, safe.top + geometry.skipOffset),
                 ),
                 children: [
                   _part(
                     ShellPart.content,
-                    MediaQuery(
-                      data: inner,
-                      child: ClipRect(
-                        key: _content,
-                        child: FocusHome(focusNode: _focus.content, child: _screen(context)),
+                    BarSpace.from(
+                      child: MediaQuery(
+                        data: fills ? data : inner,
+                        child: ClipRect(
+                          key: _content,
+                          child: FocusHome(focusNode: _focus.content, child: _screen(context, firstLevel)),
+                        ),
                       ),
                     ),
                   ),
@@ -350,21 +428,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
                         child: ScrollRelay(content: _content, child: _side(context)),
                       ),
                     ),
-                  if (hasTabBar)
-                    _part(
-                      ShellPart.tabBar,
-                      ToastSpace(
-                        bottom: _tabBarHeight ?? mono.size.tabBar,
-                        child: NotificationListener<SizeChangedLayoutNotification>(
-                          onNotification: (_) {
-                            _measure();
-                            return true;
-                          },
-                          child: SizeChangedLayoutNotifier(key: _tabBar, child: _tabs(context)),
-                        ),
-                      ),
-                    ),
-                  if (bar != null) _part(ShellPart.header, bar),
+                  if (!isCovered) ...bars,
                   _part(ShellPart.skip, SkipLink(label: widget.skipLabel, onPressed: _focus.focusContent)),
                 ],
               ),
@@ -379,6 +443,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
   Widget _part(ShellPart part, Widget child) => LayoutId(
     id: part,
     child: Focus(
+      key: _parts[part],
       focusNode: _focus.areas[part],
       canRequestFocus: false,
       skipTraversal: true,
@@ -421,7 +486,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
     );
   }
 
-  Widget _screen(BuildContext context) {
+  Widget _screen(BuildContext context, Widget Function(int index, Widget child) firstLevel) {
     final builder = widget.builder;
     return Semantics(
       role: SemanticsRole.main,
@@ -431,7 +496,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
       child: builder == null
           ? NavigatorPopHandler(
               onPopWithResult: (_) => _navigatorOfRouter()?.maybePop(),
-              child: SharedPhotoScope(child: widget.child!),
+              child: SharedPhotoScope(child: firstLevel(widget.currentIndex, widget.child!)),
             )
           : DestinationStack(
               index: widget.currentIndex,
@@ -439,12 +504,45 @@ class _MonoAppShellState extends State<MonoAppShell> {
               builder: (context, index) => DestinationPages(
                 key: _pages[_idAt(index)!] ??= GlobalKey(),
                 isCurrent: index == widget.currentIndex,
+                restorationScopeId: 'app-shell/${_idAt(index)}',
+                observers: () => widget.observersBuilder?.call(_destinations[index]) ?? const [],
                 onDetail: _onDetail,
-                builder: (context) => builder(context, index),
+                builder: (context) => firstLevel(index, Builder(builder: (context) => builder(context, index))),
               ),
             ),
     );
   }
+}
+
+/// The first level of a destination: its content, and the bars of a phone while a detail page is above it.
+class _FirstLevel extends StatelessWidget {
+  const _FirstLevel({required this.bars, required this.isTyping, required this.around, required this.child});
+
+  final List<Widget> bars;
+  final bool isTyping;
+
+  /// The window around the bars.
+  final MediaQueryData around;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: around,
+    child: CustomMultiChildLayout(
+      delegate: ShellLayout(
+        direction: Directionality.of(context),
+        isTyping: isTyping,
+        space: bars.isEmpty ? BarSpace.of(context) : EdgeInsets.zero,
+      ),
+      children: [
+        LayoutId(
+          id: ShellPart.content,
+          child: ClipRect(child: child),
+        ),
+        ...bars,
+      ],
+    ),
+  );
 }
 
 /// The button that changes the sidebar of a [MonoAppShell] to the rail, and back. Put it at the start of the app bar.

@@ -10,8 +10,6 @@ class ShellScope extends InheritedWidget {
     required this.layout,
     required this.isCollapsed,
     required this.onCollapsedChanged,
-    required this.hasPhoneBar,
-    required this.hasTitleInBar,
     required super.child,
   });
 
@@ -24,21 +22,30 @@ class ShellScope extends InheritedWidget {
   /// Changes [isCollapsed].
   final ValueChanged<bool> onCollapsedChanged;
 
-  /// True when the app bar of a phone is above the content.
-  final bool hasPhoneBar;
-
-  /// True when the app bar of a phone has the main heading of the screen.
-  final bool hasTitleInBar;
-
   /// The nearest shell, or null.
   static ShellScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellScope>();
 
   @override
-  bool updateShouldNotify(ShellScope oldWidget) =>
-      layout != oldWidget.layout ||
-      isCollapsed != oldWidget.isCollapsed ||
-      hasPhoneBar != oldWidget.hasPhoneBar ||
-      hasTitleInBar != oldWidget.hasTitleInBar;
+  bool updateShouldNotify(ShellScope oldWidget) => layout != oldWidget.layout || isCollapsed != oldWidget.isCollapsed;
+}
+
+/// Tells a page about the app bar above it.
+class PageBarScope extends InheritedWidget {
+  /// Tells it to the page in [child].
+  const PageBarScope({super.key, required this.hasPhoneBar, required this.hasTitle, required super.child});
+
+  /// True when the app bar of a phone is above the page.
+  final bool hasPhoneBar;
+
+  /// True when this bar has the main heading of the screen.
+  final bool hasTitle;
+
+  /// The nearest scope, or null.
+  static PageBarScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PageBarScope>();
+
+  @override
+  bool updateShouldNotify(PageBarScope oldWidget) =>
+      hasPhoneBar != oldWidget.hasPhoneBar || hasTitle != oldWidget.hasTitle;
 }
 
 /// A part at the start of an app bar that shows only in some windows. Without it, the bar also shows no line after it.

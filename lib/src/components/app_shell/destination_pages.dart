@@ -8,12 +8,25 @@ import '../../app/status_bar_tap.dart';
 /// The pages of one destination of an app shell: its first level, and the detail pages that open next to the navigation.
 class DestinationPages extends StatefulWidget {
   /// Makes the pages above the first level [builder].
-  const DestinationPages({super.key, required this.isCurrent, required this.onDetail, required this.builder});
+  const DestinationPages({
+    super.key,
+    required this.isCurrent,
+    required this.restorationScopeId,
+    required this.observers,
+    required this.onDetail,
+    required this.builder,
+  });
 
   /// True for the destination that shows.
   final bool isCurrent;
 
-  /// Called when the first detail page opens, and when the last one closes.
+  /// The id for the state of the pages, after the system stopped the app.
+  final String restorationScopeId;
+
+  /// Makes the observers of the app. Called one time.
+  final List<NavigatorObserver> Function() observers;
+
+  /// Called when the first detail page opens, and when the last one is gone.
   final VoidCallback onDetail;
 
   /// Builds the first level.
@@ -28,11 +41,12 @@ class DestinationPagesState extends State<DestinationPages> {
   final GlobalKey<NavigatorState> _navigator = GlobalKey();
   final GlobalKey _first = GlobalKey();
   late final _DetailPages _details = _DetailPages(_onDetail);
+  late final List<NavigatorObserver> _observers = [_details, ...widget.observers()];
 
   /// The navigator of the destination.
   NavigatorState? get navigator => _navigator.currentState;
 
-  /// True while a detail page is open.
+  /// True while a detail page shows, also while the last one goes away.
   bool get hasDetail => _details.isNotEmpty;
 
   /// Closes the detail pages. When no page is open, the first level goes to its top.
@@ -84,9 +98,19 @@ class DestinationPagesState extends State<DestinationPages> {
       onPopWithResult: (_) => navigator?.maybePop(),
       child: Navigator(
         key: _navigator,
-        observers: [_details],
-        onGenerateRoute: (_) => _FirstLevel(
-          builder: (context) => KeyedSubtree(key: _first, child: widget.builder(context)),
+        restorationScopeId: widget.restorationScopeId,
+        observers: _observers,
+        onGenerateRoute: (settings) => _FirstLevel(
+          settings: settings,
+          builder: (context) => KeyedSubtree(
+            key: _first,
+            // On a computer too, a list with no controller goes to its top.
+            child: PrimaryScrollController(
+              controller: PrimaryScrollController.of(context),
+              automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+              child: Builder(builder: widget.builder),
+            ),
+          ),
         ),
       ),
     ),
@@ -95,7 +119,7 @@ class DestinationPagesState extends State<DestinationPages> {
 
 /// The first level of a destination. It does not take the focus from the navigation when the user goes to the destination.
 class _FirstLevel extends MonoPageRoute<void> {
-  _FirstLevel({required super.builder});
+  _FirstLevel({required super.builder, super.settings});
 
   bool _wasBelow = false;
 
@@ -110,7 +134,7 @@ class _FirstLevel extends MonoPageRoute<void> {
   }
 }
 
-/// Knows if a detail page is open. A sheet or a menu is not a page.
+/// Knows if a detail page shows. A sheet or a menu is not a page.
 class _DetailPages extends NavigatorObserver {
   _DetailPages(this.onChanged);
 
@@ -119,25 +143,26 @@ class _DetailPages extends NavigatorObserver {
 
   bool get isNotEmpty => _pages.isNotEmpty;
 
-  void _update({Route<Object?>? added, Route<Object?>? removed}) {
+  void _add(Route<Object?>? route) {
+    if (route is! PageRoute<Object?>) return;
+    _change(() => _pages.add(route));
+    // A page that closes still shows until the end of its motion.
+    route.completed.whenComplete(() => _change(() => _pages.remove(route)));
+  }
+
+  void _change(VoidCallback change) {
     final before = isNotEmpty;
-    _pages.remove(removed);
-    if (added is PageRoute<Object?>) _pages.add(added);
+    change();
     if (before != isNotEmpty) onChanged();
   }
 
   @override
   void didPush(Route<Object?> route, Route<Object?>? previousRoute) {
-    if (previousRoute != null) _update(added: route);
+    if (previousRoute != null) _add(route);
   }
 
   @override
-  void didPop(Route<Object?> route, Route<Object?>? previousRoute) => _update(removed: route);
-
-  @override
-  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) => _update(removed: route);
-
-  @override
-  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) =>
-      _update(added: _pages.contains(oldRoute) ? newRoute : null, removed: oldRoute);
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
+    if (_pages.contains(oldRoute)) _add(newRoute);
+  }
 }

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import 'shell_focus.dart';
@@ -8,7 +7,13 @@ import 'shell_focus.dart';
 /// Puts the bars of an app shell at the edges of the window, and the content between them.
 class ShellLayout extends MultiChildLayoutDelegate {
   /// Makes the layout.
-  ShellLayout({required this.direction, required this.isTyping, required this.skip});
+  ShellLayout({
+    required this.direction,
+    required this.isTyping,
+    this.fills = false,
+    this.space = EdgeInsets.zero,
+    this.skip = Offset.zero,
+  });
 
   /// The direction of the layout.
   final TextDirection direction;
@@ -17,6 +22,12 @@ class ShellLayout extends MultiChildLayoutDelegate {
   /// window. Thus each part of the content knows how much of it the keyboard covers.
   final bool isTyping;
 
+  /// True: the content has the full window, also behind the bars, and it gets the height of the bars as a [BarSpace].
+  final bool fills;
+
+  /// The space for the bars that are not in this layout.
+  final EdgeInsets space;
+
   /// The place of the link that goes to the content, from the start edge.
   final Offset skip;
 
@@ -24,14 +35,15 @@ class ShellLayout extends MultiChildLayoutDelegate {
   void performLayout(Size size) {
     final isLtr = direction == TextDirection.ltr;
     final across = BoxConstraints(minWidth: size.width, maxWidth: size.width, maxHeight: size.height);
-    var top = 0.0, bottom = 0.0, side = 0.0;
+    var top = space.top, bottom = space.bottom, side = 0.0;
     if (hasChild(ShellPart.header)) {
       top = layoutChild(ShellPart.header, across).height;
       positionChild(ShellPart.header, Offset.zero);
     }
     if (hasChild(ShellPart.tabBar)) {
-      bottom = layoutChild(ShellPart.tabBar, across).height;
-      positionChild(ShellPart.tabBar, Offset(0, size.height - bottom));
+      final height = layoutChild(ShellPart.tabBar, across).height;
+      positionChild(ShellPart.tabBar, Offset(0, size.height - height));
+      if (!isTyping) bottom = height;
     }
     if (hasChild(ShellPart.navigation)) {
       final height = math.max(0.0, size.height - top);
@@ -43,11 +55,12 @@ class ShellLayout extends MultiChildLayoutDelegate {
     }
     layoutChild(
       ShellPart.content,
-      BoxConstraints.tight(
-        Size(math.max(0, size.width - side), math.max(0, size.height - top - (isTyping ? 0 : bottom))),
-      ),
+      fills
+          ? _BarConstraints(size, EdgeInsets.only(top: top, bottom: bottom))
+          : BoxConstraints.tight(Size(math.max(0, size.width - side), math.max(0, size.height - top - bottom))),
     );
-    positionChild(ShellPart.content, Offset(isLtr ? side : 0, top));
+    positionChild(ShellPart.content, fills ? Offset.zero : Offset(isLtr ? side : 0, top));
+    if (!hasChild(ShellPart.skip)) return;
     final link = layoutChild(
       ShellPart.skip,
       BoxConstraints.loose(Size(math.max(0, size.width - 2 * skip.dx), size.height)),
@@ -57,45 +70,43 @@ class ShellLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(ShellLayout oldDelegate) =>
-      direction != oldDelegate.direction || isTyping != oldDelegate.isTyping || skip != oldDelegate.skip;
+      direction != oldDelegate.direction ||
+      isTyping != oldDelegate.isTyping ||
+      fills != oldDelegate.fills ||
+      space != oldDelegate.space ||
+      skip != oldDelegate.skip;
 }
 
-/// A wheel or a trackpad on a bar with nothing to scroll moves the content next to it, as on a web page.
-class ScrollRelay extends StatefulWidget {
-  /// Relays from the bar in [child] to [content].
-  const ScrollRelay({super.key, required this.content, required this.child});
+/// Brings the height of the bars from the layout to the content.
+class _BarConstraints extends BoxConstraints {
+  _BarConstraints(super.size, this.space) : super.tight();
 
-  /// The content that scrolls.
-  final GlobalKey content;
-
-  /// The bar.
-  final Widget child;
+  final EdgeInsets space;
 
   @override
-  State<ScrollRelay> createState() => _ScrollRelayState();
+  bool operator ==(Object other) => super == other && other is _BarConstraints && other.space == space;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, space);
 }
 
-class _ScrollRelayState extends State<ScrollRelay> {
-  bool _scrolls = false;
+/// The space that the bars of a phone take from the content behind them.
+class BarSpace extends InheritedWidget {
+  const BarSpace._({required this.space, required super.child});
 
-  void _relay(PointerEvent event) {
-    final box = widget.content.currentContext?.findRenderObject();
-    if (_scrolls || box is! RenderBox || !box.hasSize) return;
-    // The content gets the event at its center. No event of this type is a press.
-    final result = HitTestResult();
-    WidgetsBinding.instance.hitTestInView(result, box.localToGlobal(box.size.center(Offset.zero)), event.viewId);
-    for (final entry in result.path) {
-      entry.target.handleEvent(event.transformed(entry.transform), entry);
-      if (entry.target == box) break;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
-    onNotification: (notification) {
-      _scrolls = notification.metrics.maxScrollExtent > notification.metrics.minScrollExtent;
-      return false;
-    },
-    child: Listener(onPointerSignal: _relay, onPointerPanZoomStart: _relay, child: widget.child),
+  /// Reads the space from a [ShellLayout] directly around it, and gives it to [child].
+  static Widget from({required Widget child}) => LayoutBuilder(
+    builder: (context, constraints) =>
+        BarSpace._(space: constraints is _BarConstraints ? constraints.space : EdgeInsets.zero, child: child),
   );
+
+  /// The height of the bars at the top and at the bottom.
+  final EdgeInsets space;
+
+  /// The space of the nearest shell.
+  static EdgeInsets of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BarSpace>()?.space ?? EdgeInsets.zero;
+
+  @override
+  bool updateShouldNotify(BarSpace oldWidget) => space != oldWidget.space;
 }

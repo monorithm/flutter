@@ -129,8 +129,8 @@ class ShellFocus {
     if (part != null) {
       if (last != null && !_shows(last.node) && part != last.part && _before[focused!] == true) {
         // The control went away, and Flutter gave the focus to the one that had it before that. This is correct only for a
-        // control of the content, in the same layout.
-        if (part == ShellPart.skip || last.layout != layout()) {
+        // control of the content that replaces a control of a bar, in the same layout.
+        if (part == ShellPart.skip || last.part == ShellPart.content || last.layout != layout()) {
           focused.unfocus();
           return _settleSoon();
         }
