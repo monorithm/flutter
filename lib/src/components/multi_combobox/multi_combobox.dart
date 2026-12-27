@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
@@ -484,8 +485,12 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
 
   void _onFocus(bool focused) {
     if (!focused && !_usesScreen) {
-      _surface.close();
-      _setText('');
+      // The focus system calls its listeners now, and a close changes a focus node.
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        _surface.close();
+        _setText('');
+      });
     }
     widget.onFocusChange?.call(focused);
   }
