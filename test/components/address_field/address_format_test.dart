@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/components/address_field/address_format.dart' show addressLines;
+import 'package:monorithm_ui/src/components/address_field/row_widths.dart';
 import 'package:monorithm_ui/src/l10n/text_script.dart';
 
 import '../../common/mono_tester.dart';
