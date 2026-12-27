@@ -106,7 +106,6 @@ Future<T?> showMonoSheet<T>({
       settings: settings,
       viewBuilder: (context, route) {
         final isSide = route.isSide;
-        void close() => Navigator.maybePop(context);
         return SheetSemantics(
           route: route,
           label: title,
@@ -116,7 +115,7 @@ Future<T?> showMonoSheet<T>({
             isSide: isSide,
             openerPlace: route.openerPlace,
             resizeLabel: resizeLabel,
-            onHandleDown: close,
+            onHandleDown: route.back,
             scrolls: scrolls,
             titleNode: route.titleNode,
             header: SheetHeader(
@@ -124,7 +123,7 @@ Future<T?> showMonoSheet<T>({
               count: count,
               titleNode: route.titleNode,
               closeLabel: closeLabel,
-              onClose: close,
+              onClose: route.back,
               below: headerBuilder == null ? null : Builder(builder: headerBuilder),
             ),
             content: Builder(builder: builder),

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/text_entry.dart';
@@ -9,7 +12,7 @@ import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/feedback/moments.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
-import '../../common/mono_tester.dart';
+import '../../common/common_tests.dart';
 
 /// The snap points on a phone of 390 x 844 px with no safe area.
 const double half = 422, full = 828;
@@ -45,8 +48,37 @@ List<String> namesOf(List<MonoMomentEvent> moments) => [
     if (event.source == 'bottom-sheet') [event.moment.name, ?event.variant].join(' '),
 ];
 
+/// A button. [act] gets a context that has only this button.
+Widget button(String name, [FutureOr<void> Function(BuildContext context)? act, Key? key]) => Builder(
+  key: key,
+  builder: (context) => MonoButton(onPressed: () => act?.call(context), child: Text(name)),
+);
+
+/// The text of the button that has the focus, or "field", or the name of a different node.
+String focus() {
+  final node = FocusManager.instance.primaryFocus;
+  final place = node?.context;
+  if (place == null || !place.mounted || node is FocusScopeNode) return 'lost: $node';
+  String? name;
+  place.visitAncestorElements((element) {
+    if (element.widget case MonoButton(child: Text(:final data?))) name = data;
+    if (element.widget is EditableText) name = 'field';
+    return name == null;
+  });
+  return name ?? node!.debugLabel ?? '$node';
+}
+
 /// The functions of a test of a sheet.
 extension SheetTester on WidgetTester {
+  /// Presses the button [name] with a finger, or gives it the focus and presses Enter.
+  Future<void> pressButton(String name, {required bool byKey}) async {
+    final finder = find.widgetWithText(MonoButton, name);
+    if (!byKey) return tap(finder);
+    focusIn(this, finder);
+    await pump();
+    await sendKeyEvent(LogicalKeyboardKey.enter);
+  }
+
   /// Shows [opener], opens its sheet, and waits for the end of the entrance. The result is the list of the later moments.
   Future<List<MonoMomentEvent>> openSheet(Widget opener, {Around around = const Around()}) async {
     final moments = await pumpMono(opener, around: around);

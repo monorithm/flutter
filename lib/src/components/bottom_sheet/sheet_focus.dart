@@ -16,7 +16,7 @@ abstract interface class FocusSurface {
 
 /// The place of the focus before a surface opens. After the close, the focus goes back to it.
 final class FocusOrigin {
-  FocusOrigin._(this._nodes, this._home);
+  FocusOrigin._(this._nodes, this._page, this._home);
 
   /// Reads the focus now. [opener] is the place that opens the surface.
   ///
@@ -26,13 +26,14 @@ final class FocusOrigin {
     var focused = _control(FocusManager.instance.primaryFocus);
     final closing = focused == null ? null : _closingAround(focused.context!);
     if (closing case FocusSurface(:final focusOrigin)) return focusOrigin;
-    if (closing != null) focused = _lastIn(FocusScope.of(opener, createDependency: false));
+    final page = FocusScope.of(opener, createDependency: false);
+    if (closing != null) focused = _lastIn(page);
     focused = _controlOf(opener, focused);
     final home = FocusHome.maybeOf(opener);
-    if (focused == null) return FocusOrigin._(const [], home);
+    if (focused == null) return FocusOrigin._(const [], page, home);
     final order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
     final index = order.indexOf(focused);
-    return FocusOrigin._([focused, ...order.skip(index + 1), ...order.take(index).toList().reversed], home);
+    return FocusOrigin._([focused, ...order.skip(index + 1), ...order.take(index).toList().reversed], page, home);
   }
 
   /// The control that opens the surface. A press with a finger gives it no focus: then it is the only control in [opener], or
@@ -72,6 +73,9 @@ final class FocusOrigin {
 
   /// The control that had the focus, then the next ones, then the previous ones.
   final List<FocusNode> _nodes;
+
+  /// The page or the surface of the place that opened the surface.
+  final FocusScopeNode _page;
   final FocusNode? _home;
 
   /// The control that has the focus again.
@@ -87,7 +91,9 @@ final class FocusOrigin {
   /// control goes away later, for example after the answer of a server, the next one gets the focus.
   void restore() {
     if (_nodes.isEmpty) return;
-    final node = [..._nodes, ?_home].where(_isThere).firstOrNull;
+    // The list of a field next to it is not a route, and it can close after the open of the surface. Its field then is the last
+    // control of the page.
+    final node = [..._nodes, ?_lastIn(_page), ?_home].where(_isThere).firstOrNull;
     if (node == null) return;
     if (!node.hasFocus) LastInput.isKey && node != _home ? showFocused(node) : node.requestFocus();
     if (_given == null) FocusManager.instance.addListener(_focusMoved);

@@ -8,6 +8,7 @@ import '../../app/open_surfaces.dart';
 import '../../app/toast_layer.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/announcer.dart';
+import '../../base/dismiss.dart';
 import '../../base/follow_opener.dart';
 import '../../base/motion.dart';
 import '../../feedback/feedback.g.dart';
@@ -276,8 +277,9 @@ bool _always() => true;
 
 /// The route of a modal sheet, and of a side sheet.
 ///
-/// The engine moves the sheet, and the scrim follows it. The animation of the route only gives the time of the exit.
-class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
+/// The engine moves the sheet, and the scrim follows it. The animation of the route only gives the time of the exit. A menu or
+/// a list that is open in the sheet gets Back, Escape, and a press before the sheet.
+class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwner, FocusSurface {
   /// Makes the route for [navigator].
   SheetRoute({
     required this.opener,
@@ -295,8 +297,7 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
        _mono = opener.mono,
        _reducedMotion = reducedMotionOf(opener),
        barrierLabel = MonoLocalizations.of(opener).commonClose,
-       _space = SideSpace.of(opener),
-       _page = FocusScope.of(opener, createDependency: false) {
+       _space = SideSpace.of(opener) {
     openerPlace = _origin.place ?? _placeOf(opener.findRenderObject());
   }
 
@@ -336,15 +337,14 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
   final OpenerLink _link;
   final FocusOrigin _origin;
   final SideSpace _space;
-  final FocusScopeNode _page;
   final ValueNotifier<int> _changes = ValueNotifier(0);
   final GlobalKey _viewKey = GlobalKey();
   late final Listenable _scrimChanges = Listenable.merge([engine, _changes]);
   late final _BackGesture _backGesture = _BackGesture(this);
   late final SideKeys _keys = SideKeys(
-    page: _page,
+    page: () => _scopeOf(_page),
     sheet: () => _sheetScope,
-    isActive: () => isActive && isCurrent,
+    isActive: () => isActive && isTop,
     onEscape: () {
       if (isDismissible()) navigator?.maybePop();
     },
@@ -354,6 +354,9 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
   bool _isSide = false;
   bool _isCovered = false;
   bool _isGone = false;
+
+  /// False when a menu or a list was open in the sheet at the start of the press. This press closes only the menu.
+  bool _takesPress = true;
   Route<Object?>? _previous;
 
   /// The place of the sheet.
@@ -371,7 +374,7 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
   // The owner of the engine.
 
   @override
-  bool get closable => isDismissible();
+  bool get closable => isDismissible() && _takesPress;
 
   @override
   bool get reducedMotion => _reducedMotion;
@@ -402,6 +405,18 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
 
   @override
   void closed() => close();
+
+  /// The close button: the same as Back. A press on it can also close a popover of the page next to a side sheet. The guard of
+  /// this popover is above the sheet until the end of the press.
+  void back() {
+    if (!isActive) return;
+    if (isCurrent) return unawaited(navigator?.maybePop());
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (isActive && isCurrent) unawaited(navigator?.maybePop());
+      })
+      ..ensureVisualUpdate();
+  }
 
   /// Closes the sheet with no question to the app. The own steps of the content go away with it.
   void close() {
@@ -472,8 +487,8 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
 
   /// Gives the focus to the control of the app, else to a control in the sheet with `autofocus`, else to the title.
   void _takeFocus() {
-    // The app can open a different page at the same time.
-    if (!isActive || !isCurrent) return;
+    // The app can open a different page or a menu at the same time.
+    if (!isActive || !isTop) return;
     if (initialFocusNode case final first?) return first.requestFocus();
     FocusManager.instance.applyFocusChangesIfNeeded();
     final title = titleNode.context;
@@ -511,9 +526,19 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
       ? KeyEventResult.handled
       : KeyEventResult.ignored;
 
-  FocusScopeNode? get _sheetScope {
-    final context = _viewKey.currentContext;
+  FocusScopeNode? get _sheetScope => _scopeOf(this);
+
+  static FocusScopeNode? _scopeOf(ModalRoute<Object?>? route) {
+    final context = route?.subtreeContext;
     return context == null ? null : FocusScope.of(context, createDependency: false);
+  }
+
+  /// The page next to the side sheet. A side sheet that opened this one is below it, or the guard of a popover in the page.
+  ModalRoute<Object?>? get _page {
+    final previous = _previous;
+    final below = previous == null ? null : BackGuard.routeBelow(previous) ?? previous;
+    if (below is SheetRoute && below.isSide) return below._page;
+    return below is ModalRoute<Object?> ? below : null;
   }
 
   bool get _hasFocus => _sheetScope?.hasFocus ?? true;
@@ -583,18 +608,24 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
                 FocusScope.of(context, createDependency: false).traversalEdgeBehavior = traversalEdgeBehavior;
                 if (isActive) outsideBuild(_keepSpace);
               }
-              return Focus(
-                key: _viewKey,
-                canRequestFocus: false,
-                skipTraversal: true,
-                includeSemantics: false,
-                onKeyEvent: _onKey,
-                child: ToastSpace(end: isSide ? _mono.size.sheetSideWidth : 0, child: viewBuilder(context, this)),
+              return Listener(
+                onPointerDown: _onPress,
+                child: Focus(
+                  key: _viewKey,
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  onKeyEvent: _onKey,
+                  child: ToastSpace(end: isSide ? _mono.size.sheetSideWidth : 0, child: viewBuilder(context, this)),
+                ),
               );
             },
           ),
         ),
       );
+
+  // The menu closes after this, thus it is open here.
+  void _onPress(PointerDownEvent event) => _takesPress = isTop;
 
   @override
   Widget buildModalBarrier() => FollowOpener(
@@ -604,15 +635,20 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
         // The page behind a side sheet continues to operate.
         if (canBeSide && hasSideSheet(context)) return const SizedBox.shrink();
         final scrim = context.mono.color.scrim;
-        return ListenableBuilder(
-          listenable: _scrimChanges,
-          builder: (context, _) => ModalBarrier(
-            color: scrim.withValues(alpha: scrim.a * engine.scrim),
-            onDismiss: () {
-              if (isDismissible()) navigator?.maybePop();
-            },
-            semanticsLabel: barrierLabel,
-            barrierSemanticsDismissible: isDismissible(),
+        return Listener(
+          onPointerDown: _onPress,
+          child: ListenableBuilder(
+            listenable: _scrimChanges,
+            builder: (context, _) => ModalBarrier(
+              color: scrim.withValues(alpha: scrim.a * engine.scrim),
+              // During the entrance, the press can be the second one on the control that opened the sheet.
+              onDismiss: () {
+                if (closable && animation!.isCompleted) navigator?.maybePop();
+                _takesPress = true;
+              },
+              semanticsLabel: barrierLabel,
+              barrierSemanticsDismissible: isDismissible(),
+            ),
           ),
         );
       },
