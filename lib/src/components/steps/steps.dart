@@ -135,6 +135,8 @@ class _Step extends StatelessWidget {
                 dimension: geometry.markSize,
                 // The line of the number can be higher than the mark, with the line height of the user.
                 child: OverflowBox(
+                  minWidth: 0,
+                  minHeight: 0,
                   maxWidth: double.infinity,
                   maxHeight: double.infinity,
                   child: state == _StepState.completed
