@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -210,6 +211,65 @@ void main() {
     expect(moments, isEmpty);
   });
 
+  testWidgets('button/loading: a loading button with no action keeps its look', (tester) async {
+    await tester.pumpMono(
+      const MonoButton(
+        loading: true,
+        loadingLabel: 'Saving',
+        onPressed: null,
+        disabledReason: 'Wait',
+        child: Text('Save'),
+      ),
+      settle: false,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.widget<Opacity>(find.byType(Opacity).first).opacity, 1);
+    expect(tester.semanticsOf(button()).hint, isEmpty);
+  });
+
+  testWidgets('button/loading: a long activity and a long label have space for two lines', (tester) async {
+    for (final loading in [false, true]) {
+      await tester.pumpMono(
+        SizedBox(
+          width: 160,
+          child: Center(
+            child: MonoButton(
+              loading: loading,
+              loadingLabel: 'Saving the changes of this product',
+              onPressed: () {},
+              child: const Text('Save'),
+            ),
+          ),
+        ),
+        settle: false,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getSize(box()).height, greaterThan(44), reason: 'The height does not change with the state');
+    }
+  });
+
+  testWidgets('button/type: only the submit constructor sends the form', (tester) async {
+    final form = _Form();
+    addTearDown(form.dispose);
+    var presses = 0;
+    Future<void> show(Widget button) async {
+      await tester.pumpMono(FormScope(registry: form, child: button));
+      await tester.tap(find.byType(MonoButton));
+      await tester.pumpAndSettle();
+    }
+
+    await show(MonoButton(onPressed: () => presses++, child: const Text('Add')));
+    expect(presses, 1);
+    expect(form.sent, isEmpty);
+    await show(
+      MonoButton.submit(action: 'draft', validate: false, onPressed: () => presses++, child: const Text('Save')),
+    );
+    expect(presses, 2);
+    expect(form.sent, [('draft', false)]);
+    await show(const MonoButton.submit(enabled: false, child: Text('Save')));
+    expect(form.sent, hasLength(1));
+  });
+
   test('button/link-loading: a link button has no loading state', () {
     expect(
       () => MonoButton(variant: MonoButtonVariant.link, loading: true, onPressed: () {}, child: const Text('Open')),
@@ -220,7 +280,11 @@ void main() {
   testWidgets('button/icon button/direction: the icon is at the start side, 6 px from the label', (tester) async {
     for (final direction in TextDirection.values) {
       await tester.pumpMono(
-        MonoButton(onPressed: () {}, startIcon: const MonoIcon(MonoIcons.plus), child: const Text('Add')),
+        MonoButton(
+          onPressed: () {},
+          startIcon: Semantics(label: 'Plus', child: const MonoIcon(MonoIcons.plus)),
+          child: const Text('Add'),
+        ),
         around: Around(direction: direction),
       );
       final icon = tester.getRect(find.byType(MonoIcon));
@@ -267,8 +331,6 @@ void main() {
     expect(calls.where((call) => call.startsWith('HapticFeedback') || call.startsWith('SystemSound')), isEmpty);
   });
 
-  // n/a button/type: MonoButton.submit is a different constructor. The tests of the form examine it.
-
   final samples = <String, WidgetBuilder>{
     for (final variant in MonoButtonVariant.values)
       variant.name: (_) => MonoButton(
@@ -283,9 +345,46 @@ void main() {
       onPressed: () {},
       child: const Text('Save'),
     ),
+    'disabled': (_) => const MonoButton(
+      onPressed: null,
+      disabledReason: 'Add a photo first',
+      child: Text('Publish this product in the shop'),
+    ),
+    'large': (_) => MonoButton(
+      size: MonoButtonSize.lg,
+      block: true,
+      endIcon: const MonoIcon(MonoIcons.chevronRight),
+      onPressed: () {},
+      child: const Text('Continue to the address and the payment'),
+    ),
     'small': (_) => MonoButton(size: MonoButtonSize.sm, onPressed: () {}, child: const Text('Edit')),
   };
   sizeTests('button', samples);
   targetTests('button', samples);
   contrastTests('button', samples);
+}
+
+class _Form extends FormRegistry {
+  final List<(String?, bool)> sent = [];
+
+  @override
+  void submit({String? action, bool validate = true}) => sent.add((action, validate));
+
+  @override
+  bool get isSending => false;
+
+  @override
+  void add(FormEntry field) {}
+
+  @override
+  void remove(FormEntry field) {}
+
+  @override
+  void changed(FormEntry field) {}
+
+  @override
+  void submitFrom(FormEntry field) {}
+
+  @override
+  String? serverErrorOf(String name) => null;
 }
