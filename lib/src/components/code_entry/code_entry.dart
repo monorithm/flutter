@@ -80,6 +80,14 @@ class MonoCodeEntry extends StatefulWidget {
 
   /// Examines the full code. The component calls it one time for each code, and it does not call it again before the
   /// result. The digits can change during that time: the new code then goes to the app after a result that is not true.
+  ///
+  /// The function must return the result: true, false, or null for no result.
+  ///
+  /// ```dart
+  /// onComplete: (code) async {
+  ///   return api.check(code);
+  /// },
+  /// ```
   final FutureOr<bool?> Function(String code)? onComplete;
 
   /// One line below the boxes, for example where the code went.
