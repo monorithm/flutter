@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
@@ -14,6 +15,7 @@ import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../chart/chart.dart' show MonoChart;
 import 'card_parts.dart';
 import 'card_scope.dart';
 
@@ -46,6 +48,12 @@ enum _CardAction { none, link, button }
 ///   ],
 /// )
 /// ```
+///
+/// A `MonoChart` goes directly into a card. It has its own title, its info icon, and its legend, thus the card has no
+/// [MonoCardHeader]. As the last part of a card, a chart gets the free height, for example next to a higher card in a
+/// [MonoCardGrid].
+///
+/// Give `flush: true` to a `MonoList` in a card. The text of its rows is then in line with the [MonoCardHeader].
 class MonoCard extends StatefulWidget {
   /// A card that is not a control.
   const MonoCard({
@@ -195,7 +203,10 @@ class _MonoCardState extends State<MonoCard> with SingleTickerProviderStateMixin
         child: _Sections(size: widget.size, children: widget.children),
       ),
     );
-    final card = isInteractive ? _pressable(content, name!) : _surface(content);
+    final card = isInteractive
+        ? _pressable(content, name!)
+        // A screen reader reads all of this card before the next card on the same line.
+        : Semantics(container: true, explicitChildNodes: true, child: _surface(content));
     return ExcludeSemantics(excluding: widget.loading, child: card);
   }
 
@@ -273,9 +284,8 @@ class _Sections extends StatelessWidget {
     final padding = _paddingOf(mono, size);
     final radius = Radius.circular(mono.radius.lg);
     final last = children.length - 1;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _Parts(
+      lastFills: children.isNotEmpty && (children.last is MonoCardChart || children.last is MonoChart),
       children: [
         for (final (index, child) in children.indexed)
           if (child is MonoCardMedia)
@@ -301,6 +311,51 @@ class _Sections extends StatelessWidget {
             ),
       ],
     );
+  }
+}
+
+/// A column whose last part gets the free height, when [lastFills] is true.
+class _Parts extends Column {
+  const _Parts({required this.lastFills, required super.children})
+    : super(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch);
+
+  final bool lastFills;
+
+  @override
+  _RenderParts createRenderObject(BuildContext context) =>
+      _RenderParts(textDirection: getEffectiveTextDirection(context), lastFills: lastFills);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderParts renderObject) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.lastFills = lastFills;
+  }
+}
+
+class _RenderParts extends RenderFlex {
+  _RenderParts({required super.textDirection, required this._lastFills})
+    : super(direction: Axis.vertical, mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch);
+
+  bool _lastFills;
+
+  set lastFills(bool value) {
+    if (value == _lastFills) return;
+    _lastFills = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final last = lastChild;
+    if (!_lastFills || last == null) return;
+    final top = (last.parentData! as FlexParentData).offset.dy;
+    if (size.height <= top + last.size.height) return;
+    last.layout(
+      BoxConstraints.tightFor(width: size.width).copyWith(minHeight: size.height - top),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(Size(size.width, top + last.size.height));
   }
 }
 
