@@ -753,24 +753,36 @@ void main() {
   });
 
   testWidgets('card/minus: each sign is on the line of its number', (tester) async {
-    final errors = <double>[];
-    for (var width = 112.0; width < 200; width += 2) {
-      await tester.pumpMono(
-        SizedBox(
-          width: width,
-          child: const MonoCard(
-            children: [MonoCardStat(label: 'Sales', headingLevel: 3, value: r'-$500 (-$300)')],
+    final errors = <String>[];
+    // An app that writes its own amounts can have a normal space after the currency.
+    for (final value in [
+      r'-$500 (-$300)',
+      '-\u20ac 500 (-\u20ac 300)',
+      '-CHF 500 (-CHF 300)',
+      r'-US$ 500 (-US$ 300)',
+      // Some languages write the percent sign before the number.
+      '-%50 (-%30)',
+    ]) {
+      for (var width = 112.0; width < 260; width += 4) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: MonoCard(
+              children: [MonoCardStat(label: 'Sales', headingLevel: 3, value: value)],
+            ),
           ),
-        ),
-      );
-      final text = tester
-          .renderObjectList<RenderParagraph>(find.byType(RichText))
-          .firstWhere((each) => each.text.toPlainText().contains('\u2212'));
-      final words = text.text.toPlainText();
-      double top(int index) =>
-          text.getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1)).first.top;
-      final sign = words.lastIndexOf('\u2212');
-      if (top(sign) != top(words.indexOf('3'))) errors.add(width);
+        );
+        final text = tester
+            .renderObjectList<RenderParagraph>(find.byType(RichText))
+            .firstWhere((each) => each.text.toPlainText().contains('\u2212'));
+        final words = text.text.toPlainText();
+        double top(int index) =>
+            text.getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1)).first.top;
+        for (final sign in '\u2212'.allMatches(words)) {
+          final number = words.indexOf(RegExp(r'\d'), sign.start);
+          if ((top(sign.start) - top(number)).abs() > 3) errors.add('$value in $width px');
+        }
+      }
     }
     expect(errors, isEmpty);
   });
