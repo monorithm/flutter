@@ -1,0 +1,20 @@
+# Flutter and the packages. Each job uses this action after the checkout. The version of Flutter is only here.
+# The cache holds the Flutter SDK and the packages.
+name: Set up
+description: Sets up Flutter and gets the packages of monorithm_ui and of its example app.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Flutter
+      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      with:
+        channel: stable
+        flutter-version: 3.50.4
+        cache: true
+        # The repository has no pubspec.lock, thus the key has the checksum of the dependencies.
+        pub-cache-key: flutter-pub-:os:-:channel:-:version:-:arch:-${{ hashFiles('pubspec.yaml', 'example/pubspec.yaml') }}
+
+    - name: Get the packages
+      shell: bash
+      run: flutter pub get
