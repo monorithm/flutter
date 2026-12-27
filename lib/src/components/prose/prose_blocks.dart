@@ -130,6 +130,28 @@ final class MonoProseBlock {
   int get hashCode => Object.hash(kind, start, Object.hashAll(runs), Object.hashAll(items));
 }
 
+/// Tells the developer about a list that the language does not have: a third level, and a different block in place of the list of
+/// an item. The result is always true, for an assertion.
+bool checkLevels(List<MonoProseBlock> blocks) {
+  for (final item in blocks.expand((block) => block.items)) {
+    final list = item.list;
+    if (list == null) continue;
+    if (!list.kind.isItem) {
+      throw FlutterError(
+        'The list of a MonoProseItem is a ${list.kind.name} block, and its text cannot show.\n'
+        'Use MonoProseBlock.bullets or MonoProseBlock.numbers. For a different block, end the list before it.',
+      );
+    }
+    if (list.items.any((inner) => inner.list != null)) {
+      throw FlutterError(
+        'A list of MonoProse.blocks has three levels. A list can have two levels.\n'
+        'Put the items of the third level in the second level, or make a different list.',
+      );
+    }
+  }
+  return true;
+}
+
 /// The blocks of a text that the reader of Markdown found.
 List<MonoProseBlock> blocksOf(List<ProseBlock> blocks) => [
   for (final ProseGroup(:kind, :start, :items) in ProseGroup.of(blocks))

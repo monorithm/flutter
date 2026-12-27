@@ -49,9 +49,13 @@ bool isPunctuation(String c) => _punctuation.hasMatch(c);
 /// A symbol outside ASCII, for example an emoji. Only the later versions of CommonMark read it as a punctuation mark.
 bool isSymbol(String c) => !isPunctuation(c) && _symbol.hasMatch(c);
 
-/// The character of a number. A number that is not a character gives the replacement character.
-String characterOf(int code) =>
-    code == 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '\ufffd' : String.fromCharCode(code);
+/// The character of a number. A number that is not a character gives the replacement character. A carriage return gives a space:
+/// a different renderer would read it as the end of a line, and then find a heading or a list.
+String characterOf(int code) => switch (code) {
+  0x0d => ' ',
+  0 || > 0x10ffff || (>= 0xd800 && <= 0xdfff) => '\ufffd',
+  _ => String.fromCharCode(code),
+};
 
 bool _isLow(int unit) => unit & 0xfc00 == 0xdc00;
 bool _isHigh(int unit) => unit & 0xfc00 == 0xd800;
@@ -93,15 +97,47 @@ class _CodeEnds {
   }
 }
 
+/// The text between two marks. It joins its parts one time: with a copy at each step, a long text would stop the app.
+class _Text {
+  final StringBuffer _all = StringBuffer();
+  // The spaces and the tabs at the end. They go away before a line break.
+  final StringBuffer _gap = StringBuffer();
+
+  void add(String part) {
+    final solid = trimEndGaps(part);
+    if (solid.isNotEmpty) {
+      _all
+        ..write(_gap)
+        ..write(solid);
+      _gap.clear();
+    }
+    _gap.write(part.substring(solid.length));
+  }
+
+  /// Ends a line. Two spaces at its end are a line break. If not, the line continues.
+  void endLine({required bool isHard}) {
+    final breaks = isHard || _gap.toString().endsWith('  ');
+    _gap.clear();
+    add(breaks ? '\n' : ' ');
+  }
+
+  String take() {
+    final text = '$_all$_gap';
+    _all.clear();
+    _gap.clear();
+    return text;
+  }
+}
+
 (List<_Token>, List<_Sign>) _tokensOf(String source, {required bool symbols}) {
   bool isMark(String c) => isPunctuation(c) || (symbols && isSymbol(c));
   final tokens = <_Token>[];
   final signs = <_Sign>[];
   final codeEnds = _CodeEnds(source);
-  var text = '';
+  final text = _Text();
   void flush() {
-    if (text.isNotEmpty) tokens.add(_Token(text));
-    text = '';
+    final all = text.take();
+    if (all.isNotEmpty) tokens.add(_Token(all));
   }
 
   String at(int i) => i < source.length ? source[i] : '';
@@ -109,18 +145,17 @@ class _CodeEnds {
   while (i < source.length) {
     final plain = _plain.matchAsPrefix(source, i);
     if (plain != null) {
-      text += plain[0]!;
+      text.add(plain[0]!);
       i = plain.end;
       continue;
     }
     final c = source[i];
     if (c == r'\' && _escaped.hasMatch(at(i + 1))) {
-      text += source[i + 1];
+      text.add(source[i + 1]);
       i += 2;
     } else if (c == '\n' || (c == r'\' && at(i + 1) == '\n')) {
-      // A backslash or two spaces at the end of a line: a line break. If not, the line continues.
-      final hard = c == r'\' || text.endsWith('  ');
-      text = trimEndGaps(text) + (hard ? '\n' : ' ');
+      // A backslash at the end of a line is a line break.
+      text.endLine(isHard: c == r'\');
       i += c == r'\' ? 2 : 1;
       while (at(i) == ' ' || at(i) == '\t') {
         i++;
@@ -128,15 +163,15 @@ class _CodeEnds {
     } else if (c == '&') {
       final entity = _entity.matchAsPrefix(source, i);
       if (entity == null) {
-        text += c;
+        text.add(c);
         i++;
         continue;
       }
       final code = entity[1] ?? entity[2];
-      text += code == null ? _names[entity[3]]! : characterOf(int.parse(code, radix: entity[1] != null ? 10 : 16));
+      text.add(code == null ? _names[entity[3]]! : characterOf(int.parse(code, radix: entity[1] != null ? 10 : 16)));
       i = entity.end;
     } else if (c == r'\') {
-      text += c;
+      text.add(c);
       i++;
     } else {
       var end = i;
@@ -160,7 +195,7 @@ class _CodeEnds {
       final left = !_isSpace(after) && (!isMark(after) || _isSpace(before) || isMark(before));
       final right = !_isSpace(before) && (!isMark(before) || _isSpace(after) || isMark(after));
       if (c == '`' || (c == '~' && size != 2) || (!left && !right)) {
-        text += source.substring(i, end);
+        text.add(source.substring(i, end));
       } else {
         flush();
         final sign = _Sign(
