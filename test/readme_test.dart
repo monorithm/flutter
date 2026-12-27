@@ -1,9 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 // README.md shows how the root operates in an app with Material.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' show MaterialApp, Theme, ThemeData, ThemeMode;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/icons.dart';
@@ -264,6 +267,19 @@ class OrderPart extends StatelessWidget {
   );
 }
 
+Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final families = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<Object?>;
+  for (final family in families.cast<Map<String, Object?>>()) {
+    final loader = FontLoader(family['family']! as String);
+    for (final font in (family['fonts']! as List<Object?>).cast<Map<String, Object?>>()) {
+      loader.addFont(rootBundle.load(font['asset']! as String));
+    }
+    await loader.load();
+  }
+  await testMain();
+}
+
 /// The code with no imports, no `main`, no space, and no comma at the end of a list.
 String _plain(String code) => code
     .replaceAll(RegExp(r"^import '.*';$", multiLine: true), '')
@@ -334,7 +350,7 @@ void main() {
 
   testWidgets('the customer saves the name', (tester) async {
     await tester.pumpWidget(const MonoApp(home: NamePage()));
-    await tester.enterText(find.bySemanticsLabel(RegExp('^Name')), 'Sam Rivera');
+    await tester.enterText(find.widgetWithText(MonoTextField, 'Name'), 'Sam Rivera');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Hello, Sam Rivera'), findsOneWidget);
@@ -350,6 +366,13 @@ void main() {
             const MonoTextField(label: 'Name', isRequired: true),
             const MonoTextField(label: 'Note', optional: true),
             const MonoMoneyField(label: 'Price', currency: 'EUR'),
+            const MonoSelect(
+              label: 'Size',
+              options: [MonoSelectOption(value: 's', label: 'Small')],
+            ),
+            const MonoCard(
+              children: [MonoCardStat(label: 'Sales', value: 'EUR 774.00', headingLevel: 2)],
+            ),
             MonoIconButton(label: 'Close', icon: const MonoIcon(MonoIcons.close), onPressed: () => closed++),
             MonoCombobox<String>(
               label: 'City',
@@ -362,11 +385,15 @@ void main() {
         ),
       ),
     );
-    for (final (label, name) in [('Name', 'Name, Required'), ('Note', 'Note (optional)'), ('Price', 'Price, \u20AC')]) {
+    for (final (label, name) in [('Name', 'Name, Required'), ('Note', 'Note (optional)')]) {
+      expect(find.widgetWithText(MonoTextField, label), findsOneWidget);
       expect(find.bySemanticsLabel(label), findsNothing);
       expect(tester.semantics.find(find.bySemanticsLabel(RegExp('^$label'))).label, name);
     }
-    await tester.enterText(find.bySemanticsLabel(RegExp('^Price')), '12');
+    await tester.enterText(find.widgetWithText(MonoMoneyField, 'Price'), '12');
+    expect(find.widgetWithText(MonoSelect<String>, 'Size'), findsOneWidget);
+    expect(find.text('EUR 774.00'), findsNothing);
+    expect(find.textContaining('774.00'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Close'));
     expect(closed, 1);
     await tester.tap(find.bySemanticsLabel(RegExp('^City')));
@@ -379,6 +406,31 @@ void main() {
     expect(questions, ['Ly']);
     await tester.pumpAndSettle();
     expect(find.text('Lyon'), findsOneWidget);
+  });
+
+  testWidgets('the code of README.md loads the fonts of an app', (tester) async {
+    var isStarted = false;
+    await tester.runAsync(() => testExecutable(() => isStarted = true));
+    expect(isStarted, isTrue);
+  });
+
+  testWidgets('the button of a form shows its activity in the third frame', (tester) async {
+    await tester.pumpWidget(
+      MonoApp(
+        home: MonoForm(
+          onSubmit: (_) => Future.delayed(const Duration(seconds: 1), () => null),
+          children: const [MonoTextField(label: 'Name', name: 'name')],
+        ),
+      ),
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Saving'), findsNothing);
+    await tester.pump();
+    expect(find.text('Saving'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the translation of README.md gives German texts, and English for each other text', (tester) async {
