@@ -21,6 +21,7 @@ class ChoiceRow extends StatelessWidget {
     super.key,
     required this.mark,
     required this.label,
+    this.labelLocale,
     this.description,
     this.error,
     this.disabledReason,
@@ -37,6 +38,9 @@ class ChoiceRow extends StatelessWidget {
 
   /// The label.
   final String label;
+
+  /// The language of [label], when it is not the language of the page.
+  final Locale? labelLocale;
 
   /// The help text or the description.
   final String? description;
@@ -80,7 +84,13 @@ class ChoiceRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: mono.space.x05,
       children: [
-        dim(DirectedText(label, style: style.copyWith(fontWeight: labelWeight))),
+        dim(
+          DirectedText(
+            label,
+            style: style.copyWith(fontWeight: labelWeight),
+            locale: labelLocale,
+          ),
+        ),
         // With no text below the label, there is no gap: the label is in the center of the row.
         if (enabled && error != null || !enabled && disabledReason != null || description != null)
           MessageLine(error: error, disabledReason: disabledReason, help: description, enabled: enabled),
