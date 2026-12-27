@@ -173,15 +173,13 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     final keyboard = media.viewInsets.bottom;
     final bar = _bar.currentContext?.findRenderObject() as RenderBox?;
     final barHeight = bar == null ? 0.0 : math.max<double>(0, bar.size.height - _covered);
+    _isInSheet = BottomEdge.isInSurface(view);
     // The distance of a bar that is out of the window has no effect. Thus a scroll of the page around it builds nothing.
-    final below = math.max(-barHeight, media.size.height - BottomEdge.bottomOf(view));
+    final below = math.max(_isInSheet ? keyboard : -barHeight, media.size.height - BottomEdge.bottomOf(view));
     // A page of a swipe that stays alive out of view has no place: the number is NaN. The last measures stay.
     if (below.isNaN) return;
     _height = view.size.height;
-    _isInSheet = BottomEdge.isInSurface(view);
-    if (_scroll case final scroll? when scroll.hasContentDimensions) {
-      _length = scroll.viewportDimension + scroll.maxScrollExtent - (_isLow ? barHeight + _covered : 0);
-    }
+    if (_scroll case final scroll? when scroll.hasContentDimensions) _length = _lengthOf(scroll, barHeight);
     final isCrowded = _crowds(barHeight, math.max(0, BottomEdge.of(context) - math.max(0, below)));
     final (sides, margins) = _readSides(view);
     if ((below - _below).abs() < 0.5 &&
@@ -203,6 +201,10 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
       _barHeight = barHeight;
     });
   }
+
+  /// The height of the content without a bar at its end.
+  double _lengthOf(ScrollMetrics scroll, double bar) =>
+      scroll.viewportDimension + scroll.maxScrollExtent - (_isLow ? bar + _covered : 0);
 
   ScrollPosition? get _scroll {
     ScrollPosition? scroll;
@@ -307,12 +309,13 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
 
   bool _onMetrics(ScrollMetricsNotification notification) {
     if (notification.depth > 0) return false;
-    // A part of the app below this view can come or go, or the content becomes longer, and nothing builds this view.
-    _measure();
     final viewport = notification.metrics.viewportDimension;
-    // The bar or the keyboard became higher.
-    if (_viewport != null && viewport < _viewport! - 0.5) _reveal(animate: false);
+    final before = _viewport ?? viewport;
     _viewport = viewport;
+    // A part of the app below this view can come or go, or the content becomes longer, and nothing builds this view.
+    if (viewport != before || (_lengthOf(notification.metrics, _barHeight) - _length).abs() > 0.5) _measure();
+    // The bar or the keyboard became higher.
+    if (viewport < before - 0.5) _reveal(animate: false);
     return false;
   }
 
@@ -320,8 +323,7 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final moved = _below + (_isInSheet || _followsKeyboard ? keyboard - _belowKeyboard : 0);
-    final below = _isInSheet ? math.max(moved, keyboard) : moved;
+    final below = _below + (_isInSheet || _followsKeyboard ? keyboard - _belowKeyboard : 0);
     final edge = BottomEdge.of(context);
     final covered = math.max<double>(0, edge - math.max(0, below));
     // In the same frame in which the keyboard opens. Else the text field goes to a place for the small space.
