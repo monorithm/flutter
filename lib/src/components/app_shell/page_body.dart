@@ -6,6 +6,7 @@ import '../../app/mono_window.dart';
 import '../../base/shell_scope.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../action_bar/action_bar.dart';
 import '../app_bar/app_bar.dart';
 
 /// The content of a screen: it scrolls, it has the margins of the window, and it is never wider than 1200 px.
@@ -21,13 +22,46 @@ import '../app_bar/app_bar.dart';
 ///   ),
 /// )
 /// ```
+///
+/// A page with its own app bar and with its actions at the bottom edge, for example the page of a product:
+///
+/// ```dart
+/// MonoPageBody(
+///   appBar: const MonoAppBar.detail(title: 'Woven bag'),
+///   actionBar: MonoActionBar(
+///     primary: MonoButton(onPressed: buy, variant: MonoButtonVariant.primary, child: const Text('Buy')),
+///   ),
+///   maxWidth: context.mono.size.formMaxWidth,
+///   child: const ProductDetails(),
+/// )
+/// ```
 class MonoPageBody extends StatelessWidget {
   /// Shows one widget that scrolls.
-  const MonoPageBody({super.key, required Widget this.child, this.appBar, this.controller}) : slivers = null;
+  const MonoPageBody({
+    super.key,
+    required Widget this.child,
+    this.appBar,
+    this.actionBar,
+    this.maxWidth,
+    this.scrolls = true,
+    this.controller,
+  }) : slivers = null,
+       assert(scrolls || actionBar == null, 'With an action bar, the body scrolls. Set scrolls to true.'),
+       assert(
+         scrolls || controller == null,
+         'With scrolls set to false, give the controller to the scroll view of the child.',
+       );
 
   /// Shows slivers, for example a long list that builds its rows while the user scrolls.
-  const MonoPageBody.slivers({super.key, required List<Widget> this.slivers, this.appBar, this.controller})
-    : child = null;
+  const MonoPageBody.slivers({
+    super.key,
+    required List<Widget> this.slivers,
+    this.appBar,
+    this.actionBar,
+    this.maxWidth,
+    this.controller,
+  }) : child = null,
+       scrolls = true;
 
   /// The content.
   final Widget? child;
@@ -40,6 +74,17 @@ class MonoPageBody extends StatelessWidget {
   ///
   /// Give the [MonoAppBar] itself, not a widget that builds it. Else a [MonoPageHead] does not know that the bar has the title.
   final Widget? appBar;
+
+  /// The actions of the page. They stay at the bottom edge, above the on-screen keyboard, in line with the content.
+  final MonoActionBar? actionBar;
+
+  /// The largest width of the content and of the actions, for example `context.mono.size.formMaxWidth` for a form or a text. The
+  /// column is in the middle of a wide window. The default is 1200 px.
+  final double? maxWidth;
+
+  /// False: [child] has its own scroll view, for example a `MonoForm`. The page then gives only the app bar and the margins at the
+  /// sides.
+  final bool scrolls;
 
   /// The controller of the scroll. The default is the one of the page, thus a press on the status bar of an iPhone goes to the
   /// top.
@@ -59,20 +104,38 @@ class MonoPageBody extends StatelessWidget {
     final body = LayoutBuilder(
       builder: (context, constraints) {
         final free = constraints.maxWidth - safe.left - safe.right;
-        final side = window.pageMargin + math.max(0, (free - mono.size.contentMaxWidth) / 2);
+        final side = switch (maxWidth) {
+          null => window.pageMargin + math.max(0, (free - mono.size.contentMaxWidth) / 2),
+          final width => math.max(window.pageMargin, (free - width) / 2),
+        };
+        final sides = EdgeInsets.only(
+          left: safe.left + side,
+          right: safe.right + side,
+        ); // ignore-rule: sides of the device
+        final block = EdgeInsets.only(
+          top: safe.top + (isBelowPhoneBar ? mono.space.x4 : geometry.contentPaddingStart),
+          bottom: geometry.contentPaddingEnd,
+        );
+        final sliver = child == null ? SliverMainAxisGroup(slivers: slivers!) : SliverToBoxAdapter(child: child);
+        if (!scrolls) return Padding(padding: sides, child: child);
+        if (actionBar case final bar?) {
+          return Padding(
+            padding: sides,
+            child: MonoActionBarView.slivers(
+              bar: bar,
+              flush: true,
+              controller: controller ?? PrimaryScrollController.maybeOf(context),
+              slivers: [SliverPadding(padding: block, sliver: sliver)],
+            ),
+          );
+        }
         return CustomScrollView(
           controller: controller,
           primary: controller == null,
           slivers: [
             SliverPadding(
-              // ignore-rule: sides of the device
-              padding: EdgeInsets.fromLTRB(
-                safe.left + side,
-                safe.top + (isBelowPhoneBar ? mono.space.x4 : geometry.contentPaddingStart),
-                safe.right + side,
-                bottom + geometry.contentPaddingEnd,
-              ),
-              sliver: child == null ? SliverMainAxisGroup(slivers: slivers!) : SliverToBoxAdapter(child: child),
+              padding: sides + block + EdgeInsets.only(bottom: bottom),
+              sliver: sliver,
             ),
           ],
         );
