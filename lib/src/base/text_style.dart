@@ -53,6 +53,17 @@ TextStyle textStyleOf(
 TextStyle partStyleOf(BuildContext context, TextStyle style) =>
     MediaQuery.boldTextOf(context) ? style.copyWith(fontWeight: FontWeight.bold) : style;
 
+/// [style] with the line height, the letter space, and the word space that the user selected in the browser or in the system.
+/// [Text] applies them. RichText and TextPainter do not.
+TextStyle spacedStyleOf(BuildContext context, TextStyle style) => style.copyWith(
+  height: MediaQuery.maybeLineHeightScaleFactorOverrideOf(context),
+  letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+  wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+);
+
+/// [style] as [Text] shows it with all options of the user, for a TextPainter that measures a text for a layout.
+TextStyle shownStyleOf(BuildContext context, TextStyle style) => spacedStyleOf(context, partStyleOf(context, style));
+
 /// The text size of the user as a factor of the body text, for example 1.6 for 160 %.
 double textFactorOf(BuildContext context) {
   final body = context.mono.fontSize.body;

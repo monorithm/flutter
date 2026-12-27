@@ -49,7 +49,7 @@ final class ProseLook {
     // the text around it. The language has no weight above bold.
     const heaviest = FontWeight.w700; // ignore-rule: only the option of the user gives it
     FontWeight shown(FontWeight own) => !wantsBold ? own : {regular: strong, strong: bold}[own] ?? heaviest;
-    TextStyle weighted(TextStyle style) => style.copyWith(fontWeight: shown(style.fontWeight!));
+    TextStyle weighted(TextStyle style) => spacedStyleOf(context, style).copyWith(fontWeight: shown(style.fontWeight!));
     final codeStyle = weighted(textStyleOf(context, MonoTextSize.code, code: true));
     TextStyle style(int marks) {
       if (marks & ProseMarks.code != 0) {
@@ -297,23 +297,23 @@ List<InlineSpan> proseSpans(
   return spans;
 }
 
-/// The fills of inline code, one for each line. [boxes] are the boxes of its characters. The last character has the space of
-/// the padding at the end side.
-List<Rect> codeFills(Iterable<TextBox> boxes, ProseLook look, TextDirection direction) {
-  final lines = <Rect>[];
+/// The fills of inline code, one for each line. [boxes] are the boxes of its characters in a text with a [width]. The last
+/// character has the space of the padding at the end side, and the space at the start side is before the first character. A fill
+/// does not go out of the text.
+List<Rect> codeFills(Iterable<TextBox> boxes, ProseLook look, double width) {
+  final lines = <(Rect, TextDirection)>[];
   for (final box in boxes) {
     final rect = box.toRect();
-    final isSameLine = lines.isNotEmpty && (lines.last.center.dy - rect.center.dy).abs() < rect.height / 2;
-    isSameLine ? lines.last = lines.last.expandToInclude(rect) : lines.add(rect);
+    final isSameLine = lines.isNotEmpty && (lines.last.$1.center.dy - rect.center.dy).abs() < rect.height / 2;
+    isSameLine ? lines.last = (lines.last.$1.expandToInclude(rect), lines.last.$2) : lines.add((rect, box.direction));
   }
   final pad = look.inlinePadding;
-  final isLtr = direction == TextDirection.ltr;
   return [
-    for (final (i, line) in lines.indexed)
+    for (final (i, (line, direction)) in lines.indexed)
       Rect.fromLTRB(
-        line.left - (isLtr ? pad.left : 0),
+        math.max(0, line.left - (direction == TextDirection.ltr || i < lines.length - 1 ? pad.left : 0)),
         line.top - pad.top,
-        line.right + (isLtr && i == lines.length - 1 ? 0 : pad.right),
+        math.min(width, line.right + (direction == TextDirection.rtl || i < lines.length - 1 ? pad.right : 0)),
         line.bottom + pad.bottom,
       ),
   ];
@@ -509,7 +509,7 @@ final class BlockLayout {
     for (final ProseRun(:text, :marks) in block.runs) {
       if (marks & ProseMarks.code != 0) {
         final boxes = painter.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + text.length));
-        for (final box in codeFills(boxes, look, direction)) {
+        for (final box in codeFills(boxes, look, painter.width)) {
           canvas.drawRRect(
             RRect.fromRectAndRadius(box.shift(offset + textOffset), Radius.circular(look.inlineRadius)),
             fill,

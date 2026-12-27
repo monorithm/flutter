@@ -197,7 +197,7 @@ class _RenderProseText extends RenderParagraph {
     final fill = Paint()..color = _look.fill;
     for (final TextRange(:start, :end) in _codes) {
       final boxes = getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: end));
-      for (final box in codeFills(boxes, _look, textDirection)) {
+      for (final box in codeFills(boxes, _look, size.width)) {
         context.canvas.drawRRect(RRect.fromRectAndRadius(box.shift(offset), Radius.circular(_look.inlineRadius)), fill);
       }
     }
