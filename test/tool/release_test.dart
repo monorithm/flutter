@@ -194,6 +194,22 @@ void main() {
       expect(leftOut, everyElement(matches(RegExp(r'^[0-9a-f]{40}$'))), reason: 'A short id finds no commit');
     });
 
+    test('new subjects: a commit of the list has the new text in the notes, also if its first subject has no line', () {
+      commit('feat: take the tokens of the first version');
+      final tokens = git(['rev-parse', 'HEAD']);
+      commit('refactor: the sounds start from the components');
+      final sounds = git(['rev-parse', 'HEAD']);
+      final others = Releases(
+        releases.root,
+        environment: releases.environment,
+        newSubjects: {tokens: 'feat: add the tokens', sounds: 'feat: add the sounds'},
+      );
+      expect(others.plan()?.notes, '### New\n\n- add the tokens\n- add the sounds\n');
+      expect(newSubjects.keys, everyElement(matches(RegExp(r'^[0-9a-f]{40}$'))), reason: 'A short id finds no commit');
+      expect(newSubjects.values.map(changeOf), everyElement(isNotNull), reason: 'The subject needs a type');
+      expect(newSubjects.keys.toSet().intersection(leftOut), isEmpty, reason: 'A commit is in one of the two lists');
+    });
+
     test('docs only: there is no version and no tag', () {
       commit('docs: tell how to start');
       expect(release(), isNull);
