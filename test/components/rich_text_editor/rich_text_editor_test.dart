@@ -415,6 +415,22 @@ void main() {
       expect(tester.getRect(find.byType(EditorToolbar)).top, lessThan(tester.getRect(editorText).top));
     });
 
+    testWidgets('rich-text-editor/keyboard-toolbar: the buttons above the keyboard are not below the camera', (
+      tester,
+    ) async {
+      const around = Around(size: Windows.landscape, keyboard: 200, padding: EdgeInsets.symmetric(horizontal: 47));
+      for (final direction in TextDirection.values) {
+        await tester.pumpMono(
+          const MonoRichTextEditor(label: 'Text', initialValue: 'one'),
+          around: around.copyWith(direction: direction),
+        );
+        await toText(tester);
+        expect(tester.getRect(find.byType(EditorToolbar)).bottom, 390 - 200);
+        final first = tester.getRect(button('Bold'));
+        expect((first.left >= 47, first.right <= 844 - 47), (true, true), reason: '$direction');
+      }
+    });
+
     testWidgets('rich-text-editor/escape: Escape goes to the toolbar, and Tab goes past the text one time', (
       tester,
     ) async {
@@ -687,6 +703,52 @@ void main() {
     });
   });
 
+  group('the focus', () {
+    testWidgets('the caret stays when the user goes to a different app and comes back', (tester) async {
+      await tester.pumpMono(
+        const MonoRichTextEditor(label: 'Text', initialValue: 'one two three'),
+        around: computer,
+      );
+      await toText(tester);
+      tester.editor.select(const TextSelection(baseOffset: 4, extentOffset: 7));
+      await tester.pumpAndSettle();
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pumpAndSettle();
+      }
+      expect(textNode(tester).hasFocus, isTrue);
+      expect(tester.editor.selection, const TextSelection(baseOffset: 4, extentOffset: 7));
+    }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
+
+    testWidgets('the caret stays when the focus goes to the next control and back, and shows only with the focus', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        Column(
+          children: [
+            const MonoRichTextEditor(label: 'Text', initialValue: 'one **two** three'),
+            MonoButton(onPressed: () {}, child: const Text('Save')),
+          ],
+        ),
+        around: computer,
+      );
+      await toText(tester);
+      tester.editor.select(const TextSelection(baseOffset: 4, extentOffset: 7));
+      await tester.pumpAndSettle();
+      Color? fill() => tester.widget<ProseText>(find.byType(ProseText)).selectionFill;
+      expect(fill(), isNotNull);
+      expect(find.text('Bold, Paragraph'), findsOneWidget, reason: 'the footer tells the formats of the selection');
+      await tester.tab();
+      expect(textNode(tester).hasFocus, isFalse);
+      expect(fill(), isNull);
+      expect(find.text('Bold, Paragraph'), findsNothing);
+      await tester.tab(back: true);
+      expect(textNode(tester).hasFocus, isTrue);
+      expect(tester.editor.selection, const TextSelection(baseOffset: 4, extentOffset: 7));
+      expect(fill(), isNotNull);
+    }, variant: computers);
+  });
+
   group('the menu at the selection', () {
     Finder menu() => find.byWidgetPredicate((widget) => widget is EditorButton && !widget.canRequestFocus);
 
@@ -730,6 +792,30 @@ void main() {
       expect(menu(), findsNWidgets(4), reason: 'the menu stays at the same text');
       await tester.pictureOfWindow('rich-text-editor-selection');
       expect(textNode(tester).hasFocus, isTrue);
+    }, variant: computers);
+
+    testWidgets('rich-text-editor/selection-menu: the menu is not below the camera', (tester) async {
+      for (final direction in TextDirection.values) {
+        await tester.pumpMono(
+          const Padding(
+            padding: EdgeInsets.only(top: 100),
+            child: MonoRichTextEditor(label: 'Text', initialValue: 'a two'),
+          ),
+          around: Around(
+            size: Windows.landscape,
+            direction: direction,
+            padding: const EdgeInsets.symmetric(horizontal: 47),
+          ),
+        );
+        if (direction == TextDirection.values.first) await tester.hover(editorText);
+        await toText(tester);
+        tester.editor.select(const TextSelection(baseOffset: 0, extentOffset: 1));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(menu().first).left, greaterThanOrEqualTo(47), reason: '$direction');
+        expect(tester.getRect(menu().last).right, lessThanOrEqualTo(844 - 47), reason: '$direction');
+      }
     }, variant: computers);
 
     testWidgets('rich-text-editor/selection-menu-close: typing, a scroll, Escape, and the end of the selection', (

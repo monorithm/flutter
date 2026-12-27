@@ -167,7 +167,11 @@ class EditorToolbarState extends State<EditorToolbar> {
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: constraints.maxWidth),
           child: Padding(
-            padding: isField ? EdgeInsets.all(padding) : EdgeInsets.symmetric(horizontal: padding),
+            // Out of the box, the buttons start next to the safe area, for example of a camera.
+            padding: isField
+                ? EdgeInsets.all(padding)
+                : EdgeInsets.symmetric(horizontal: padding)
+                      .add(MediaQuery.viewPaddingOf(context).copyWith(top: 0, bottom: 0)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: geometry.toolbarGap,

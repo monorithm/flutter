@@ -49,6 +49,17 @@ class TouchSelection {
   /// True while the edit menu is open.
   bool get hasMenu => _hasMenu;
 
+  /// True while the menu of the system has Paste, and for a short time after it closes. The system gives the text of its Paste
+  /// as a text of the keyboard.
+  bool get offersPaste => _offersPaste;
+  bool _offersPaste = false;
+  Timer? _pasteEnds;
+
+  void _endPaste() {
+    _pasteEnds?.cancel();
+    if (_offersPaste) _pasteEnds = Timer(const Duration(seconds: 1), () => _offersPaste = false);
+  }
+
   /// Ends the use.
   void dispose() {
     hide();
@@ -440,7 +451,10 @@ class TouchSelection {
     if (!_hasMenu) return;
     _hasMenu = false;
     _overlay?.hideToolbar();
-    if (_isSystemMenu) unawaited(_systemMenu!.hide());
+    if (_isSystemMenu) {
+      unawaited(_systemMenu!.hide());
+      _endPaste();
+    }
     _isSystemMenu = false;
   }
 
@@ -455,6 +469,8 @@ class TouchSelection {
     _hideAll();
     _endMagnifier();
     _stopScroll();
+    _pasteEnds?.cancel();
+    _offersPaste = false;
   }
 
   List<ContextMenuButtonItem> get _items {
@@ -534,12 +550,18 @@ class TouchSelection {
     if (!_editor.isConnected || !SystemContextMenu.isSupported(_editor.context)) return false;
     final words = WidgetsLocalizations.of(_editor.context);
     final controller = _systemMenu ??= SystemContextMenuController(
-      onSystemHide: () => _hasMenu = _isSystemMenu = false,
+      onSystemHide: () {
+        _hasMenu = _isSystemMenu = false;
+        _endPaste();
+      },
     );
+    final items = _items;
     _hasMenu = _isSystemMenu = true;
+    _pasteEnds?.cancel();
+    _offersPaste = items.any((item) => item.type == ContextMenuButtonType.paste);
     unawaited(
       controller.showWithItems(area, [
-        for (final item in _items)
+        for (final item in items)
           switch (item.type) {
             // The editor copies the text itself, thus the formats stay.
             ContextMenuButtonType.cut => IOSSystemContextMenuItemDataCustom(

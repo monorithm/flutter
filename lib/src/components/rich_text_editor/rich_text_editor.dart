@@ -362,7 +362,6 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
         if (!mounted || !_isHeld) return;
         _isHeld = false;
         _chooseLayout();
-        _model.leave();
         // The base part examines the error here: an error that waited emits its moment now.
         didChangeDependencies();
         setState(() {});
@@ -497,7 +496,13 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
           geometry.footerPaddingInline,
           geometry.footerPaddingBlock,
         ),
-        child: EditorFooter(model: _model, texts: _texts, limit: widget.limit, showsFormats: !_isPhone),
+        // The selection stays for the time when the focus comes back. It shows only while the user is in the field.
+        child: EditorFooter(
+          model: _model,
+          texts: _texts,
+          limit: widget.limit,
+          showsFormats: !_isPhone && (_isInside || _isHeld),
+        ),
       ),
     );
   }

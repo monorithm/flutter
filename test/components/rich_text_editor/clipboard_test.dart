@@ -127,8 +127,11 @@ void main() {
       null,
     );
     expect(text, 'a b\n\nc\nd');
-    expect(await readClipboard(null, plain: false), document.blocks);
+    expect(await readFormats(null), isNull);
+    final empty = EditorValue.caret(ProseDocument(const []), 0);
+    expect(insertPlain(empty, (await readText())!, isPaste: true).document, document);
+    expect(writeProse(insertPlain(empty, (await readText())!).document.blocks), 'a b\n\nc\\\nd');
     text = 'other';
-    expect((await readClipboard(null, plain: false))!.single.text, 'other');
+    expect(writeProse(insertPlain(empty, (await readText())!, isPaste: true).document.blocks), 'other');
   });
 }

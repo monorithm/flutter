@@ -30,22 +30,21 @@ Future<void> copySelection(EditorValue value, MonoRichTextClipboard? clipboard) 
   return clipboard.write(text: _copiedText, html: writeHtml(_copiedBlocks));
 }
 
-/// The text on the clipboard as blocks. Null when there is no text.
-Future<List<ProseBlock>?> readClipboard(MonoRichTextClipboard? clipboard, {required bool plain}) async {
-  final html = plain ? null : await clipboard?.readHtml();
-  if (html != null) {
-    final blocks = readHtml(html);
-    if (blocks.isNotEmpty) return blocks;
-  }
-  final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-  if (text == null || text.isEmpty) return null;
-  return _blocksOf(text);
+/// The text on the clipboard with its formats, from the object of the app. Null when it has none.
+Future<List<ProseBlock>?> readFormats(MonoRichTextClipboard? clipboard) async {
+  final html = await clipboard?.readHtml();
+  final blocks = html == null ? const <ProseBlock>[] : readHtml(html);
+  return blocks.isEmpty ? null : blocks;
 }
 
-List<ProseBlock> _blocksOf(String text) => isCopied(text) ? _copiedBlocks : readPlain(text);
+/// The characters on the clipboard. Null when there are none.
+Future<String?> readText() async {
+  final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+  return text == null || text.isEmpty ? null : text;
+}
 
-/// True when [text] is the text that an editor of this app copied. One letter can also be a typed one.
-bool isCopied(String text) => text.length > 1 && text == _copiedText;
+/// True when an editor of this app copied [text], and nothing after it.
+bool isCopied(String text) => text.isNotEmpty && text == _copiedText;
 
 /// The blocks of a plain text. An empty line starts a new paragraph. Marks of Markdown stay as text.
 List<ProseBlock> readPlain(String text) => [
@@ -53,9 +52,11 @@ List<ProseBlock> readPlain(String text) => [
     if (part.trim().isNotEmpty || !text.contains('\n')) ProseBlock.plain(ProseKind.paragraph, part),
 ];
 
-/// Puts a plain text in place of the selection.
-EditorValue insertPlain(EditorValue value, String text) =>
-    value.isInCode ? value.insert(text.replaceAll(RegExp(r'\r\n?'), '\n')) : pasteBlocks(value, _blocksOf(text));
+/// Puts a plain text in place of the selection. With [isPaste], the formats of the last copy in this app come back.
+EditorValue insertPlain(EditorValue value, String text, {bool isPaste = false}) {
+  if (value.isInCode) return value.insert(text.replaceAll(RegExp(r'\r\n?'), '\n'));
+  return pasteBlocks(value, isPaste && isCopied(text) ? _copiedBlocks : readPlain(text));
+}
 
 /// Puts blocks in place of the selection. A word with no format takes the formats at the caret, and in a list each line
 /// becomes an item.

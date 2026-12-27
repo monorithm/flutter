@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -275,11 +276,12 @@ class _MenuPlace extends SingleChildLayoutDelegate {
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(maxWidth: constraints.maxWidth - 2 * margin, maxHeight: constraints.maxHeight);
+      BoxConstraints(maxWidth: constraints.maxWidth - 2 * margin - safe.horizontal, maxHeight: constraints.maxHeight);
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final x = (area.center.dx - childSize.width / 2).clamp(margin, size.width - childSize.width - margin);
+    final first = safe.left + margin, last = size.width - safe.right - margin - childSize.width;
+    final x = math.max(first, math.min(area.center.dx - childSize.width / 2, last));
     final y = isAbove(area, safe.top, childSize.height + gap) ? area.top - gap - childSize.height : area.bottom + gap;
     return Offset(x, y);
   }

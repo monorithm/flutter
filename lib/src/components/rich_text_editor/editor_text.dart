@@ -231,6 +231,8 @@ class EditorTextState extends State<EditorText>
     }
     _restartCaret();
     setState(() {});
+    // The selection stays, but its menu shows only with the focus.
+    afterFrame();
   }
 
   /// Moves the focus to the text and opens the on-screen keyboard.
@@ -286,6 +288,9 @@ class EditorTextState extends State<EditorText>
     setState(() {});
     afterFrame();
   }
+
+  @override
+  bool get mayPaste => _touch.offersPaste;
 
   @override
   void afterInput() {
@@ -648,9 +653,14 @@ class EditorTextState extends State<EditorText>
   /// Puts the text of the clipboard in place of the selection. [plain] takes no format.
   Future<void> paste({bool plain = false}) async {
     if (!canWrite) return;
-    final blocks = await readClipboard(widget.clipboard, plain: plain || model.value.isInCode);
-    if (!mounted || !canWrite || blocks == null || !selection.isValid) return;
-    change(model.value.isInCode ? model.value.insert(plainText(blocks)) : pasteBlocks(model.value, blocks));
+    final blocks = plain || model.value.isInCode ? null : await readFormats(widget.clipboard);
+    final text = blocks == null ? await readText() : null;
+    if (!mounted || !canWrite || !selection.isValid) return;
+    if (blocks != null) {
+      change(model.value.isInCode ? model.value.insert(plainText(blocks)) : pasteBlocks(model.value, blocks));
+    } else if (text != null) {
+      change(insertPlain(model.value, text, isPaste: !plain));
+    }
   }
 
   // The pointer.

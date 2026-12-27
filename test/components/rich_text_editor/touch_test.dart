@@ -235,8 +235,10 @@ void main() {
     });
     tester.platformDispatcher.supportsShowingSystemContextMenu = true;
     addTearDown(tester.platformDispatcher.resetSupportsShowingSystemContextMenu);
-    await open(tester, 'one **two** three');
+    await open(tester, 'one **two six** three');
     await tester.longPressAt(place(tester, 5));
+    await tester.pumpAndSettle();
+    tester.editor.select(const TextSelection(baseOffset: 4, extentOffset: 11));
     await tester.pumpAndSettle();
     final shown = calls.where((call) => call.method == 'ContextMenu.showSystemContextMenu');
     expect(shown, isNotEmpty);
@@ -253,9 +255,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.map((call) => call.method), contains('Clipboard.setData'));
     expect(calls.map((call) => call.method), contains('ContextMenu.hideSystemContextMenu'));
-    // Paste of the system comes as a text of the input method.
-    await tester.send(13, 13, 'two');
-    expect(tester.editor.model.markdown, 'one **two** three**two**');
+    // Without the menu, the same words come from a suggestion of the keyboard: they get the formats at the caret.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.send(17, 17, 'two six');
+    expect(tester.editor.model.markdown, 'one **two six** threetwo six');
+    await tester.erase(7);
+
+    // Paste of the system comes as a text of the input method, when the menu closes.
+    Future<void> openMenu() async {
+      final before = shown.length;
+      tester.editor.touch.showMenu();
+      await tester.pumpAndSettle();
+      expect(shown.length, greaterThan(before));
+    }
+
+    Future<void> systemHides() async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.platform.name,
+        SystemChannels.platform.codec.encodeMethodCall(const MethodCall('ContextMenu.onDismissSystemContextMenu')),
+        (_) {},
+      );
+    }
+
+    await openMenu();
+    await systemHides();
+    expect(tester.editor.touch.hasMenu, isFalse);
+    await tester.send(17, 17, 'two six');
+    expect(tester.editor.model.markdown, 'one **two six** three**two six**');
+    await tester.erase(7);
+    // Some versions of the system give the text first.
+    await openMenu();
+    await tester.send(17, 17, 'two six');
+    expect(tester.editor.model.markdown, 'one **two six** three**two six**');
+    await tester.erase(7);
+    // A different text has no format.
+    await openMenu();
+    await tester.send(17, 17, 'two seven');
+    expect(tester.editor.model.markdown, 'one **two six** threetwo seven');
   }, variant: iphone);
 
   testWidgets('the edit menu of a mouse opens at the pointer', (tester) async {
