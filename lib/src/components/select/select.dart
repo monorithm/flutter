@@ -104,6 +104,7 @@ class MonoSelect<T extends Object> extends StatefulWidget {
     this.autofillHints = const [],
     this.systemPicker,
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
     this.onOpenChanged,
   });
@@ -173,6 +174,9 @@ class MonoSelect<T extends Object> extends StatefulWidget {
 
   /// The focus of the field.
   final FocusNode? focusNode;
+
+  /// True gives the focus to the field at the start. The list stays closed.
+  final bool autofocus;
 
   /// Called when the focus comes into the field or its list, and when it goes out of the two.
   final ValueChanged<bool>? onFocusChange;
@@ -451,6 +455,8 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     final (:label, :hint) = spokenField(
       context,
       label: widget.label,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
       isRequired: widget.isRequired,
       enabled: isEnabled,
       error: shownError,
@@ -490,6 +496,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
       child: Pressable(
         source: 'select',
         focusNode: fieldFocusNode,
+        autofocus: widget.autofocus,
         enabled: isEnabled,
         moment: null,
         onPressed: _toggle,

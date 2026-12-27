@@ -129,6 +129,11 @@ void main() {
   String? active(WidgetTester tester) => rows(tester).where((row) => row.isActive).map(nameOf).firstOrNull;
   Finder option(String name) => find.byWidgetPredicate((widget) => widget is OptionRow && nameOf(widget) == name);
   bool focused(WidgetTester tester) => tester.widget<EditableText>(_input.last).focusNode.hasPrimaryFocus;
+  String message(WidgetTester tester) => tester
+      .widgetList<Semantics>(find.descendant(of: find.byType(AnnouncerHost), matching: find.byType(Semantics)))
+      .firstWhere((semantics) => semantics.properties.liveRegion ?? false)
+      .properties
+      .label!;
 
   Future<void> open(WidgetTester tester) async {
     await tester.tap(_box);
@@ -499,6 +504,44 @@ void main() {
       expect(tester.semanticsOf(_input).flagsCollection.isRequired, Tristate.isTrue);
       expect(find.byType(SearchBox), findsOneWidget);
     });
+
+    testWidgets('combobox/field: a screen reader hears the word optional with the label', (tester) async {
+      for (final around in [const Around(), _desktop]) {
+        for (final (optionalLabel, name) in [
+          (null, 'Category (optional)'),
+          ('(if you want)', 'Category (if you want)'),
+        ]) {
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpMono(
+            MonoCombobox(label: 'Category', options: _options, optional: true, optionalLabel: optionalLabel),
+            around: around,
+          );
+          expect(tester.spoken().first, startsWith(name), reason: '$around');
+        }
+      }
+    });
+
+    testWidgets('combobox/focus: with autofocus, the field has the focus at the start, and the list stays closed', (
+      tester,
+    ) async {
+      Widget page() => const MonoCombobox(label: 'Category', options: _options, autofocus: true);
+      await tester.pumpMono(page(), around: _desktop);
+      expect(focused(tester), isTrue);
+      expect(_rows, findsNothing);
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(page());
+      expect(tester.spoken().first, startsWith('Category'));
+      expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<SearchBox>(), isNotNull);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(_input, findsNothing);
+      // The user leaves the field and opens a foldable phone: the keyboard does not open by itself.
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      await tester.pumpMono(page(), around: const Around(size: Windows.tablet));
+      expect(_input, findsOneWidget);
+      expect(focused(tester), isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
   });
 
   group('combobox: the search', () {
@@ -848,27 +891,94 @@ void main() {
     testWidgets('combobox/count: a screen reader gets the number of results after the user stops', (tester) async {
       await tester.pumpMono(_combobox(), around: _desktop);
       await open(tester);
-      String message() => tester
-          .widgetList<Semantics>(find.descendant(of: find.byType(AnnouncerHost), matching: find.byType(Semantics)))
-          .firstWhere((semantics) => semantics.properties.liveRegion ?? false)
-          .properties
-          .label!;
-      final before = message();
+      final before = message(tester);
       await tester.enterText(_input, 'b');
       await tester.pump(const Duration(milliseconds: 100));
       await tester.enterText(_input, 'ba');
       await tester.pump(const Duration(milliseconds: 100));
-      expect(message(), before);
+      expect(message(tester), before);
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(message(), contains('results'));
+      expect(message(tester), contains('results'));
       await press(tester, down);
       // Each message stays for one second.
       final told = <String>[];
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 500));
-        told.add(message());
+        told.add(message(tester));
       }
       expect(told, contains(startsWith(active(tester)!)));
+    });
+
+    testWidgets('combobox/count: an app that builds the page all the time does not stop the message', (tester) async {
+      final builds = ValueNotifier(0);
+      addTearDown(builds.dispose);
+      await tester.pumpMono(
+        ListenableBuilder(listenable: builds, builder: (_, _) => _combobox()),
+        around: _desktop,
+      );
+      await open(tester);
+      await tester.enterText(_input, 'ba');
+      final told = <String>{};
+      for (var i = 0; i < 30; i++) {
+        builds.value++;
+        await tester.pump(const Duration(milliseconds: 50));
+        told.add(message(tester));
+      }
+      expect(told, contains('${rows(tester).length} results'));
+    });
+
+    testWidgets('combobox/loading: the app gives a server or takes it away while the list is open', (tester) async {
+      final server = _Server();
+      final search = ValueNotifier<MonoComboboxSearch<String>?>(null);
+      addTearDown(search.dispose);
+      final changes = <String?>[];
+      await tester.pumpMono(
+        ListenableBuilder(
+          listenable: search,
+          builder: (_, _) => _combobox(options: _cities, onSearch: search.value, onChanged: changes.add),
+        ),
+        around: _desktop,
+      );
+      await open(tester);
+      await write(tester, 'li');
+      expect(names(tester), ['Lima', 'Lisbon']);
+      search.value = server.search;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 210));
+      expect(server.asks.keys, ['li']);
+      server.asks['li']!.complete(const [MonoComboboxOption(value: 'lille', label: 'Lille')]);
+      await tester.pumpAndSettle();
+      expect(names(tester), ['Lille']);
+      expect(active(tester), 'Lille');
+      // The question for the next text waits, and the row for the activity shows.
+      await tester.enterText(_input, 'lis');
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.pump(const Duration(milliseconds: 310));
+      expect(find.byType(Spinner), findsOneWidget);
+      search.value = null;
+      await tester.pumpAndSettle();
+      expect(server.cancelled, contains('lis'));
+      expect(find.byType(Spinner), findsNothing);
+      expect(names(tester), ['Lisbon']);
+      expect(active(tester), 'Lisbon');
+      // An old answer changes nothing.
+      server.asks['lis']!.complete(const []);
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(changes, ['lisbon']);
+      // The problem of a server goes away with it.
+      search.value = server.search;
+      await tester.pump();
+      await open(tester);
+      await tester.enterText(_input, 'os');
+      await tester.pump(const Duration(milliseconds: 210));
+      server.asks['os']!.completeError(Exception('No connection'));
+      await tester.pumpAndSettle();
+      expect(rows(tester), isEmpty);
+      search.value = null;
+      await tester.pumpAndSettle();
+      expect(names(tester), ['Oslo']);
+      expect(find.text('Try again'), findsNothing);
     });
   });
 

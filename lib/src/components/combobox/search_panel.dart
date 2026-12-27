@@ -88,6 +88,9 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   bool _isPointing = false;
   Timer? _settled;
   String? _told;
+
+  /// What the last message was for.
+  Object? _state;
   String _shownQuery = '';
 
   OptionSearch<T> get _search => widget.search;
@@ -161,6 +164,10 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
 
   /// Tells the number of results after the user stops typing.
   void _tellState() {
+    // The app can build the page again before the time ends. Then the time goes on.
+    final state = (_search.query, _search.isPending, _search.isSlow, _search.hasFailed, _search.found.length);
+    if (state == _state) return;
+    _state = state;
     _settled?.cancel();
     _settled = Timer(context.mono.duration.searchWait, () {
       if (!mounted) return;
