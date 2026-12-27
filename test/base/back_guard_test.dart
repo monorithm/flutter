@@ -276,9 +276,10 @@ void main() {
   });
 
   // Each of the two pages has an open surface next to its trigger.
-  for (final (kind, routeOf) in <(String, Route<Object?> Function(WidgetBuilder builder))>[
+  for (final (kind, isOwn, routeOf) in <(String, bool, Route<Object?> Function(WidgetBuilder builder))>[
     (
       'a MonoPageRoute',
+      true,
       (builder) => MonoPageRoute(
         settings: const RouteSettings(name: 'second'),
         builder: builder,
@@ -286,6 +287,7 @@ void main() {
     ),
     (
       'a PageRouteBuilder',
+      false,
       (builder) => PageRouteBuilder(
         settings: const RouteSettings(name: 'second'),
         pageBuilder: (context, _, _) => builder(context),
@@ -346,16 +348,36 @@ void main() {
       final select = find.text('Small');
 
       testWidgets('a pop of the app from the surface closes the page with its result', (tester) async {
-        for (final (action, result) in [('Send', 'sent'), ('Leave', null)]) {
-          await open(tester, popover);
-          await tester.tap(find.text(action));
-          await tester.pumpAndSettle();
-          expect(results, [result]);
-          expect(find.text('Second'), findsNothing);
-          expect(_inside, findsNothing);
-          expect(find.text('First'), findsOneWidget);
-        }
+        await open(tester, popover);
+        await tester.tap(find.text('Send'));
+        await tester.pumpAndSettle();
+        expect(results, ['sent']);
+        expect(find.text('Second'), findsNothing);
+        expect(_inside, findsNothing);
+        expect(find.text('First'), findsOneWidget);
       });
+
+      // On a route that is not from this package, such a pop can also be a step of `popUntil`. A page that stays is better than
+      // a page that the user loses.
+      testWidgets(
+        isOwn
+            ? 'a pop with no result also closes the page'
+            : 'a pop with no result closes only the surface, and the next one closes the page',
+        (tester) async {
+          await open(tester, popover);
+          await tester.tap(find.text('Leave'));
+          await tester.pumpAndSettle();
+          expect(_inside, findsNothing);
+          if (!isOwn) {
+            expect(find.text('Second'), findsOneWidget);
+            expect(results, isEmpty);
+            Navigator.pop(second);
+            await tester.pumpAndSettle();
+          }
+          expect(results, [null]);
+          expect(find.text('First'), findsOneWidget);
+        },
+      );
 
       testWidgets('a pop at the end of a task closes the page with its result', (tester) async {
         await open(tester, select);
@@ -384,16 +406,24 @@ void main() {
         }
       });
 
-      testWidgets('popUntil goes to the page of its name, and not to the page below it', (tester) async {
-        for (final isSecond in [
-          ModalRoute.withName('second'),
-          (Route<Object?> route) => route.settings.name == 'second',
+      testWidgets('popUntil goes to the page, and not to the page below it, for each test of the app', (tester) async {
+        for (final (test, isSecond) in <(String, bool Function(Route<Object?> route))>[
+          ('withName', ModalRoute.withName('second')),
+          ('the name', (route) => route.settings.name == 'second'),
+          ('the type', (route) => route is PageRoute),
+          ('the route', (route) => route == ModalRoute.of(second)),
+          ('the arguments', (route) => route.settings.arguments == null && route is ModalRoute),
         ]) {
-          await open(tester, popover);
-          Navigator.popUntil(second, isSecond);
-          await tester.pumpAndSettle();
-          expect(find.text('Second'), findsOneWidget);
-          expect(results, isEmpty);
+          for (final hasResult in [false, true]) {
+            for (final trigger in [popover, select]) {
+              await tester.pumpWidget(const SizedBox());
+              await open(tester, trigger);
+              hasResult ? Navigator.popUntilWithResult(second, isSecond, 'done') : Navigator.popUntil(second, isSecond);
+              await tester.pumpAndSettle();
+              expect(find.text('Second'), findsOneWidget, reason: '$test, $hasResult, $trigger');
+              expect(results, isEmpty, reason: '$test, $hasResult, $trigger');
+            }
+          }
         }
         Navigator.popUntil(second, (route) => route.isFirst);
         await tester.pumpAndSettle();
@@ -402,6 +432,45 @@ void main() {
       });
     });
   }
+
+  testWidgets('a MonoPage of a list of pages closes together with its popover, and popUntil does not close it', (
+    tester,
+  ) async {
+    final navigator = GlobalKey<NavigatorState>();
+    final gone = <Object?>[];
+    await tester.pumpMono(
+      Navigator(
+        key: navigator,
+        pages: [
+          const MonoPage<void>(name: 'first', key: ValueKey(1), child: Text('First')),
+          MonoPage<void>(
+            name: 'second',
+            key: const ValueKey(2),
+            child: MonoPopover(
+              title: 'Share the list',
+              contentBuilder: (context, close) => const Text('Inside'),
+              builder: (context, controller) => _button('More', controller.toggle),
+            ),
+          ),
+        ],
+        onDidRemovePage: (page) => gone.add(page.name),
+      ),
+      around: _tablet,
+      alignment: null,
+    );
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(_inside, findsOneWidget);
+    navigator.currentState!.popUntil((route) => route is PageRoute);
+    await tester.pumpAndSettle();
+    expect(find.text('More'), findsOneWidget);
+    expect(gone, isEmpty);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(gone, ['second']);
+    expect(_inside, findsNothing);
+    expect(find.text('First'), findsOneWidget);
+  });
 
   testWidgets('Back on the first page of the app closes only the surface', (tester) async {
     late BuildContext page;

@@ -40,6 +40,10 @@ enum MonoPageMotion {
 /// - With [PageRoute.fullscreenDialog], the page covers the page below from the bottom edge, for example an editor.
 /// - With reduced motion, the pages only fade.
 ///
+/// `Navigator.pop` closes the page together with a popover, a menu, or a select that is open on it. On a route that is not from
+/// this package, for example a `MaterialPageRoute`, a pop with no result closes only the open part. There, close this part
+/// before the page.
+///
 /// The density of the theme tells if the device is a computer.
 class MonoPageRoute<T> extends PageRoute<T> with HoldsBack<T>, MonoPageTransition<T> {
   /// Makes the route of a page.
