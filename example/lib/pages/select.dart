@@ -43,7 +43,7 @@ final page = GalleryPage(
               label: 'Category, with an error',
               options: _options,
               placeholder: 'Select a category',
-              error: 'Select a category',
+              error: 'The category is necessary for the search. Select one.',
             ),
             MonoSelect(
               label: 'Category, disabled',
