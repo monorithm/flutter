@@ -45,6 +45,9 @@ enum MonoPopoverAlign {
 /// [builder] makes the trigger. It opens the popover with `onPressed: controller.toggle`, and it keeps its hover look while the
 /// popover is open.
 ///
+/// When the page hides the trigger, for example after a turn of the phone, an open popover stays in the window with its text. For
+/// this, a page that hides the full part with the popover keeps the part in the tree, as `Visibility` does with `maintainState`.
+///
 /// ```dart
 /// MonoPopover(
 ///   title: 'Share the list',
@@ -265,6 +268,7 @@ class _MonoPopoverState extends State<MonoPopover> {
       gap: geometry.surfaceOffset,
       minWidth: width,
       maxWidth: width,
+      staysWhenHidden: true,
       initialFocusNode: widget.initialFocusNode ?? _surface,
       sheetFocusNode: widget.initialFocusNode ?? _title,
       onOpenChanged: widget.onOpenChanged,

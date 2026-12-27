@@ -50,6 +50,10 @@ TickerFuture springTo(
   ),
 );
 
+/// True when the time of an animation runs at [context]. It does not run in a part of the page that a parent hides. A popover of
+/// this part can stay above the page: a new value then shows at once.
+bool timeRunsAt(BuildContext context) => TickerMode.getValuesNotifier(context).value.enabled;
+
 /// A value that goes to [value] with a spring. A new target keeps the velocity. With reduced motion, the value changes at
 /// once.
 class SpringValue extends StatefulWidget {
@@ -116,7 +120,7 @@ class _SpringValueState extends State<SpringValue> with SingleTickerProviderStat
   void didUpdateWidget(SpringValue oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) return;
-    if (!widget.animate || reducedMotionOf(context)) {
+    if (!widget.animate || reducedMotionOf(context) || !timeRunsAt(context)) {
       _jump();
     } else {
       springTo(
@@ -196,6 +200,10 @@ class _SmoothState<T> extends State<Smooth<T>> with SingleTickerProviderStateMix
   void didUpdateWidget(Smooth<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) return;
+    if (!timeRunsAt(context)) {
+      _controller.value = 1;
+      return;
+    }
     if (_controller.value >= 1) {
       _from = oldWidget.value;
     } else {

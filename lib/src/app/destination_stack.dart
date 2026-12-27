@@ -7,6 +7,7 @@ import '../theme/mono_theme.dart';
 import 'mono_window.dart';
 import 'open_surfaces.dart';
 import 'page_look.dart';
+import 'page_shown.dart';
 import 'status_bar_tap.dart';
 
 /// The contents of the main destinations, one at a time. Each content keeps its state and its scroll position.
@@ -122,11 +123,14 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
             key: ValueKey(name),
             visible: name == now || name == _old,
             maintainState: true,
-            child: _Content(
-              current: name == now,
-              fade: _fade,
-              steps: _steps,
-              child: Builder(builder: (context) => widget.builder(context, widget.names.indexOf(name))),
+            child: KeptPage(
+              isCurrent: name == now,
+              child: _Content(
+                current: name == now,
+                fade: _fade,
+                steps: _steps,
+                child: Builder(builder: (context) => widget.builder(context, widget.names.indexOf(name))),
+              ),
             ),
           ),
       ],

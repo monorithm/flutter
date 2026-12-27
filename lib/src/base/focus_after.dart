@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'kept_focus.dart';
@@ -79,7 +78,7 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
     final focused = _focused;
     if (focused == null) return;
     _order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
-    _homes = _homesAround;
+    _homes = FocusHome.allOf(context);
     _places = _Place.around(focused);
   }
 
@@ -87,18 +86,6 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
   static bool _isNextOfItsScope(FocusNode node) {
     final scope = node.enclosingScope;
     return scope != null && !scope.hasFocus && scope.focusedChild == node;
-  }
-
-  /// The parts around, from the nearest one to the page.
-  List<FocusNode> get _homesAround {
-    final homes = <FocusNode>[];
-    var inner = context;
-    context.visitAncestorElements((element) {
-      if (element.widget is FocusHome) homes.add(FocusHome.maybeOf(inner)!);
-      inner = element;
-      return true;
-    });
-    return homes;
   }
 
   bool _isHere(FocusNode node) {
@@ -123,7 +110,7 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
     if (scope == null) return;
     final byKey = LastInput.isKey;
     final isCovered = !focused.hasPrimaryFocus;
-    if (byKey && !isCovered) _ignoreRepeats();
+    if (byKey && !isCovered) ignoreHeldKeys();
     _leaving = focused;
     // Else Flutter gives the focus to the control that had it before, for example to a text field.
     focused.unfocus();
@@ -165,24 +152,8 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
 
   static bool _isThere(FocusNode node) => node.canRequestFocus && (node.context?.mounted ?? false);
 
-  FocusNode? _next(FocusNode focused) {
-    final from = _order.indexOf(focused);
-    bool fits(FocusNode node) => node != focused && _isThere(node) && (widget.accepts?.call(node) ?? true);
-    return _order.skip(from + 1).where(fits).firstOrNull ?? _order.take(from).where(fits).lastOrNull;
-  }
-
-  /// A key that is down does nothing more until the user releases it.
-  static void _ignoreRepeats() {
-    final held = HardwareKeyboard.instance.logicalKeysPressed;
-    late final OnKeyEventCallback handler;
-    handler = (event) {
-      if (!held.contains(event.logicalKey)) return KeyEventResult.ignored;
-      if (event is KeyRepeatEvent) return KeyEventResult.handled;
-      FocusManager.instance.removeEarlyKeyEventHandler(handler);
-      return KeyEventResult.ignored;
-    };
-    if (held.isNotEmpty) FocusManager.instance.addEarlyKeyEventHandler(handler);
-  }
+  FocusNode? _next(FocusNode focused) =>
+      nearestNode(_order, focused, (node) => node != focused && _isThere(node) && (widget.accepts?.call(node) ?? true));
 
   @override
   void dispose() {

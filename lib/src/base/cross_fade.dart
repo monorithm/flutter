@@ -92,6 +92,11 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
   void didUpdateWidget(CrossFade oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id == widget.id) return;
+    if (!timeRunsAt(context)) {
+      _old = null;
+      _enter.value = _exit.value = _scale.value = 1;
+      return;
+    }
     final box = context.findRenderObject()! as RenderBox;
     // A content that had no layout until now was never on the screen, for example in a page below a different page.
     if (!box.hasSize) return;

@@ -5,6 +5,7 @@ import '../app/mono_window.dart';
 import '../components/bottom_sheet/sheet_route.dart';
 import 'anchored_surface.dart';
 import 'focus_after.dart';
+import 'kept_focus.dart';
 import 'name_tip.dart';
 import 'trigger_scope.dart';
 
@@ -40,6 +41,7 @@ class PopupHost extends StatefulWidget {
     this.minWidth = 0,
     this.maxWidth = double.infinity,
     this.consumesPressOutside = false,
+    this.staysWhenHidden = false,
     this.initialFocusNode,
     this.sheetFocusNode,
     this.onOpenChanged,
@@ -83,6 +85,9 @@ class PopupHost extends StatefulWidget {
   /// True: a press out of the surface only closes it.
   final bool consumesPressOutside;
 
+  /// True: the surface stays when a parent hides the control. A sheet always stays.
+  final bool staysWhenHidden;
+
   /// The part of the surface that gets the focus.
   final FocusNode? initialFocusNode;
 
@@ -111,6 +116,7 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
   VoidCallback? _endTip;
   List<State> _around = const [];
   bool _open = false;
+  bool _hadControl = false;
   bool _inSheet = false;
   bool _wantsSheet = false;
 
@@ -208,6 +214,7 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
     setState(() => _open = _controller.isOpen);
     updateKeepAlive();
     if (_open) {
+      _hadControl = _trigger.descendants.any(isFocusable);
       _inSheet = switch (widget.container) {
         MonoOverlayContainer.popover => false,
         MonoOverlayContainer.sheet => true,
@@ -237,7 +244,7 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
   /// Gives the focus to the control now.
   void focusTrigger() {
     if (!_trigger.hasFocus) {
-      final nodes = _trigger.descendants.where((node) => node.canRequestFocus);
+      final nodes = _trigger.descendants.where(isFocusable);
       (nodes.where((node) => !node.skipTraversal).firstOrNull ?? nodes.firstOrNull)?.requestFocus();
     }
     FocusManager.instance.applyFocusChangesIfNeeded();
@@ -249,11 +256,15 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
     if (!_inSheet) FocusManager.instance.applyFocusChangesIfNeeded();
   }
 
-  /// Closes the surface and moves the focus with Tab: to the control after the trigger, or to the trigger.
+  /// Closes the surface and moves the focus with Tab: to the control after the trigger, or to the trigger. When the trigger does not
+  /// show, it is the control before it.
   void leaveByTab({required bool back}) {
     _controller.close();
     focusTrigger();
-    if (!back) FocusManager.instance.primaryFocus?.nextFocus();
+    final focused = FocusManager.instance.primaryFocus;
+    // The control of the trigger went away or does not show. The close then gave the focus to the next control of the page.
+    final isAfterTrigger = _hadControl && !_trigger.hasFocus;
+    if (isAfterTrigger == back) back ? focused?.previousFocus() : focused?.nextFocus();
   }
 
   /// Closes the surface, gives the focus back, and then calls [action]. Thus the focus goes into a dialog that [action] opens,
@@ -287,6 +298,7 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
       minWidth: widget.minWidth,
       maxWidth: widget.maxWidth,
       consumesPressOutside: widget.consumesPressOutside,
+      staysWhenHidden: widget.staysWhenHidden,
       initialFocusNode: widget.initialFocusNode,
       child: ControlledSheet(
         controller: _sheet,

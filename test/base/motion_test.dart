@@ -219,6 +219,27 @@ void main() {
     expect(values.last, 1);
   });
 
+  testWidgets('in a part that a parent hides, a value, a fade, and an icon change at once', (tester) async {
+    // A popover of a hidden part stays above the page, and it has the time of its part.
+    final values = <double>[];
+    Widget all(double value) => TickerMode(
+      enabled: false,
+      child: Column(
+        children: [
+          spring(value, values),
+          SmoothOpacity(opacity: value, child: const SizedBox()),
+          CrossFade(id: value, child: Text('$value')),
+        ],
+      ),
+    );
+    await tester.pumpMono(all(0));
+    await tester.pumpMono(all(1), settle: false);
+    expect(values.last, 1);
+    expect(tester.widgetList<Opacity>(find.byType(Opacity)).map((it) => it.opacity), everyElement(1));
+    expect(find.text('0.0'), findsNothing);
+    expect(find.text('1.0'), findsOne);
+  });
+
   testWidgets('a widget can go away in the middle of each motion', (tester) async {
     Widget all(double value) => Column(
       children: [
