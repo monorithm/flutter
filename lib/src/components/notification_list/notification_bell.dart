@@ -56,8 +56,8 @@ class MonoNotificationBell extends StatefulWidget {
     this.focusNode,
   });
 
-  /// The notifications in groups, the newest first. Give null while the app gets the first list: the list then shows that it
-  /// loads.
+  /// The notifications in groups, the newest first. Give null while the app gets the first list, also after a different user
+  /// signs in: the list then shows that it loads, and a screen reader tells nothing about the first list.
   final List<MonoNotificationGroup>? groups;
 
   /// Called at the press on a notification, after the list closes. Mark it as read, and open the related page.

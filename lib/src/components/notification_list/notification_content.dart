@@ -233,7 +233,7 @@ class _NotificationContentState extends State<NotificationContent> {
         empty: shown == null ? _shapes(context, words) : _empty(context, words),
         rows: _rows,
         now: widget.now,
-        headingLevel: widget.headingLevel + 1,
+        headingLevel: _nextLevel,
         onOpen: _open,
         onMarkRead: widget.onMarkRead == null ? null : _markRead,
       ),
@@ -288,8 +288,11 @@ class _NotificationContentState extends State<NotificationContent> {
     );
   }
 
+  /// The level of the names below the title. The last level is 6.
+  int get _nextLevel => math.min(widget.headingLevel + 1, 6);
+
   Widget _empty(BuildContext context, MonoLocalizations words) {
-    final level = widget.headingLevel + 1;
+    final level = _nextLevel;
     if (_filter == MonoNotificationFilter.all) {
       return MonoEmptyState(
         icon: const MonoIcon(MonoIcons.bell),

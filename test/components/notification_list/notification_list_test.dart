@@ -89,6 +89,23 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('notification-list/groups: below a title of level 6, each other title also has the level 6', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    for (final list in [three, const <MonoNotificationGroup>[]]) {
+      await tester.pumpMono(MonoNotificationList(groups: list, onOpen: (_) {}, headingLevel: 6, now: now));
+      expect(tester.takeException(), isNull);
+      for (final title in ['Notifications', list.isEmpty ? 'No notifications' : 'Today']) {
+        expect(tester.semanticsOf(find.text(title)).headingLevel, 6, reason: title);
+      }
+    }
+    for (final level in [0, 7]) {
+      expect(() => MonoNotificationList(groups: three, onOpen: (_) {}, headingLevel: level), throwsAssertionError);
+    }
+    semantics.dispose();
+  });
+
   testWidgets('notification-list/item-name: the name has the texts that show, with a pause after each one', (
     tester,
   ) async {
@@ -301,6 +318,68 @@ void main() {
       );
       expect(await listen(tester, () => list.value = groups([item(401, unread: true), item(1)])), hasLength(1));
       expect(moments, hasLength(1));
+      semantics.dispose();
+    });
+
+    testWidgets('notification-list/arrival: a different user can get a notification with the same id', (tester) async {
+      final semantics = tester.ensureSemantics();
+      for (final user in ['first', 'second', 'third']) {
+        // The second user comes in the same frame, and the third one after a page with no list.
+        if (user == 'third') await tester.pumpMono(const SizedBox());
+        final moments = await tester.pumpMono(Sample(start: groups([item(1)]), height: 500, key: ValueKey(user)));
+        expect(await listen(tester, () => app(tester).set(groups([item(2, unread: true), item(1)]))), [
+          'New notification: Notification 2',
+        ], reason: user);
+        expect(moments, hasLength(1), reason: user);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('notification-list/arrival: after null, the next list is the first one of a different user', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final moments = await tester.pumpMono(Sample(start: groups([item(1)]), height: 500));
+      expect(await listen(tester, () => app(tester).set(groups([item(5, unread: true), item(1)]))), [
+        'New notification: Notification 5',
+      ]);
+      app(tester).set(null);
+      await tester.pump(const Duration(seconds: 1));
+      expect(await listen(tester, () => app(tester).set(groups([item(2, unread: true), item(1)]))), isEmpty);
+      expect(
+        await listen(tester, () => app(tester).set(groups([item(5, unread: true), item(2, unread: true), item(1)]))),
+        ['New notification: Notification 5'],
+      );
+      expect(moments, hasLength(2));
+      semantics.dispose();
+    });
+
+    testWidgets('notification-list/arrival: the bell knows what a list told, also when the list is gone', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      Future<void> show({required bool hasList}) => tester.pumpMono(
+        Column(
+          children: [
+            Sample(key: const ValueKey('bell'), bell: true, start: groups([item(1)])),
+            if (hasList)
+              Expanded(
+                child: Sample(key: const ValueKey('list'), start: groups([item(1)])),
+              ),
+          ],
+        ),
+      );
+      Future<List<String>> arrive(String place) => listen(
+        tester,
+        () => tester.state<SampleState>(find.byKey(ValueKey(place))).set(groups([item(2, unread: true), item(1)])),
+      );
+      await show(hasList: true);
+      expect(await arrive('list'), hasLength(1));
+      await show(hasList: false);
+      expect(await arrive('bell'), isEmpty);
+      // A list that opens later also asks the bell.
+      await show(hasList: true);
+      expect(await arrive('list'), isEmpty);
       semantics.dispose();
     });
 
