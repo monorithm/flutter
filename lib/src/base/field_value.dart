@@ -351,6 +351,25 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   void takeFocus() => fieldFocusNode?.requestFocus();
 }
 
+/// The field that has the focus. A field that gets the focus calls [comes] before its own message. Thus the message that the
+/// focus went out of a field comes before the message of the next field.
+abstract final class FieldFocus {
+  static VoidCallback? _last;
+
+  /// Tells that a field gets the focus. [follow] compares the focus of the field with its last message, and it can be called
+  /// more than one time.
+  static void comes(VoidCallback follow) {
+    final last = _last;
+    _last = follow;
+    if (last != follow) last?.call();
+  }
+
+  /// Forgets a field that goes away.
+  static void forget(VoidCallback follow) {
+    if (_last == follow) _last = null;
+  }
+}
+
 /// Runs [work] after the press that is in progress, or at once when there is no press.
 ///
 /// A field loses the focus at the start of a press. If an error shows at that time, it can move the pressed control away
