@@ -8,7 +8,7 @@ import 'package:monorithm_gallery/screens/comments.dart';
 import 'package:monorithm_gallery/screens/dashboard.dart';
 import 'package:monorithm_gallery/screens/edit_product.dart';
 import 'package:monorithm_gallery/screens/product.dart';
-import 'package:monorithm_gallery/media/sample_playback.dart';
+import 'package:monorithm_gallery/screens/product_photo.dart';
 import 'package:monorithm_gallery/screens/seller_dashboard.dart';
 import 'package:monorithm_gallery/screens/shop.dart';
 import 'package:monorithm_gallery/screens/sign_in.dart';
@@ -17,6 +17,23 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 const _phone = Size(390, 844);
 const _turned = Size(844, 390);
 const _desktop = Size(1280, 800);
+
+/// An order that waits for the sign-in.
+final _order = Amounts([OrderLine(Shop().products.first, size: 'Medium')]);
+
+Widget _product() => switch (Shop()) {
+  final shop => ProductScreen(shop, shop.products.first, backTo: 'Discover'),
+};
+
+Widget _edit() => switch (Shop()) {
+  final shop => EditProductScreen(shop, product: shop.products.first),
+};
+
+/// The text of an amount in cents, with or without the cents.
+String _price(int cents, {bool isRound = false}) {
+  final digits = isRound ? '${(cents / 100).round()}' : (cents / 100).toStringAsFixed(2);
+  return '\u20ac${digits.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(\.|$))'), (match) => '${match[1]},')}';
+}
 
 /// Changes the window. The app stays.
 Future<void> _resize(WidgetTester tester, Size size) async {
@@ -88,55 +105,55 @@ void main() {
   });
 
   testWidgets('seller: the search finds an order, and Back closes one surface at a time', (tester) async {
-    await _start(tester, const SellerDashboardScreen(), size: _desktop);
+    await _start(tester, SellerDashboardScreen(Shop()), size: _desktop);
     await _controlK(tester);
     await tester.enterText(find.byType(EditableText), 'alex');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.text('SK-1043'), findsOneWidget);
-    expect(find.text('Orders to send'), findsNothing);
+    expect(find.text('SK-1048'), findsOneWidget);
+    expect(find.text('Open orders'), findsNothing);
     // The header shows above the page of the order, thus its search also opens there.
     await _controlK(tester);
     expect(find.byType(EditableText), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(EditableText), findsNothing);
-    expect(find.text('SK-1043'), findsOneWidget);
+    expect(find.text('SK-1048'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Orders to send'), findsOneWidget);
+    expect(find.text('Open orders'), findsOneWidget);
     await _controlK(tester);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(EditableText), findsNothing);
-    expect(find.text('Orders to send'), findsOneWidget);
+    expect(find.text('Open orders'), findsOneWidget);
   });
 
   testWidgets('seller: on a phone, the page of an order covers the search', (tester) async {
-    await _start(tester, const SellerDashboardScreen());
+    await _start(tester, SellerDashboardScreen(Shop()));
     await _controlK(tester);
     await tester.enterText(find.byType(EditableText), 'alex');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.text('SK-1043'), findsOneWidget);
+    expect(find.text('SK-1048'), findsOneWidget);
     await _controlK(tester);
     expect(find.byType(EditableText), findsNothing);
   });
 
   testWidgets('seller: a command changes the period', (tester) async {
-    await _start(tester, const SellerDashboardScreen(), size: _desktop);
+    await _start(tester, SellerDashboardScreen(Shop()), size: _desktop);
     await _controlK(tester);
-    await tester.enterText(find.byType(EditableText), '7d');
+    await tester.enterText(find.byType(EditableText), 'last 7 days');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.textContaining('\u20ac4,210.00'), findsOneWidget);
+    expect(find.textContaining(_price(Shop().numbers(7).sales, isRound: true)), findsWidgets);
   });
 
   testWidgets('seller: a different width keeps the query, the period, and the scroll position', (tester) async {
-    await _start(tester, const SellerDashboardScreen(), size: _desktop);
+    await _start(tester, SellerDashboardScreen(Shop()), size: _desktop);
     await tester.tap(find.bySemanticsLabel('7d'));
     await tester.pumpAndSettle();
     final scroll = _page(tester);
@@ -151,28 +168,28 @@ void main() {
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.textContaining('\u20ac4,210.00'), findsOneWidget);
+    expect(find.textContaining(_price(Shop().numbers(7).sales, isRound: true)), findsWidgets);
     expect(_page(tester).pixels, 200);
   });
 
   testWidgets('dashboard: a notification opens its order, and Back closes one surface at a time', (tester) async {
-    await _start(tester, const DashboardScreen());
+    await _start(tester, DashboardScreen(Shop()));
     final bell = find.bySemanticsLabel(RegExp('^Notifications'));
     await tester.tap(bell);
     await tester.pumpAndSettle();
-    expect(find.text('New order of Sam Rivera'), findsOneWidget);
+    expect(find.text('New order of Alex Kim'), findsOneWidget);
     for (final size in [_turned, const Size(820, 1180), _phone]) {
       await _resize(tester, size);
       expect(tester.takeException(), isNull, reason: '$size');
-      expect(find.text('New order of Sam Rivera'), findsOneWidget, reason: '$size');
+      expect(find.text('New order of Alex Kim'), findsOneWidget, reason: '$size');
     }
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('New order of Sam Rivera'), findsNothing);
+    expect(find.text('New order of Alex Kim'), findsNothing);
     expect(find.text('Overview'), findsWidgets);
     await tester.tap(bell);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New order of Sam Rivera'));
+    await tester.tap(find.text('New order of Alex Kim'));
     await tester.pumpAndSettle();
     expect(find.text('SK-1048'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -181,7 +198,7 @@ void main() {
   });
 
   testWidgets('sign-in: a turn of the phone keeps the number and the focus', (tester) async {
-    await _start(tester, SignInScreen(product: Product.bag, onSignedIn: (_) {}));
+    await _start(tester, SignInScreen(order: _order));
     await tester.tap(find.byType(EditableText).first);
     await tester.pump();
     await tester.enterText(find.byType(EditableText).first, '501');
@@ -196,25 +213,30 @@ void main() {
 
   testWidgets('comments: the video continues while the comments are open', (tester) async {
     double position() => tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint, skipOffstage: false))
-        .map((paint) => paint.painter)
-        .whereType<SamplePicture>()
-        .single
-        .time;
+        .widget<Transform>(
+          find
+              .ancestor(
+                of: find.byWidgetPredicate((widget) => widget is Image && widget.image is PhotoImage),
+                matching: find.byType(Transform),
+              )
+              .first,
+        )
+        .transform
+        .getMaxScaleOnAxis();
     for (final size in [_phone, _desktop]) {
-      await _start(tester, const CommentsScreen(), size: size);
+      await _start(tester, CommentsScreen(Shop()), size: size);
       await tester.tap(find.bySemanticsLabel(RegExp('^Comments, ')));
       await tester.pumpAndSettle();
       final before = position();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       expect(position(), greaterThan(before), reason: '$size');
-      expect(find.textContaining('The colors are beautiful'), findsOneWidget);
+      expect(find.textContaining('The straw looks beautiful'), findsOneWidget);
     }
   });
 
   testWidgets('edit: a turn keeps the text, the focus, and the scroll position', (tester) async {
-    await _start(tester, const EditProductScreen(Product.bag));
+    await _start(tester, _edit());
     await tester.enterText(find.byType(EditableText).first, 'A new name');
     await tester.pumpAndSettle();
     for (final size in [_turned, _phone, _desktop, _phone]) {
@@ -227,27 +249,28 @@ void main() {
     await tester.pumpAndSettle();
     final place = scroll.pixels;
     expect(place, greaterThan(0));
-    await _resize(tester, _desktop);
+    // The form is higher than this window.
+    await _resize(tester, const Size(1280, 500));
     await _resize(tester, _phone);
     expect(Scrollable.of(tester.element(find.byType(MonoSwitch))).position.pixels, closeTo(place, 1));
     expect(find.text('A new name'), findsOneWidget);
   });
 
   testWidgets('comments: a turn of the phone keeps the sheet, the text, and the focus', (tester) async {
-    await _start(tester, const CommentsScreen());
+    await _start(tester, CommentsScreen(Shop()));
     await tester.tap(find.bySemanticsLabel(RegExp('^Comments, ')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(EditableText), 'Beautiful');
     for (final size in [_turned, _phone, _desktop, _phone]) {
       await _resize(tester, size);
       expect(tester.takeException(), isNull, reason: '$size');
-      expect(find.textContaining('The colors are beautiful'), findsOneWidget, reason: '$size');
+      expect(find.textContaining('The straw looks beautiful'), findsOneWidget, reason: '$size');
       expect(_focused()?.controller.text, 'Beautiful', reason: '$size');
     }
   });
 
   testWidgets('product: a turn keeps the options, and Back closes the top sheet first', (tester) async {
-    await _start(tester, ProductScreen(Product.bag, backTo: 'Discover', onBuy: () {}));
+    await _start(tester, _product());
     await tester.tap(find.text('Choose the options'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel(RegExp('^Increase')));
@@ -255,21 +278,21 @@ void main() {
     for (final size in [_turned, _phone]) {
       await _resize(tester, size);
       expect(tester.takeException(), isNull, reason: '$size');
-      expect(find.textContaining('\u20ac480.00'), findsOneWidget, reason: '$size');
+      expect(find.textContaining('Buy now \u00b7 \u20ac100.90'), findsOneWidget, reason: '$size');
     }
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.textContaining('\u20ac480.00'), findsNothing);
+    expect(find.textContaining('Buy now \u00b7 \u20ac100.90'), findsNothing);
     expect(find.text('Choose the options'), findsOneWidget);
   });
 
   for (final (name, screen) in <(String, Widget Function())>[
-    ('sign-in', () => SignInScreen(product: Product.bag, onSignedIn: (_) {})),
-    ('dashboard', DashboardScreen.new),
-    ('product', () => ProductScreen(Product.bag, backTo: 'Discover', onBuy: () {})),
-    ('comments', CommentsScreen.new),
-    ('edit', () => const EditProductScreen(Product.bag)),
-    ('seller', SellerDashboardScreen.new),
+    ('sign-in', () => SignInScreen(order: _order)),
+    ('dashboard', () => DashboardScreen(Shop())),
+    ('product', () => _product()),
+    ('comments', () => CommentsScreen(Shop())),
+    ('edit', () => _edit()),
+    ('seller', () => SellerDashboardScreen(Shop())),
   ]) {
     testWidgets('$name: no text is cut at 320 px and 200 %', (tester) async {
       await _start(tester, screen(), size: const Size(320, 640), text: 2);

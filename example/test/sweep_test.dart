@@ -72,7 +72,7 @@ void main() {
   final screens = <String, Widget>{
     'the first screen': const HomeScreen(),
     for (final page in pages) page.title: PageScreen(page),
-    'the screen of an order': OrderScreen(orders.first, backTo: 'Overview'),
+    'the screen of an order': OrderScreen(demoShop, demoShop.orders.first, backTo: 'Overview'),
   };
   for (final condition in _Condition.values) {
     group('${condition.label}:', () {
