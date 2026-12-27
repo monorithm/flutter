@@ -5,8 +5,10 @@ import 'package:flutter/widgets.dart';
 import '../app/mono_window.dart';
 import '../components/bottom_sheet/sheet_route.dart';
 import '../theme/mono_theme.dart';
+import '../tokens/tokens.g.dart';
 import 'anchored_surface.dart';
 import 'field_value.dart';
+import 'screen_surface.dart';
 
 /// The surface of a field, for example the list of a select: next to the field, or a bottom sheet on a phone.
 ///
@@ -22,11 +24,15 @@ class FieldSurface extends StatefulWidget {
     required this.source,
     required this.label,
     required this.surface,
-    required this.sheet,
+    this.sheet,
+    this.screen,
+    this.keepsFocus = false,
     this.fieldNode,
     this.initialFocusNode,
+    this.modalFocusNode,
     this.matchesWidth = false,
     this.maxWidth = double.infinity,
+    this.maxHeight = double.infinity,
     this.gap = 4,
     this.onOpenChanged,
     this.onFocusChange,
@@ -45,8 +51,14 @@ class FieldSurface extends StatefulWidget {
   /// Builds the content next to the field. A [RaisedBox] goes around it.
   final WidgetBuilder surface;
 
-  /// Builds the parts of the sheet.
-  final SheetParts Function(BuildContext context) sheet;
+  /// Builds the parts of the sheet for a phone. Give this one or [screen].
+  final SheetParts Function(BuildContext context)? sheet;
+
+  /// Builds the content over the full screen of a phone, for a list with a search.
+  final WidgetBuilder? screen;
+
+  /// True: the focus stays in the text of the field while the surface next to it is open.
+  final bool keepsFocus;
 
   /// The control that gets the focus back.
   final FocusNode? fieldNode;
@@ -54,11 +66,17 @@ class FieldSurface extends StatefulWidget {
   /// The control that gets the focus at the open.
   final FocusNode? initialFocusNode;
 
+  /// The control that gets the focus in the sheet or in the full screen, if it is a different one.
+  final FocusNode? modalFocusNode;
+
   /// True: the surface is as wide as the field, or wider.
   final bool matchesWidth;
 
   /// The maximum width next to the field.
   final double maxWidth;
+
+  /// The maximum height next to the field.
+  final double maxHeight;
 
   /// The gap to the field.
   final double gap;
@@ -78,9 +96,12 @@ class FieldSurface extends StatefulWidget {
 
 class _FieldSurfaceState extends State<FieldSurface> {
   final MonoOverlayController _next = MonoOverlayController();
-  final MonoOverlayController _sheet = MonoOverlayController();
+
+  /// The sheet or the full screen.
+  final MonoOverlayController _modal = MonoOverlayController();
   bool _isIn = false;
-  bool _isSheetOpen = false;
+  bool _isInModal = false;
+  bool _wasModalOpen = false;
   bool _focused = false;
 
   @override
@@ -88,7 +109,7 @@ class _FieldSurfaceState extends State<FieldSurface> {
     super.initState();
     widget.controller.addListener(_onController);
     _next.addListener(_onSurface);
-    _sheet.addListener(_onSurface);
+    _modal.addListener(_onSurface);
   }
 
   @override
@@ -104,37 +125,40 @@ class _FieldSurfaceState extends State<FieldSurface> {
     FieldFocus.forget(_followFocus);
     widget.controller.removeListener(_onController);
     _next.dispose();
-    _sheet.dispose();
+    _modal.dispose();
     super.dispose();
   }
 
   void _onController() {
     if (!widget.controller.isOpen) {
       _next.close();
-      _sheet.close();
-    } else if (!_next.isOpen && !_sheet.isOpen) {
-      (MonoWindow.of(context).opensSheets ? _sheet : _next).open();
+      _modal.close();
+    } else if (!_next.isOpen && !_modal.isOpen) {
+      (MonoWindow.of(context).opensSheets ? _modal : _next).open();
     }
   }
 
   // Escape, Back, or a press outside closed the surface.
   void _onSurface() {
-    if (!_next.isOpen && !_sheet.isOpen) widget.controller.close();
+    if (!_next.isOpen && !_modal.isOpen) widget.controller.close();
+    if (widget.screen == null || _modal.isOpen == _wasModalOpen) return;
+    _wasModalOpen = _modal.isOpen;
+    _onModal(_wasModalOpen);
   }
 
   void _followFocus() {
-    final focused = _isIn || _isSheetOpen;
+    final focused = _isIn || _isInModal || _modal.isOpen;
     if (!mounted || focused == _focused) return;
     if (focused) FieldFocus.comes(_followFocus);
     setState(() => _focused = focused);
     widget.onFocusChange?.call(focused);
   }
 
-  void _onSheet(bool open) {
+  void _onModal(bool open) {
     widget.onOpenChanged?.call(open);
-    // The sheet is not below the field in the tree.
+    // The modal surface is not below the field in the tree.
     afterFocusMoves(() {
-      _isSheetOpen = _sheet.isOpen;
+      _isInModal = _modal.isOpen;
       _followFocus();
     });
   }
@@ -148,54 +172,59 @@ class _FieldSurfaceState extends State<FieldSurface> {
       _isIn = focused;
       _followFocus();
     },
-    child: ControlledSheet(
-      controller: _sheet,
+    child: _modalFor(context),
+  );
+
+  Widget _modalFor(BuildContext context) {
+    final next = AnchoredSurface(
+      controller: _next,
+      source: widget.source,
+      surface: (context) => RaisedBox(child: Builder(builder: widget.surface)),
+      gap: widget.gap,
+      matchesWidth: widget.matchesWidth,
+      maxWidth: widget.maxWidth,
+      maxHeight: widget.maxHeight,
+      movesFocus: !widget.keepsFocus,
+      initialFocusNode: widget.initialFocusNode,
+      returnFocusNode: widget.fieldNode,
+      onOpenChanged: widget.onOpenChanged,
+      child: widget.builder(context, _focused),
+    );
+    if (widget.screen case final screen?) {
+      return ControlledScreen(
+        controller: _modal,
+        source: widget.source,
+        label: widget.label,
+        // The screen is for a phone, also in a narrow window of a computer.
+        builder: (context) => MonoTheme(
+          density: MonoDensity.touch,
+          child: Builder(builder: screen),
+        ),
+        initialFocusNode: widget.modalFocusNode ?? widget.initialFocusNode,
+        child: next,
+      );
+    }
+    return ControlledSheet(
+      controller: _modal,
       source: widget.source,
       label: widget.label,
-      builder: widget.sheet,
-      initialFocusNode: widget.initialFocusNode,
-      onOpenChanged: _onSheet,
-      child: AnchoredSurface(
-        controller: _next,
-        source: widget.source,
-        surface: (context) => _FocusableAgain(
-          child: RaisedBox(child: Builder(builder: widget.surface)),
-        ),
-        gap: widget.gap,
-        matchesWidth: widget.matchesWidth,
-        maxWidth: widget.maxWidth,
-        initialFocusNode: widget.initialFocusNode,
-        returnFocusNode: widget.fieldNode,
-        onOpenChanged: widget.onOpenChanged,
-        child: widget.builder(context, _focused),
-      ),
-    ),
-  );
-}
-
-/// A scope that was closed keeps `descendantsAreFocusable` at false, also for its next open.
-class _FocusableAgain extends StatefulWidget {
-  const _FocusableAgain({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_FocusableAgain> createState() => _FocusableAgainState();
-}
-
-class _FocusableAgainState extends State<_FocusableAgain> {
-  bool _isDone = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_isDone) return;
-    _isDone = true;
-    FocusScope.of(context).descendantsAreFocusable = true;
+      builder: widget.sheet!,
+      initialFocusNode: widget.modalFocusNode ?? widget.initialFocusNode,
+      onOpenChanged: _onModal,
+      child: next,
+    );
   }
+}
 
-  @override
-  Widget build(BuildContext context) => widget.child;
+/// Closes the surface of [node] for the key Tab, and moves the focus to the next control or to the one before.
+void leaveByTab(MonoOverlayController controller, FocusNode node, {required bool forward}) {
+  controller.close();
+  node.requestFocus();
+  // The surface is in the focus order until the next build.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (node.context == null || !node.hasPrimaryFocus) return;
+    forward ? node.nextFocus() : node.previousFocus();
+  });
 }
 
 /// Runs [work] after a sheet took the focus or gave it back. The sheet does it at the end of the next frame, and Flutter moves

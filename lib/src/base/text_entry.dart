@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../l10n/direction.dart';
 import '../theme/mono_theme.dart';
+import '../theme/theme_defaults.dart';
 import '../tokens/tokens.g.dart';
 import 'directed_text.dart';
 import 'text_selection.dart';
@@ -39,6 +40,8 @@ class TextEntry extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.onEditingComplete,
+    this.onTap,
+    this.onAutofill,
     this.onTapOutside,
     this.scrollController,
     this.scrollPadding = const EdgeInsets.all(20),
@@ -116,6 +119,12 @@ class TextEntry extends StatefulWidget {
   /// Called before [onSubmitted]. A function here keeps the focus in the text.
   final VoidCallback? onEditingComplete;
 
+  /// Called for a press on the text or on its box, after the caret moved.
+  final VoidCallback? onTap;
+
+  /// Gets a text of the autofill of the system in place of the entry, for example to select an option.
+  final ValueChanged<String>? onAutofill;
+
   /// Called for a press at a different place.
   final TapRegionCallback? onTapOutside;
 
@@ -147,7 +156,8 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
   @override
   bool get selectionEnabled => widget.enabled;
 
-  late final TextSelectionGestureDetectorBuilder _gestures = TextSelectionGestureDetectorBuilder(delegate: this);
+  late final TextSelectionGestureDetectorBuilder _gestures = _EntryGestures(this);
+  late final _EntryAutofill _autofill = _EntryAutofill(this);
   bool _showsHandles = false;
 
   /// The width of the caret, and the gap of 1 px that RenderEditable adds.
@@ -253,7 +263,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             cursorColor: mono.color.accent,
             backgroundCursorColor: mono.color.fgMuted,
             cursorRadius: const Radius.circular(1),
-            selectionColor: widget.focusNode.hasFocus ? mono.color.accent.withValues(alpha: 0.3) : null,
+            selectionColor: widget.focusNode.hasFocus ? ThemeDefaults.selectionOf(mono) : null,
             minLines: widget.minLines,
             maxLines: widget.maxLines,
             keyboardType: widget.keyboardType,
@@ -263,6 +273,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             autocorrect: widget.autocorrect,
             enableSuggestions: widget.enableSuggestions,
             autofillHints: widget.autofillHints ?? const [],
+            autofillClient: widget.onAutofill == null ? null : _autofill,
             smartDashesType: widget.autocorrect ? null : SmartDashesType.disabled,
             smartQuotesType: widget.autocorrect ? null : SmartQuotesType.disabled,
             enableIMEPersonalizedLearning: !widget.obscureText,
@@ -319,4 +330,34 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
       ),
     );
   }
+}
+
+class _EntryGestures extends TextSelectionGestureDetectorBuilder {
+  _EntryGestures(this._entry) : super(delegate: _entry);
+
+  final TextEntryState _entry;
+
+  @override
+  void onSingleTapUp(TapDragUpDetails details) {
+    super.onSingleTapUp(details);
+    _entry.widget.onTap?.call();
+  }
+}
+
+/// Takes the autofill of the system before the text gets it.
+class _EntryAutofill implements AutofillClient {
+  _EntryAutofill(this._entry);
+
+  final TextEntryState _entry;
+
+  EditableTextState get _text => _entry.editableTextKey.currentState!;
+
+  @override
+  String get autofillId => _text.autofillId;
+
+  @override
+  TextInputConfiguration get textInputConfiguration => _text.textInputConfiguration;
+
+  @override
+  void autofill(TextEditingValue newEditingValue) => _entry.widget.onAutofill?.call(newEditingValue.text);
 }

@@ -1,0 +1,1187 @@
+import 'dart:async';
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/announcer.dart';
+import 'package:monorithm_ui/src/base/field_surface.dart';
+import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/base/motion.dart';
+import 'package:monorithm_ui/src/base/option_row.dart';
+import 'package:monorithm_ui/src/base/spinner.dart';
+import 'package:monorithm_ui/src/components/combobox/search_box.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+
+import '../../common/common_tests.dart';
+
+// n/a combobox/forced-colors: Flutter has no forced colors on Android and iOS.
+// n/a combobox/early-text: only for the web. The program runs before the user can type.
+// n/a combobox/tv: only for a TV.
+// n/a combobox/car: only for a car display.
+// n/a combobox/watch: only for a watch.
+// n/a combobox/xr: only for a headset.
+
+const _long = 'A text that is much longer than the space, as a translation can have it';
+const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
+
+const _options = [
+  MonoComboboxOption(value: 'totes', label: 'Shopping totes', path: 'Bags'),
+  MonoComboboxOption(value: 'packs', label: 'Backpacks', path: 'Bags'),
+  MonoComboboxOption(value: 'hand', label: 'Handbags', path: 'Clothing > Accessories'),
+  MonoComboboxOption(
+    value: 'dress',
+    label: 'Dresses',
+    path: 'Clothing',
+    enabled: false,
+    disabledReason: 'Approval needed',
+  ),
+  MonoComboboxOption(value: 'cafe', label: 'Caf\u00e9 tables', path: 'Furniture'),
+];
+
+const _cities = [
+  MonoComboboxOption(value: 'lima', label: 'Lima'),
+  MonoComboboxOption(value: 'lisbon', label: 'Lisbon'),
+  MonoComboboxOption(value: 'oslo', label: 'Oslo'),
+];
+
+MonoCombobox<String> _combobox({
+  Key? key,
+  String label = 'Category',
+  List<MonoComboboxOption<String>> options = _options,
+  List<MonoComboboxGroup<String>>? suggestions,
+  MonoComboboxSearch<String>? onSearch,
+  String? value,
+  String? initialValue,
+  ValueChanged<String?>? onChanged,
+  bool enabled = true,
+  bool isRequired = false,
+  String? help,
+  String? error,
+  String? disabledReason,
+  String? name,
+  Iterable<String> autofillHints = const [],
+  ValueChanged<bool>? onFocusChange,
+}) => MonoCombobox(
+  key: key,
+  label: label,
+  options: options,
+  suggestions: suggestions,
+  onSearch: onSearch,
+  placeholder: 'Search',
+  value: value,
+  initialValue: initialValue,
+  onChanged: onChanged,
+  enabled: enabled,
+  isRequired: isRequired,
+  help: help,
+  error: error,
+  disabledReason: disabledReason,
+  name: name,
+  autofillHints: autofillHints,
+  onFocusChange: onFocusChange,
+);
+
+final Finder _box = find.byType(SearchBox).first;
+final Finder _input = find.byType(EditableText);
+final Finder _rows = find.byType(OptionRow);
+
+Finder _button(String name) => find.byWidgetPredicate((widget) => widget is SearchBoxButton && widget.name == name);
+final Finder _clear = _button('Clear');
+final Finder _toggle = _button('Show the options');
+
+/// The server of the tests. Each question waits for its answer.
+class _Server {
+  final Map<String, Completer<List<MonoComboboxOption<String>>>> asks = {};
+  final List<String> cancelled = [];
+
+  Future<List<MonoComboboxOption<String>>> search(String query, Future<void> cancel) {
+    unawaited(cancel.then((_) => cancelled.add(query)));
+    return (asks[query] = Completer()).future;
+  }
+}
+
+void main() {
+  final samples = <String, WidgetBuilder>{
+    'plain': (_) => const MonoCombobox<String>(label: _long, options: _options, placeholder: _long, help: _long),
+    'value': (_) => const MonoCombobox(
+      label: 'Category',
+      options: [MonoComboboxOption(value: 1, label: _long, path: _long)],
+      initialValue: 1,
+      optional: true,
+    ),
+    'error': (_) => _combobox(error: _long),
+    'disabled': (_) => _combobox(initialValue: 'totes', enabled: false, disabledReason: _long),
+  };
+  sizeTests('combobox', samples);
+  targetTests('combobox', samples);
+  contrastTests('combobox', {...samples}..remove('disabled'));
+
+  BoxDecoration box(WidgetTester tester) =>
+      tester.widget<SmoothBox>(find.descendant(of: _box, matching: find.byType(SmoothBox)).first).decoration;
+  Color line(WidgetTester tester) => (box(tester).border! as Border).top.color;
+  String text(WidgetTester tester) => tester.widget<EditableText>(_input.last).controller.text;
+  List<OptionRow> rows(WidgetTester tester) => tester.widgetList<OptionRow>(_rows).toList();
+  String nameOf(OptionRow row) => row.label.string.split(',').first;
+  List<String> names(WidgetTester tester) => rows(tester).map(nameOf).toList();
+  String? active(WidgetTester tester) => rows(tester).where((row) => row.isActive).map(nameOf).firstOrNull;
+  Finder option(String name) => find.byWidgetPredicate((widget) => widget is OptionRow && nameOf(widget) == name);
+  bool focused(WidgetTester tester) => tester.widget<EditableText>(_input.last).focusNode.hasPrimaryFocus;
+
+  Future<void> open(WidgetTester tester) async {
+    await tester.tap(_box);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> write(WidgetTester tester, String query) async {
+    await tester.enterText(_input.last, query);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  const enter = LogicalKeyboardKey.enter;
+  const escape = LogicalKeyboardKey.escape;
+  const down = LogicalKeyboardKey.arrowDown;
+
+  group('combobox: the field', () {
+    testWidgets('combobox/role: a text field with a name, a value, and the open state, and a list of options', (
+      tester,
+    ) async {
+      await tester.pumpMono(_combobox(initialValue: 'packs'), around: _desktop);
+      var node = tester.semanticsOf(_input);
+      expect([node.label, node.value], ['Category', 'Backpacks']);
+      expect([node.flagsCollection.isTextField, node.flagsCollection.isExpanded], [true, Tristate.isFalse]);
+      await open(tester);
+      node = tester.semanticsOf(_input);
+      expect(node.flagsCollection.isExpanded, Tristate.isTrue);
+      final packs = tester.semanticsOf(option('Backpacks'));
+      expect([packs.label, packs.flagsCollection.isSelected], ['Backpacks, Bags', Tristate.isTrue]);
+      expect(tester.semanticsOf(option('Handbags')).flagsCollection.isSelected, Tristate.isFalse);
+    });
+
+    testWidgets('combobox/field: the look of a text field, the search icon, and the two buttons', (tester) async {
+      await tester.pumpMono(_combobox(initialValue: 'packs'), around: _desktop);
+      final mono = tester.monoAt(_box);
+      expect(box(tester).color, mono.color.surface);
+      expect(box(tester).borderRadius, BorderRadius.circular(mono.radius.md));
+      expect([line(tester), tester.getSize(_box).height], [mono.color.fieldLine, mono.size.controlMd]);
+      expect(tester.getTopLeft(_box).dy - tester.getBottomLeft(find.text('Category')).dy, closeTo(6, 0.5));
+      final icons = tester.widgetList<MonoIcon>(find.descendant(of: _box, matching: find.byType(MonoIcon)));
+      expect(icons.map((icon) => icon.icon), [MonoIcons.search, MonoIcons.close, MonoIcons.chevron]);
+      final rect = tester.getRect(_box);
+      expect(tester.getRect(find.byType(MonoIcon).first).left - rect.left, 11);
+      expect(tester.getRect(_clear).left, greaterThan(rect.center.dx));
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(_combobox(), around: _desktop);
+      expect(_clear, findsNothing);
+    });
+
+    testWidgets('combobox/value: the name shows at rest, and it comes back after a text with no selection', (
+      tester,
+    ) async {
+      final changes = <String?>[];
+      Widget page({List<MonoComboboxOption<String>> options = _options}) =>
+          _combobox(initialValue: 'packs', options: options, onChanged: changes.add);
+      await tester.pumpMono(page(), around: _desktop);
+      expect(text(tester), 'Backpacks');
+      await open(tester);
+      await write(tester, 'caf');
+      await press(tester, escape);
+      expect([text(tester), changes], ['Backpacks', isEmpty]);
+      await write(tester, 'caf');
+      await tester.tap(find.text('Category'));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect([text(tester), changes], ['Backpacks', isEmpty]);
+      await tester.pumpMono(
+        page(
+          options: const [MonoComboboxOption(value: 'packs', label: 'Rucksacks')],
+        ),
+        around: _desktop,
+      );
+      expect(text(tester), 'Rucksacks');
+      await write(tester, '');
+      expect(changes, [null]);
+      await press(tester, escape);
+      expect(text(tester), '');
+    });
+
+    testWidgets('combobox/value: a value with no option stays, and the field shows it', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(
+        _combobox(value: 'old', onChanged: changes.add),
+        around: _desktop,
+      );
+      expect(text(tester), 'old');
+      await open(tester);
+      await press(tester, escape);
+      expect([text(tester), changes], ['old', isEmpty]);
+    });
+
+    testWidgets('combobox: the clear button removes the value, keeps the focus, and does not open the list', (
+      tester,
+    ) async {
+      final changes = <String?>[];
+      await tester.pumpMono(
+        Column(
+          children: [
+            const MonoTextField(label: 'Next'),
+            _combobox(initialValue: 'packs', onChanged: changes.add),
+          ],
+        ),
+        around: _desktop,
+      );
+      await tester.click(_clear);
+      await tester.pumpAndSettle();
+      expect(
+        [text(tester), changes, focused(tester)],
+        [
+          '',
+          [null],
+          true,
+        ],
+      );
+      expect(_rows, findsNothing);
+      await tester.tab();
+      expect(tester.widget<EditableText>(_input.first).focusNode.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('combobox/density: the text, the options, and the buttons have the sizes of the density', (
+      tester,
+    ) async {
+      for (final (around, size, height, plain, target) in [
+        (_desktop, 14.0, 44.0, 36.0, 32.0),
+        (const Around(size: Windows.tablet), 16.0, 44.0, 44.0, 44.0),
+      ]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          _combobox(
+            options: [
+              ..._options,
+              const MonoComboboxOption(value: 'x', label: 'Xylophones'),
+            ],
+          ),
+          around: around,
+        );
+        await open(tester);
+        await write(tester, 'x');
+        expect(tester.widget<EditableText>(_input).style.fontSize, size);
+        expect(tester.getSize(option('Xylophones')).height, plain);
+        await write(tester, 'backpacks');
+        expect(tester.getSize(option('Backpacks')).height, greaterThanOrEqualTo(height));
+        final side = tester.semanticsOf(_toggle).rect.size;
+        expect(side.shortestSide, greaterThanOrEqualTo(tester.monoAt(_box).size.targetMin));
+        expect(target, greaterThanOrEqualTo(tester.monoAt(_box).size.targetMin));
+      }
+    });
+
+    testWidgets('combobox/density: a long name wraps in the field and in the list', (tester) async {
+      await tester.pumpMono(
+        SizedBox(
+          width: 300,
+          child: _combobox(
+            options: const [
+              MonoComboboxOption(value: 'a', label: _long, path: _long, enabled: false, disabledReason: _long),
+            ],
+            initialValue: 'a',
+          ),
+        ),
+        around: _desktop.copyWith(textSize: 2),
+      );
+      final entry = tester.state<EditableTextState>(_input).renderEditable;
+      expect(entry.size.height, greaterThan(tester.monoAt(_box).size.controlMd));
+      expect(tester.getSize(_box).height, greaterThanOrEqualTo(entry.size.height));
+      await open(tester);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(_rows).height, greaterThan(200));
+    });
+
+    testWidgets('combobox/direction: in a right-to-left layout, the icon is at the right', (tester) async {
+      await tester.pumpMono(
+        _combobox(initialValue: 'packs'),
+        around: _desktop.copyWith(direction: TextDirection.rtl),
+      );
+      final rect = tester.getRect(_box);
+      expect(rect.right - tester.getRect(find.byType(MonoIcon).first).right, 11);
+      expect(tester.getRect(_toggle).left - rect.left, lessThan(10));
+      await open(tester);
+      final check = find.descendant(of: option('Backpacks'), matching: find.byType(MonoIcon));
+      expect(tester.getRect(check).left - tester.getRect(option('Backpacks')).left, lessThan(20));
+    });
+
+    testWidgets('combobox/language: a name has its language, and a query has the language of the page', (tester) async {
+      const arabic = '\u0627\u0644\u0639\u0631\u0628\u064a\u0629';
+      await tester.pumpMono(
+        _combobox(
+          options: const [
+            MonoComboboxOption(value: 'en', label: 'English'),
+            MonoComboboxOption(value: 'ar', label: arabic, locale: Locale('ar')),
+          ],
+          initialValue: 'ar',
+        ),
+        around: _desktop,
+      );
+      EditableText entry() => tester.widget(_input);
+      expect([entry().locale, entry().textDirection], [const Locale('ar'), TextDirection.rtl]);
+      // The box keeps the layout of the page.
+      expect(tester.getRect(find.byType(MonoIcon).first).left - tester.getRect(_box).left, 11);
+      await open(tester);
+      final voice = tester.semanticsOf(option(arabic)).attributedLabel.attributes.single as LocaleStringAttribute;
+      expect(voice.locale, const Locale('ar'));
+      await write(tester, 'eng');
+      expect([entry().locale, entry().textDirection], [null, TextDirection.ltr]);
+    });
+
+    testWidgets('combobox/disabled: the list does not open, and the help text tells the cause', (tester) async {
+      await tester.pumpMono(
+        _combobox(enabled: false, disabledReason: 'An order uses it', error: 'Wrong', initialValue: 'packs'),
+        around: _desktop,
+      );
+      expect([find.text('An order uses it'), find.text('Wrong')], [findsOneWidget, findsNothing]);
+      expect(box(tester).color, tester.monoAt(_box).color.bg);
+      expect(_clear, findsNothing);
+      await open(tester);
+      await tester.click(_toggle);
+      await tester.pumpAndSettle();
+      expect(_rows, findsNothing);
+      expect(tester.semanticsOf(_input).flagsCollection.isEnabled, Tristate.isFalse);
+    });
+
+    testWidgets('combobox/disabled-focus: the field keeps the focus, closes its list, and sends nothing', (
+      tester,
+    ) async {
+      final form = TestForm();
+      final changes = <String?>[];
+      final told = <bool>[];
+      Widget page({required bool enabled}) => FormScope(
+        registry: form,
+        child: _combobox(
+          initialValue: 'packs',
+          name: 'category',
+          enabled: enabled,
+          onChanged: changes.add,
+          onFocusChange: told.add,
+        ),
+      );
+      await tester.pumpMono(page(enabled: true), around: _desktop);
+      await open(tester);
+      await tester.pumpMono(page(enabled: false), around: _desktop);
+      expect(
+        [_rows, focused(tester), told],
+        [
+          findsNothing,
+          true,
+          [true],
+        ],
+      );
+      await press(tester, escape);
+      await press(tester, down);
+      await press(tester, enter);
+      expect([changes, _rows, form.submits], [isEmpty, findsNothing, 0]);
+      expect(form.values, isEmpty);
+      await tester.pumpMono(page(enabled: true), around: _desktop);
+      await write(tester, 'caf');
+      expect(active(tester), 'Caf\u00e9 tables');
+    });
+
+    testWidgets('combobox/error: the error replaces the help text, and the line has the danger color', (tester) async {
+      await tester.pumpMono(
+        _combobox(help: 'Try bag', error: 'Select a category'),
+        around: _desktop,
+      );
+      expect([find.text('Try bag'), find.text('Select a category')], [findsNothing, findsOneWidget]);
+      expect(line(tester), tester.monoAt(_box).color.danger);
+      final node = tester.semanticsOf(_input);
+      expect(node.hint, contains('Select a category'));
+      expect(node.validationResult, SemanticsValidationResult.invalid);
+    });
+
+    testWidgets('combobox/required: a screen reader tells it, and the platform examines nothing', (tester) async {
+      await tester.pumpMono(_combobox(isRequired: true), around: _desktop);
+      expect(tester.semanticsOf(_input).flagsCollection.isRequired, Tristate.isTrue);
+      expect(find.byType(SearchBox), findsOneWidget);
+    });
+  });
+
+  group('combobox: the search', () {
+    testWidgets('combobox/match: the sequence of the results, with no accents and with each word', (tester) async {
+      const countries = [
+        MonoComboboxOption(value: 'io', label: 'British Indian Ocean Territory'),
+        MonoComboboxOption(value: 'in', label: 'India'),
+        MonoComboboxOption(value: 'gb', label: 'United Kingdom', keywords: ['UK']),
+        MonoComboboxOption(value: 'ua', label: 'Ukraine'),
+        MonoComboboxOption(value: 'pl', label: '\u0141\u00f3d\u017a', path: 'Cities'),
+      ];
+      await tester.pumpMono(_combobox(options: countries), around: _desktop);
+      await open(tester);
+      for (final (query, result) in [
+        ('india', ['India', 'British Indian Ocean Territory']),
+        ('uk', ['United Kingdom', 'Ukraine']),
+        ('lodz', ['\u0141\u00f3d\u017a']),
+        ('cities lo', ['\u0141\u00f3d\u017a']),
+        ('ocean british', ['British Indian Ocean Territory']),
+      ]) {
+        await write(tester, query);
+        expect(names(tester), result, reason: query);
+        expect(active(tester), result.first);
+      }
+    });
+
+    testWidgets('combobox/match-sign: the part that matches is bold and strong', (tester) async {
+      await tester.pumpMono(_combobox(), around: _desktop);
+      await open(tester);
+      await write(tester, 'bag');
+      final mono = tester.monoAt(_box);
+      final name = tester.widget<Text>(find.descendant(of: option('Handbags'), matching: find.byType(Text)).first);
+      final parts = (name.textSpan! as TextSpan).children!.cast<TextSpan>();
+      expect(parts.map((part) => part.text), ['Hand', 'bag', 's']);
+      expect(parts[1].style!.fontWeight, mono.fontWeight.bold);
+      expect(parts[1].style!.color, mono.color.fgStrong);
+      expect([parts[0].style, parts[2].style], [null, null]);
+    });
+
+    testWidgets('combobox/path: the path is below the name, and it is the help text of the value', (tester) async {
+      await tester.pumpMono(_combobox(help: 'Try bag'), around: _desktop);
+      await open(tester);
+      final mono = tester.monoAt(_box);
+      Text path(String name, String path) =>
+          tester.widget(find.descendant(of: option(name), matching: find.text(path)));
+      expect(path('Handbags', 'Clothing > Accessories').style!.color, mono.color.fgMuted);
+      expect(path('Handbags', 'Clothing > Accessories').style!.fontSize, 12);
+      await write(tester, 'hand');
+      expect(path('Handbags', 'Clothing > Accessories').style!.color, mono.color.fg2);
+      await press(tester, enter);
+      expect([find.text('Clothing > Accessories'), find.text('Try bag')], [findsOneWidget, findsNothing]);
+    });
+
+    testWidgets('combobox/empty-query: the suggestions in groups, or all options, or the text that tells to type', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        _combobox(
+          suggestions: const [
+            MonoComboboxGroup(
+              label: 'Recent',
+              options: [MonoComboboxOption(value: 'packs', label: 'Backpacks')],
+            ),
+            MonoComboboxGroup(
+              label: 'Popular',
+              options: [MonoComboboxOption(value: 'packs', label: 'Backpacks')],
+            ),
+          ],
+        ),
+        around: _desktop,
+      );
+      await open(tester);
+      expect(names(tester), ['Backpacks', 'Backpacks']);
+      expect([find.text('Recent'), find.text('2 results')], [findsOneWidget, findsNothing]);
+      await press(tester, down);
+      expect(rows(tester).map((row) => row.isActive), [true, false]);
+      await write(tester, 'caf');
+      expect([find.text('Recent'), find.text('1 result')], [findsNothing, findsOneWidget]);
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(_combobox(), around: _desktop);
+      await open(tester);
+      expect([names(tester).length, find.text('5 results')], [5, findsOneWidget]);
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(
+        _combobox(options: const [], onSearch: _Server().search),
+        around: _desktop,
+      );
+      await open(tester);
+      expect(find.text('Type to search.'), findsOneWidget);
+    });
+
+    testWidgets('combobox/loading: 200 ms after the last key, a row after 300 ms, and the last results stay', (
+      tester,
+    ) async {
+      final server = _Server();
+      final changes = <String?>[];
+      await tester.pumpMono(
+        _combobox(options: const [], onSearch: server.search, onChanged: changes.add),
+        around: _desktop,
+      );
+      await open(tester);
+      await tester.enterText(_input, 'l');
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.enterText(_input, 'li');
+      await tester.pump(const Duration(milliseconds: 190));
+      expect(server.asks, isEmpty);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(server.asks.keys, ['li']);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byType(Spinner), findsNothing);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect([find.byType(Spinner), find.text('Searching')], [findsOneWidget, findsOneWidget]);
+      server.asks['li']!.complete(_cities.sublist(0, 2));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        [find.byType(Spinner), names(tester), active(tester)],
+        [
+          findsNothing,
+          ['Lima', 'Lisbon'],
+          'Lima',
+        ],
+      );
+      await tester.enterText(_input, 'lis');
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(names(tester), ['Lima', 'Lisbon']);
+      await tester.sendKeyEvent(enter);
+      await tester.pump();
+      expect(
+        [changes, names(tester)],
+        [
+          isEmpty,
+          ['Lima', 'Lisbon'],
+        ],
+      );
+      server.asks['lis']!.complete(_cities.sublist(1, 2));
+      await tester.pumpAndSettle();
+      await press(tester, enter);
+      expect(
+        [changes, text(tester)],
+        [
+          ['lisbon'],
+          'Lisbon',
+        ],
+      );
+      expect(server.cancelled, isEmpty);
+    });
+
+    testWidgets('combobox/loading: the next key cancels the question', (tester) async {
+      final server = _Server();
+      await tester.pumpMono(
+        _combobox(options: const [], onSearch: server.search),
+        around: _desktop,
+      );
+      await open(tester);
+      await tester.enterText(_input, 'l');
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.enterText(_input, 'li');
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        [server.asks.keys.toList(), server.cancelled],
+        [
+          ['l', 'li'],
+          ['l'],
+        ],
+      );
+      await tester.sendKeyEvent(escape);
+      await tester.pumpAndSettle();
+      expect(server.cancelled, ['l', 'li']);
+    });
+
+    testWidgets('combobox/value: the name of an answer of the server stays after the close', (tester) async {
+      final server = _Server();
+      await tester.pumpMono(
+        _combobox(options: const [], onSearch: server.search),
+        around: _desktop,
+      );
+      await open(tester);
+      await tester.enterText(_input, 'os');
+      await tester.pump(const Duration(milliseconds: 250));
+      server.asks['os']!.complete(_cities.sublist(2));
+      await tester.pumpAndSettle();
+      await press(tester, enter);
+      await open(tester);
+      await press(tester, escape);
+      expect(text(tester), 'Oslo');
+    });
+
+    testWidgets('combobox/no-result: the list repeats the query', (tester) async {
+      await tester.pumpMono(_combobox(), around: _desktop);
+      await open(tester);
+      await write(tester, 'zebra');
+      expect(find.textContaining('zebra'), findsWidgets);
+      expect([_rows, find.text('No results')], [findsNothing, findsNothing]);
+    });
+
+    testWidgets('combobox/list-error: the list tells it, and the button or Enter tries again', (tester) async {
+      final server = _Server();
+      await tester.pumpMono(
+        _combobox(options: const [], onSearch: server.search),
+        around: _desktop,
+      );
+      await open(tester);
+      Future<void> fail() async {
+        server.asks.remove('li')!.completeError(Exception('No connection'));
+        await tester.pumpAndSettle();
+        expect(find.text('Cannot load the options.'), findsOneWidget);
+        expect([text(tester), focused(tester)], ['li', true]);
+      }
+
+      await tester.enterText(_input, 'li');
+      await tester.pump(const Duration(milliseconds: 250));
+      await fail();
+      await tester.sendKeyEvent(enter);
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 10));
+      await fail();
+      await tester.click(find.text('Try again'));
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 10));
+      server.asks['li']!.complete(_cities.sublist(0, 2));
+      await tester.pumpAndSettle();
+      expect(
+        [names(tester), focused(tester)],
+        [
+          ['Lima', 'Lisbon'],
+          true,
+        ],
+      );
+    });
+
+    testWidgets('combobox/locked: the arrows reach the option, and nothing selects it', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_combobox(onChanged: changes.add), around: _desktop);
+      await open(tester);
+      await write(tester, 'dres');
+      expect(active(tester), 'Dresses');
+      final icons = tester.widgetList<MonoIcon>(
+        find.descendant(of: option('Dresses'), matching: find.byType(MonoIcon)),
+      );
+      expect(icons.map((icon) => icon.icon), [MonoIcons.lock]);
+      await press(tester, enter);
+      await tester.click(option('Dresses'));
+      await tester.pumpAndSettle();
+      expect([changes, find.text('Approval needed'), text(tester)], [isEmpty, findsOneWidget, 'dres']);
+      final node = tester.semanticsOf(option('Dresses'));
+      expect([node.hint, node.flagsCollection.isEnabled], ['Approval needed', Tristate.isFalse]);
+    });
+
+    testWidgets('combobox/count: a screen reader gets the number of results after the user stops', (tester) async {
+      await tester.pumpMono(_combobox(), around: _desktop);
+      await open(tester);
+      String message() => tester
+          .widgetList<Semantics>(find.descendant(of: find.byType(AnnouncerHost), matching: find.byType(Semantics)))
+          .firstWhere((semantics) => semantics.properties.liveRegion ?? false)
+          .properties
+          .label!;
+      final before = message();
+      await tester.enterText(_input, 'b');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(_input, 'ba');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(message(), before);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(message(), contains('results'));
+      await press(tester, down);
+      // Each message stays for one second.
+      final told = <String>[];
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+        told.add(message());
+      }
+      expect(told, contains(startsWith(active(tester)!)));
+    });
+  });
+
+  group('combobox: the keyboard', () {
+    testWidgets('combobox/keyboard: the arrows open the list and move, and the focus stays in the input', (
+      tester,
+    ) async {
+      final changes = <String?>[];
+      await tester.pumpMono(
+        Column(
+          children: [
+            _combobox(onChanged: changes.add),
+            const MonoTextField(label: 'Next'),
+          ],
+        ),
+        around: _desktop,
+      );
+      await tester.tab();
+      expect(_rows, findsNothing);
+      await press(tester, down);
+      expect(
+        (active(tester), tester.widget<EditableText>(_input.first).focusNode.hasPrimaryFocus),
+        ('Shopping totes', true),
+      );
+      await press(tester, down);
+      expect(active(tester), 'Backpacks');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(active(tester), 'Shopping totes');
+      await tester.tab();
+      await tester.pumpAndSettle();
+      expect([_rows, changes], [findsNothing, isEmpty]);
+      expect(tester.widget<EditableText>(_input.last).focusNode.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('combobox/keyboard: a key of an input method changes nothing in the list', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_combobox(onChanged: changes.add), around: _desktop);
+      await open(tester);
+      for (final key in [down, enter, escape]) {
+        // The text of an input method that is not complete.
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'ba',
+            selection: TextSelection.collapsed(offset: 2),
+            composing: TextRange(start: 0, end: 2),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await press(tester, key);
+        expect([active(tester), changes, text(tester)], ['Backpacks', isEmpty, 'ba'], reason: '$key');
+      }
+    });
+
+    testWidgets('combobox/enter: Enter selects, or changes nothing, or sends the form', (tester) async {
+      final form = TestForm();
+      final changes = <String?>[];
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _combobox(onChanged: changes.add, name: 'category'),
+        ),
+        around: _desktop,
+      );
+      await open(tester);
+      await write(tester, 'zebra');
+      await press(tester, enter);
+      expect([changes, text(tester), form.submits], [isEmpty, 'zebra', 0]);
+      await write(tester, 'caf');
+      await press(tester, enter);
+      expect(
+        [changes, text(tester), _rows, form.submits],
+        [
+          ['cafe'],
+          'Caf\u00e9 tables',
+          findsNothing,
+          0,
+        ],
+      );
+      await press(tester, enter);
+      expect(form.submits, 1);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect([form.submits, focused(tester)], [2, true]);
+    });
+
+    testWidgets('combobox/escape: it closes, then it removes the value, then it goes to the container', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final changes = <String?>[];
+      await tester.pumpMono(const SizedBox(), around: _desktop, navigatorKey: key);
+      final sheet = showMonoSheet<void>(
+        context: key.currentContext!,
+        title: 'Filter',
+        builder: (_) => _combobox(initialValue: 'packs', onChanged: changes.add),
+      );
+      await tester.pumpAndSettle();
+      await open(tester);
+      await press(tester, escape);
+      expect([_rows, text(tester), changes], [findsNothing, 'Backpacks', isEmpty]);
+      await press(tester, escape);
+      expect(
+        [text(tester), changes, find.text('Filter')],
+        [
+          '',
+          [null],
+          findsOneWidget,
+        ],
+      );
+      await press(tester, escape);
+      expect(find.text('Filter'), findsNothing);
+      await sheet;
+    });
+
+    testWidgets('combobox/active-option: the fill and a line, and the selected option has a check', (tester) async {
+      await tester.pumpMono(_combobox(initialValue: 'packs'), around: _desktop);
+      await open(tester);
+      expect(active(tester), 'Backpacks');
+      await press(tester, down);
+      final mono = tester.monoAt(_box);
+      final looks = [
+        for (final element in find.descendant(of: option('Handbags'), matching: find.byType(DecoratedBox)).evaluate())
+          (element.widget as DecoratedBox).decoration as BoxDecoration,
+      ];
+      expect(looks.any((look) => look.color == mono.color.selected), isTrue);
+      expect(looks.any((look) => look.border == Border.all(color: mono.color.lineStrong)), isTrue);
+      final icon = tester.widget<MonoIcon>(find.descendant(of: option('Backpacks'), matching: find.byType(MonoIcon)));
+      expect([icon.icon, icon.color], [MonoIcons.check, mono.color.accentText]);
+    });
+  });
+
+  group('combobox: the list', () {
+    testWidgets('combobox/list: 4 px from the box, as wide as the box, and eight options', (tester) async {
+      final many = [for (var i = 0; i < 40; i++) MonoComboboxOption(value: '$i', label: 'Option $i')];
+      Future<Rect> surface(WidgetTester tester, Alignment alignment) async {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          SizedBox(width: 300, child: _combobox(options: many)),
+          around: _desktop,
+          alignment: alignment,
+        );
+        await open(tester);
+        return tester.getRect(find.byType(RaisedBox));
+      }
+
+      var list = await surface(tester, Alignment.topCenter);
+      final field = tester.getRect(_box);
+      expect([list.top - field.bottom, list.left, list.width], [4.0, field.left, field.width]);
+      expect(list.height, lessThanOrEqualTo(400));
+      expect(_rows.hitTestable().evaluate().length, inInclusiveRange(8, 9));
+      await write(tester, 'option 39');
+      expect(tester.getRect(find.byType(RaisedBox)).width, field.width);
+      await write(tester, 'zebra');
+      expect(tester.getRect(find.byType(RaisedBox)).width, field.width);
+      list = await surface(tester, Alignment.bottomCenter);
+      expect(tester.getRect(_box).top - list.bottom, 4);
+    });
+
+    testWidgets('combobox/list: a selected option that is far down is in view, and the active one stays in view', (
+      tester,
+    ) async {
+      final many = [for (var i = 0; i < 200; i++) MonoComboboxOption(value: '$i', label: 'Option $i')];
+      await tester.pumpMono(
+        _combobox(options: many, initialValue: '150'),
+        around: _desktop,
+      );
+      await open(tester);
+      expect(option('Option 150').hitTestable(), findsOneWidget);
+      for (var i = 0; i < 12; i++) {
+        await tester.sendKeyEvent(down);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(option('Option 162').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('combobox/layer: above a sheet, a press outside closes only the list', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpMono(const SizedBox(), around: _desktop, navigatorKey: key);
+      final sheet = showMonoSheet<void>(context: key.currentContext!, title: 'Filter', builder: (_) => _combobox());
+      await tester.pumpAndSettle();
+      await open(tester);
+      expect(_rows.hitTestable(), findsWidgets);
+      // The box of the field stays available.
+      await tester.click(_input);
+      await tester.pumpAndSettle();
+      expect(_rows, findsWidgets);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect([_rows, find.text('Filter')], [findsNothing, findsOneWidget]);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+      await sheet;
+    });
+
+    testWidgets('combobox/motion: the list grows and fades in 150 ms, or it only fades', (tester) async {
+      for (final reduced in [false, true]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(_combobox(), around: _desktop.copyWith(reducedMotion: reduced));
+        await tester.tap(_box);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        final fade = tester.widget<FadeTransition>(
+          find.ancestor(of: find.byType(RaisedBox), matching: find.byType(FadeTransition)).first,
+        );
+        expect(fade.opacity.value, inExclusiveRange(0, 1));
+        final early = tester.getRect(find.byType(RaisedBox)).width;
+        await tester.pump(const Duration(milliseconds: 140));
+        final late = tester.getRect(find.byType(RaisedBox)).width;
+        expect([fade.opacity.value, early], [1, reduced ? late : lessThan(late)]);
+        await tester.sendKeyEvent(escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+        await tester.pump();
+        expect(find.byType(RaisedBox), findsNothing);
+      }
+    });
+
+    testWidgets('combobox: a list that opens again while it fades out shows all options', (tester) async {
+      await tester.pumpMono(_combobox(), around: _desktop);
+      await open(tester);
+      await write(tester, 'caf');
+      await tester.sendKeyEvent(escape);
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(names(tester), ['Caf\u00e9 tables']);
+      await tester.sendKeyEvent(down);
+      await tester.pumpAndSettle();
+      expect(names(tester).length, 5);
+    });
+
+    testWidgets('combobox/moment: open, select, and close, and none for a move or for a text', (tester) async {
+      final moments = await tester.pumpMono(_combobox(), around: _desktop);
+      Iterable<MonoMoment> told() => moments.map((event) => event.moment);
+      await open(tester);
+      await write(tester, 'ba');
+      await press(tester, down);
+      expect(told(), [MonoMoment.open]);
+      await press(tester, enter);
+      expect(told(), [MonoMoment.open, MonoMoment.select, MonoMoment.close]);
+      moments.clear();
+      await tester.pumpMono(
+        _combobox(error: 'Wrong'),
+        around: _desktop,
+        moments: moments,
+      );
+      expect(told(), [MonoMoment.error]);
+      expect(moments.every((event) => event.source == 'combobox'), isTrue);
+    });
+
+    testWidgets('combobox/no-direct-feedback: with no listener for the moments, the platform gets no haptic', (
+      tester,
+    ) async {
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method.startsWith('Haptic') || call.method.startsWith('SystemSound')) calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await tester.pumpMono(_combobox(), around: _desktop);
+      await open(tester);
+      await tester.click(option('Handbags'));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('combobox/field-focus: one message in and one message out, in their sequence', (tester) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        final told = <String>[];
+        await tester.pumpMono(
+          Column(
+            children: [
+              _combobox(label: 'A', onFocusChange: (focused) => told.add(focused ? 'A in' : 'A out')),
+              MonoTextField(label: 'B', onFocusChange: (focused) => told.add(focused ? 'B in' : 'B out')),
+            ],
+          ),
+          around: around,
+        );
+        final other = find.descendant(of: find.byType(MonoTextField), matching: _input);
+        await open(tester);
+        await tester.tap(option('Handbags'));
+        await tester.pumpAndSettle();
+        expect(told, ['A in'], reason: '$around');
+        await tester.tap(other);
+        await tester.pumpAndSettle();
+        expect(told, ['A in', 'A out', 'B in'], reason: '$around');
+        await open(tester);
+        expect(told, ['A in', 'A out', 'B in', 'B out', 'A in'], reason: '$around');
+      }
+    });
+  });
+
+  group('combobox: on a phone', () {
+    testWidgets('combobox/screen: a tap opens the full-screen search, and the button closes it', (tester) async {
+      final changes = <String?>[];
+      const phone = Around(padding: EdgeInsets.only(top: 50, bottom: 34));
+      await tester.pumpMono(
+        _combobox(onChanged: changes.add, initialValue: 'packs'),
+        around: phone,
+      );
+      final node = tester.semanticsOf(find.descendant(of: _box, matching: find.text('Backpacks')));
+      expect([node.label, node.value, node.flagsCollection.isButton], ['Category', 'Backpacks, Closed', true]);
+      expect(_input, findsNothing);
+      await open(tester);
+      expect([focused(tester), text(tester), tester.testTextInput.isVisible], [true, '', true]);
+      final search = find.byType(SearchBox).last;
+      expect(tester.getRect(search).top, greaterThanOrEqualTo(50));
+      expect(tester.getRect(_rows.first).top, greaterThan(tester.getRect(search).bottom));
+      await tester.tap(_button('Close'));
+      await tester.pumpAndSettle();
+      expect([find.byType(SearchBar), changes, tester.testTextInput.isVisible], [findsNothing, isEmpty, false]);
+      await open(tester);
+      await write(tester, 'caf');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(
+        [changes, find.text('Caf\u00e9 tables'), _input],
+        [
+          ['cafe'],
+          findsOneWidget,
+          findsNothing,
+        ],
+      );
+    });
+
+    testWidgets('combobox/screen: a key that types opens the search with its character', (tester) async {
+      await tester.pumpMono(_combobox());
+      await tester.tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC, character: 'c');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA, character: 'a');
+      await tester.pumpAndSettle();
+      expect([text(tester), names(tester).first], ['ca', 'Caf\u00e9 tables']);
+      await press(tester, escape);
+      await tester.pumpMono(_combobox(enabled: false));
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX, character: 'x');
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchBar), findsNothing);
+      await tester.pumpMono(_combobox());
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB, character: 'b');
+      await tester.pumpAndSettle();
+      expect(text(tester), 'b');
+    });
+
+    testWidgets('combobox/screen: the search stays with its text when the phone turns', (tester) async {
+      final moments = await tester.pumpMono(_combobox());
+      await open(tester);
+      await write(tester, 'caf');
+      await tester.pumpMono(
+        _combobox(),
+        around: const Around(size: Size(1000, 390)),
+        moments: moments,
+      );
+      expect([text(tester), focused(tester), find.byType(SearchBar)], ['caf', true, findsOneWidget]);
+      await press(tester, enter);
+      expect([find.byType(SearchBar), find.text('Caf\u00e9 tables')], [findsNothing, findsOneWidget]);
+      expect(FocusManager.instance.primaryFocus!.debugLabel, 'combobox');
+    });
+
+    testWidgets('combobox/screen: the clear button of the field removes the value and opens nothing', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_combobox(initialValue: 'packs', onChanged: changes.add));
+      await tester.tap(_clear);
+      await tester.pumpAndSettle();
+      expect(
+        [changes, find.byType(SearchBar), find.text('Search')],
+        [
+          [null],
+          findsNothing,
+          findsOneWidget,
+        ],
+      );
+    });
+
+    testWidgets('combobox: a dialog that a new value opens gives the focus back to the field', (tester) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          Builder(
+            builder: (context) => _combobox(
+              onChanged: (_) => showMonoDialog(
+                context: context,
+                title: 'Change the category?',
+                description: 'The items move',
+                confirmLabel: 'Change',
+                cancelLabel: 'Cancel',
+              ),
+            ),
+          ),
+          around: around,
+        );
+        await open(tester);
+        await write(tester, 'caf');
+        await press(tester, enter);
+        expect(find.text('Change the category?'), findsOneWidget, reason: '$around');
+        await tester.tap(find.text('Change'));
+        await tester.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus!.debugLabel, 'combobox', reason: '$around');
+      }
+    });
+  });
+
+  backTests('combobox', page: (_) => _combobox(), open: open, surface: () => option('Backpacks'));
+
+  group('combobox: the form', () {
+    testWidgets('combobox/form: the form sends the value with the name', (tester) async {
+      final form = TestForm();
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _combobox(name: 'category', initialValue: 'packs'),
+        ),
+      );
+      expect(form.values, {'category': 'packs'});
+    });
+
+    testWidgets('combobox/reset: the first value comes back, with no moment', (tester) async {
+      for (final first in [null, 'packs']) {
+        await tester.pumpMono(const SizedBox());
+        final form = TestForm();
+        final moments = await tester.pumpMono(
+          FormScope(
+            registry: form,
+            child: _combobox(name: 'category', initialValue: first),
+          ),
+          around: _desktop,
+        );
+        await open(tester);
+        await write(tester, 'caf');
+        await press(tester, enter);
+        moments.clear();
+        form.reset();
+        await tester.pumpAndSettle();
+        expect(
+          [text(tester), form.values, moments],
+          [
+            first == null ? '' : 'Backpacks',
+            {'category': first},
+            isEmpty,
+          ],
+        );
+      }
+    });
+
+    testWidgets('combobox/autofill: the system selects an option by its value or its name, and no locked one', (
+      tester,
+    ) async {
+      for (final around in [_desktop, const Around()]) {
+        final changes = <String?>[];
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          AutofillGroup(
+            child: _combobox(autofillHints: const [AutofillHints.countryName], onChanged: changes.add),
+          ),
+          around: around,
+        );
+        final group = tester.state<AutofillGroupState>(find.byType(AutofillGroup));
+        final client = group.autofillClients.single;
+        final configuration = client.textInputConfiguration.autofillConfiguration;
+        expect(configuration.autofillHints, [AutofillHints.countryName]);
+        for (final value in ['HANDBAGS', 'cafe', 'dress', 'Dresses', 'nothing', '']) {
+          client.autofill(TextEditingValue(text: value));
+        }
+        await tester.pumpAndSettle();
+        expect(
+          [changes, _rows],
+          [
+            ['hand', 'cafe'],
+            findsNothing,
+          ],
+          reason: '$around',
+        );
+        expect(find.text('Caf\u00e9 tables'), findsOneWidget);
+      }
+    });
+  });
+
+  changingListTests(
+    'combobox',
+    build: (items, onChosen) => MonoCombobox<String>(
+      label: 'Category',
+      options: [for (final item in items) MonoComboboxOption(value: item, label: item)],
+      onChanged: (value) => onChosen(value!),
+    ),
+    open: (tester) async {
+      await tester.tab();
+      await tester.sendKeyEvent(down);
+    },
+    reach: (tester) async => tester.sendKeyEvent(down),
+    around: _desktop,
+  );
+
+  lateAnswerTests(
+    'combobox',
+    build: (load) => MonoCombobox<String>(
+      label: 'City',
+      onSearch: (query, _) async => [
+        for (final item in await load(query)) MonoComboboxOption(value: item, label: item),
+      ],
+    ),
+    search: (tester, query) async {
+      await tester.enterText(_input, query);
+      await tester.pump(const Duration(milliseconds: 250));
+    },
+    result: option,
+    around: _desktop,
+  );
+}

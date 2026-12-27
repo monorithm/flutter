@@ -76,6 +76,7 @@ class SpokenButton extends StatelessWidget {
     this.focused,
     required this.onPressed,
     this.onFocus,
+    this.hasParts = false,
     required this.child,
   });
 
@@ -103,13 +104,18 @@ class SpokenButton extends StatelessWidget {
   /// Called when an assistive technology moves the focus to the button.
   final VoidCallback? onFocus;
 
+  /// True: [child] has other controls with their own semantics, for example a button that removes the value. Its texts have
+  /// none.
+  final bool hasParts;
+
   /// The look and the press.
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    excludeSemantics: true,
+    excludeSemantics: !hasParts,
+    explicitChildNodes: hasParts,
     button: true,
     enabled: onPressed != null,
     attributedLabel: label,
@@ -123,5 +129,75 @@ class SpokenButton extends StatelessWidget {
     // The same rule as the Focus widget of Flutter: iOS sends this action also for the focus of VoiceOver.
     onFocus: defaultTargetPlatform == TargetPlatform.iOS ? null : onFocus,
     child: child,
+  );
+}
+
+/// The semantics of a field with a text. The text field in [child] gives the value.
+class SpokenEntry extends StatelessWidget {
+  /// Describes [child].
+  const SpokenEntry({
+    super.key,
+    required this.label,
+    this.hint,
+    required this.enabled,
+    this.isRequired = false,
+    this.isInvalid = false,
+    this.expanded,
+    this.valueLocale,
+    this.onTap,
+    this.onFocus,
+    required this.child,
+  });
+
+  /// The name.
+  final String label;
+
+  /// The description.
+  final String? hint;
+
+  /// False for a disabled field.
+  final bool enabled;
+
+  /// True for a necessary field.
+  final bool isRequired;
+
+  /// True for a field with an error.
+  final bool isInvalid;
+
+  /// The state of a field that opens a list.
+  final bool? expanded;
+
+  /// The language of the value. The label and the description keep the language of the page.
+  final Locale? valueLocale;
+
+  /// The action of a press.
+  final VoidCallback? onTap;
+
+  /// Moves the focus to the text.
+  final VoidCallback? onFocus;
+
+  /// The text field.
+  final Widget child;
+
+  AttributedString _inPageLanguage(BuildContext context, String text) =>
+      voiced(text, part: text, locale: valueLocale == null ? null : Localizations.localeOf(context));
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    // The language needs its own node: on the node of the label, it takes the label from the text field.
+    container: valueLocale != null,
+    localeForSubtree: valueLocale,
+    child: Semantics(
+      container: true,
+      enabled: enabled,
+      attributedLabel: _inPageLanguage(context, label),
+      attributedHint: hint == null ? null : _inPageLanguage(context, hint!),
+      isRequired: isRequired ? true : null,
+      validationResult: isInvalid ? SemanticsValidationResult.invalid : SemanticsValidationResult.none,
+      expanded: expanded,
+      onTap: enabled ? onTap : null,
+      onFocus: enabled ? onFocus : null,
+      child: child,
+    ),
   );
 }
