@@ -118,7 +118,12 @@ class MonoFeedAction extends StatelessWidget {
             child: SmoothBox(
               decoration: BoxDecoration(color: fill(state), borderRadius: BorderRadius.circular(radius)),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: side, minHeight: side),
+                constraints: BoxConstraints(
+                  minWidth: side,
+                  minHeight: side,
+                  // The information of the post keeps this space free. A long count becomes smaller.
+                  maxWidth: isOnPicture ? geometry.informationPaddingEnd - geometry.actionsInset : double.infinity,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

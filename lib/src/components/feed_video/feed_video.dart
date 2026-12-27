@@ -32,7 +32,7 @@ import 'feed_parts.dart';
 
 export '../../base/playback.dart' show MonoPlayback, MonoPlaybackState, MonoVideoPlayback;
 export 'feed_action.dart' show MonoFeedAction;
-export 'video_feed.dart' show MonoVideoFeed;
+export 'video_feed.dart' show MonoVideoFeed, MonoVideoFeedController;
 
 /// One post of a feed of videos. Its video starts without sound when 60 % of it is in view, and it stops when it goes out of
 /// view. One video plays at a time.
@@ -93,7 +93,8 @@ class MonoFeedVideo extends StatefulWidget {
   final List<Widget> actions;
 
   /// The author, the text, and the links, one below the other. They are on a dark shade: a component in them has the dark
-  /// theme. A long text scrolls.
+  /// theme. A long text scrolls. When a low picture of a page has no space for one line, they are below the picture, with the
+  /// theme of the page.
   final List<Widget> information;
 
   /// True: the video starts only after a press, and a label tells it. The SDK does not know the option of the phone, thus the
@@ -103,7 +104,8 @@ class MonoFeedVideo extends StatefulWidget {
   /// Called when the video starts to play.
   final VoidCallback? onPlay;
 
-  /// Called when the video stops: the user paused it, or it went out of view.
+  /// Called when the video stops: the user paused it, it went out of view, or the post went away. A video that fails calls
+  /// [onError] and not this.
   final VoidCallback? onPause;
 
   /// Called when the video cannot play.
@@ -146,7 +148,17 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
   bool _hasPicture = false;
   late _Shown _shown = _read();
 
-  Object get _id => (MonoFeedVideo, widget.key ?? widget.label);
+  /// The video started, and the app does not know of a stop.
+  bool _isRunning = false;
+
+  /// A screen reader told the failure since the video came into view.
+  bool _isTold = false;
+
+  /// The key of the post in its feed.
+  Key? _placeKey;
+
+  /// With no key, nobody knows which post comes back: the post then keeps no time.
+  Object? get _id => widget.key == null && _placeKey == null ? null : (MonoFeedVideo, _placeKey, widget.key);
 
   @override
   void initState() {
@@ -163,12 +175,13 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     final place = FeedPlace.maybeOf(context);
     if (_feed != place?.feed) _feed?.remove(this);
     _feed = place?.feed?..put(place!.index, this);
+    _placeKey = place?.key;
     _entry
       ..area = place?.feed.area ?? FeedArea.ofRoute(ModalRoute.of(context))
       ..isActive = TickerMode.valuesOf(context).enabled && Visibility.of(context);
     if (_storage == null) {
       _storage = PageStorage.maybeOf(context);
-      _resume = _storage?.readState(context, identifier: _id) as Duration?;
+      if (_id case final id?) _resume = _storage?.readState(context, identifier: id) as Duration?;
     }
     _setQuiet();
   }
@@ -192,7 +205,11 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     feedSound.removeListener(_onSound);
     _feed?.remove(this);
     final time = _resume ?? _session.position;
-    if (time > Duration.zero) _storage?.writeState(context, time, identifier: _id);
+    if (_id case final id? when time > Duration.zero) _storage?.writeState(context, time, identifier: id);
+    if (_isRunning) {
+      _isRunning = false;
+      if (widget.onPause case final onPause?) scheduleMicrotask(onPause);
+    }
     _session.dispose();
     _video?.dispose();
     _surface.dispose();
@@ -236,13 +253,21 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
       _session.seek(resume);
     }
     final hadPicture = _hasPicture;
-    if (_session.position > Duration.zero || _session.isOn && !_session.isWaiting) _hasPicture = true;
+    // The time of the library, and not the target of a move: the library can still load the picture there.
+    if (_video?.state case final state? when !state.isWaiting) {
+      // Before the move to the kept time, the picture is the one of the start.
+      if (state.position > Duration.zero || state.isPlaying && _resume == null) _hasPicture = true;
+    }
     final before = _shown;
     final now = _read();
     if (before == now && hadPicture == _hasPicture) return;
     setState(() => _shown = now);
     if (before.isFailed == now.isFailed) return;
-    if (now.isFailed) announce(context, MonoLocalizations.of(context).feedVideoFailed);
+    if (!now.isFailed) {
+      _isTold = false;
+    } else if (_entry.isActive && partInView(_entry.box()) >= FeedAreas.minPart) {
+      _tellFailure();
+    }
     // The control with the focus goes away. The focus then goes to the control that replaces it.
     if (!(now.isFailed ? _surface : _retry).hasFocus) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -250,18 +275,27 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     });
   }
 
+  void _tellFailure() {
+    if (_isTold || !_shown.isFailed) return;
+    _isTold = true;
+    announce(context, MonoLocalizations.of(context).feedVideoFailed);
+  }
+
   void _onEvent(PlaybackEvent event) {
     switch (event) {
       case PlaybackEvent.play:
+        _isRunning = true;
         if (_isStopped && mounted) setState(() => _isStopped = false);
         widget.onPlay?.call();
       case PlaybackEvent.pause:
         // The event of a post that went out of view comes later: this post has no play icon.
         if (_isLive && mounted) setState(() => _isStopped = true);
-        widget.onPause?.call();
+        if (_isRunning) widget.onPause?.call();
+        _isRunning = false;
       case PlaybackEvent.end:
         break;
       case PlaybackEvent.failure:
+        _isRunning = false;
         widget.onError?.call();
     }
   }
@@ -274,6 +308,8 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
   }
 
   void _onView(FeedView view) {
+    // A post that failed out of view tells it when it comes into view.
+    view == FeedView.none ? _isTold = false : _tellFailure();
     final isLive = view == FeedView.plays;
     if (isLive == _isLive) return;
     _isLive = isLive;
@@ -300,9 +336,14 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
       setState(() => _isStopped = true);
       return;
     }
+    _choose();
+    _begin();
+  }
+
+  /// The user pressed this video, thus the video that played stops.
+  void _choose() {
     FeedAreas.instance.choose(_entry);
     _isLive = true;
-    _begin();
   }
 
   void _toggleSound() {
@@ -312,6 +353,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
   }
 
   void _tryAgain() {
+    _choose();
     _session
       ..retry()
       ..play();
@@ -332,10 +374,11 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     final isLow = widget.ratio == MonoImageFrameRatio.square || widget.ratio == MonoImageFrameRatio.wide;
     final isNext = widget.actions.isNotEmpty && (!isPhone || !isInFeed && isLow);
     final insets = isInFeed && isPhone ? MediaQuery.paddingOf(context) : EdgeInsets.zero;
-    final picture = _buildPicture(
+    Widget pictureWith(List<Widget> information) => _buildPicture(
       isPhone: isPhone,
       isInFeed: isInFeed,
       insets: insets,
+      information: information,
       // The end side stays free for the actions.
       end: isPhone && (isInFeed || !isLow || !isNext) && !isNext
           ? geometry.informationPaddingEnd
@@ -344,6 +387,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     );
     final Widget post;
     if (isInFeed) {
+      final picture = pictureWith(widget.information);
       post = isPhone
           ? picture
           // The video is a card in the page, thus it stays out of the status bar and of the home indicator.
@@ -376,10 +420,43 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
               ),
             );
     } else {
+      Widget frameWith(List<Widget> information) => AspectRatio(aspectRatio: ratio, child: pictureWith(information));
+      // The picture is never higher than the window.
+      final widest = window.height * ratio;
       final frame = ConstrainedBox(
-        // The picture is never higher than the window.
-        constraints: BoxConstraints(maxWidth: window.height * ratio),
-        child: AspectRatio(aspectRatio: ratio, child: picture),
+        constraints: BoxConstraints(maxWidth: widest),
+        child: !isLow || widget.information.isEmpty
+            ? frameWith(widget.information)
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final height = math.min(constraints.maxWidth, widest) / ratio;
+                  final top =
+                      geometry.topOffset +
+                      math.max(geometry.controlSize, widget.heading == null ? 0 : lineOf(context, MonoTextSize.body));
+                  final least = leastInformation(context);
+                  // One line has a place below the heading and below the play icon.
+                  if (height - math.max(top, (height + geometry.centerIcon) / 2) >= least) {
+                    return frameWith(widget.information);
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: geometry.informationGap,
+                    children: [
+                      frameWith(const []),
+                      DefaultTextStyle.merge(
+                        style: textStyleOf(context, MonoTextSize.small),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: geometry.informationGap,
+                          children: widget.information,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
       );
       post = Align(
         alignment: Alignment.topCenter,
@@ -450,6 +527,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     required bool isInFeed,
     required EdgeInsets insets,
     required double end,
+    required List<Widget> information,
     required List<Widget> actions,
   }) => MonoTheme(
     brightness: Brightness.dark,
@@ -468,7 +546,10 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
               fit: StackFit.expand,
               children: [
                 ExcludeSemantics(child: _film(isComplete ? BoxFit.contain : BoxFit.cover)),
-                if (isFailed) ..._failure(context, insets, end) else ..._parts(context, insets, end),
+                if (isFailed)
+                  ..._failure(context, insets, end, information)
+                else
+                  ..._parts(context, insets, end, information),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -649,7 +730,13 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     );
   }
 
-  Widget _information(BuildContext context, EdgeInsets insets, double end, {required bool hasShade}) {
+  Widget _information(
+    BuildContext context,
+    EdgeInsets insets,
+    double end,
+    List<Widget> information, {
+    required bool hasShade,
+  }) {
     final geometry = FeedVideoGeometry(context.mono);
     return FeedInformation(
       hasShade: hasShade,
@@ -661,11 +748,11 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
             bottom: geometry.informationOffset,
           ).resolve(Directionality.of(context)) +
           insets.copyWith(top: 0),
-      children: widget.information,
+      children: information,
     );
   }
 
-  List<Widget> _parts(BuildContext context, EdgeInsets insets, double end) {
+  List<Widget> _parts(BuildContext context, EdgeInsets insets, double end, List<Widget> information) {
     final mono = context.mono;
     final geometry = FeedVideoGeometry(mono);
     final words = MonoLocalizations.of(context);
@@ -697,25 +784,9 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
         delegate: FeedPartsLayout(
           lengthTop: geometry.centerSize / 2 + geometry.centerGap,
           fade: geometry.informationFade,
+          least: leastInformation(context) + insets.bottom,
         ),
         children: [
-          if (widget.information.isNotEmpty)
-            LayoutId(id: FeedPart.information, child: _information(context, insets, end, hasShade: true)),
-          LayoutId(
-            id: FeedPart.top,
-            child: _top(
-              context,
-              insets,
-              control: !isFirst
-                  ? _sound(context)
-                  : widget.dataSaver
-                  ? Padding(
-                      padding: EdgeInsetsDirectional.only(end: geometry.topPaddingStart - geometry.topPaddingEnd),
-                      child: _pill(context, words.feedVideoSaver),
-                    )
-                  : null,
-            ),
-          ),
           LayoutId(
             id: FeedPart.center,
             child: IgnorePointer(
@@ -743,6 +814,24 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
               // The picture tells it also when it does not show.
               child: IgnorePointer(child: ExcludeSemantics(child: _pill(context, time))),
             ),
+          // The texts are above the play icon.
+          if (information.isNotEmpty)
+            LayoutId(id: FeedPart.information, child: _information(context, insets, end, information, hasShade: true)),
+          LayoutId(
+            id: FeedPart.top,
+            child: _top(
+              context,
+              insets,
+              control: !isFirst
+                  ? _sound(context)
+                  : widget.dataSaver
+                  ? Padding(
+                      padding: EdgeInsetsDirectional.only(end: geometry.topPaddingStart - geometry.topPaddingEnd),
+                      child: _pill(context, words.feedVideoSaver),
+                    )
+                  : null,
+            ),
+          ),
         ],
       ),
     ];
@@ -750,7 +839,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
 
   /// The shade is on the complete picture. The problem and Try again keep their size, and a long information scrolls below
   /// them. In a low picture with a large text, all the parts scroll.
-  List<Widget> _failure(BuildContext context, EdgeInsets insets, double end) {
+  List<Widget> _failure(BuildContext context, EdgeInsets insets, double end, List<Widget> information) {
     final mono = context.mono;
     final words = MonoLocalizations.of(context);
     return [
@@ -785,12 +874,12 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                     ],
                   ),
                 ),
-                if (widget.information.isEmpty)
+                if (information.isEmpty)
                   const SizedBox.shrink()
                 else
                   ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: constraints.maxHeight * _failedPart),
-                    child: _information(context, insets, end, hasShade: false),
+                    child: _information(context, insets, end, information, hasShade: false),
                   ),
               ],
             ),

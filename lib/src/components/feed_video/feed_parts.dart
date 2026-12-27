@@ -11,6 +11,19 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 
+/// The height of one line of [size] with the text size of the user.
+double lineOf(BuildContext context, MonoTextSize size) {
+  final style = textStyleOf(context, size);
+  return MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+}
+
+/// The smallest height of the information on a picture: one line and the space below it.
+double leastInformation(BuildContext context) =>
+    lineOf(context, MonoTextSize.small) + FeedVideoGeometry(context.mono).informationOffset;
+
+/// The soft edge above the information in a place of the height [height]. When the space is low, the text gets it first.
+double softEdge(double height, {required double fade, required double least}) => (height - least).clamp(0, fade);
+
 /// A shade behind the parts at one edge of a picture. It has its full strength behind them, and it fades at its other edge.
 class EdgeShade extends CustomPainter {
   /// Paints [color] with a soft edge of [fade] px. [below] is the part of the shade that is out of the widget, at the bottom.
@@ -121,13 +134,17 @@ enum FeedPart {
 /// The places of the parts. The information uses the space below the top. The length does not show where the information is.
 class FeedPartsLayout extends MultiChildLayoutDelegate {
   /// [lengthTop] is the distance from the center of the picture to the length, and [fade] is the soft edge of the information.
-  FeedPartsLayout({required this.lengthTop, required this.fade});
+  /// [least] is the smallest height of the information without it.
+  FeedPartsLayout({required this.lengthTop, required this.fade, required this.least});
 
   /// The distance from the center to the length.
   final double lengthTop;
 
   /// The soft edge above the information.
   final double fade;
+
+  /// The smallest height of the information.
+  final double least;
 
   @override
   void performLayout(Size size) {
@@ -136,9 +153,10 @@ class FeedPartsLayout extends MultiChildLayoutDelegate {
     positionChild(FeedPart.top, Offset.zero);
     var informationTop = double.infinity;
     if (hasChild(FeedPart.information)) {
-      final own = layoutChild(FeedPart.information, wide.copyWith(maxHeight: math.max(0, size.height - top.height)));
+      final space = math.max(0.0, size.height - top.height);
+      final own = layoutChild(FeedPart.information, wide.copyWith(maxHeight: space));
       positionChild(FeedPart.information, Offset(0, size.height - own.height));
-      informationTop = size.height - own.height + fade;
+      informationTop = size.height - own.height + softEdge(space, fade: fade, least: least);
     }
     if (hasChild(FeedPart.center)) {
       final own = layoutChild(FeedPart.center, BoxConstraints.loose(size));
@@ -154,7 +172,8 @@ class FeedPartsLayout extends MultiChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(FeedPartsLayout oldDelegate) => oldDelegate.lengthTop != lengthTop || oldDelegate.fade != fade;
+  bool shouldRelayout(FeedPartsLayout oldDelegate) =>
+      oldDelegate.lengthTop != lengthTop || oldDelegate.fade != fade || oldDelegate.least != least;
 }
 
 /// The information of a post on its shade. A long text scrolls below the top row, also with the arrow keys.
@@ -244,37 +263,43 @@ class _FeedInformationState extends State<FeedInformation> with FocusRingState {
         ),
       ),
     );
+    final least = lineOf(context, MonoTextSize.small) + widget.padding.bottom;
     return GestureDetector(
       onTap: widget.onPress,
       excludeFromSemantics: true,
-      child: CustomPaint(
-        painter: widget.hasShade
-            ? EdgeShade(color: mono.color.mediaShade, fade: geometry.informationFade, fadesUp: true)
-            : null,
-        child: Padding(
-          padding: EdgeInsets.only(top: widget.hasShade ? geometry.informationFade : 0),
-          child: Semantics(
-            container: _isLong,
-            explicitChildNodes: _isLong,
-            label: _isLong ? MonoLocalizations.of(context).feedVideoInformation : null,
-            child: Focus(
-              focusNode: _node,
-              canRequestFocus: _isLong,
-              skipTraversal: !_isLong,
-              descendantsAreFocusable: true,
-              onKeyEvent: _onKey,
-              child: FocusRing(
-                show: _isLong && showsRing,
-                radius: 0,
-                form: FocusRingForm.inside,
-                child: DefaultTextStyle.merge(
-                  style: textStyleOf(context, MonoTextSize.small, color: mono.color.mediaFg),
-                  child: content,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fade = widget.hasShade
+              ? softEdge(constraints.maxHeight, fade: geometry.informationFade, least: least)
+              : 0.0;
+          return CustomPaint(
+            painter: widget.hasShade ? EdgeShade(color: mono.color.mediaShade, fade: fade, fadesUp: true) : null,
+            child: Padding(
+              padding: EdgeInsets.only(top: fade),
+              child: Semantics(
+                container: _isLong,
+                explicitChildNodes: _isLong,
+                label: _isLong ? MonoLocalizations.of(context).feedVideoInformation : null,
+                child: Focus(
+                  focusNode: _node,
+                  canRequestFocus: _isLong,
+                  skipTraversal: !_isLong,
+                  descendantsAreFocusable: true,
+                  onKeyEvent: _onKey,
+                  child: FocusRing(
+                    show: _isLong && showsRing,
+                    radius: 0,
+                    form: FocusRingForm.inside,
+                    child: DefaultTextStyle.merge(
+                      style: textStyleOf(context, MonoTextSize.small, color: mono.color.mediaFg),
+                      child: content,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
