@@ -126,6 +126,22 @@ void main() {
     expect(tester.semanticsOf(surface()).hint, _description);
   });
 
+  testWidgets(
+    'popover/role popover/title popover/phone: the sheet also has its title as its name and its description',
+    (tester) async {
+      for (final titleHidden in [false, true]) {
+        await tester.pumpMono(page(popover(titleHidden: titleHidden)));
+        await openByPress(tester);
+        final dialog = tester.semanticsOf(surface());
+        expect(dialog.role, SemanticsRole.dialog);
+        expect(dialog.label, _title);
+        expect(dialog.hint, _description);
+        expect(find.text(_title), titleHidden ? findsNothing : findsOne);
+        expect(find.text(_description), titleHidden ? findsNothing : findsOne);
+      }
+    },
+  );
+
   testWidgets('popover/trigger-state popover/trigger-look: the trigger tells the state and keeps its hover look', (
     tester,
   ) async {
@@ -978,6 +994,45 @@ void main() {
         final row = tester.getRect(find.ancestor(of: find.text('Row'), matching: find.byType(SizedBox)).first);
         expect(row.width, container == MonoOverlayContainer.sheet ? Windows.phone.width : 300);
         expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('popover/look: with flush, the title and the description keep their space to the edges', (
+      tester,
+    ) async {
+      for (final container in MonoOverlayContainer.values) {
+        for (final direction in TextDirection.values) {
+          await tester.pumpMono(
+            Directionality(
+              textDirection: direction,
+              child: page(
+                popover(
+                  flush: true,
+                  container: container,
+                  content: (_, _) => const SizedBox(height: 60, width: double.infinity, child: Text('Row')),
+                ),
+              ),
+            ),
+            around: _tablet,
+          );
+          await openByPress(tester);
+          final row = tester.getRect(find.ancestor(of: find.text('Row'), matching: find.byType(SizedBox)).first);
+          final title = tester.getRect(find.text(_title));
+          final help = tester.getRect(find.text(_description));
+          for (final text in [title, help]) {
+            expect(
+              direction == TextDirection.ltr ? text.left - row.left : row.right - text.right,
+              16,
+              reason: '$container',
+            );
+          }
+          expect(row.top - help.bottom, 12, reason: '$container');
+          if (container == MonoOverlayContainer.popover) {
+            final around = tester.getRect(box());
+            expect(title.top - around.top, 16);
+            expect((row.left, row.right, row.bottom), (around.left, around.right, around.bottom));
+          }
+        }
       }
     });
 
