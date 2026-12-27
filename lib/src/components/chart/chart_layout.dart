@@ -290,12 +290,16 @@ class PlotLayout {
   /// The name below a bar: all its lines, or two lines. A word that is wider than the space ends with an ellipsis, thus no
   /// word goes on in the second line.
   TextPainter _nameText(String name, double maxWidth, {required bool isFull}) {
-    TextPainter make(int? maxLines) => look.text(name, look.axis, maxWidth: maxWidth, maxLines: maxLines, center: true);
-    var text = make(isFull ? null : 2);
-    if (!isFull && text.minIntrinsicWidth > maxWidth) {
-      text.dispose();
-      text = make(1);
-    }
+    // Only a text with no limit of its width tells the width of its longest word.
+    final free = look.text(name, look.axis);
+    final hasLongWord = free.minIntrinsicWidth > maxWidth;
+    free.dispose();
+    final maxLines = isFull
+        ? null
+        : hasLongWord
+        ? 1
+        : 2;
+    final text = look.text(name, look.axis, maxWidth: maxWidth, maxLines: maxLines, center: true);
     _texts.add(text);
     return text;
   }

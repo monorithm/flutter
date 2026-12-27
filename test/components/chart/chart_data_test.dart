@@ -152,10 +152,23 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpChart(chart([0, 20, 30]), settle: false);
     await tester.pump(const Duration(milliseconds: 50));
-    final middle = tester.marks.motion.positions.series.first.first!;
-    expect(middle, lessThan(tester.plot.model.positions.base));
+    var last = tester.marks.motion.positions.series.first.first!;
+    expect(last, lessThan(tester.plot.model.positions.base));
+    while (tester.marks.motion.clock.isAnimating) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final next = tester.marks.motion.positions.series.first.first!;
+      expect(next, greaterThanOrEqualTo(last));
+      last = next;
+    }
     await tester.pumpAndSettle();
     expect(tester.marks.motion.positions.series.first.first, tester.plot.model.positions.base);
+    // The same values in a new list do not stop a movement.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpChart(chart([30, 20, 30]), settle: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpChart(chart([30, 20, 30]), settle: false);
+    expect(tester.marks.motion.clock.isAnimating, isTrue);
+    await tester.pumpAndSettle();
     // The view changes, and the marks do not start at the baseline again.
     await tester.tap(viewButton('Table'));
     await tester.pumpAndSettle();
