@@ -1,26 +1,45 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/clock.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/deadline_notice/deadline_notice.dart';
-import 'package:monorithm_ui/src/components/deadline_notice/deadline_time.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/l10n/formats.dart';
 
 import '../../common/common_tests.dart';
 
+/// The text sizes of Android 14 at 200 %: a small text gets the full factor, and a size of 100 or more does not change.
+class _AndroidScaler extends TextScaler {
+  const _AndroidScaler();
+
+  @override
+  double scale(double fontSize) => switch (fontSize) {
+    <= 14 => fontSize * 2,
+    >= 100 => fontSize,
+    _ => 28 + 72 * (fontSize - 14) / 86,
+  };
+
+  @override
+  // The method is abstract in TextScaler.
+  // ignore: deprecated_member_use
+  double get textScaleFactor => 2;
+}
+
 void main() {
   final start = DateTime(2026, 10, 24, 12);
   late DateTime now;
   setUp(() {
     now = start;
-    deadlineClock = () => now;
+    deviceClock = () => now;
   });
-  tearDown(() => deadlineClock = DateTime.now);
+  tearDown(() => deviceClock = DateTime.now);
 
   // Moves the clock of the device and the timers.
   Future<void> wait(WidgetTester tester, Duration time) async {
@@ -212,7 +231,82 @@ void main() {
     await tester.pump();
     expect(find.text('Ended'), findsOne);
     expect(tones, [MonoDeadlineNoticeTone.warning, MonoDeadlineNoticeTone.danger]);
-    // No timer stays after the end.
+  });
+
+  testWidgets('deadline-notice/update: the clock of the device goes back after the end, and the notice opens again', (
+    tester,
+  ) async {
+    var presses = 0;
+    final tones = <MonoDeadlineNoticeTone>[];
+    await tester.pumpMono(
+      build(const Duration(hours: 1), reference: null, onToneChanged: tones.add, onPressed: () => presses++),
+    );
+    // For a moment, the clock is three hours fast.
+    now = start.add(const Duration(hours: 3));
+    await tester.pump(const Duration(minutes: 1, milliseconds: 1));
+    await tester.pump();
+    expect(find.text('Ended'), findsOne);
+    now = start.add(const Duration(minutes: 2));
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump();
+    expect(find.text('58 minutes left'), findsOne);
+    expect(tones, [MonoDeadlineNoticeTone.danger, MonoDeadlineNoticeTone.warning]);
+    await tester.tap(action());
+    expect(presses, 1);
+    // The end comes again.
+    await wait(tester, const Duration(minutes: 58));
+    expect(find.text('Ended'), findsOne);
+  });
+
+  testWidgets('deadline-notice/update deadline-notice/action: the app gives the time of its server', (tester) async {
+    var presses = 0;
+    Widget page(DateTime Function()? clock, {Duration left = const Duration(minutes: 30)}) => MonoDeadlineNotice(
+      deadline: start.add(left),
+      title: (date) => date,
+      clock: clock,
+      action: MonoDeadlineNoticeAction(label: 'Send evidence', onPressed: () => presses++),
+    );
+    // The device is one hour fast.
+    now = start.add(const Duration(hours: 1));
+    DateTime server() => now.subtract(const Duration(hours: 1));
+    await tester.pumpMono(page(null));
+    expect(find.text('Ended'), findsOne);
+    await tester.pumpMono(page(server));
+    expect(find.text('30 minutes left'), findsOne);
+    await tester.tap(action());
+    await tester.pumpAndSettle();
+    expect(presses, 1);
+    await wait(tester, const Duration(minutes: 30));
+    expect(find.text('Ended'), findsOne);
+    await tester.tap(action());
+    await tester.pumpAndSettle();
+    expect(presses, 1);
+    // The year of the server decides if the year of the date shows.
+    await tester.pumpMono(page(() => DateTime(2027), left: const Duration(days: 100)));
+    expect(find.textContaining('Feb 1, 12:00'), findsOne);
+  });
+
+  testWidgets('deadline-notice/update: one hour after the end, it reads the clock no more', (tester) async {
+    var reads = 0;
+    deviceClock = () {
+      reads++;
+      return now;
+    };
+    await tester.pumpMono(build(const Duration(days: -3)));
+    final before = reads;
+    for (var i = 0; i < 59; i++) {
+      await wait(tester, const Duration(minutes: 1));
+    }
+    expect(reads - before, 59);
+    await tester.pump(const Duration(hours: 5));
+    expect(reads - before, 60);
+    // The app gives a new limit.
+    await tester.pumpMono(build(now.difference(start) + const Duration(minutes: 1)));
+    await wait(tester, const Duration(minutes: 1));
+    expect(find.textContaining('Ended'), findsOne);
+    final again = reads;
+    await tester.pump(const Duration(hours: 5));
+    expect(reads - again, 60);
   });
 
   testWidgets('deadline-notice/update: after a sleep of the device, it shows the true time at once', (tester) async {
@@ -258,6 +352,41 @@ void main() {
       expect(live(), isEmpty, reason: 'No old time stays there');
     }
     expect(told, ['Send the evidence before Oct 26, 12:01\u202fPM. 1 day left']);
+  });
+
+  testWidgets('deadline-notice/announce: it tells nothing while the user does not see its page', (tester) async {
+    Iterable<String> live() => find
+        .byWidgetPredicate(
+          (widget) => widget is Semantics && (widget.properties.liveRegion ?? false),
+          skipOffstage: false,
+        )
+        .evaluate()
+        .map((element) => (element.widget as Semantics).properties.label ?? '')
+        .where((label) => label.isNotEmpty);
+    Future<void> end() async {
+      await wait(tester, const Duration(seconds: 40));
+      expect(live(), isEmpty);
+      await tester.pump(const Duration(seconds: 3));
+      now = start;
+    }
+
+    final tones = <MonoDeadlineNoticeTone>[];
+    final child = build(const Duration(days: 2, seconds: 30), onToneChanged: tones.add);
+    // A different page is above it.
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpMono(child, navigatorKey: navigator);
+    unawaited(
+      navigator.currentState!.push(
+        PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Center(child: Text('Other'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await end();
+    expect(tones, [MonoDeadlineNoticeTone.warning], reason: 'The app gets each change');
+    // It is in a tab that is not selected.
+    await tester.pumpMono(IndexedStack(index: 1, children: [child, const Text('Other')]));
+    await end();
+    expect(tones, hasLength(2));
   });
 
   testWidgets('deadline-notice/time-zone: the time of the limit, with the name of its time zone', (tester) async {
@@ -340,6 +469,33 @@ void main() {
     expect(await isBelow(342), isFalse);
     expect(await isBelow(280), isTrue);
     expect(await isBelow(342, textSize: 1.6), isTrue);
+  });
+
+  testWidgets('deadline-notice/layout: with the text sizes of Android, the text also has a line of 11 times its size', (
+    tester,
+  ) async {
+    const words = 'a b c d e f g h i j k l m n o p';
+    for (final width in [320.0, 360.0, 390.0, 420.0]) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const _AndroidScaler()),
+              child: MonoDeadlineNotice(
+                deadline: start.add(const Duration(days: 1)),
+                title: (_) => words,
+                action: MonoDeadlineNoticeAction(label: 'Go', onPressed: () {}),
+              ),
+            ),
+          ),
+        ),
+        around: const Around(size: Size(430, 900)),
+      );
+      final isBelow = tester.getRect(action()).top >= tester.getRect(find.text(words)).bottom;
+      final size = const _AndroidScaler().scale(tester.monoAt(notice()).fontSize.small);
+      expect(isBelow || tester.getSize(find.text(words)).width >= 11 * size, isTrue, reason: '$width px');
+    }
   });
 
   testWidgets('deadline-notice/no-direct-feedback: the time emits nothing, and the action emits press', (tester) async {
