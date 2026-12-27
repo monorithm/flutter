@@ -124,6 +124,44 @@ void main() {
     expect(selection(tester), (1, 16));
   }, variant: android);
 
+  // One of the two blocks goes from right to left.
+  for (final (name, value, end) in [
+    ('from a paragraph to a text from right to left', 'one two\n\n- three four\n\n\u05d0\u05d1\u05d2 \u05d3\u05d4', 21),
+    ('from a text from right to left to a paragraph', '\u05d0\u05d1\u05d2 \u05d3\u05d4\n\n- three four\n\none two', 20),
+  ]) {
+    testWidgets('on an iPhone, the dot of a selection $name is above its start and below its end', (tester) async {
+      await open(tester, value);
+      await tester.longPressAt(place(tester, 5));
+      await tester.pumpAndSettle();
+      final from = tester.getCenter(handles.last);
+      final by = place(tester, end) - place(tester, selection(tester).$2);
+      final drag = await tester.startGesture(from);
+      for (var i = 0; i < 20; i++) {
+        await drag.moveBy(by / 20);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(selection(tester).$1, 4);
+      expect(selection(tester).$2, inInclusiveRange(end - 1, end + 1));
+
+      Rect caret(int offset, TextAffinity affinity) {
+        final box = tester.prose.caretAt(TextPosition(offset: offset, affinity: affinity));
+        return box.shift(tester.prose.localToGlobal(Offset.zero));
+      }
+
+      final first = caret(selection(tester).$1, TextAffinity.downstream);
+      final last = caret(selection(tester).$2, TextAffinity.upstream);
+      final startHandle = tester.getRect(handles.first), endHandle = tester.getRect(handles.last);
+      expect(startHandle.center.dx, moreOrLessEquals(first.left, epsilon: 1.5));
+      expect(startHandle.top, moreOrLessEquals(first.top - 10, epsilon: 0.5));
+      expect(startHandle.bottom, moreOrLessEquals(first.bottom, epsilon: 0.5));
+      expect(endHandle.center.dx, moreOrLessEquals(last.left, epsilon: 1.5));
+      expect(endHandle.top, moreOrLessEquals(last.top, epsilon: 0.5));
+      expect(endHandle.bottom, moreOrLessEquals(last.bottom + 10, epsilon: 0.5));
+    }, variant: iphone);
+  }
+
   testWidgets('a long press selects a word, and a drag after it selects more', (tester) async {
     await open(tester, 'one two three four');
     final press = await tester.startGesture(place(tester, 5));
