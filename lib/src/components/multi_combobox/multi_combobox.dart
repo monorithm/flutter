@@ -14,6 +14,7 @@ import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
 import '../../base/last_input.dart';
 import '../../base/option_autofill.dart';
+import '../../base/press_keys.dart';
 import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
 import '../../base/text_style.dart';
@@ -347,9 +348,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
       _remove(value);
     } else if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
       _open();
-    } else if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter ||
-        key == LogicalKeyboardKey.space) {
+    } else if (pressKeys.contains(key)) {
       fieldFocusNode.requestFocus();
     } else {
       return KeyEventResult.ignored;
@@ -466,7 +465,9 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     final key = event.logicalKey;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+    // When the list is closed, only Enter sends the form.
+    final isEnter = key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+    if (isEnter || _surface.isOpen && pressKeysInText.contains(key)) {
       if (event is KeyDownEvent) _enter();
       return KeyEventResult.handled;
     }

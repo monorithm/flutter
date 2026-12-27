@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../base/press_keys.dart';
 import '../base/tip_view.dart';
 import '../base/written_text.dart';
 
@@ -76,14 +77,6 @@ class TipLayerState extends State<TipLayer> {
     LogicalKeyboardKey.f6,
   };
 
-  static final Set<LogicalKeyboardKey> _pressKeys = {
-    LogicalKeyboardKey.enter,
-    LogicalKeyboardKey.numpadEnter,
-    LogicalKeyboardKey.space,
-    LogicalKeyboardKey.select,
-    LogicalKeyboardKey.gameButtonA,
-  };
-
   /// True when a key moved the focus to the control that has it now.
   bool get focusCameByKey => _focusByKey;
 
@@ -124,7 +117,7 @@ class TipLayerState extends State<TipLayer> {
       if (key == _moveKey) _moveKey = null;
     } else if (event is KeyDownEvent) {
       _moveKey = _moveKeys.contains(key) ? key : null;
-      if (_pressKeys.contains(key)) {
+      if (pressKeys.contains(key)) {
         for (final owner in _visited.toList()) {
           if (owner.isTipFocused) owner.dismissTip();
         }

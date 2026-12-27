@@ -11,6 +11,7 @@ import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/key_sign.dart';
 import '../../base/lazy_rows.dart';
+import '../../base/press_keys.dart';
 import '../../base/pressable.dart';
 import '../../base/spinner.dart';
 import '../../base/spoken.dart';
@@ -169,7 +170,7 @@ class _CommandPanelState extends State<CommandPanel> {
       case LogicalKeyboardKey.escape:
         if (event is KeyDownEvent) widget.onClose();
         return KeyEventResult.handled;
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case final key when pressKeysInText.contains(key):
         if (event is KeyDownEvent) _runActive();
         return KeyEventResult.handled;
       default:

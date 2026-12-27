@@ -553,6 +553,18 @@ void main() {
       expect([_text(tester), _calendar, _inputHasFocus(tester)], ['1 Nov 2026', findsNothing, true]);
     });
 
+    testWidgets('date-picker/keyboard: a directional pad and a game controller also select the day', (tester) async {
+      for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(_picker(initialValue: _saved), around: _desktop);
+        await tester.showKeyboard(_input);
+        await _press(tester, _down);
+        await _press(tester, _right);
+        await _press(tester, key);
+        expect([_text(tester), _calendar], ['15 Oct 2026', findsNothing], reason: '$key');
+      }
+    });
+
     testWidgets('date-picker/keyboard, date-picker/limits: a key at a limit moves nothing', (tester) async {
       final changes = <MonoDate?>[];
       await tester.pumpMono(

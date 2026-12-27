@@ -8,6 +8,7 @@ import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
 import '../../base/last_input.dart';
 import '../../base/option_autofill.dart';
+import '../../base/press_keys.dart';
 import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
 import '../../icons/icons.g.dart';
@@ -414,7 +415,9 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
     if (_endsWait.contains(key)) _endWait();
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+    // When the list is closed, only Enter sends the form.
+    final isEnter = key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+    if (isEnter || _surface.isOpen && pressKeysInText.contains(key)) {
       if (event is KeyDownEvent) _enter();
       return KeyEventResult.handled;
     }

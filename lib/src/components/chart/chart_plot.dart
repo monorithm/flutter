@@ -10,6 +10,7 @@ import '../../app/page_shown.dart';
 import '../../base/drag.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
+import '../../base/press_keys.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import 'chart_boxes.dart';
@@ -293,7 +294,7 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
     final from = _stop;
     if (from == null) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space) {
+    if (pressKeys.contains(key)) {
       if (event is KeyDownEvent) _select(from);
       return KeyEventResult.handled;
     }

@@ -709,6 +709,27 @@ void main() {
       expect(tester.widget<EditableText>(_input.last).focusNode.hasPrimaryFocus, isTrue);
     });
 
+    testWidgets('multi-combobox/keyboard: a directional pad and a game controller also add and remove', (tester) async {
+      final form = TestForm();
+      final changes = <List<String>>[];
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _field(name: 'regions', onChanged: changes.add),
+        ),
+        around: _desktop,
+      );
+      await tester.tab();
+      await _press(tester, _down);
+      await _press(tester, LogicalKeyboardKey.select);
+      expect(changes.last, ['north']);
+      await _press(tester, LogicalKeyboardKey.gameButtonA);
+      expect(changes.last, isEmpty);
+      await _press(tester, _escape);
+      await _press(tester, LogicalKeyboardKey.select);
+      expect(form.submits, 0, reason: 'only Enter sends the form');
+    });
+
     testWidgets('multi-combobox/keyboard: with no active option, Enter changes nothing', (tester) async {
       final form = TestForm();
       final changes = <List<String>>[];

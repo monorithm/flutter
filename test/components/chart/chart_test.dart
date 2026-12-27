@@ -268,6 +268,16 @@ void main() {
       expect(moments, List.filled(4, _select));
     });
 
+    testWidgets('chart/keyboard: a directional pad and a game controller also select', (tester) async {
+      final selected = <MonoChartPoint?>[];
+      await tester.pumpChart(trips(onSelectedChanged: selected.add), around: _desktop);
+      await tester.tab(times: 3);
+      await tester.type(LogicalKeyboardKey.select);
+      await tester.type(LogicalKeyboardKey.arrowRight);
+      await tester.type(LogicalKeyboardKey.gameButtonA);
+      expect(selected, [const MonoChartPoint(series: 'Bus', index: 0), const MonoChartPoint(series: 'Bus', index: 1)]);
+    });
+
     testWidgets('chart/keyboard: a gap has no point', (tester) async {
       await tester.pumpChart(
         trips(

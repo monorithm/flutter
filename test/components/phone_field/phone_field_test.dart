@@ -731,6 +731,20 @@ void main() {
       expect([code(tester), numberHasFocus(tester)], ['GB +44', true]);
     });
 
+    testWidgets('phone-field/list: a directional pad and a game controller also select the country', (tester) async {
+      for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(_phone(), around: _desktop);
+        tester.widget<Pressable>(_button).focusNode!.requestFocus();
+        await tester.pump();
+        await press(tester, key);
+        await tester.enterText(_search, 'sweden');
+        await tester.pumpAndSettle();
+        await press(tester, key);
+        expect([code(tester), numberHasFocus(tester)], ['SE +46', true], reason: '$key');
+      }
+    });
+
     testWidgets('phone-field/list: names, codes, and a check for the selected country', (tester) async {
       await tester.pumpMono(_phone(countries: ['CH', 'SE', 'GH', 'AX', 'DE']), around: _desktop);
       await open(tester);

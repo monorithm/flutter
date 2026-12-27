@@ -7,6 +7,7 @@ import '../../base/bottom_edge.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/focus_ring.dart';
+import '../../base/press_keys.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
@@ -26,16 +27,6 @@ String? typedCharacter(KeyEvent event) {
   if (keyboard.isControlPressed || keyboard.isMetaPressed || character == null) return null;
   return character.trim().isEmpty || character.codeUnitAt(0) < 0x20 || character == '\u007f' ? null : character;
 }
-
-/// The keys that press a button. The user can hold the key that closed the full-screen search or removed a value: its repeats do
-/// not open the search.
-final Set<LogicalKeyboardKey> pressKeys = {
-  LogicalKeyboardKey.enter,
-  LogicalKeyboardKey.numpadEnter,
-  LogicalKeyboardKey.space,
-  LogicalKeyboardKey.select,
-  LogicalKeyboardKey.gameButtonA,
-};
 
 /// Tells if an input method changes a part of the text, for example for Japanese.
 extension Composition on TextEditingValue {
@@ -235,8 +226,7 @@ class SearchEntry extends StatelessWidget {
     LogicalKeyboardKey.arrowUp,
     LogicalKeyboardKey.pageDown,
     LogicalKeyboardKey.pageUp,
-    LogicalKeyboardKey.enter,
-    LogicalKeyboardKey.numpadEnter,
+    ...pressKeysInText,
     LogicalKeyboardKey.escape,
     LogicalKeyboardKey.tab,
   };

@@ -681,6 +681,16 @@ void main() {
       expect(done, ['Products']);
     });
 
+    testWidgets('command-menu/keyboard: a directional pad and a game controller also do the command', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
+        await tester.controlK();
+        await tester.key(LogicalKeyboardKey.arrowDown);
+        await tester.key(key);
+      }
+      expect(done, ['Products', 'Products']);
+    });
+
     testWidgets('command-menu/keyboard: a new query makes the first command active', (tester) async {
       await tester.pumpMono(const Sample(), around: desktop);
       await tester.controlK();
