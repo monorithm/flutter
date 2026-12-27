@@ -12,7 +12,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Modal',
         children: [
-          Wrap(spacing: 12, runSpacing: 12, children: [_Comments(), _Options(), _Filters(), _LongList()]),
+          Wrap(spacing: 12, runSpacing: 12, children: [_Comments(), _Options(), _Filters(), _LongList(), _OneState()]),
         ],
       ),
       GallerySection(title: 'Persistent', children: [_Results()]),
@@ -102,7 +102,12 @@ class _LongList extends StatelessWidget {
       count: 1000,
       scrolls: false,
       builder: (context) => ListView.builder(
-        padding: EdgeInsets.symmetric(horizontal: context.mono.space.x4),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          context.mono.space.x4,
+          context.mono.space.x2,
+          context.mono.space.x4,
+          context.mono.space.x4 + MediaQuery.paddingOf(context).bottom,
+        ),
         itemCount: 1000,
         itemExtent: 44,
         itemBuilder: (context, index) =>
@@ -110,6 +115,47 @@ class _LongList extends StatelessWidget {
       ),
     ),
     child: const Text('Long list'),
+  );
+}
+
+/// All the parts have one state: the quantity in the content changes the amount in the footer.
+class _OneState extends StatelessWidget {
+  const _OneState();
+
+  @override
+  Widget build(BuildContext context) => MonoButton(
+    onPressed: () => showMonoSheet<int>(context: context, builder: (context) => const _ProductOptions()),
+    child: const Text('One state'),
+  );
+}
+
+class _ProductOptions extends StatefulWidget {
+  const _ProductOptions();
+
+  @override
+  State<_ProductOptions> createState() => _ProductOptionsState();
+}
+
+class _ProductOptionsState extends State<_ProductOptions> {
+  int _quantity = 1;
+
+  @override
+  Widget build(BuildContext context) => MonoSheet(
+    title: 'Quantity',
+    count: _quantity,
+    footer: MonoButton(
+      block: true,
+      variant: MonoButtonVariant.primary,
+      onPressed: () => Navigator.pop(context, _quantity),
+      child: Text('Buy for ${12 * _quantity} EUR'),
+    ),
+    child: MonoStepper<int>(
+      label: 'Items',
+      min: 1,
+      max: 9,
+      value: _quantity,
+      onChanged: (value) => setState(() => _quantity = value),
+    ),
   );
 }
 

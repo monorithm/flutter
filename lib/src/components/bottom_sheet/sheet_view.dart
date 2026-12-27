@@ -466,11 +466,13 @@ class _SheetViewState extends State<SheetView> {
         actions: _actions,
         child: MediaQuery(
           // The frame keeps all the parts out of the safe areas. Only a list of the app leaves the bottom one free itself. A
-          // carousel waits for the same distance as the sheet.
+          // part that measures its distance from the bottom edge of the window, for example the actions of a form, needs the
+          // real one. A carousel waits for the same distance as the sheet.
           data: media
               .removePadding(removeTop: true, removeLeft: true, removeRight: true, removeBottom: true)
               .copyWith(
                 padding: EdgeInsets.only(bottom: hasFooter || widget.scrolls ? 0 : safe),
+                viewPadding: EdgeInsets.only(bottom: media.viewPadding.bottom),
                 gestureSettings: DeviceGestureSettings(touchSlop: geometry.carouselLock),
               ),
           child: DefaultTextStyle(

@@ -339,6 +339,10 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
   final SideSpace _space;
   final ValueNotifier<int> _changes = ValueNotifier(0);
   final GlobalKey _viewKey = GlobalKey();
+
+  /// The one view of the sheet. The app can give a different widget with the same sheet, for example after a load: the place,
+  /// the scroll, and the focus then stay.
+  final GlobalKey partsKey = GlobalKey(debugLabel: 'a sheet has one MonoSheet');
   late final Listenable _scrimChanges = Listenable.merge([engine, _changes]);
   late final _BackGesture _backGesture = _BackGesture(this);
   late final SideKeys _keys = SideKeys(
