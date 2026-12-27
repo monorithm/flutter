@@ -1,0 +1,527 @@
+import 'dart:async';
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../base/anchored_surface.dart';
+import '../../base/announcer.dart';
+import '../../base/follow_opener.dart';
+import '../../base/motion.dart';
+import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
+import '../../l10n/localizations.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/tokens.g.dart';
+import 'sheet_engine.dart';
+import 'sheet_focus.dart';
+import 'sheet_snap.dart';
+import 'sheet_view.dart';
+import 'side_space.dart';
+
+/// The parts of a sheet with one snap point: a menu, a dialog, a popover, a list, or a calendar on a phone.
+@immutable
+final class SheetParts {
+  /// Makes the parts.
+  const SheetParts({this.header, required this.content, this.footer, this.scrolls = true, this.padding});
+
+  /// The part below the handle. It stays when the content scrolls, and a drag on it moves the sheet. `SheetHeader` shows a
+  /// title and a close button.
+  final Widget? header;
+
+  /// The content. The sheet puts it in a scroll view.
+  final Widget content;
+
+  /// The part at the bottom edge, above the keyboard and the safe area, for example the actions.
+  final Widget? footer;
+
+  /// False: [content] has its own scroll view, for example a `ListView.builder` with no controller.
+  final bool scrolls;
+
+  /// The space around [content] when [scrolls] is true. The default is 16 px at the two sides. The sheet adds the safe area
+  /// at the bottom edge.
+  final EdgeInsetsGeometry? padding;
+}
+
+/// Opens a modal bottom sheet with one snap point at the height of its content, and completes with the result of
+/// `Navigator.pop`.
+///
+/// - A drag down on the handle, on the header, or on the content closes it, with the rules of the bottom sheet. A content that
+///   is higher than the screen scrolls first.
+/// - Back, Escape, and a press on the scrim close it when [dismissible] is true. A `PopScope` in the content can refuse.
+/// - The sheet emits the moments open and close of [source], for example `menu`.
+/// - [label] is the name for a screen reader, for example the title of a dialog.
+/// - The focus goes to [initialFocusNode], else into the sheet. At the close, it goes back to the control that had it.
+/// - The sheet goes up with the on-screen keyboard. A field with the focus goes to the middle of the content.
+/// - The sheet has the theme, the density, the direction, and the language of [context], and follows a change.
+Future<T?> showContentSheet<T>({
+  required BuildContext context,
+  required String source,
+  required String label,
+  required SheetParts Function(BuildContext context) builder,
+  bool dismissible = true,
+  FocusNode? initialFocusNode,
+  bool useRootNavigator = true,
+  RouteSettings? settings,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  return navigator.push(
+    _contentRoute<T>(
+      context,
+      navigator,
+      source: source,
+      label: () => label,
+      builder: builder,
+      dismissible: dismissible,
+      initialFocusNode: initialFocusNode,
+      settings: settings,
+    ),
+  );
+}
+
+SheetRoute<T> _contentRoute<T>(
+  BuildContext context,
+  NavigatorState navigator, {
+  required String source,
+  required String Function() label,
+  required SheetParts Function(BuildContext context) builder,
+  required bool dismissible,
+  FocusNode? initialFocusNode,
+  RouteSettings? settings,
+}) => SheetRoute<T>(
+  opener: context,
+  navigator: navigator,
+  source: source,
+  dismissible: dismissible,
+  initialFocusNode: initialFocusNode,
+  settings: settings,
+  viewBuilder: (context, route) {
+    final parts = builder(context);
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      role: SemanticsRole.dialog,
+      label: label(),
+      child: SheetView(
+        engine: route.engine,
+        source: source,
+        isSingle: true,
+        header: parts.header,
+        scrolls: parts.scrolls,
+        padding: parts.padding,
+        content: parts.content,
+        footer: parts.footer,
+        titleNode: route.titleNode,
+      ),
+    );
+  },
+);
+
+/// Shows the sheet of [showContentSheet] while [controller] is open. It takes the place of an `AnchoredSurface` on a phone.
+///
+/// The parts follow each change of this widget, for example a different value of a list. When [child] goes away, the sheet
+/// closes.
+class ControlledSheet extends StatefulWidget {
+  /// Opens a sheet for [child].
+  const ControlledSheet({
+    super.key,
+    required this.controller,
+    required this.source,
+    required this.label,
+    required this.builder,
+    this.dismissible = true,
+    this.initialFocusNode,
+    this.onOpenChanged,
+    required this.child,
+  });
+
+  /// Opens and closes the sheet. The sheet also closes the controller.
+  final MonoOverlayController controller;
+
+  /// The id of the contract, for the moments.
+  final String source;
+
+  /// The name for a screen reader.
+  final String label;
+
+  /// Builds the parts.
+  final SheetParts Function(BuildContext context) builder;
+
+  /// True: Back, Escape, a press on the scrim, and a drag close the sheet.
+  final bool dismissible;
+
+  /// The control that gets the focus at the open.
+  final FocusNode? initialFocusNode;
+
+  /// Tells that the sheet opened or closed.
+  final ValueChanged<bool>? onOpenChanged;
+
+  /// The trigger.
+  final Widget child;
+
+  @override
+  State<ControlledSheet> createState() => _ControlledSheetState();
+}
+
+class _ControlledSheetState extends State<ControlledSheet> {
+  SheetRoute<void>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+    if (widget.controller.isOpen) _outsideBuild(_changed);
+  }
+
+  @override
+  void didUpdateWidget(ControlledSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_changed);
+      widget.controller.addListener(_changed);
+      _outsideBuild(_changed);
+    }
+    _outsideBuild(() => _route?.rebuild());
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    final route = _route;
+    _route = null;
+    if (route != null) _outsideBuild(route.remove);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    if (widget.controller.isOpen && _route == null) {
+      unawaited(_open());
+    } else if (!widget.controller.isOpen) {
+      final route = _route;
+      _route = null;
+      route?.close();
+    }
+  }
+
+  Future<void> _open() async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = _route = _contentRoute<void>(
+      context,
+      navigator,
+      source: widget.source,
+      label: () => widget.label,
+      builder: (context) => widget.builder(context),
+      dismissible: widget.dismissible,
+      initialFocusNode: widget.initialFocusNode,
+    );
+    widget.onOpenChanged?.call(true);
+    await navigator.push(route);
+    if (!mounted) return;
+    if (_route == route) {
+      _route = null;
+      widget.controller.close();
+    }
+    widget.onOpenChanged?.call(false);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// A navigator and a route do not change during a build.
+void _outsideBuild(VoidCallback work) {
+  final scheduler = SchedulerBinding.instance;
+  if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    scheduler.addPostFrameCallback((_) => work());
+  } else {
+    work();
+  }
+}
+
+/// The route of a modal sheet, and of a side sheet.
+///
+/// The engine moves the sheet, and the scrim follows it. The animation of the route only gives the time of the exit.
+class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
+  /// Makes the route for [navigator].
+  SheetRoute({
+    required this.opener,
+    required NavigatorState navigator,
+    required this.source,
+    required this.viewBuilder,
+    this.dismissible = true,
+    this.canBeSide = false,
+    this.initialSnap = MonoSheetSnap.half,
+    this.onSnapChanged,
+    this.initialFocusNode,
+    super.settings,
+  }) : _link = OpenerLink.of(opener, to: navigator.context),
+       _origin = FocusOrigin.of(opener),
+       _mono = opener.mono,
+       _reducedMotion = reducedMotionOf(opener),
+       barrierLabel = MonoLocalizations.of(opener).commonClose,
+       _space = SideSpace.of(opener);
+
+  /// The place that opened the sheet.
+  final BuildContext opener;
+
+  /// The id of the contract, for the moments.
+  final String source;
+
+  /// Builds the `SheetView` with its semantics.
+  final Widget Function(BuildContext context, SheetRoute<T> route) viewBuilder;
+
+  /// True: Back, Escape, a press on the scrim, and a drag close the sheet.
+  final bool dismissible;
+
+  /// True: on a large window, the sheet is a side sheet.
+  final bool canBeSide;
+
+  /// The snap point at the open.
+  final MonoSheetSnap initialSnap;
+
+  /// Gets each new snap point.
+  final ValueChanged<MonoSheetSnap>? onSnapChanged;
+
+  /// The control that gets the focus at the open. The default is the title.
+  final FocusNode? initialFocusNode;
+
+  /// The focus of the title.
+  final FocusNode titleNode = FocusNode(debugLabel: 'sheet title');
+
+  final OpenerLink _link;
+  final FocusOrigin _origin;
+  final SideSpace _space;
+  final ValueNotifier<int> _changes = ValueNotifier(0);
+  final GlobalKey _viewKey = GlobalKey();
+  late final _BackGesture _backGesture = _BackGesture(this);
+  MonoTokens _mono;
+  bool _reducedMotion;
+  bool _isSide = false;
+  bool _isCovered = false;
+  bool _isGone = false;
+
+  /// The place of the sheet.
+  late final SheetEngine engine = SheetEngine(vsync: navigator!, owner: this, initialSnap: initialSnap);
+
+  /// True while the sheet is a side sheet.
+  bool get isSide => _isSide;
+
+  // The owner of the engine.
+
+  @override
+  bool get closable => dismissible;
+
+  @override
+  bool get reducedMotion => _reducedMotion;
+
+  @override
+  MonoTokens get mono => _mono;
+
+  @override
+  void emit(MonoMoment moment, {String? variant}) {
+    final context = _viewKey.currentContext ?? (opener.mounted ? opener : navigator?.context);
+    if (context != null) emitMoment(context, moment, variant: variant, source: source);
+  }
+
+  @override
+  void snapChanged(MonoSheetSnap snap) => onSnapChanged?.call(snap);
+
+  @override
+  bool askToClose() {
+    if (popDisposition == RoutePopDisposition.pop) return true;
+    onPopInvokedWithResult(false, null);
+    return false;
+  }
+
+  @override
+  void closed() => close();
+
+  /// Closes the sheet with no question to the app.
+  void close() {
+    if (!isActive) return;
+    if (isCurrent) {
+      navigator?.pop();
+    } else {
+      remove();
+    }
+  }
+
+  /// Takes the sheet away with no motion.
+  void remove() {
+    if (!isActive) return;
+    if (!engine.isClosing) emit(MonoMoment.close);
+    _leaveSpace();
+    navigator?.removeRoute(this);
+  }
+
+  /// Builds the content again.
+  void rebuild() {
+    if (!_isGone) _changes.value++;
+  }
+
+  // The route.
+
+  @override
+  Duration get transitionDuration => _mono.duration.sheet;
+
+  @override
+  Duration get reverseTransitionDuration => _mono.duration.base;
+
+  @override
+  bool get barrierDismissible => dismissible;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  final String barrierLabel;
+
+  @override
+  TraversalEdgeBehavior get traversalEdgeBehavior =>
+      _isSide ? TraversalEdgeBehavior.parentScope : TraversalEdgeBehavior.closedLoop;
+
+  @override
+  AnimationController createAnimationController() => AnimationController(
+    duration: transitionDuration,
+    reverseDuration: reverseTransitionDuration,
+    vsync: navigator!,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  @override
+  TickerFuture didPush() {
+    WidgetsBinding.instance.addObserver(_backGesture);
+    emit(MonoMoment.open);
+    _isSide = canBeSide && hasSideSheet(opener);
+    _keepSpace();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
+    return super.didPush();
+  }
+
+  void _takeFocus() {
+    if (!isActive) return;
+    final node = initialFocusNode ?? (titleNode.context == null ? null : titleNode);
+    if (node == null) return;
+    node.requestFocus();
+    // The screen reader also starts there, and not at the handle.
+    if (node == titleNode) titleNode.context?.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+  }
+
+  @override
+  bool didPop(T? result) {
+    if (willHandlePopInternally) return super.didPop(result);
+    if (!engine.isClosing) emit(MonoMoment.close);
+    _leaveSpace();
+    controller!
+      ..reverseDuration = engine.leave()
+      ..value = 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _origin.restore());
+    return super.didPop(result);
+  }
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    _isCovered = nextRoute is TransitionRoute && nextRoute.opaque;
+    _keepSpace();
+  }
+
+  @override
+  void didPopNext(Route<dynamic> nextRoute) {
+    super.didPopNext(nextRoute);
+    _isCovered = false;
+    _keepSpace();
+  }
+
+  @override
+  void dispose() {
+    _isGone = true;
+    WidgetsBinding.instance.removeObserver(_backGesture);
+    _leaveSpace();
+    engine.dispose();
+    titleNode.dispose();
+    _changes.dispose();
+    super.dispose();
+  }
+
+  void _keepSpace() {
+    if (_isSide && !_isCovered) {
+      _space.hold(this, _mono.size.sheetSideWidth);
+    } else {
+      _space.release(this);
+    }
+  }
+
+  void _leaveSpace() => _space.release(this);
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
+      FollowOpener(
+        link: _link,
+        child: AnnouncerHost(
+          child: ValueListenableBuilder<int>(
+            valueListenable: _changes,
+            builder: (context, _, _) {
+              _mono = context.mono;
+              _reducedMotion = reducedMotionOf(context);
+              final isSide = canBeSide && hasSideSheet(context);
+              if (isSide != _isSide) {
+                _isSide = isSide;
+                FocusScope.of(context, createDependency: false).traversalEdgeBehavior = traversalEdgeBehavior;
+                if (isActive) _keepSpace();
+              }
+              return KeyedSubtree(key: _viewKey, child: viewBuilder(context, this));
+            },
+          ),
+        ),
+      );
+
+  @override
+  Widget buildModalBarrier() => FollowOpener(
+    link: _link,
+    child: Builder(
+      builder: (context) {
+        // The page behind a side sheet continues to operate.
+        if (canBeSide && hasSideSheet(context)) return const SizedBox.shrink();
+        final scrim = context.mono.color.scrim;
+        return ListenableBuilder(
+          listenable: engine,
+          builder: (context, _) => ModalBarrier(
+            color: scrim.withValues(alpha: scrim.a * engine.scrim),
+            onDismiss: dismissible ? () => navigator?.maybePop() : () {},
+            semanticsLabel: barrierLabel,
+            barrierSemanticsDismissible: dismissible,
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// The back gesture of Android: the sheet goes down with the finger, and it comes back after a cancel.
+class _BackGesture with WidgetsBindingObserver {
+  _BackGesture(this.route);
+
+  final SheetRoute<dynamic> route;
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) =>
+      route.isActive &&
+      route.isCurrent &&
+      route.dismissible &&
+      !route.isSide &&
+      !route.willHandlePopInternally &&
+      route.popDisposition == RoutePopDisposition.pop;
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) => route.engine.peel(backEvent.progress);
+
+  @override
+  void handleCancelBackGesture() => route.engine.unpeel();
+
+  @override
+  void handleCommitBackGesture() => route.close();
+}

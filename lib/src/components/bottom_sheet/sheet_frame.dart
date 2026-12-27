@@ -1,0 +1,527 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+import 'sheet_engine.dart';
+import 'sheet_scroll.dart';
+import 'sheet_snap.dart';
+
+/// The parts of a sheet that the frame puts in their places.
+enum SheetPart {
+  /// The button that resizes the sheet, with its full target.
+  handle,
+
+  /// The title and the close button.
+  header,
+
+  /// The content that scrolls.
+  content,
+
+  /// The part at the bottom edge of the screen.
+  footer,
+}
+
+/// The sizes of a sheet that do not come from its content.
+@immutable
+final class SheetSizes {
+  /// Makes the sizes.
+  const SheetSizes({
+    required this.screen,
+    required this.maxWidth,
+    required this.sideWidth,
+    required this.gap,
+    required this.half,
+    required this.peek,
+    required this.handleTop,
+    required this.handleHeight,
+    required this.topSafe,
+    required this.keyboard,
+  });
+
+  /// The height of the screen, for Half.
+  final double screen;
+
+  /// The largest width of a bottom sheet.
+  final double maxWidth;
+
+  /// The width of a side sheet.
+  final double sideWidth;
+
+  /// The space above the sheet at Full, below the top safe area.
+  final double gap;
+
+  /// Half as a part of the screen.
+  final double half;
+
+  /// The height of Peek.
+  final double peek;
+
+  /// The space above the handle.
+  final double handleTop;
+
+  /// The height of the bar of the handle.
+  final double handleHeight;
+
+  /// The top safe area.
+  final double topSafe;
+
+  /// The height of the on-screen keyboard.
+  final double keyboard;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SheetSizes &&
+      other.screen == screen &&
+      other.maxWidth == maxWidth &&
+      other.sideWidth == sideWidth &&
+      other.gap == gap &&
+      other.half == half &&
+      other.peek == peek &&
+      other.handleTop == handleTop &&
+      other.handleHeight == handleHeight &&
+      other.topSafe == topSafe &&
+      other.keyboard == keyboard;
+
+  @override
+  int get hashCode =>
+      Object.hash(screen, maxWidth, sideWidth, gap, half, peek, handleTop, handleHeight, topSafe, keyboard);
+}
+
+/// Puts the parts of a sheet in their places and paints its surface. It is as large as the area of the sheet, for example
+/// the screen, and a press out of the sheet goes to the widgets below it.
+///
+/// The sheet has the height of its highest snap point, and it moves down by the part that is not in view. Thus a movement
+/// changes no layout.
+class SheetFrame extends SlottedMultiChildRenderObjectWidget<SheetPart, RenderBox> {
+  /// Makes the frame.
+  const SheetFrame({
+    super.key,
+    required this.engine,
+    required this.scroll,
+    required this.sizes,
+    required this.isSide,
+    required this.isPersistent,
+    required this.isSingle,
+    required this.footerStays,
+    required this.surface,
+    required this.radius,
+    required this.lineColor,
+    this.handle,
+    this.header,
+    required this.content,
+    this.footer,
+  });
+
+  /// The place of the sheet.
+  final SheetEngine engine;
+
+  /// The scroll of the content.
+  final SheetScrollController scroll;
+
+  /// The sizes.
+  final SheetSizes sizes;
+
+  /// True for a side sheet at the end edge.
+  final bool isSide;
+
+  /// True adds the snap point Peek.
+  final bool isPersistent;
+
+  /// True gives one snap point at the height of the content.
+  final bool isSingle;
+
+  /// True keeps the footer above the keyboard. False puts it below the keyboard, because there is too little space.
+  final bool footerStays;
+
+  /// The fill and the shadow.
+  final BoxDecoration surface;
+
+  /// The radius of the top corners of a bottom sheet.
+  final double radius;
+
+  /// The color of the lines at the content.
+  final Color lineColor;
+
+  /// See [SheetPart.handle].
+  final Widget? handle;
+
+  /// See [SheetPart.header].
+  final Widget? header;
+
+  /// See [SheetPart.content].
+  final Widget content;
+
+  /// See [SheetPart.footer].
+  final Widget? footer;
+
+  @override
+  Iterable<SheetPart> get slots => SheetPart.values;
+
+  @override
+  Widget? childForSlot(SheetPart slot) => switch (slot) {
+    SheetPart.handle => handle,
+    SheetPart.header => header,
+    SheetPart.content => content,
+    SheetPart.footer => footer,
+  };
+
+  @override
+  RenderSheetFrame createRenderObject(BuildContext context) => RenderSheetFrame(
+    engine: engine,
+    scroll: scroll,
+    sizes: sizes,
+    isSide: isSide,
+    isPersistent: isPersistent,
+    isSingle: isSingle,
+    footerStays: footerStays,
+    surface: surface,
+    radius: radius,
+    lineColor: lineColor,
+    textDirection: Directionality.of(context),
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderSheetFrame renderObject) => renderObject
+    ..scroll = scroll
+    ..sizes = sizes
+    ..isSide = isSide
+    ..isPersistent = isPersistent
+    ..isSingle = isSingle
+    ..footerStays = footerStays
+    ..surface = surface
+    ..radius = radius
+    ..lineColor = lineColor
+    ..textDirection = Directionality.of(context);
+}
+
+/// The layout and the paint of [SheetFrame].
+class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<SheetPart, RenderBox> {
+  /// Makes the render object.
+  RenderSheetFrame({
+    required this.engine,
+    required this.scroll,
+    required this._sizes,
+    required this._isSide,
+    required this._isPersistent,
+    required this._isSingle,
+    required this._footerStays,
+    required this._surface,
+    required this._radius,
+    required this._lineColor,
+    required this._textDirection,
+  });
+
+  /// The place of the sheet.
+  final SheetEngine engine;
+
+  /// The scroll of the content.
+  SheetScrollController scroll;
+
+  SheetSizes _sizes;
+  set sizes(SheetSizes value) => _change(value != _sizes, () => _sizes = value);
+
+  bool _isSide;
+  set isSide(bool value) => _change(value != _isSide, () => _isSide = value);
+
+  bool _isPersistent;
+  set isPersistent(bool value) => _change(value != _isPersistent, () => _isPersistent = value);
+
+  bool _isSingle;
+  set isSingle(bool value) => _change(value != _isSingle, () => _isSingle = value);
+
+  bool _footerStays;
+  set footerStays(bool value) => _change(value != _footerStays, () => _footerStays = value);
+
+  double _radius;
+  set radius(double value) => _change(value != _radius, () => _radius = value);
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) => _change(value != _textDirection, () => _textDirection = value);
+
+  BoxDecoration _surface;
+  set surface(BoxDecoration value) {
+    if (value == _surface) return;
+    _surface = value;
+    _resetPainter();
+    markNeedsPaint();
+  }
+
+  Color _lineColor;
+  set lineColor(Color value) {
+    if (value == _lineColor) return;
+    _lineColor = value;
+    markNeedsPaint();
+  }
+
+  void _change(bool isDifferent, VoidCallback apply) {
+    if (!isDifferent) return;
+    apply();
+    _resetPainter();
+    markNeedsLayout();
+  }
+
+  BoxPainter? _painter;
+
+  void _resetPainter() {
+    _painter?.dispose();
+    _painter = null;
+  }
+
+  double _width = 0;
+  double _above = 0;
+  double _contentHeight = 0;
+  double _natural = 0;
+  double _full = 0;
+
+  RenderBox? _at(SheetPart part) => childForSlot(part);
+
+  double _heightOf(SheetPart part) => _at(part)?.size.height ?? 0;
+
+  double get _keyboard => _sizes.keyboard;
+
+  /// The height that the footer takes from the content.
+  double get _footerSpace => _footerStays || _keyboard <= 0 ? _heightOf(SheetPart.footer) : 0;
+
+  @override
+  Iterable<RenderBox> get children => [for (final part in SheetPart.values) ?_at(part)];
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    engine.addListener(_moved);
+  }
+
+  @override
+  void detach() {
+    engine.removeListener(_moved);
+    _resetPainter();
+    super.detach();
+  }
+
+  void _moved() {
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    final space = size;
+    _width = _isSide ? math.min(_sizes.sideWidth, space.width) : math.min(_sizes.maxWidth, space.width);
+    final loose = BoxConstraints(minWidth: _width, maxWidth: _width);
+    _at(SheetPart.handle)?.layout(BoxConstraints(maxWidth: _width), parentUsesSize: true);
+    _at(SheetPart.header)?.layout(loose, parentUsesSize: true);
+    _at(SheetPart.footer)?.layout(loose, parentUsesSize: true);
+    final bar = _at(SheetPart.handle) == null ? 0.0 : _sizes.handleTop + _sizes.handleHeight;
+    _above = (_isSide ? _sizes.topSafe : bar) + _heightOf(SheetPart.header);
+    final top = _isSide ? space.height : math.max(0.0, space.height - _sizes.topSafe - _sizes.gap);
+    final free = math.max(0.0, top - _keyboard - _above - _footerSpace);
+    final content = _at(SheetPart.content)!;
+    if (_isSide) {
+      content.layout(loose.tighten(height: free), parentUsesSize: true);
+      _contentHeight = free;
+      _natural = _above + (scroll.naturalExtent ?? free) + _footerSpace;
+      _full = top;
+      engine.layOut([(snap: engine.snap, x: _width)], side: true);
+      return;
+    }
+    content.layout(loose.copyWith(maxHeight: free), parentUsesSize: true);
+    var natural = scroll.naturalExtent ?? content.size.height;
+    if (natural < content.size.height - 0.5) {
+      content.layout(loose.copyWith(maxHeight: natural), parentUsesSize: true);
+      natural = content.size.height;
+    }
+    _contentHeight = content.size.height;
+    _natural = _above + natural + _footerSpace;
+    final points = sheetPoints(
+      screen: _sizes.screen,
+      top: top,
+      content: _natural,
+      half: _sizes.half,
+      // With a large text, the header and one row need more space.
+      peek: math.max(_sizes.peek, _above + sheetRow),
+      keyboard: _keyboard,
+      persistent: _isPersistent,
+      single: _isSingle,
+    );
+    _full = points.last.x;
+    engine.layOut(points, side: false);
+  }
+
+  // The places. Each one is from the start corner of the area.
+
+  double get _x => engine.x;
+
+  double get _left {
+    if (!_isSide) return (size.width - _width) / 2;
+    return _textDirection == TextDirection.ltr ? size.width - _x : _x - _width;
+  }
+
+  double get _top => _isSide ? 0 : size.height - _x;
+
+  /// The surface goes down to the bottom edge, also past Full and behind the keyboard.
+  Rect get _sheet => Rect.fromLTRB(_left, _top, _left + _width, size.height);
+
+  double get _footerTop {
+    final height = _heightOf(SheetPart.footer);
+    if (_isSide) return size.height - height - (_footerStays ? _keyboard : 0);
+    // The footer stays at the bottom edge. Below the lowest snap point it goes down with the sheet.
+    final low = engine.points.isEmpty ? 0.0 : engine.points.first.x;
+    return size.height - height - (_footerStays ? _keyboard : 0) + math.max(0, low - _x);
+  }
+
+  /// The part of the content that shows.
+  Rect get _view {
+    final top = _top + _above;
+    final bottom = math.min(top + _contentHeight, _footerSpace > 0 ? _footerTop : size.height - _keyboard);
+    return Rect.fromLTRB(_left, top, _left + _width, math.max(top, bottom));
+  }
+
+  Offset _offsetOf(SheetPart part) => switch (part) {
+    SheetPart.handle => Offset(
+      _left + (_width - _at(part)!.size.width) / 2,
+      _top + _sizes.handleTop + (_sizes.handleHeight - _at(part)!.size.height) / 2,
+    ),
+    SheetPart.header => Offset(_left, _top + _above - _heightOf(part)),
+    SheetPart.content => Offset(_left, _top + _above),
+    SheetPart.footer => Offset(_left, _footerTop),
+  };
+
+  SheetPart _partOf(RenderObject child) => SheetPart.values.firstWhere((part) => _at(part) == child);
+
+  /// A part of the content is out of view at the snap point.
+  bool get _isCut {
+    final shown = _isSide ? size.height - _keyboard : math.min(engine.rest, _full) - _keyboard;
+    return _natural > shown + 0.5;
+  }
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    final offset = _offsetOf(_partOf(child));
+    transform.translateByDouble(offset.dx, offset.dy, 0, 1);
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      child == _at(SheetPart.content) ? _view : Offset.zero & size;
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_x > 0) children.forEach(visitor);
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => _x > 0 && _sheet.contains(position);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    if (_x <= 0) return false;
+    for (final part in [SheetPart.footer, SheetPart.handle, SheetPart.header, SheetPart.content]) {
+      final child = _at(part);
+      if (child == null || (part == SheetPart.content && !_view.contains(position))) continue;
+      final isHit = result.addWithPaintOffset(
+        offset: _offsetOf(part),
+        position: position,
+        hitTest: (result, position) => child.hitTest(result, position: position),
+      );
+      if (isHit) return true;
+    }
+    return false;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_x <= 0 || engine.opacity <= 0) return;
+    // The sheet can be in a part of the screen, for example above a tab bar. It does not go below its area.
+    final area = Rect.fromLTRB(-size.width, -size.height, size.width * 2, size.height);
+    void clipped(PaintingContext context, Offset offset) =>
+        context.pushClipRect(needsCompositing, offset, area, _paintSheet);
+    if (engine.opacity < 1) {
+      context.pushOpacity(offset, Color.getAlphaFromOpacity(engine.opacity), clipped);
+    } else {
+      clipped(context, offset);
+    }
+  }
+
+  void _paintSheet(PaintingContext context, Offset offset) {
+    _painter ??= _surface
+        .copyWith(borderRadius: _isSide ? BorderRadius.zero : BorderRadius.vertical(top: Radius.circular(_radius)))
+        .createBoxPainter(markNeedsPaint);
+    // The surface continues below the edge, thus its shadow has no line there.
+    final sheet = _isSide ? _sheet : Rect.fromLTRB(_sheet.left, _sheet.top, _sheet.right, _sheet.bottom + _radius);
+    _painter!.paint(context.canvas, offset + sheet.topLeft, ImageConfiguration(size: sheet.size));
+    final view = _view;
+    final content = _at(SheetPart.content)!;
+    context.pushClipRect(needsCompositing, offset, view, (context, offset) {
+      context.paintChild(content, offset + _offsetOf(SheetPart.content));
+    });
+    for (final part in [SheetPart.header, SheetPart.footer]) {
+      if (_at(part) case final child?) context.paintChild(child, offset + _offsetOf(part));
+    }
+    if (_isCut) {
+      final paint = Paint()..color = _lineColor;
+      if (_at(SheetPart.header) != null) {
+        context.canvas.drawRect(Rect.fromLTWH(view.left, view.top - 1, _width, 1).shift(offset), paint);
+      }
+      if (_footerSpace > 0) {
+        context.canvas.drawRect(Rect.fromLTWH(view.left, _footerTop, _width, 1).shift(offset), paint);
+      }
+    }
+    if (_at(SheetPart.handle) case final handle?) {
+      context.paintChild(handle, offset + _offsetOf(SheetPart.handle));
+    }
+  }
+
+  /// A part of the content that must be in view, for example the control that a screen reader comes to. The sheet moves up to
+  /// it, and the page behind the sheet does not move.
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    final content = _at(SheetPart.content)!;
+    if (_isSide || descendant == null || !_isIn(content, descendant)) return;
+    final place = MatrixUtils.transformRect(descendant.getTransformTo(content), rect ?? descendant.paintBounds);
+    showContent(math.min(place.bottom, _contentHeight));
+  }
+
+  /// Moves the sheet up until the content shows down to [bottom].
+  void showContent(double bottom) => engine.showHeight(_above + bottom + _footerSpace + _keyboard);
+
+  static bool _isIn(RenderObject parent, RenderObject child) {
+    for (RenderObject? object = child; object != null; object = object.parent) {
+      if (object == parent) return true;
+    }
+    return false;
+  }
+
+  /// True when [object] is in the sheet, thus not in a list or in a menu that opens from the sheet.
+  bool has(RenderObject object) => _isIn(this, object);
+
+  /// True when [object] is in the content.
+  bool hasInContent(RenderObject object) => _isIn(_at(SheetPart.content)!, object);
+
+  /// The place of [object] in the content: from the top of the part that the content has at Full.
+  Rect placeInContent(RenderBox object) =>
+      MatrixUtils.transformRect(object.getTransformTo(_at(SheetPart.content)), Offset.zero & object.size);
+
+  /// The height of the content at Full.
+  double get contentHeight => _contentHeight;
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(DoubleProperty('x', _x))
+      ..add(EnumProperty('snap', engine.snap));
+  }
+}
