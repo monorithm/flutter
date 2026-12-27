@@ -59,6 +59,9 @@ double textFactorOf(BuildContext context) {
   return (MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling).scale(body) / body;
 }
 
+/// True from a text size of 160 %. Then a layout with two columns has one column.
+bool isLargeText(BuildContext context) => textFactorOf(context) >= 1.6 - 0.001;
+
 /// The scaler of a title: it follows 60 % of the change, and the title is never smaller than the body text.
 TextScaler titleScalerOf(BuildContext context) => _TitleScaler(
   MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
