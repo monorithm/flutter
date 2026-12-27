@@ -12,6 +12,7 @@ import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
+import '../../base/fit_row.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/pressable.dart';
@@ -470,58 +471,58 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     final presets = _presets(words);
     final width = Calendar.widthOf(mono, months: months) + inner.calendarPaddingInline * 2;
     final divider = BorderSide(color: mono.color.lineSubtle, width: geometry.dividerWidth);
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.end,
-      spacing: geometry.actionsGap,
-      children: [_clearButton(context), _applyButton(context)],
-    );
     final main = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: width),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // In a low window, the calendar scrolls and the footer stays in view.
-          Flexible(
-            child: SingleChildScrollView(
-              primary: false,
-              padding: EdgeInsets.fromLTRB(
-                inner.calendarPaddingInline,
-                inner.calendarPaddingTop,
-                inner.calendarPaddingInline,
-                inner.calendarPaddingBottom,
+      child: LayoutBuilder(
+        builder: (context, space) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // In a low window, the calendar scrolls and the footer stays in view.
+            Flexible(
+              child: SingleChildScrollView(
+                primary: false,
+                padding: EdgeInsets.fromLTRB(
+                  inner.calendarPaddingInline,
+                  inner.calendarPaddingTop,
+                  inner.calendarPaddingInline,
+                  inner.calendarPaddingBottom,
+                ),
+                child: _calendar(context, months: months),
               ),
-              child: _calendar(context, months: months),
             ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(border: Border(top: divider)),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: geometry.footerPaddingInline,
-                vertical: geometry.footerPaddingBlock,
-              ),
-              // With one month, there is no space next to the text.
-              child: months == 1
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: geometry.footerGap,
-                      children: [
-                        _summary(context),
-                        Align(alignment: AlignmentDirectional.centerEnd, heightFactor: 1, child: actions),
-                      ],
-                    )
-                  : Row(
-                      spacing: geometry.footerGap,
-                      children: [
-                        Expanded(child: _summary(context)),
-                        actions,
-                      ],
+            // With a large text in a low window, the footer scrolls also, and the calendar keeps half of the height.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: space.maxHeight / 2),
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: Border(top: divider)),
+                child: SingleChildScrollView(
+                  primary: false,
+                  // The end of the footer is in view first, because Apply is there.
+                  reverse: true,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: geometry.footerPaddingInline,
+                    vertical: geometry.footerPaddingBlock,
+                  ),
+                  child: FitRow(
+                    text: _summary(context),
+                    gap: geometry.footerGap,
+                    runGap: geometry.footerGap,
+                    // With one month, there is no space next to the text.
+                    endBelow: months == 1,
+                    endAlignment: AlignmentDirectional.centerEnd,
+                    end: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: geometry.actionsGap,
+                      runSpacing: geometry.actionsGap,
+                      children: [_clearButton(context), _applyButton(context)],
                     ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     if (presets.isEmpty) return main;
@@ -621,15 +622,11 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
         ),
         Padding(
           padding: side,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: mono.size.controlMd),
-            child: Row(
-              spacing: geometry.footerGap,
-              children: [
-                Expanded(child: _summary(context)),
-                _clearButton(context),
-              ],
-            ),
+          child: FitRow(
+            text: _summary(context),
+            end: _clearButton(context),
+            gap: geometry.footerGap,
+            endAlignment: AlignmentDirectional.centerEnd,
           ),
         ),
       ],
