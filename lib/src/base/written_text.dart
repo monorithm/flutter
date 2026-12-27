@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show HitTestTarget;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -17,6 +18,10 @@ abstract interface class WrittenText {
 
   /// The text that has the focus now, or null.
   static WrittenText? get focused => of(FocusManager.instance.primaryFocus);
+
+  /// True while the keys are for an input method, because it composes a word of the text with the focus. On Android, a keyboard
+  /// composes each word, also a Latin one, thus the keys are for the app.
+  static bool get isForMethod => defaultTargetPlatform != TargetPlatform.android && (focused?.isComposing ?? false);
 
   /// True when [path], the result of a hit test, has a text.
   static bool isIn(Iterable<HitTestTarget> path) =>

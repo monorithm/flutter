@@ -5,11 +5,16 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/kept_focus.dart';
 import '../../base/tab_order.dart';
+import '../../base/tab_steps.dart';
+import '../../base/written_text.dart';
 
 /// The keys of a side sheet and of the page next to it.
 ///
 /// Each of the two has its own focus scope. Tab goes from the last control of the one to the first control of the other one.
 /// Escape closes the sheet, also when the page has the focus.
+///
+/// The keys come here from the actions in the page and in the sheet, see [SideActions] and [step]. A page of a different route can
+/// have no such actions. Its keys come here after its controls.
 final class SideKeys {
   /// Makes the keys for the scope of [page] and the scope of [sheet].
   SideKeys({required this.page, required this.sheet, required this.isActive, required this.onEscape});
@@ -26,12 +31,24 @@ final class SideKeys {
   /// Closes the sheet.
   final VoidCallback onEscape;
 
-  bool _isOn = false;
+  /// The open side sheets of all windows.
+  static final List<SideKeys> _open = [];
+
+  /// The keys for the control with the focus: it is in the top side sheet of a window, or in the page next to it. Else null.
+  static SideKeys? get _ofFocus {
+    final focused = FocusManager.instance.primaryFocus;
+    return _open
+        .where((keys) => keys.isActive() && (_isIn(keys.page(), focused) || _isIn(keys.sheet(), focused)))
+        .lastOrNull;
+  }
+
+  /// True while the user holds a key.
+  bool _isHeld = false;
 
   /// Starts to listen.
   void start() {
-    if (_isOn) return;
-    _isOn = true;
+    if (_open.contains(this)) return;
+    _open.add(this);
     FocusManager.instance
       ..addEarlyKeyEventHandler(_beforeControls)
       ..addLateKeyEventHandler(_afterControls);
@@ -39,46 +56,77 @@ final class SideKeys {
 
   /// Stops to listen.
   void stop() {
-    if (!_isOn) return;
-    _isOn = false;
+    if (!_open.remove(this)) return;
     FocusManager.instance
       ..removeEarlyKeyEventHandler(_beforeControls)
       ..removeLateKeyEventHandler(_afterControls);
   }
 
-  /// A page starts again after its last control. While its last control gets Tab, it does not: then the key comes to
-  /// [_afterControls]. A control that uses Tab itself, for example a list in a text editor, gets the key as before.
+  /// A step of Tab in the page or in the sheet, for a [TabSteps] around it.
+  static bool step({required bool isForward, required bool Function() goOn}) {
+    final keys = _ofFocus;
+    keys?._stopAtEdge(isForward: isForward);
+    return goOn() || (keys?._cross(isForward: isForward) ?? false);
+  }
+
+  /// Escape in the page. A key that the user holds closed a different surface.
+  static void escape() {
+    final keys = _ofFocus;
+    if (keys != null && !keys._isHeld && !WrittenText.isForMethod) keys.onEscape();
+  }
+
   KeyEventResult _beforeControls(KeyEvent event) {
-    final focused = FocusManager.instance.primaryFocus;
-    final scope = focused?.nearestScope;
-    if (focused == null || scope == null || !_isTab(event) || !isActive()) return KeyEventResult.ignored;
-    final page = this.page();
-    if (_isIn(page, focused) && _isAtEdge(page!, focused, isLast: !HardwareKeyboard.instance.isShiftPressed)) {
-      final before = scope.traversalEdgeBehavior;
-      scope.traversalEdgeBehavior = TraversalEdgeBehavior.stop;
-      scheduleMicrotask(() => scope.traversalEdgeBehavior = before);
-    }
+    _isHeld = event is KeyRepeatEvent;
+    if (_isTab(event) && isActive()) _stopAtEdge(isForward: !HardwareKeyboard.instance.isShiftPressed);
     return KeyEventResult.ignored;
   }
 
-  // Only a key that no control used comes here.
-  KeyEventResult _afterControls(KeyEvent event) {
-    if (event is KeyUpEvent || !isActive()) return KeyEventResult.ignored;
+  /// A page starts again after its last control. For a step from its last control, it does not: the focus then goes to the sheet.
+  /// A control that uses Tab itself, for example a list in a text editor, gets the key as before.
+  void _stopAtEdge({required bool isForward}) {
+    final focused = FocusManager.instance.primaryFocus;
+    final scope = focused?.nearestScope;
+    final page = this.page();
+    if (focused == null || scope == null || !_isIn(page, focused)) return;
+    if (!_isAtEdge(page!, focused, isLast: isForward)) return;
+    final before = scope.traversalEdgeBehavior;
+    if (before == TraversalEdgeBehavior.stop) return;
+    scope.traversalEdgeBehavior = TraversalEdgeBehavior.stop;
+    scheduleMicrotask(() => scope.traversalEdgeBehavior = before);
+  }
+
+  /// Moves the focus from the page to the sheet, or back, or to the other end of the same one. False: no control is there.
+  bool _cross({required bool isForward}) {
     final focused = FocusManager.instance.primaryFocus;
     final page = this.page(), sheet = this.sheet();
-    final isInPage = _isIn(page, focused);
+    final (here, there) = _isIn(page, focused) ? (page, sheet) : (sheet, page);
+    if (!_isIn(here, focused)) return false;
+    final next = _edge(there, isLast: !isForward) ?? _edge(here, isLast: !isForward);
+    if (next == null) return false;
+    _goTo(next, from: [focused, _lastFocused(there)]);
+    return true;
+  }
+
+  /// Gets the keys that no control used. On macOS, it also gets each key of a text field, before the input method.
+  KeyEventResult _afterControls(KeyEvent event) {
+    if (event is KeyUpEvent || !isActive() || WrittenText.isForMethod) return KeyEventResult.ignored;
+    final focused = FocusManager.instance.primaryFocus;
+    final text = WrittenText.of(focused);
+    final page = this.page(), isInPage = _isIn(page, focused);
     if (event.logicalKey == LogicalKeyboardKey.escape) {
-      if (event is! KeyDownEvent || !isInPage) return KeyEventResult.ignored;
+      // The key comes back as an intent when a surface around the text uses it.
+      final isUsed =
+          text != null && (Actions.maybeFind<DismissIntent>(text.context)?.isEnabled(const DismissIntent()) ?? false);
+      if (event is! KeyDownEvent || !isInPage || isUsed) return KeyEventResult.ignored;
       onEscape();
       return KeyEventResult.handled;
     }
-    if (!_isTab(event) || !(isInPage || _isIn(sheet, focused))) return KeyEventResult.ignored;
-    final (here, there) = isInPage ? (page, sheet) : (sheet, page);
-    final isLast = HardwareKeyboard.instance.isShiftPressed;
-    final next = _edge(there, isLast: isLast) ?? _edge(here, isLast: isLast);
-    if (next == null) return KeyEventResult.ignored;
-    _goTo(next);
-    return KeyEventResult.handled;
+    if (!_isTab(event)) return KeyEventResult.ignored;
+    final isForward = !HardwareKeyboard.instance.isShiftPressed;
+    final here = isInPage ? page : sheet();
+    // The input method gives the key back, and the focus then goes to the next control of the same part.
+    if (text != null && here != null && !_isAtEdge(here, focused!, isLast: isForward)) return KeyEventResult.ignored;
+    return _cross(isForward: isForward) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   static bool _isTab(KeyEvent event) {
@@ -118,15 +166,49 @@ final class SideKeys {
     return isLast ? controls.lastOrNull : controls.firstOrNull;
   }
 
-  /// Gives the focus to [node]. As with each Tab, the scopes that lose the focus forget their last control. Else Tab comes back
-  /// to that control, and it does not go to the ones before it.
-  static void _goTo(FocusNode node) {
+  /// The control that gets the focus when [area] gets it, or [area] itself.
+  static FocusNode? _lastFocused(FocusScopeNode? area) {
+    FocusNode? last = area;
+    for (var next = area?.focusedChild; next != null; next = next is FocusScopeNode ? next.focusedChild : null) {
+      last = next;
+    }
+    return last;
+  }
+
+  /// Gives the focus to [node]. As with each Tab, the scopes of the controls [from] forget these controls. Else Tab comes back to
+  /// such a control, and it does not go to the ones before it.
+  static void _goTo(FocusNode node, {required List<FocusNode?> from}) {
     final around = {...node.ancestors};
-    var last = FocusManager.instance.primaryFocus;
-    while (last != null && last.enclosingScope != null && !around.contains(last.enclosingScope)) {
-      last.unfocus();
-      last = last.enclosingScope;
+    for (var last in from) {
+      // A scope forgets only a control with the focus. The last call below decides where the focus goes.
+      last?.requestFocus();
+      for (; last?.enclosingScope != null && !around.contains(last!.enclosingScope); last = last.enclosingScope) {
+        last.unfocus();
+      }
     }
     showFocused(node);
   }
+}
+
+/// The actions of a page next to a side sheet. Tab goes to the sheet, and Escape closes it.
+///
+/// A text field uses each Escape and gives it to the nearest action, thus the key does not come to [SideKeys] by itself.
+class SideActions extends StatelessWidget {
+  /// Puts the actions around the page [child].
+  const SideActions({super.key, required this.isOn, required this.child});
+
+  /// True while a side sheet is open. Else Escape goes to the surface around the page.
+  final bool isOn;
+
+  /// The page.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TabSteps(
+    onStep: isOn ? SideKeys.step : null,
+    child: Actions(
+      actions: {if (isOn) DismissIntent: CallbackAction<DismissIntent>(onInvoke: (_) => SideKeys.escape())},
+      child: child,
+    ),
+  );
 }

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/mono_window.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/tokens.g.dart';
+import 'side_keys.dart';
 
 /// The space that the open side sheets of a window need at its end edge.
 ///
@@ -50,10 +51,10 @@ bool hasSideSheet(BuildContext context) {
   return !window.opensSheets && (context.mono.density == MonoDensity.pointer || window.size.width > window.size.height);
 }
 
-/// Leaves the space of an open side sheet free at the end side of [child].
+/// Leaves the space of an open side sheet free at the end side of [child]. Escape in a text field of [child] closes the sheet.
 ///
-/// Each [MonoPageRoute] and each [MonoAppShell] does it. Use this widget only for the page of a different route. In a page that
-/// has the space, it does nothing.
+/// Each [MonoPageRoute] and each [MonoAppShell] does it. Use this widget only for the page of a different route, also for a page
+/// in an app shell. The page then leaves the space one time.
 class MonoSideSheetSpace extends StatelessWidget {
   /// Makes [child] smaller while a side sheet is open.
   const MonoSideSheetSpace({super.key, required this.child});
@@ -63,15 +64,17 @@ class MonoSideSheetSpace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.findAncestorWidgetOfExactType<MonoSideSheetSpace>() != null) return child;
-    return _space(context);
+    // A route keeps Escape for itself. Thus a page in the space of an app shell has its own actions.
+    final isInSpace = context.findAncestorWidgetOfExactType<MonoSideSheetSpace>() != null;
+    return ValueListenableBuilder<double>(
+      valueListenable: SideSpace.of(context).width,
+      builder: (context, width, child) {
+        final page = SideActions(isOn: width > 0, child: child!);
+        return isInSpace ? page : EndSpace(width: width, child: page);
+      },
+      child: child,
+    );
   }
-
-  Widget _space(BuildContext context) => ValueListenableBuilder<double>(
-    valueListenable: SideSpace.of(context).width,
-    builder: (context, width, child) => EndSpace(width: width, child: child!),
-    child: child,
-  );
 }
 
 /// Leaves [width] free at the end side of [child]. The child is then not at the edge of the window, and it has no safe area
