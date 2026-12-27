@@ -110,16 +110,31 @@ void main() {
     expect(files, 7);
   });
 
-  testWidgets('a player that never answers does not stop the sounds of the player after it', (tester) async {
-    useTestClock(tester);
-    await tester.pumpWidget(MonoApp(soundPlayer: _Player(isStuck: true), home: home));
-    await tester.pump(const Duration(seconds: 5));
-    final player = _Player();
-    await tester.pumpWidget(MonoApp(soundPlayer: player, home: home));
-    await tester.pump(const Duration(seconds: 1));
-    MonoFeedback.emit(page, MonoMoment.success);
-    expect(player.log, ['success']);
-  });
+  for (final (seconds, errors) in [(5, 0), (30, 3)]) {
+    testWidgets('a player that never answers for $seconds s does not stop the sounds of the player after it', (
+      tester,
+    ) async {
+      useTestClock(tester);
+      await tester.pumpWidget(MonoApp(soundPlayer: _Player(isStuck: true), home: home));
+      var heard = 0;
+      for (var second = 0; second < seconds; second++) {
+        await tester.pump(const Duration(seconds: 1));
+        // Each sound has 10 s for its load. The app gets the error of a sound that is too late.
+        if (tester.takeException() case final error?) {
+          expect(error, isA<TimeoutException>());
+          heard++;
+        }
+      }
+      expect(heard, errors);
+      final player = _Player();
+      await tester.pumpWidget(MonoApp(soundPlayer: player, home: home));
+      await tester.pump(const Duration(seconds: 1));
+      MonoFeedback.emit(page, MonoMoment.success);
+      expect(player.log, ['success']);
+      // The first player gives no error after this.
+      await tester.pump(const Duration(seconds: 30));
+    });
+  }
 
   testWidgets('an app in an app keeps the option of the user for no haptics', variant: _iOS, (tester) async {
     await tester.pumpWidget(MonoApp(haptics: false, home: MonoRoot(child: home)));
