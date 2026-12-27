@@ -203,7 +203,7 @@ class MonoText extends StatelessWidget {
       links: links,
       semanticLabel: semanticLabel,
       locale: locale,
-      direction: directionOf(words, layout),
+      direction: directionOf(words),
       align: sideOf(align, layout),
       maxLines: maxLines,
       scaler: isTitle ? titleScalerOf(context) : null,

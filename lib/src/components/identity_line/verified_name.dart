@@ -42,7 +42,7 @@ class VerifiedName extends StatelessWidget {
     ).copyWith(decoration: underlined ? TextDecoration.underline : TextDecoration.none);
     final scaler = MediaQuery.textScalerOf(context);
     final size = scaler.scale(style.fontSize!);
-    final own = directionOf(name, layout);
+    final own = directionOf(name);
     final gap = IdentityLineGeometry(mono).verifiedGap;
     final text = Text.rich(
       TextSpan(text: name, children: [if (verified) _place(style, scaler, own, gap + size)]),

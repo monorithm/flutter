@@ -50,7 +50,7 @@ class DirectedText extends StatelessWidget {
       style: style,
       maxLines: maxLines,
       overflow: overflow,
-      textDirection: directionOf(data, layout),
+      textDirection: directionOf(data),
       textAlign: sideOf(align, layout),
       textScaler: textScaler,
       locale: locale,
