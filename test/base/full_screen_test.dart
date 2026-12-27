@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/full_screen.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 
 import '../common/common_tests.dart';
+import '../common/mac_text_input.dart';
 
 void main() {
   late MonoOverlayController controller;
@@ -71,6 +73,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('New content'), findsOneWidget);
   });
+
+  testWidgets('on macOS, Tab goes round the text fields of the screen, also from an input method', (tester) async {
+    addTearDown(controller.dispose);
+    await tester.pumpMono(
+      ControlledScreen(
+        controller: controller,
+        source: 'sample',
+        label: 'Sample',
+        builder: (context) => Column(
+          children: [
+            button('One', () {}),
+            for (final label in ['Name', 'City']) MonoTextField(label: label),
+          ],
+        ),
+        child: button('Trigger', controller.open),
+      ),
+      around: around,
+    );
+    controller.open();
+    await tester.pumpAndSettle();
+    for (final byCommand in [false, true]) {
+      focusIn(tester, find.byType(EditableText).first);
+      await tester.pump();
+      expect(await tester.wayOfTab(byCommand: byCommand), ['City', 'button', 'Name']);
+      // The focus is at the city again.
+      expect(await tester.wayOfTab(back: true, byCommand: byCommand), ['Name', 'button', 'City']);
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
   testWidgets('the second press of a quick double press on the control does nothing', (tester) async {
     addTearDown(controller.dispose);

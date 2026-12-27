@@ -11,11 +11,13 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/key_sign.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/command_menu/command_keys.dart';
+import 'package:monorithm_ui/src/components/command_menu/command_panel.dart';
 import 'package:monorithm_ui/src/components/command_menu/command_row.dart';
 import 'package:monorithm_ui/src/components/command_menu/command_search.dart';
 import 'package:monorithm_ui/src/tokens/geometry.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/mac_text_input.dart';
 import 'samples.dart';
 
 // n/a command-menu/forced-colors: Flutter has no forced colors on Android and iOS.
@@ -1093,6 +1095,27 @@ void main() {
       expect(panel, findsOneWidget);
     });
   });
+
+  testWidgets('command-menu/focus: on macOS, Tab stays in the menu, also from an input method', (tester) async {
+    await tester.pumpMono(
+      const Sample(before: [MonoTextField(label: 'Page')]),
+      around: desktop,
+    );
+    await tester.controlK();
+    final way = <List<FocusNode>>[];
+    for (final byCommand in [false, true]) {
+      for (final back in [false, true]) {
+        final nodes = <FocusNode>[];
+        for (var i = 0; i < 4; i++) {
+          await tester.step(back: back, byCommand: byCommand);
+          expect(focusedContext.findAncestorWidgetOfExactType<CommandPanel>(), isNotNull);
+          nodes.add(FocusManager.instance.primaryFocus!);
+        }
+        way.add(nodes);
+      }
+    }
+    expect(way.sublist(2), way.sublist(0, 2));
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
   group('the search', () {
     testWidgets('command-menu/match: each word must be in the label, the detail, or the other names', (tester) async {

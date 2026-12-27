@@ -19,12 +19,14 @@ import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/menu/menu.dart';
 import 'package:monorithm_ui/src/components/menu/menu_list.dart';
+import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/mac_text_input.dart';
 
 const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
 const _tablet = Around(size: Windows.tablet);
@@ -790,6 +792,39 @@ void main() {
       expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<MonoButton>(), isNotNull);
       expect(actions, isEmpty);
     });
+
+    testWidgets('menu/escape: on macOS, Tab goes from the menu to a text field and back, also from an input method', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        page(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MonoTextField(label: 'Before'),
+              itemMenu(),
+              const MonoTextField(label: 'After'),
+            ],
+          ),
+        ),
+        around: _desktop,
+      );
+      for (final byCommand in [false, true]) {
+        focusIn(tester, trigger());
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(menu(), findsOneWidget);
+        await tester.step();
+        expect((menu().evaluate().length, focusedName), (0, 'After'));
+        await tester.step(back: true, byCommand: byCommand);
+        expect(triggerHasFocus(), isTrue);
+        await tester.step(back: true);
+        expect(focusedName, 'Before');
+        await tester.step(byCommand: byCommand);
+        expect(triggerHasFocus(), isTrue);
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
     testWidgets('menu/escape: Tab goes to the next control also when the menu is above it', (tester) async {
       await tester.pumpMono(
