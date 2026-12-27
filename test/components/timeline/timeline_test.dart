@@ -22,14 +22,9 @@ void main() {
       MonoTimeline(label: status, steps: steps, current: current);
   Finder timeline() => find.byType(MonoTimeline);
   Finder marks() => find.byType(StateMark);
-  Finder lines() => find.descendant(
-    of: find.byType(PositionedDirectional),
-    matching: find.byType(SmoothBox),
-  );
+  Finder lines() => find.descendant(of: find.byType(PositionedDirectional), matching: find.byType(SmoothBox));
   BoxDecoration look(WidgetTester tester, Finder part) =>
-      tester
-              .widget<DecoratedBox>(find.descendant(of: part, matching: find.byType(DecoratedBox)).first)
-              .decoration
+      tester.widget<DecoratedBox>(find.descendant(of: part, matching: find.byType(DecoratedBox)).first).decoration
           as BoxDecoration;
   RenderParagraph paragraph(WidgetTester tester, String text) => tester.renderObject<RenderParagraph>(find.text(text));
   TextStyle style(WidgetTester tester, String text) => paragraph(tester, text).text.style!;
@@ -215,7 +210,16 @@ void main() {
     await tester.pumpMono(order(1));
     await press(find.text('Delivered'));
     await tester.pump(const Duration(days: 2));
-    await tester.pumpMono(order(1, steps: [steps[0], steps[1], const MonoTimelineStep(label: 'Delivered', date: '1 Jan')]));
+    await tester.pumpMono(
+      order(
+        1,
+        steps: [
+          steps[0],
+          steps[1],
+          const MonoTimelineStep(label: 'Delivered', date: '1 Jan'),
+        ],
+      ),
+    );
     expect(tester.widgetList<StateMark>(marks()).map((mark) => mark.state), [
       MarkState.done,
       MarkState.current,
@@ -239,10 +243,7 @@ void main() {
 
   // n/a timeline/forced-colors: Flutter has no forced colors.
 
-  final samples = <String, WidgetBuilder>{
-    'steps': (_) => order(1),
-    'completed': (_) => order(3),
-  };
+  final samples = <String, WidgetBuilder>{'steps': (_) => order(1), 'completed': (_) => order(3)};
   sizeTests('timeline', samples);
   contrastTests('timeline', samples);
 }
