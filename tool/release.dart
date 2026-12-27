@@ -127,6 +127,7 @@ const leftOut = {
   '5ca55ec145dd90688208f5a7ec723ec8c75461cc', // The size of a text in a bar.
   '97ce93c2e762597677821828d28a88cd7b6875bd', // The height of the actions in a column.
   '7d513af976e27ed8b547801aa6b6147235487fa1', // The accordion in a form. It is a part of the two components.
+  '8da95f538cff96e96ac3d55facfc6a599979458c', // A page of the example app.
 };
 
 /// The commits of main with a different subject in the notes: a later commit changed what the first subject tells, or the
@@ -134,6 +135,18 @@ const leftOut = {
 const newSubjects = {
   'd8c245f93cd42070feabe0c0b3763c45aacdcf75': 'feat: add the tokens, the 143 icons, and the moments of design 0.16.0',
   '9b4e406a63d30d3f23dd2aeaf18069fbc33a810a': 'feat: add the haptics and the sounds, which start from the components',
+  '5127d1f23def5f2c13f3dc25a463a3c5d28fac1b':
+      'feat(data-table): add the records in a table with a search, a sort, and a selection, and in a list on a phone',
+  '7fd5e68899e2594112d68b63a776a78d180caaca':
+      'feat(multi-combobox): add the field with a search for more than one value, each with its chip',
+  '40cba090438db2a6d10a005e37f888d7a5c06632':
+      'feat(command-menu): add the menu that finds a page or an action with a search',
+  '52d4cedf4b30a18d25845bd31c3fc21c4cf6d51d':
+      'feat(pagination): add the end of a long list, with pages in a wide window and Load more on a phone',
+  'da921272dc28b2a20425e46e2978f283bffb8db7': 'feat(steps): add the position in a flow of two to five steps',
+  'c93da8d90bc34325a480488b17637ddd1ba9be2f': 'feat(breadcrumb): add the path from the area to the page',
+  '0f37e633f119be604f61c8a4f831549e002e2d3b':
+      'feat(locale-picker): add the choice of the language and the region, with a preview of the formats',
 };
 
 /// The notes of the first version in [changelog], without its title.
