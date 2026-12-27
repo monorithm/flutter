@@ -1360,6 +1360,23 @@ void main() {
       }
     });
 
+    testWidgets('data-table/list in a column with no scroll view, the next part is directly below the table', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        Column(
+          children: [
+            _table(rows: _orders.take(3).toList()),
+            const SizedBox(key: ValueKey('next'), height: 20),
+          ],
+        ),
+        around: const Around(padding: EdgeInsets.only(bottom: 34)),
+      );
+      await tester.pumpAndSettle();
+      final end = tester.getBottomLeft(find.byType(StickyBar)).dy;
+      expect(tester.getTopLeft(find.byKey(const ValueKey('next'))).dy, moreOrLessEquals(end, epsilon: 1));
+    });
+
     testWidgets('data-table/list in a page that scrolls, the list has no scroll view of its own', (tester) async {
       await tester.pumpMono(_inPage(_table()));
       expect(
