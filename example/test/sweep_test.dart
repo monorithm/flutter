@@ -198,8 +198,12 @@ Future<void> _scrollThrough(WidgetTester tester, VoidCallback examine) async {
       .firstOrNull;
   for (var position = next(); position != null; position = next()) {
     done.add(position);
-    while (position.hasPixels && position.pixels < position.maxScrollExtent - 0.5) {
-      position.jumpTo((position.pixels + position.viewportDimension * 0.7).clamp(0, position.maxScrollExtent));
+    // A list of 2,000 orders has the same row again and again, thus only its start and its end get an examination.
+    final isLongList = position.maxScrollExtent > position.viewportDimension * 100;
+    for (var step = 1; position.hasPixels && position.pixels < position.maxScrollExtent - 0.5; step++) {
+      final next = position.pixels + position.viewportDimension * 0.7;
+      final goesToEnd = isLongList && step > 20 || next > position.maxScrollExtent;
+      position.jumpTo(goesToEnd ? position.maxScrollExtent : next);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       examine();
