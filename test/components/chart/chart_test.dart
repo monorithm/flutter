@@ -458,6 +458,29 @@ void main() {
     }
   });
 
+  testWidgets('chart: a scroll of the page does not draw the plot again, and a hover draws only its own plot', (
+    tester,
+  ) async {
+    await tester.pumpChart(Column(children: [trips(), trips()]), around: _desktop);
+    List<RenderCustomPaint> marksIn(List<RenderObject> painted) => [
+      for (final box in painted)
+        if (box case RenderCustomPaint(painter: AxisPainter() || MarksPainter() || TextsPainter())) box,
+    ];
+    final page = tester.state<ScrollableState>(
+      find.ancestor(of: find.byType(MonoChart).first, matching: find.byType(Scrollable)).first,
+    );
+    expect(marksIn(await tester.paintsAfter(() => page.position.jumpTo(10))), isEmpty);
+
+    final mouse = await tester.hover(plotFinder.first);
+    await mouse.moveTo(tester.getCenter(plotFinder.first));
+    final painted = marksIn(await tester.paintsAfter(() {}));
+    expect(painted, hasLength(3));
+    final first = tester.getRect(find.byType(MonoChart).first);
+    for (final box in painted) {
+      expect(first.contains(box.localToGlobal(box.size.center(Offset.zero))), isTrue);
+    }
+  });
+
   group('the pointer', () {
     testWidgets('chart/value-label: hover shows the series, the category, the value, and the change', (tester) async {
       final moments = await tester.pumpChart(trips(), around: _desktop);

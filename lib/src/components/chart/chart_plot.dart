@@ -488,83 +488,100 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
         marks,
       ],
     );
-    return SizedBox(
-      width: layout.width,
-      height: layout.height,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: ExcludeSemantics(child: CustomPaint(painter: AxisPainter(layout))),
-          ),
-          if (layout.legend case final legend?)
-            PositionedDirectional(
-              start: 0,
-              top: 0,
-              width: layout.width,
-              height: legend.size.height,
-              child: Semantics(container: true, sortKey: const OrdinalSortKey(0), label: legendLabel(context, _model)),
+    // The plot has its own layer. Thus a scroll of the page does not draw it again, and a finger on it draws only this plot.
+    return RepaintBoundary(
+      child: SizedBox(
+        width: layout.width,
+        height: layout.height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: ExcludeSemantics(child: CustomPaint(painter: AxisPainter(layout))),
             ),
-          if (goal != null)
+            if (layout.legend case final legend?)
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                width: layout.width,
+                height: legend.size.height,
+                child: Semantics(
+                  container: true,
+                  sortKey: const OrdinalSortKey(0),
+                  label: legendLabel(context, _model),
+                ),
+              ),
+            if (goal != null)
+              PositionedDirectional(
+                start: plot.left + layout.goalRect!.left,
+                top: plot.top + layout.goalRect!.top,
+                width: layout.goalRect!.width,
+                height: layout.goalRect!.height,
+                child: Semantics(
+                  container: true,
+                  sortKey: const OrdinalSortKey(1),
+                  label: '${goal.label} ${goal.value}',
+                ),
+              ),
+            if (!hasNodes)
+              PositionedDirectional(
+                start: plot.left,
+                top: plot.top,
+                width: plot.width,
+                height: plot.height,
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  sortKey: const OrdinalSortKey(2),
+                  child: SeriesNodes(
+                    model: _model,
+                    state: state,
+                    pointOf: _pointOf,
+                    onMoved: _moveTo,
+                    onPressed: _press,
+                  ),
+                ),
+              ),
             PositionedDirectional(
-              start: plot.left + layout.goalRect!.left,
-              top: plot.top + layout.goalRect!.top,
-              width: layout.goalRect!.width,
-              height: layout.goalRect!.height,
-              child: Semantics(container: true, sortKey: const OrdinalSortKey(1), label: '${goal.label} ${goal.value}'),
-            ),
-          if (!hasNodes)
-            PositionedDirectional(
-              start: plot.left,
-              top: plot.top,
-              width: plot.width,
-              height: plot.height,
+              start: plot.left - margin,
+              top: plot.top - margin,
+              width: plot.width + 2 * margin,
+              height: size.height,
               child: Semantics(
                 container: true,
                 explicitChildNodes: true,
                 sortKey: const OrdinalSortKey(2),
-                child: SeriesNodes(model: _model, state: state, pointOf: _pointOf, onMoved: _moveTo, onPressed: _press),
-              ),
-            ),
-          PositionedDirectional(
-            start: plot.left - margin,
-            top: plot.top - margin,
-            width: plot.width + 2 * margin,
-            height: size.height,
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              sortKey: const OrdinalSortKey(2),
-              child: ExcludeSemantics(
-                excluding: !hasNodes,
-                child: scrolls
-                    ? ClipRect(
-                        clipper: _StartClipper(_scroll, margin, _look.direction),
-                        child: SingleChildScrollView(
-                          controller: _scroll,
-                          scrollDirection: Axis.horizontal,
-                          clipBehavior: Clip.none,
-                          child: points,
-                        ),
-                      )
-                    : points,
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: CustomPaint(
-                  painter: TextsPainter(layout: layout, motion: _motion, scroll: _scroll, showsLast: _active == null),
+                child: ExcludeSemantics(
+                  excluding: !hasNodes,
+                  child: scrolls
+                      ? ClipRect(
+                          clipper: _StartClipper(_scroll, margin, _look.direction),
+                          child: SingleChildScrollView(
+                            controller: _scroll,
+                            scrollDirection: Axis.horizontal,
+                            clipBehavior: Clip.none,
+                            child: points,
+                          ),
+                        )
+                      : points,
                 ),
               ),
             ),
-          ),
-          if (_active case final active?)
             Positioned.fill(
-              child: ValueLabel(layout: layout, at: active, scroll: _scroll, isTouch: _isTouch),
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: CustomPaint(
+                    painter: TextsPainter(layout: layout, motion: _motion, scroll: _scroll, showsLast: _active == null),
+                  ),
+                ),
+              ),
             ),
-        ],
+            if (_active case final active?)
+              Positioned.fill(
+                child: ValueLabel(layout: layout, at: active, scroll: _scroll, isTouch: _isTouch),
+              ),
+          ],
+        ),
       ),
     );
   }

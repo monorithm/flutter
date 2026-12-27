@@ -179,6 +179,19 @@ extension MonoTester on WidgetTester {
   /// The tokens at the place of the widget of [finder].
   MonoTokens monoAt(Finder finder) => MonoTheme.of(element(finder));
 
+  /// The render objects that paint in the next frame after [work], for example after a scroll.
+  Future<List<RenderObject>> paintsAfter(VoidCallback work) async {
+    final painted = <RenderObject>[];
+    work();
+    debugOnProfilePaint = painted.add;
+    try {
+      await pump();
+    } finally {
+      debugOnProfilePaint = null;
+    }
+    return painted;
+  }
+
   /// Presses [finder] with a mouse.
   Future<void> click(Finder finder) => tap(finder, kind: PointerDeviceKind.mouse);
 
