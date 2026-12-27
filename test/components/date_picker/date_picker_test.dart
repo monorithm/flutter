@@ -566,7 +566,7 @@ void main() {
         [form.check(), form.values],
         [
           true,
-          {'delivery': '2026-10-14'},
+          {'delivery': const MonoDate(2026, 10, 14)},
         ],
       );
     });
