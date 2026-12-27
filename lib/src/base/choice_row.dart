@@ -81,7 +81,9 @@ class ChoiceRow extends StatelessWidget {
       spacing: mono.space.x05,
       children: [
         dim(DirectedText(label, style: style.copyWith(fontWeight: labelWeight))),
-        MessageLine(error: error, disabledReason: disabledReason, help: description, enabled: enabled),
+        // With no text below the label, there is no gap: the label is in the center of the row.
+        if (enabled && error != null || !enabled && disabledReason != null || description != null)
+          MessageLine(error: error, disabledReason: disabledReason, help: description, enabled: enabled),
       ],
     );
     return NewError(

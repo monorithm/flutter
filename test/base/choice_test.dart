@@ -36,6 +36,20 @@ void main() {
       }
     });
 
+    testWidgets('with no text below it, the label is in the center of the row', (tester) async {
+      for (final density in MonoDensity.values) {
+        for (final (enabled, reason) in [(true, null), (false, null), (true, 'Not shown while it is enabled')]) {
+          await tester.pumpMono(
+            ChoiceRow(mark: mark, label: 'Alerts', enabled: enabled, disabledReason: reason),
+            around: Around(density: density),
+          );
+          final center = tester.getRect(find.byType(ChoiceRow)).center.dy;
+          expect(tester.getRect(find.text('Alerts')).center.dy, closeTo(center, 0.01), reason: '$density $enabled');
+          expect(tester.getRect(markPlace).center.dy, closeTo(center, 0.01), reason: '$density $enabled');
+        }
+      }
+    });
+
     testWidgets('it is as high as the target, and it grows with the text', (tester) async {
       for (final density in MonoDensity.values) {
         await tester.pumpMono(
