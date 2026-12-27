@@ -39,23 +39,46 @@ class MonoAudioRecorderException implements Exception {
 /// Make one object, and keep it while the app runs. Two recorders can have the same object. A recording that the user sent can
 /// end after its page closed.
 ///
+/// This example connects the package `record` on a phone or a computer. `newPath` gives a new file in a temporary folder.
+///
 /// ```dart
 /// class Microphone extends MonoAudioRecorderDevice<String> {
+///   Microphone() {
+///     // For example, a call takes the microphone. The library tells its state late, thus also after a stop of the recorder.
+///     _recorder.onStateChanged().listen((state) {
+///       if (_isOn && state != RecordState.record) tellStopped();
+///     }, onError: (Object _) => tellFailed());
+///   }
+///
 ///   final _recorder = AudioRecorder();
+///   bool _isOn = false;
+///   String? _path;
 ///
 ///   @override
 ///   Future<void> start() async {
+///     _path = null;
 ///     if (!await _recorder.hasPermission()) {
 ///       throw const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
 ///     }
-///     await _recorder.start(const RecordConfig(), path: newPath());
+///     final path = _path = await newPath();
+///     _isOn = true;
+///     await _recorder.start(const RecordConfig(), path: path);
 ///   }
 ///
 ///   @override
-///   Future<String> stop() async => (await _recorder.stop())!;
+///   Future<String> stop() async {
+///     _isOn = false;
+///     // The library can give no path when the microphone went off before.
+///     return await _recorder.stop() ?? _path!;
+///   }
 ///
 ///   @override
-///   Future<void> cancel() => _recorder.cancel();
+///   Future<void> cancel() async {
+///     _isOn = false;
+///     await _recorder.stop();
+///     // The library has a cancel too, but it can keep a file that is complete, or remove the file of the last recording.
+///     if (_path case final path?) await File(path).delete();
+///   }
 /// }
 /// ```
 abstract class MonoAudioRecorderDevice<T extends Object> {
@@ -69,8 +92,8 @@ abstract class MonoAudioRecorderDevice<T extends Object> {
   /// recording with this object starts only after it.
   Future<void> start();
 
-  /// Stops the microphone and gives the recording. After [tellStopped], it gives the part of before the stop. It throws when
-  /// there is no recording.
+  /// Stops the microphone and gives the recording. It also comes after [tellStopped]: it then gives the recording up to that time.
+  /// It throws when there is no recording.
   ///
   /// It has 30 seconds. After this time the recording is lost, and the user gets a text. Do work that can take longer in
   /// `onSend`, for example a conversion.

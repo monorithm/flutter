@@ -96,8 +96,11 @@ class _SampleState extends State<_Sample> {
         form: widget.form,
         maxDuration: widget.maxDuration,
         onOpenSettings: () {},
-        onSend: (recording) =>
-            setState(() => _sent.add(SampleSound((recording.duration.inMilliseconds / 1000).ceil()))),
+        onSend: (recording) {
+          // The recording can come after the user left the page.
+          if (!mounted) return;
+          setState(() => _sent.add(SampleSound((recording.duration.inMilliseconds / 1000).ceil())));
+        },
       ),
     ],
   );
