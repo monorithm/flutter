@@ -2,9 +2,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/tone.dart';
+import 'package:monorithm_ui/src/components/avatar/avatar.dart';
 import 'package:monorithm_ui/src/components/badge/badge.dart';
+import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/components/identity_line/identity_line.dart';
 import 'package:monorithm_ui/src/components/key_value_list/key_value_list.dart';
 import 'package:monorithm_ui/src/components/text/text.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -82,6 +87,113 @@ void main() {
     expect(opens, 1);
   });
 
+  group(
+    'key-value-list/role key-value-list/control: a value is one part with its key, and a control is a part of its own:',
+    () {
+      void nothing() {}
+      final values = <String, (Widget, List<String>)>{
+        'a badge in an Align': (const Align(child: MonoBadge('Paid')), ['Key\nPaid']),
+        'a MonoText': (const MonoText('Alex Kim'), ['Key\nAlex Kim']),
+        'a Text with parts': (
+          const Text.rich(
+            TextSpan(
+              text: 'Alex ',
+              children: [TextSpan(text: 'Kim')],
+            ),
+          ),
+          ['Key\nAlex Kim'],
+        ),
+        'two texts': (const Column(children: [Text('Alex'), Text('Kim')]), ['Key\nAlex\nKim']),
+        'an identity line': (const MonoIdentityLine(name: 'Alex Kim'), ['Key\nAlex Kim']),
+        'an identity line with a link': (MonoIdentityLine(name: 'Alex Kim', onPressed: nothing), ['Key', 'Alex Kim']),
+        'an avatar': (const MonoAvatar(name: 'Alex Kim'), ['Key\nAlex Kim']),
+        'a disabled link': (const MonoTextLink('PX 1048', onPressed: null), ['Key', 'PX 1048']),
+        'a link in a text': (
+          MonoText.rich([const MonoSpan('See '), MonoSpan.link('the rules', onPressed: nothing)]),
+          ['Key', 'See ', 'the rules'],
+        ),
+        'a text and a button': (
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('PX 1048'),
+              MonoIconButton(label: 'Copy', icon: const MonoIcon(MonoIcons.copy), onPressed: nothing),
+            ],
+          ),
+          ['Key\nPX 1048', 'Copy'],
+        ),
+        'a GestureDetector': (GestureDetector(onTap: nothing, child: const Text('PX 1048')), ['Key', 'PX 1048']),
+        'a long press': (GestureDetector(onLongPress: nothing, child: const Text('PX 1048')), ['Key', 'PX 1048']),
+        'a button of the app': (
+          Semantics(button: true, onTap: nothing, child: const Text('PX 1048')),
+          ['Key', 'PX 1048'],
+        ),
+      };
+      for (final MapEntry(key: name, value: (value, expected)) in values.entries) {
+        testWidgets(name, (tester) async {
+          for (final textSize in [1.0, 1.6]) {
+            await tester.pumpMono(
+              MonoKeyValueList(items: [MonoKeyValueItem.widget('Key', value)]),
+              around: Around(textSize: textSize),
+            );
+            expect(tester.spoken(), expected, reason: 'Text size $textSize');
+            expect(tester.nodeOf(find.text('Key')).getSemanticsData().actions, 0, reason: 'The row is not a target');
+          }
+        });
+      }
+
+      testWidgets('a GestureDetector that starts to act later, and stops', (tester) async {
+        late StateSetter change;
+        VoidCallback? act;
+        for (final textSize in [1.0, 1.6]) {
+          act = null;
+          await tester.pumpMono(
+            StatefulBuilder(
+              builder: (context, setState) {
+                change = setState;
+                return MonoKeyValueList(
+                  items: [
+                    const MonoKeyValueItem('First', 'One'),
+                    MonoKeyValueItem.widget('Key', GestureDetector(onTap: act, child: const Text('PX 1048'))),
+                  ],
+                );
+              },
+            ),
+            around: Around(textSize: textSize),
+          );
+          expect(tester.spoken(), ['First\nOne', 'Key\nPX 1048']);
+          change(() => act = nothing);
+          await tester.pump();
+          expect(tester.spoken(), ['First\nOne', 'Key', 'PX 1048']);
+          expect(tester.nodeOf(find.text('Key')).getSemanticsData().actions, 0);
+          change(() => act = null);
+          await tester.pump();
+          expect(tester.spoken(), ['First\nOne', 'Key\nPX 1048']);
+        }
+      });
+
+      testWidgets('from right to left, and in a selection area', (tester) async {
+        for (final textSize in [1.0, 1.6]) {
+          await tester.pumpMono(
+            SelectableRegion(
+              selectionControls: emptyTextSelectionControls,
+              child: MonoKeyValueList(
+                items: [
+                  const MonoKeyValueItem('Total', '-5.00', numeric: true),
+                  const MonoKeyValueItem.widget('Customer', MonoText('Alex Kim')),
+                  MonoKeyValueItem.widget('Key', GestureDetector(onTap: nothing, child: const Text('PX 1048'))),
+                  MonoKeyValueItem.widget('Parcel', MonoTextLink('PX 1049', onPressed: nothing)),
+                ],
+              ),
+            ),
+            around: Around(textSize: textSize, direction: TextDirection.rtl),
+          );
+          expect(tester.spoken(), ['Total\n\u22125.00', 'Customer\nAlex Kim', 'Key', 'PX 1048', 'Parcel', 'PX 1049']);
+        }
+      });
+    },
+  );
+
   testWidgets('key-value-list/layout: the two sides, one baseline, and a gap of 8 px', (tester) async {
     await tester.pumpMono(
       const MonoKeyValueList(
@@ -103,6 +215,52 @@ void main() {
     expect(tester.getRect(find.byType(MonoBadge)).right, moreOrLessEquals(area.right, epsilon: 0.01));
     expect(baseline(tester, 'Status'), moreOrLessEquals(baseline(tester, 'Shipped'), epsilon: 0.01));
   });
+
+  for (final (name, make) in [
+    ('link', (String text) => MonoTextLink(text, onPressed: () {}) as Widget),
+    ('MonoText', (String text) => MonoText(text) as Widget),
+    ('Text', (String text) => Text(text) as Widget),
+  ]) {
+    testWidgets('key-value-list/layout: each line of a long $name is at the side of the value', (tester) async {
+      for (final direction in TextDirection.values) {
+        for (final textSize in [1.0, 1.6]) {
+          // An alignment of the app, for example in a dialog, moves no text.
+          await tester.pumpMono(
+            SizedBox(
+              width: 288,
+              child: DefaultTextStyle.merge(
+                textAlign: TextAlign.center,
+                child: MonoKeyValueList(
+                  items: [
+                    MonoKeyValueItem.widget(
+                      'The number of the parcel and its name',
+                      make('The parcel with the number PX 1048 and a long name today'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            around: Around(direction: direction, textSize: textSize),
+          );
+          final isLtr = direction == TextDirection.ltr;
+          Set<double> edges(String words, {required bool atLeft}) {
+            final part = paragraph(tester, words);
+            final end = part.text.toPlainText(includeSemanticsLabels: false).length;
+            final boxes = part.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: end));
+            final edge = tester.getRect(text(words));
+            expect(boxes.map((it) => it.top.round()).toSet().length, greaterThan(1), reason: words);
+            return {for (final box in boxes) atLeft ? box.left : edge.width - box.right};
+          }
+
+          // A line can end with a space. It takes no part in the place of the line.
+          final reason = '${direction.name}, $textSize';
+          expect(edges('The number of', atLeft: isLtr), everyElement(lessThan(8)), reason: reason);
+          final isAtLeft = textSize == 1.6 ? isLtr : !isLtr;
+          expect(edges('The parcel', atLeft: isAtLeft), everyElement(lessThan(8)), reason: reason);
+        }
+      }
+    });
+  }
 
   testWidgets('key-value-list/style key-value-list/strong key-value-list/empty-value: the size and the colors', (
     tester,
@@ -241,6 +399,16 @@ void main() {
     }
   });
 
+  testWidgets('key-value-list/direction: a phone number keeps its sequence from right to left', (tester) async {
+    await tester.pumpMono(
+      const MonoKeyValueList(items: [MonoKeyValueItem('Phone', '+233 24 555 0100')]),
+      around: const Around(direction: TextDirection.rtl),
+    );
+    final number = paragraph(tester, '+233');
+    double left(int at) => number.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).single.left;
+    expect(left(1), lessThan(left(13)));
+  });
+
   testWidgets('key-value-list/sequence: the rows have the sequence of the app', (tester) async {
     await tester.pumpMono(const MonoKeyValueList(items: _items));
     final tops = [for (final item in _items) box(tester, item.label).top];
@@ -263,62 +431,4 @@ void main() {
   final samples = <String, WidgetBuilder>{'a record': (_) => const MonoKeyValueList(items: _items)};
   sizeTests('key-value-list', samples);
   contrastTests('key-value-list', samples);
-
-  group('after the review:', () {
-    RenderParagraph paragraph(WidgetTester tester, String words) =>
-        tester.renderObject(find.textContaining(words, findRichText: true).first);
-
-    List<TextBox> linesOf(RenderParagraph text) => text.getBoxesForSelection(
-      TextSelection(baseOffset: 0, extentOffset: text.text.toPlainText(includeSemanticsLabels: false).length),
-    );
-
-    for (final (name, make) in [
-      ('link', (String text) => MonoTextLink(text, onPressed: () {}) as Widget),
-      ('MonoText', (String text) => MonoText(text) as Widget),
-      ('Text', (String text) => Text(text) as Widget),
-    ]) {
-      testWidgets('key-value-list/layout: the lines of a long $name end at the end side', (tester) async {
-        await tester.pumpMono(
-          SizedBox(
-            width: 288,
-            child: MonoKeyValueList(
-              items: [
-                MonoKeyValueItem.widget('Parcel', make('The parcel with the number PX 1048 and a long name today')),
-              ],
-            ),
-          ),
-        );
-        final text = paragraph(tester, 'The parcel');
-        final lines = linesOf(text);
-        expect(lines.map((it) => it.top).toSet().length, greaterThan(1));
-        expect(text.localToGlobal(Offset(lines.last.right, 0)).dx, moreOrLessEquals(288 + 51, epsilon: 8));
-      });
-    }
-
-    testWidgets('key-value-list/direction: a phone number keeps its sequence from right to left', (tester) async {
-      await tester.pumpMono(
-        const MonoKeyValueList(items: [MonoKeyValueItem('Phone', '+233 24 555 0100')]),
-        around: const Around(direction: TextDirection.rtl),
-      );
-      final text = paragraph(tester, '+233');
-      double left(int at) => text.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).single.left;
-      expect(left(1), lessThan(left(13)));
-    });
-
-    testWidgets('key-value-list/role: the spoken text of a row that is not a badge or a text', (tester) async {
-      await tester.pumpMono(
-        const MonoKeyValueList(
-          items: [
-            MonoKeyValueItem.widget(
-              'Status',
-              Align(alignment: AlignmentDirectional.centerEnd, child: MonoBadge('Paid')),
-              hasControl: false,
-            ),
-            MonoKeyValueItem.widget('Customer', MonoText('Alex Kim')),
-          ],
-        ),
-      );
-      expect(tester.spoken(), ['Status\nPaid', 'Customer\nAlex Kim']);
-    });
-  });
 }

@@ -11,23 +11,20 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../badge/badge.dart';
-import '../text/text.dart';
+import 'key_value_node.dart';
 import 'key_value_row.dart';
 
 /// One row of a [MonoKeyValueList]: a name and its value.
 @immutable
 final class MonoKeyValueItem {
   /// Makes a row with a text. With no [value], the row shows the empty text.
-  const MonoKeyValueItem(this.label, this.value, {this.key, this.numeric = false, this.strong = false})
-    : child = null,
-      hasControl = false;
+  const MonoKeyValueItem(this.label, this.value, {this.key, this.numeric = false, this.strong = false}) : child = null;
 
   /// Makes a row with a different value, for example a [MonoBadge] or a `MonoTextLink`.
   ///
-  /// A screen reader gets a text or a badge together with its key. A different [child] stays a part of its own in the row, thus
-  /// only a link is the target, and not the row. Give `hasControl: false` for a child with no link and no button, for example
-  /// for a `MonoIdentityLine` that is only a text.
-  const MonoKeyValueItem.widget(this.label, Widget this.child, {this.key, this.hasControl})
+  /// A screen reader gets the texts and the pictures of [child] together with the key. A control in it, for example a link, stays
+  /// a part of its own, thus only the link is the target, and not the row.
+  const MonoKeyValueItem.widget(this.label, Widget this.child, {this.key})
     : value = null,
       numeric = false,
       strong = false;
@@ -40,10 +37,6 @@ final class MonoKeyValueItem {
 
   /// The value of [MonoKeyValueItem.widget].
   final Widget? child;
-
-  /// True when the [child] has a control, for example a link. A screen reader then reads it apart from its key. Null is true for
-  /// each child that is not directly a text or a [MonoBadge].
-  final bool? hasControl;
 
   /// True for an amount or a number: each digit has the same width, and the value stays on one line.
   final bool numeric;
@@ -104,8 +97,9 @@ class _Row extends StatelessWidget {
     final mono = context.mono;
     final geometry = KeyValueListGeometry(mono);
     final child = item.child;
-    final Widget label = DirectedText(
+    final label = DirectedText(
       item.label,
+      align: TextAlign.start,
       style: textStyleOf(context, MonoTextSize.small, color: mono.color.fg2),
     );
     final value = child == null
@@ -115,26 +109,15 @@ class _Row extends StatelessWidget {
             textAlign: isStacked ? TextAlign.start : TextAlign.end,
             child: child,
           );
-    // A row with a control is not one node, because then the full row is the target. The key is the name of the row.
-    final hasControl =
-        item.hasControl ??
-        switch (child) {
-          null || MonoBadge() || Text() => false,
-          MonoText(:final data) => data == null,
-          _ => true,
-        };
-    final key = hasControl ? ExcludeSemantics(child: label) : label;
     final row = isStacked
         ? Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: geometry.stackedGap,
-            children: [key, value],
+            children: [label, value],
           )
-        : KeyValueRow(label: key, value: value, gap: geometry.columnGap, isNumber: item.numeric);
-    return hasControl
-        ? Semantics(container: true, explicitChildNodes: true, label: item.label, child: row)
-        : MergeSemantics(child: row);
+        : KeyValueRow(label: label, value: value, gap: geometry.columnGap, isNumber: item.numeric);
+    return KeyValueNode(child: row);
   }
 
   Widget _text(BuildContext context) {
