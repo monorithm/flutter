@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/text_style.dart';
 import '../../l10n/direction.dart';
+import '../../l10n/scripts.g.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
@@ -18,6 +19,7 @@ import 'prose_model.dart';
 final class ProseLook {
   const ProseLook._({
     required this.styles,
+    required this.strong,
     required this.codeStyle,
     required this.markerStyle,
     required this.quoteColor,
@@ -63,6 +65,7 @@ final class ProseLook {
 
     return ProseLook._(
       styles: List.unmodifiable([for (var marks = 0; marks <= ProseMarks.code; marks++) style(marks)]),
+      strong: mono.fontWeight.strong,
       codeStyle: textStyleOf(context, MonoTextSize.code, code: true),
       markerStyle: textStyleOf(context, MonoTextSize.prose, color: mono.color.fgMuted, tabular: true),
       quoteColor: mono.color.fg2,
@@ -85,8 +88,11 @@ final class ProseLook {
     );
   }
 
-  /// The style of each set of [ProseMarks].
+  /// The style of each set of [ProseMarks]. Use [styled] for a text: its letters can have no italic form.
   final List<TextStyle> styles;
+
+  /// The weight of an emphasis that is not slanted.
+  final FontWeight strong;
 
   /// The style of a code block.
   final TextStyle codeStyle;
@@ -133,6 +139,31 @@ final class ProseLook {
   /// The style of the text with no format.
   TextStyle get base => styles[0];
 
+  /// The parts of [text] with [marks]. Letters with no italic form, for example of Arabic or Japanese, are never slanted: their
+  /// emphasis has the weight [strong], also when the language of the page has an italic form.
+  List<StyledRun> styled(String text, int marks) {
+    final style = styles[marks];
+    final isCode = marks & ProseMarks.code != 0;
+    if (style.fontStyle != FontStyle.italic) return [(text: text, isCode: isCode, style: style)];
+    final upright = style.copyWith(
+      fontStyle: FontStyle.normal,
+      fontWeight: style.fontWeight!.value < strong.value ? strong : style.fontWeight,
+    );
+    final parts = <StyledRun>[];
+    bool? isUpright;
+    var from = 0;
+    // A character that is not a letter goes with the letters before it.
+    for (final letter in _letters.allMatches(text)) {
+      final next = letter[1] != null;
+      if (isUpright != null && next != isUpright) {
+        parts.add((text: text.substring(from, letter.start), isCode: isCode, style: isUpright ? upright : style));
+        from = letter.start;
+      }
+      isUpright = next;
+    }
+    return parts..add((text: text.substring(from), isCode: isCode, style: isUpright ?? false ? upright : style));
+  }
+
   /// The space for the bullets of a list, or for its numbers up to [last]. It is sufficient for one digit in each font. A
   /// longer number, and a larger text of the user, gets the width of the digits, the point, and the gap.
   double indentFor(int last) {
@@ -170,6 +201,7 @@ final class ProseLook {
 
   List<Object> get _parts => [
     ...styles,
+    strong,
     codeStyle,
     markerStyle,
     quoteColor,
@@ -188,6 +220,23 @@ final class ProseLook {
   @override
   int get hashCode => Object.hash(base, codeStyle, scaler, direction, fill);
 }
+
+/// The letters. The first group has those of the scripts with no italic form.
+final RegExp _letters = () {
+  // Unicode has different codes for the scripts that share their letters.
+  const codes = {
+    'Hans': ['Hani', 'Bopo'],
+    'Hant': ['Hani', 'Bopo'],
+    'Jpan': ['Hira', 'Kana', 'Hani'],
+    'Kore': ['Hang', 'Hani'],
+  };
+  final upright = {
+    for (final script in ScriptTable.all)
+      if (!script.italic) ...codes[script.code] ?? [script.code],
+  };
+  // Some signs are of more than one script, for example the dot in the middle of a line.
+  return RegExp('(?!\\p{scx=Latn})([${upright.map((code) => '\\p{scx=$code}').join()}])|\\p{L}', unicode: true);
+}();
 
 /// A part of a text with its style. The style of inline code has no other format.
 typedef StyledRun = ({String text, bool isCode, TextStyle style});
@@ -364,15 +413,11 @@ final class BlockLayout {
   /// The styled text. The line below the composing text divides a run.
   TextSpan _span() {
     if (_isCode) return TextSpan(children: _pieces(block.text, 0, look.codeStyle));
+    final isQuote = block.kind == ProseKind.quote;
     final runs = [
       for (final ProseRun(:text, :marks) in block.runs)
-        (
-          text: text,
-          isCode: marks & ProseMarks.code != 0,
-          style: block.kind == ProseKind.quote
-              ? look.styles[marks].copyWith(color: look.quoteColor)
-              : look.styles[marks],
-        ),
+        for (final part in look.styled(text, marks))
+          isQuote ? (text: part.text, isCode: part.isCode, style: part.style.copyWith(color: look.quoteColor)) : part,
     ];
     return TextSpan(style: look.base, children: proseSpans(runs, look, _pieces));
   }

@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/components/rich_text_editor/clipboard.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_model.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 
@@ -15,7 +17,13 @@ void main() {
   late EditorModel model;
   late FocusNode focus;
 
-  Future<void> open(WidgetTester tester, String markdown, {bool readOnly = false, double height = 480}) async {
+  Future<void> open(
+    WidgetTester tester,
+    String markdown, {
+    bool readOnly = false,
+    double height = 480,
+    MonoRichTextClipboard? clipboard,
+  }) async {
     model = EditorModel(markdown);
     focus = FocusNode();
     addTearDown(model.dispose);
@@ -28,6 +36,7 @@ void main() {
           focusNode: focus,
           label: 'Text',
           readOnly: readOnly,
+          clipboard: clipboard,
           maxHeight: height,
           padding: const EdgeInsets.all(16),
           placeholder: 'Write',
@@ -220,6 +229,47 @@ void main() {
       expect(tester.remote.text, 'a');
     }, variant: phone);
 
+    testWidgets('rich-text-editor/typing: a mark that closes in a word that the keyboard composes, then a space', (
+      tester,
+    ) async {
+      const word = TextRange(start: 0, end: 5);
+      await open(tester, '');
+      await tester.type('**a*');
+      await tester.send(4, 4, '*', composing: word);
+      await tester.send(5, 5, ' ');
+      expect(model.markdown, '**a**');
+      expect(model.value.document.text, 'a ');
+      expect(tester.remote.text, 'a ');
+      await tester.type('b');
+      expect(model.markdown, '**a** b');
+
+      // A sign ends the word, and the keyboard gives the full word again with the sign.
+      await open(tester, '');
+      await tester.type('**a*');
+      await tester.send(4, 4, '*', composing: word);
+      await tester.send(0, 5, '**a**.');
+      expect(model.markdown, '**a**.');
+      // One undo brings back the marks.
+      model
+        ..undo()
+        ..undo();
+      expect(model.value.document.text, '**a**');
+
+      // The next word that is not complete.
+      await open(tester, '');
+      await tester.type('*a');
+      await tester.send(2, 2, '*', composing: const TextRange(start: 0, end: 3));
+      await tester.send(3, 3, ' b', composing: const TextRange(start: 4, end: 5));
+      expect(model.markdown, '*a* b');
+
+      // A word with no mark at its end stays, and the space starts a list as before.
+      await open(tester, '');
+      await tester.send(0, 0, '-', composing: const TextRange(start: 0, end: 1));
+      await tester.send(1, 1, ' ');
+      await tester.type('b');
+      expect(model.markdown, '- b');
+    }, variant: phone);
+
     testWidgets('Backspace at the start of a block removes the format, then joins the block', (tester) async {
       await open(tester, 'a\n\n- b');
       await caret(tester, 2);
@@ -241,6 +291,26 @@ void main() {
       expect(tester.remote, const TextEditingValue(text: 'b', selection: TextSelection.collapsed(offset: 0)));
       await tester.type('c');
       expect(model.markdown, 'cb');
+    }, variant: phone);
+
+    testWidgets('a deletion of all the text before the caret removes the text and the format', (tester) async {
+      await open(tester, '- one two');
+      // The keyboard sees a line break before the text, and it removes everything before the caret.
+      await tester.send(0, tester.remote.text.length, '');
+      expect((model.markdown, tester.remote.text), ('', ''));
+      model.undo();
+      expect(model.markdown, '- one two', reason: 'one step');
+
+      await open(tester, '> one two\n\n- three four');
+      await caret(tester, 14);
+      await tester.send(0, 15, '');
+      expect(model.markdown, 'four');
+      expect(model.value.selection, const TextSelection.collapsed(offset: 0));
+      expect(tester.remote.text, 'four');
+
+      await open(tester, '- one two');
+      await tester.send(0, tester.remote.text.length, 'three');
+      expect(model.markdown, '- three');
     }, variant: phone);
 
     testWidgets('rich-text-editor/allowlist: a text of the input method with more lines has no format', (tester) async {
@@ -401,6 +471,26 @@ void main() {
       expect(model.markdown, '**word**');
     }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.iOS}));
 
+    testWidgets('rich-text-editor/keys: a shortcut operates while the keyboard composes a word', (tester) async {
+      await open(tester, 'one:');
+      await tester.send(4, 4, 'tw', composing: const TextRange(start: 4, end: 6));
+      await press(tester, LogicalKeyboardKey.keyB, control: true);
+      await tester.send(6, 6, 'o', composing: const TextRange(start: 4, end: 7));
+      expect(model.markdown, 'one:tw**o**');
+      await press(tester, LogicalKeyboardKey.digit8, control: true, shift: true);
+      expect(model.markdown, '- one:tw**o**');
+      expect(tester.remote.text, '\none:two');
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+    testWidgets('rich-text-editor/keys: a plain key stays with the keyboard while it composes a word', (tester) async {
+      await open(tester, '- a\n- b');
+      await tester.send(3, 3, 'c', composing: const TextRange(start: 2, end: 4));
+      expect(tester.editor.composing.isCollapsed, isFalse);
+      await press(tester, LogicalKeyboardKey.tab);
+      await press(tester, LogicalKeyboardKey.tab, shift: true);
+      expect(model.markdown, '- a\n- bc', reason: 'Tab selects a word of the keyboard');
+    }, variant: computer);
+
     testWidgets('macOS gives its own names for the moves of the caret', (tester) async {
       await open(tester, 'one two');
       tester.editor.performSelector('moveWordLeft:');
@@ -513,6 +603,66 @@ void main() {
     expect(model.markdown, 'a **b**');
   }, variant: computer);
 
+  group('a paste with no formats', () {
+    String? clipboard;
+
+    void mock(WidgetTester tester) =>
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') clipboard = (call.arguments as Map)['text'] as String;
+          return call.method == 'Clipboard.getData' ? {'text': clipboard} : null;
+        });
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey main, LogicalKeyboardKey key) async {
+      if (main != LogicalKeyboardKey.shiftLeft) await tester.sendKeyDownEvent(main);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      if (main != LogicalKeyboardKey.shiftLeft) await tester.sendKeyUpEvent(main);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('rich-text-editor/paste: Shift and Insert keeps the formats', (tester) async {
+      mock(tester);
+      await open(tester, '', clipboard: const _Html('<p>a <b>b</b></p>'));
+      clipboard = 'a b';
+      await press(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.insert);
+      expect(model.markdown, 'a **b**');
+    }, variant: computer);
+
+    testWidgets('rich-text-editor/paste: Shift and V with the main key takes only the characters', (tester) async {
+      mock(tester);
+      final isApple = debugDefaultTargetPlatformOverride == TargetPlatform.macOS;
+      final main = isApple ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
+      await open(tester, '', clipboard: const _Html('<p>a <b>b</b></p>'));
+      clipboard = 'a b';
+      await press(tester, main, LogicalKeyboardKey.keyV);
+      expect(model.markdown, 'a b');
+
+      // Also for a text of this app.
+      await open(tester, '**abc**');
+      tester.editor.selectAll();
+      await tester.editor.cut();
+      await press(tester, main, LogicalKeyboardKey.keyV);
+      expect(model.markdown, 'abc');
+      tester.editor.undo();
+      await tester.editor.paste();
+      expect(model.markdown, '**abc**');
+    }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS}));
+
+    testWidgets('rich-text-editor/paste rich-text-editor/code-block: a code keeps its spaces and its empty lines', (
+      tester,
+    ) async {
+      mock(tester);
+      await open(tester, '```\na\n```');
+      clipboard = '  b\r\n\r\n\r\n    **c**\n';
+      await tester.editor.paste();
+      await tester.pump();
+      expect(model.value.document.text, 'a  b\n\n\n    **c**\n');
+      expect(model.value.isInCode, isTrue);
+    }, variant: computer);
+  });
+
   testWidgets('the space bar of an iPhone moves the caret', (tester) async {
     await open(tester, 'one two three');
     tester.editor.updateFloatingCursor(
@@ -539,4 +689,16 @@ void main() {
     await drag.up();
     await tester.pump(const Duration(seconds: 1));
   });
+}
+
+class _Html implements MonoRichTextClipboard {
+  const _Html(this.html);
+
+  final String html;
+
+  @override
+  Future<String?> readHtml() async => html;
+
+  @override
+  Future<void> write({required String text, required String html}) async {}
 }

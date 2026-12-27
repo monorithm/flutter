@@ -28,6 +28,9 @@ final class EditorShortcut {
       ? const EditorShortcut._('Z', PhysicalKeyboardKey.keyZ, shift: true)
       : const EditorShortcut._('Y', PhysicalKeyboardKey.keyY);
 
+  /// The shortcut of a paste with no formats.
+  static const EditorShortcut pastePlain = EditorShortcut._('V', PhysicalKeyboardKey.keyV, shift: true);
+
   /// The letter or the digit.
   final String key;
 

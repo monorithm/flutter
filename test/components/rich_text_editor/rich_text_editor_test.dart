@@ -12,6 +12,7 @@ import 'package:monorithm_ui/src/base/field_frame.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
 import 'package:monorithm_ui/src/base/roving.dart';
+import 'package:monorithm_ui/src/components/prose/prose_look.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/toolbar.dart';
@@ -174,18 +175,90 @@ void main() {
       expect(await height(many, tablet), 1112 / 2);
     });
 
-    testWidgets('the marker of a list item stays in the box with a larger text of the user', (tester) async {
-      for (final (scale, from, to) in [(1.0, 24.0, 24.0), (2.0, 35.0, 60.0)]) {
+    testWidgets('rich-text-editor/look: the marker of a list item is in the text at each text size', (tester) async {
+      for (final (scale, from, to) in [(1.0, 24.0, 24.0), (1.3, 24.0, 40.0), (2.0, 35.0, 60.0), (3.0, 55.0, 90.0)]) {
         await tester.pumpMono(
-          const MonoRichTextEditor(label: 'Text', initialValue: '- one\n- two\n\ntext\n\n1. three'),
+          const MonoRichTextEditor(label: 'Text', initialValue: '- one\n- two\n\ntext\n\n1. three\n\ntext\n\n10. four'),
           around: Around(size: tablet.size, textSize: scale),
         );
         final prose = tester.prose;
-        for (final at in [0, 13]) {
-          expect(prose.caretAt(TextPosition(offset: at)).left, inInclusiveRange(from, to), reason: '$scale $at');
+        final look = ProseLook.of(tester.element(find.byType(ProseText)));
+        final starts = [
+          for (final at in [0, 13, 24]) prose.caretAt(TextPosition(offset: at)).left,
+        ];
+        expect(starts[0], inInclusiveRange(from, to), reason: '$scale');
+        expect(starts[1], inInclusiveRange(from, to), reason: '$scale');
+        // The bullet, and each number with its point and its gap, start in the text.
+        expect(
+          starts[0],
+          greaterThanOrEqualTo(look.scaler.scale(look.base.fontSize!) * (0.9 + 1 / 6)),
+          reason: '$scale',
+        );
+        for (final (i, name) in ['1.', '10.'].indexed) {
+          final number = TextPainter(
+            text: TextSpan(text: name, style: look.markerStyle),
+            textDirection: TextDirection.ltr,
+            textScaler: look.scaler,
+          )..layout();
+          expect(starts[1 + i], greaterThanOrEqualTo(number.width + look.numberGap), reason: '$scale $name');
+          number.dispose();
         }
       }
     });
+
+    testWidgets(
+      'text/emphasis: a script with no italic form is upright and strong, also in a page of a different language',
+      (tester) async {
+        TextStyle styleOf(String text) {
+          final prose = tester.widget<ProseText>(find.byType(ProseText));
+          final block = prose.document.blocks.firstWhere((block) => block.text.contains(text));
+          final layout = BlockLayout(block, prose.look, 400);
+          addTearDown(layout.dispose);
+          final found = <TextStyle>[];
+          layout.painter.text!.visitChildren((span) {
+            if (span is TextSpan && (span.text?.contains(text) ?? false)) found.add(span.style!);
+            return true;
+          });
+          return found.single;
+        }
+
+        const scripts = {
+          'Arabic': '\u0642\u0637\u0646 \u06f1\u06f2',
+          'Hebrew': '\u05e9\u05dc\u05d5\u05dd',
+          'Chinese': '\u68c9\u5e03',
+          'Japanese': '\u30b3\u30fc\u30c8',
+          'Korean': '\ud55c\uae00',
+        };
+        for (final MapEntry(key: name, value: word) in scripts.entries) {
+          await tester.pumpMono(
+            MonoRichTextEditor(
+              key: ValueKey(name),
+              label: 'Text',
+              initialValue: '*blue 12*\n\n*$word*\n\n***$word!***\n\n> *red $word, green*',
+            ),
+            around: tablet,
+          );
+          final weight = tester.monoAt(editorText).fontWeight;
+          expect(styleOf('blue 12').fontStyle, FontStyle.italic, reason: name);
+          expect(styleOf('blue 12').fontWeight, weight.regular, reason: name);
+          expect(styleOf(word).fontStyle, FontStyle.normal, reason: name);
+          expect(styleOf(word).fontWeight, weight.strong, reason: name);
+          expect(styleOf('$word!').fontWeight, weight.bold, reason: name);
+          // One emphasis with two scripts: each part has its form.
+          expect(styleOf('red ').fontStyle, FontStyle.italic, reason: name);
+          expect(styleOf('$word, ').fontStyle, FontStyle.normal, reason: name);
+          expect(styleOf('$word, ').color, styleOf('red ').color, reason: name);
+          expect(styleOf('green').fontStyle, FontStyle.italic, reason: name);
+        }
+        // The language of the page decides for letters with an italic form.
+        await tester.pumpMono(
+          const MonoRichTextEditor(label: 'Text', initialValue: '*blue*'),
+          around: Around(size: tablet.size, locale: const Locale('ar')),
+        );
+        expect(styleOf('blue').fontStyle, FontStyle.normal);
+        expect(styleOf('blue').fontWeight, tester.monoAt(editorText).fontWeight.strong);
+      },
+    );
 
     testWidgets('rich-text-editor/direction: each block has the direction of its text', (tester) async {
       await tester.pumpMono(
@@ -556,6 +629,91 @@ void main() {
       },
     );
 
+    testWidgets('rich-text-editor/limit: the app always knows if its text is too long', (tester) async {
+      final calls = <Object>[];
+      Widget page({String? value, int limit = 4, String initialValue = 'one two'}) => MonoRichTextEditor(
+        label: 'Text',
+        value: value,
+        initialValue: initialValue,
+        limit: limit,
+        onChanged: calls.add,
+        onDetailChanged: calls.add,
+      );
+      const isLong = MonoRichTextEditorDetail(count: 7, overLimit: true);
+      const isShort = MonoRichTextEditorDetail(count: 3, overLimit: false);
+
+      // The first text, and a new limit.
+      await tester.pumpMono(page(), around: tablet);
+      expect(calls, [isLong]);
+      calls.clear();
+      await tester.pumpMono(page(limit: 7), around: tablet);
+      await tester.pump();
+      expect(calls, [const MonoRichTextEditorDetail(count: 7, overLimit: false)]);
+      calls.clear();
+      await tester.pumpMono(page(limit: 7), around: tablet);
+      await tester.pump();
+      expect(calls, isEmpty, reason: 'nothing changed');
+
+      // A text of the app.
+      await tester.pumpMono(page(value: 'one two'), around: tablet);
+      await tester.pump();
+      expect(calls, [isLong]);
+      calls.clear();
+      await tester.pumpMono(page(value: '**one**'), around: tablet);
+      await tester.pump();
+      expect(calls, [isShort]);
+      calls.clear();
+
+      // A reset, directly after the text.
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(page(initialValue: 'one'), around: tablet);
+      expect(calls, [isShort]);
+      await toText(tester);
+      calls.clear();
+      await tester.type('xyz');
+      expect(calls.skip(4), ['onexyz', const MonoRichTextEditorDetail(count: 6, overLimit: true)]);
+      calls.clear();
+      findField(tester, find.byType(MonoRichTextEditor)).reset();
+      expect(calls, ['one', isShort]);
+      calls.clear();
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+
+      // An empty text at the start is not news.
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(page(initialValue: ''), around: tablet);
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('rich-text-editor/limit: after a reset of the text of the app, the app knows that it is not too long', (
+      tester,
+    ) async {
+      var value = 'one';
+      final details = <MonoRichTextEditorDetail>[];
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) => MonoRichTextEditor(
+            label: 'Text',
+            value: value,
+            limit: 4,
+            onChanged: (next) => setState(() => value = next),
+            // An app that builds again with the state gets no error.
+            onDetailChanged: (next) => setState(() => details.add(next)),
+          ),
+        ),
+        around: tablet,
+      );
+      await toText(tester);
+      await tester.type('xyz');
+      await tester.pumpAndSettle();
+      expect(details.last.overLimit, isTrue);
+      findField(tester, find.byType(MonoRichTextEditor)).reset();
+      await tester.pumpAndSettle();
+      expect(value, 'one');
+      expect(details.last, const MonoRichTextEditorDetail(count: 3, overLimit: false));
+      expect(details, hasLength(5), reason: 'one for each new state');
+    });
+
     testWidgets('rich-text-editor/error rich-text-editor/moment: a new error waits until the focus leaves the field', (
       tester,
     ) async {
@@ -649,6 +807,19 @@ void main() {
       expect(textNode(tester).hasFocus, isFalse);
     }, variant: computers);
 
+    testWidgets('rich-text-editor/read-only rich-text-editor/moment: an error of a read-only field gives no moment', (
+      tester,
+    ) async {
+      Widget page({required bool readOnly}) =>
+          MonoRichTextEditor(label: 'Text', initialValue: 'one', readOnly: readOnly, error: 'Wrong');
+      expect(await tester.pumpMono(page(readOnly: true), around: tablet), isEmpty);
+      expect(find.text('Wrong'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      expect(await tester.pumpMono(page(readOnly: false), around: tablet), [
+        moment(MonoMoment.error, 'rich-text-editor'),
+      ]);
+    });
+
     testWidgets('rich-text-editor/form: the form gets the Markdown, and a reset removes the history', (tester) async {
       final form = TestForm();
       await tester.pumpMono(
@@ -700,6 +871,36 @@ void main() {
       await tester.type('f');
       await tester.pumpMono(page('abcde'), around: tablet);
       expect(tester.editor.model.markdown, 'abcdef');
+    });
+
+    testWidgets('an older text of the app is a late answer for two seconds, and then a new text', (tester) async {
+      // The app keeps the text for its Save, and does not build again for each letter.
+      Widget page(String value) => MonoRichTextEditor(label: 'Text', value: value, onChanged: (_) {});
+      await tester.pumpMono(page(''), around: tablet);
+      await toText(tester);
+      await tester.type('ab');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.type('c');
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pumpMono(page('a'), around: tablet);
+      await tester.pumpAndSettle();
+      expect(tester.remote.text, 'abc', reason: 'the user typed more in the time between');
+
+      // A button of the app, some time after the last letter.
+      await tester.type('d');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpMono(page('ab'), around: tablet);
+      await tester.pumpAndSettle();
+      expect(tester.remote.text, 'ab');
+      expect(findField(tester, find.byType(MonoRichTextEditor)).formValue, 'ab');
+
+      // The same when the user left the field.
+      await tester.type('cd');
+      textNode(tester).unfocus();
+      await tester.pump();
+      await tester.pumpMono(page('abc'), around: tablet);
+      await tester.pumpAndSettle();
+      expect(find.text('3 characters'), findsOneWidget);
     });
   });
 

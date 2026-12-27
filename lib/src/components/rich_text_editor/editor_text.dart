@@ -409,10 +409,12 @@ class EditorTextState extends State<EditorText>
   // The keys.
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    // The input method uses the keys while it composes a word.
-    if (event is KeyUpEvent || (composing.isValid && !composing.isCollapsed)) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
-    final isPlain = !keyboard.isControlPressed && !keyboard.isMetaPressed && !keyboard.isAltPressed;
+    final isCommand = keyboard.isControlPressed || keyboard.isMetaPressed;
+    // The input method uses the plain keys while it composes a word. A phone can compose each word, thus a shortcut operates.
+    if (composing.isValid && !composing.isCollapsed && !isCommand) return KeyEventResult.ignored;
+    final isPlain = !isCommand && !keyboard.isAltPressed;
     if (event.logicalKey == LogicalKeyboardKey.escape && isPlain) {
       if (_touch.hideMenu()) return KeyEventResult.handled;
       final onEscape = widget.onEscape;
@@ -433,6 +435,11 @@ class EditorTextState extends State<EditorText>
     }
     if (EditorShortcut.redo.accepts(event)) {
       _undo(model.redo);
+      return KeyEventResult.handled;
+    }
+    // A browser gives the text of this shortcut through the input method.
+    if (!kIsWeb && EditorShortcut.pastePlain.accepts(event)) {
+      unawaited(paste(plain: true));
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -492,7 +499,7 @@ class EditorTextState extends State<EditorText>
     CopySelectionTextIntent: _action<CopySelectionTextIntent>((intent) {
       unawaited(intent.collapseSelection ? cut() : copy());
     }),
-    PasteTextIntent: _action<PasteTextIntent>((_) => unawaited(paste(plain: HardwareKeyboard.instance.isShiftPressed))),
+    PasteTextIntent: _action<PasteTextIntent>((_) => unawaited(paste())),
     UndoTextIntent: _action<UndoTextIntent>((_) => _undo(model.undo)),
     RedoTextIntent: _action<RedoTextIntent>((_) => _undo(model.redo)),
     TransposeCharactersIntent: _action<TransposeCharactersIntent>((_) => _transpose()),

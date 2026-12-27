@@ -309,6 +309,102 @@ void main() {
     expect(find.text('1 character over the limit'), findsOneWidget);
   });
 
+  group('the state of the full-screen text box', () {
+    SemanticsData box(WidgetTester tester) =>
+        tester.semanticsOf(find.descendant(of: screen, matching: find.byType(ProseText)));
+
+    testWidgets('rich-text-editor/limit: the text box follows the draft, not the text of before', (tester) async {
+      await open(tester, child: page(text: 'one two', limit: 4));
+      expect(box(tester).hint, contains('3 characters over the limit'));
+      expect(box(tester).validationResult, SemanticsValidationResult.invalid);
+      await tester.erase(1);
+      await tester.pump();
+      expect(box(tester).hint, contains('2 characters over the limit'));
+      await tester.erase(3);
+      await tester.pump();
+      expect(box(tester).hint, isNot(contains('over the limit')));
+      expect(box(tester).hint, contains('Tell the buyer about the size.'));
+      expect(box(tester).validationResult, SemanticsValidationResult.none);
+      await tester.type('xyz');
+      await tester.pump();
+      expect(box(tester).hint, contains('2 characters over the limit'));
+      expect(box(tester).validationResult, SemanticsValidationResult.invalid);
+    });
+
+    testWidgets('rich-text-editor/limit: an error of the form goes away with the first change of the draft', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        MonoRichTextEditor(
+          label: 'Text',
+          initialValue: 'one two',
+          limit: 4,
+          validator: (value) => value.contains('two') ? 'No numbers' : null,
+        ),
+      );
+      expect(findField(tester, field).check(), isFalse);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      expect(box(tester).hint, contains('No numbers'));
+      await tester.erase(1);
+      await tester.pump();
+      expect(box(tester).hint, isNot(contains('No numbers')));
+      expect(box(tester).hint, contains('2 characters over the limit'));
+      await tester.erase(2);
+      await tester.pump();
+      expect(box(tester).validationResult, SemanticsValidationResult.none);
+    });
+
+    testWidgets('rich-text-editor/name: the text box tells its name and the error of the app one time', (tester) async {
+      await open(
+        tester,
+        child: const MonoRichTextEditor(
+          label: 'Text',
+          semanticLabel: 'Text of the article',
+          initialValue: 'one',
+          help: 'Help',
+          error: 'Write more',
+          isRequired: true,
+        ),
+      );
+      expect(box(tester).label, 'Text of the article, Required');
+      expect(box(tester).hint, startsWith('Not valid, Write more, '));
+      expect('Not valid'.allMatches(box(tester).hint), hasLength(1), reason: box(tester).hint);
+      // The error of the app stays until the app removes it.
+      await tester.type('x');
+      await tester.pump();
+      expect(box(tester).hint, startsWith('Not valid, Write more, '));
+    });
+
+    testWidgets('rich-text-editor/limit: a screen reader hears one time that the text is too long', (tester) async {
+      int said() => tester.spoken().where((text) => text.endsWith('over the limit')).length;
+      Future<void> wait() async {
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      // The text was too long before: the text box tells it when it gets the focus.
+      await open(tester, child: page(text: 'one two', limit: 4));
+      await tester.type('x');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(said(), 0);
+      await wait();
+
+      // A text that becomes too long in the editor, and that goes to the field.
+      await tester.erase(5);
+      await tester.type('ab');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(said(), 1);
+      await wait();
+      await tester.tap(find.text('Done'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(values.last, 'oneab');
+      expect(said(), 0);
+      await wait();
+    });
+  });
+
   testWidgets('rich-text-editor/count: the count follows the app and a reset', (tester) async {
     Widget page(String value) => MonoRichTextEditor(label: 'Text', value: value);
     await tester.pumpMono(page('a'));
