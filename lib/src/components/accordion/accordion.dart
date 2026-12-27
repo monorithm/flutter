@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../base/tab_order.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import 'accordion_section.dart';
@@ -86,11 +87,15 @@ class MonoAccordion<T extends Object> extends StatefulWidget {
 class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
   final Map<T, _Nodes> _nodes = {};
   final HeaderInView _inView = HeaderInView();
+  final FocusTraversalPolicy _order = ReadingOrderTraversalPolicy(requestFocusCallback: showFocused);
   late Set<T> _own = widget.initialValue;
   late Set<T> _open = _nextOpen();
 
   /// The section of the last press on a header, until it changes.
   T? _pressed;
+
+  /// True when the last change came from a press on a header that the user sees. That header stays in its place.
+  bool _isPress = false;
 
   /// The section that the header follows during the motion.
   T? _followed;
@@ -107,6 +112,15 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_onFocus);
+    assert(_hasDifferentValues());
+  }
+
+  bool _hasDifferentValues() {
+    final values = <T>{};
+    for (final section in widget.sections) {
+      assert(values.add(section.value), 'Two sections of the accordion have the value "${section.value}".');
+    }
+    return true;
   }
 
   @override
@@ -118,6 +132,7 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
   @override
   void didUpdateWidget(MonoAccordion<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    assert(_hasDifferentValues());
     _update(oldWidget.sections);
   }
 
@@ -169,9 +184,10 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
     T? follows;
     final header = _nodes[pressed]?.header.context;
     if (pressed != null && changed(pressed)) _pressed = null;
-    if (pressed != null && changed(pressed) && header != null && isSeen(header)) {
+    _isPress = pressed != null && changed(pressed) && header != null && isSeen(header);
+    if (_isPress) {
       // Only a section above the header moves it.
-      final place = values.indexOf(pressed);
+      final place = values.indexOf(pressed as T);
       if (closed.any((value) => values.indexOf(value) < place)) follows = pressed;
     } else {
       follows = closed.where((value) {
@@ -204,11 +220,12 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
     if (!isFree && (_scope?.hasFocus ?? false)) return;
     // While a sheet has the focus, the header waits.
     _lost = (value: value, place: before.indexOf(value));
-    if (isFree) _focusHeader();
+    if (isFree) _focusHeader(scrolls: !_isPress);
   }
 
-  /// Gives the focus to the header of the section, or to the header in its place.
-  void _focusHeader() {
+  /// Gives the focus to the header of the section, or to the header in its place. With [scrolls] false, the page stays at its
+  /// place.
+  void _focusHeader({bool scrolls = true}) {
     final lost = _lost;
     if (lost == null || widget.sections.isEmpty) return;
     final place = widget.sections.indexWhere((section) => section.value == lost.value);
@@ -218,7 +235,7 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
       final context = header?.context;
       if (!mounted || header == null || context == null) return;
       header.requestFocus();
-      if (_followed == null) _inView.show(context);
+      if (scrolls && _followed == null) _inView.show(context);
     }
 
     _nodes[next.value]?.header.context == null ? WidgetsBinding.instance.addPostFrameCallback((_) => focus()) : focus();
@@ -266,27 +283,31 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
         border: Border.all(color: mono.color.line, width: AccordionGeometry(mono).containerRing),
         borderRadius: BorderRadius.circular(mono.radius.lg),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (index, section) in sections.indexed)
-            AccordionSectionView(
-              key: ValueKey(section.value),
-              title: section.title,
-              summary: section.summary,
-              content: section.content,
-              open: _open.contains(section.value),
-              isFirst: index == 0,
-              isLast: index == sections.length - 1,
-              headingLevel: widget.headingLevel,
-              header: (_nodes[section.value] ??= _Nodes()).header,
-              area: _nodes[section.value]!.area,
-              onPressed: () => _press(section.value),
-              onTouched: () => _within = (value: section.value, inContent: true),
-              onMove: (change) => _onMove(section.value, change),
-            ),
-        ],
+      // Tab goes from an open header into its content, also with a different control next to the accordion.
+      child: FocusTraversalGroup(
+        policy: _order,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, section) in sections.indexed)
+              AccordionSectionView(
+                key: ValueKey(section.value),
+                title: section.title,
+                summary: section.summary,
+                content: section.content,
+                open: _open.contains(section.value),
+                isFirst: index == 0,
+                isLast: index == sections.length - 1,
+                headingLevel: widget.headingLevel,
+                header: (_nodes[section.value] ??= _Nodes()).header,
+                area: _nodes[section.value]!.area,
+                onPressed: () => _press(section.value),
+                onTouched: () => _within = (value: section.value, inContent: true),
+                onMove: (change) => _onMove(section.value, change),
+              ),
+          ],
+        ),
       ),
     );
   }

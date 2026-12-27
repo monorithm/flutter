@@ -91,7 +91,7 @@ class _AccordionSectionViewState extends State<AccordionSectionView> {
     final mono = context.mono;
     final geometry = AccordionGeometry(mono);
     final time = reducedMotionOf(context) ? Duration.zero : mono.duration.base;
-    final name = joinSpoken(context, [widget.title, widget.summary])!;
+    final name = joinSpoken(context, [widget.title, widget.summary]) ?? '';
     return Focus(
       focusNode: widget.area,
       canRequestFocus: false,
@@ -219,10 +219,11 @@ class _AccordionSectionViewState extends State<AccordionSectionView> {
   }
 
   Widget _content(BuildContext context, AccordionGeometry geometry, String name) => Semantics(
-    role: SemanticsRole.region,
+    // A region must have a name.
+    role: name.isEmpty ? null : SemanticsRole.region,
     container: true,
     explicitChildNodes: true,
-    label: name,
+    label: name.isEmpty ? null : name,
     child: Listener(
       onPointerDown: (_) => widget.onTouched(),
       child: Padding(

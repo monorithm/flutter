@@ -91,7 +91,7 @@ class _Profile extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('The name that the other members see: Sam Rivera.'),
+      const MonoTextField(label: 'Display name', initialValue: 'Sample user'),
       SizedBox(height: context.mono.space.x4),
       MonoButton(onPressed: () {}, child: const Text('Save')),
     ],
