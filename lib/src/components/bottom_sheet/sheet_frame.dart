@@ -451,9 +451,12 @@ class RenderSheetFrame extends RenderBox
 
   Offset _offsetOf(SheetPart part) => switch (part) {
     SheetPart.strip => Offset(_left, _top),
+    // With no header, the target of the handle ends where the content starts: it covers no part of the first row of a menu.
     SheetPart.handle => Offset(
       _left + (_width - _at(part)!.size.width) / 2,
-      _top + _sizes.handleTop + (_sizes.handleHeight - _at(part)!.size.height) / 2,
+      _at(SheetPart.header) == null
+          ? _top + _above - _at(part)!.size.height
+          : _top + _sizes.handleTop + (_sizes.handleHeight - _at(part)!.size.height) / 2,
     ),
     SheetPart.header => Offset(_left + _inLeft, _top + _above - _heightOf(part)),
     SheetPart.content => Offset(_left + _inLeft, _top + _above),
@@ -497,7 +500,8 @@ class RenderSheetFrame extends RenderBox
         position: position,
         hitTest: (result, position) => child.hitTest(result, position: position),
       );
-      if (isHit) return true;
+      // The target of the handle goes past the sheet. When there is nothing to press, a press there goes to the scrim.
+      if (isHit) return part != SheetPart.handle || engine.points.length > 1 || _sheet.contains(position);
     }
     return false;
   }

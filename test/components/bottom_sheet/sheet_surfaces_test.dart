@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
 
 import '../../common/common_tests.dart';
 import 'sheet_tester.dart';
@@ -36,7 +37,86 @@ Future<List<String?>> openPopover(WidgetTester tester, Widget child, {required A
   return results;
 }
 
+/// Opens a menu with three items on a phone. The result is the list of the selected items.
+Future<List<String>> openMenu(WidgetTester tester) async {
+  final selected = <String>[];
+  await tester.pumpMono(
+    MonoMenu(
+      label: 'Sort',
+      items: [
+        for (final name in const ['Date', 'Total', 'Name'])
+          MonoMenuItem(label: name, onSelected: () => selected.add(name)),
+      ],
+      builder: (context, controller) => button('Open', (_) => controller.toggle()),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+  return selected;
+}
+
+/// The place of the row of a menu.
+Rect rowOf(WidgetTester tester, String name) =>
+    tester.getRect(find.ancestor(of: find.text(name), matching: find.byType(Pressable)));
+
+/// The top edge of the sheet of a phone.
+double topOf(WidgetTester tester) => Windows.phone.height - tester.sheetX;
+
 void main() {
+  group('bottom-sheet/targets: the handle of a sheet with no header', () {
+    testWidgets('covers no part of the first item of a menu', (tester) async {
+      final selected = await openMenu(tester);
+      final row = rowOf(tester, 'Date');
+      await tester.tapAt(Offset(row.center.dx, row.top + 1));
+      await tester.pumpAndSettle();
+      expect(selected, ['Date']);
+    });
+
+    testWidgets('has a target of 44 px that ends above the first item, and its bar stays at its place', (tester) async {
+      await openMenu(tester);
+      final top = topOf(tester);
+      Rect box(double width, double height) => tester.getRect(
+        find.byWidgetPredicate((part) => part is SizedBox && part.width == width && part.height == height),
+      );
+      expect(box(36, 4), Rect.fromLTWH(195 - 18, top + 8, 36, 4));
+      // The focus ring of the first item needs 4 px.
+      expect(rowOf(tester, 'Date').top, top + 8 + 4 + 8);
+      expect(box(80, 44).bottom, lessThanOrEqualTo(top + 16));
+    });
+
+    testWidgets('moves the sheet, and a press above the sheet closes it', (tester) async {
+      final selected = await openMenu(tester);
+      final top = topOf(tester);
+      final finger = await tester.dragBy(Offset(195, top - 20), [10, 20], ends: false);
+      expect(topOf(tester), greaterThan(top));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(topOf(tester), top);
+      await tester.tapAt(Offset(195, top - 20));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(selected, isEmpty);
+    });
+  });
+
+  testWidgets('bottom-sheet/targets: a press directly above the bar closes a sheet with one snap point', (
+    tester,
+  ) async {
+    await tester.openSheet(const SheetOpener(child: Rows(count: 2)));
+    await tester.tapAt(Offset(195, topOf(tester) - 6));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+  });
+
+  testWidgets('bottom-sheet/targets: a press directly above the bar expands a sheet with two snap points', (
+    tester,
+  ) async {
+    await tester.openSheet(const SheetOpener(child: Rows()));
+    await tester.tapAt(Offset(195, topOf(tester) - 6));
+    await tester.pumpAndSettle();
+    expect(tester.sheetX, full);
+  });
+
   for (final (name, Future<Object?> Function(WidgetTester tester) act) in [
     ('a press on the scrim', (WidgetTester tester) => tester.tapAt(const Offset(20, 20))),
     ('a drag on the header', (WidgetTester tester) => tester.dragBy(tester.getCenter(handle), [20, 100, 300, 100])),

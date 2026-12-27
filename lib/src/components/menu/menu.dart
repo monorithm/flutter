@@ -171,7 +171,7 @@ class _MonoMenuState extends State<MonoMenu> {
         );
       },
       sheet: (context) => SheetParts(
-        padding: EdgeInsets.only(bottom: geometry.sheetPadding),
+        padding: EdgeInsets.only(top: geometry.sheetHandleGap, bottom: geometry.sheetPadding),
         // Each item has the height for a finger, also in a small window of a computer.
         content: MonoTheme(
           density: MonoDensity.touch,

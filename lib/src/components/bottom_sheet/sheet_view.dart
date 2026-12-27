@@ -305,7 +305,7 @@ class _SheetViewState extends State<SheetView> {
     Widget box(Widget child) => SizedBox(
       width: size.sheetHandleWidth + size.targetMin,
       height: size.targetMin,
-      child: Center(child: child),
+      child: Align(alignment: widget.header == null ? Alignment.bottomCenter : Alignment.center, child: child),
     );
     if (!_hasHandle) return ExcludeSemantics(child: box(bar));
     final words = MonoLocalizations.of(context);
