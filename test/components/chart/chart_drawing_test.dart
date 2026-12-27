@@ -1,0 +1,591 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/charts.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/components/chart/chart_layout.dart';
+import 'package:monorithm_ui/src/components/chart/chart_painter.dart';
+import 'package:monorithm_ui/src/components/chart/chart_plot.dart';
+
+import '../../common/common_tests.dart';
+import 'chart_samples.dart';
+
+const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
+const _goal = MonoChartGoal(label: 'Goal', value: 17800);
+const _one = MonoChartSeries(
+  label: 'Trips',
+  values: [2100, 4300, 6100, 8900, 11200, 14100, 18400, 20100, 21600, 23200],
+);
+const _names = MonoChartCategories.names([
+  'Photos',
+  'Videos',
+  'Documents and spreadsheets',
+  'Music',
+  'Archives',
+  'Other files',
+]);
+const _near = [
+  MonoChartSeries(label: 'North', values: [30, 32, 31, 35, 38, 37, 40, 42, 41, 44]),
+  MonoChartSeries(label: 'South and south-west region', values: [28, 27, 30, 31, 34, 36, 38, 40, 42, 43]),
+  MonoChartSeries(label: 'East', values: [35, 34, 36, 35, 37, 38, 39, 41, 42, 42]),
+];
+
+MonoChart _named({MonoChartCategories categories = _names}) => trips(
+  variant: MonoChartVariant.bar,
+  categories: categories,
+  series: [
+    MonoChartSeries(label: 'Storage', values: [for (var i = 0; i < categories.length; i++) 10.0 + i * 7 % 5]),
+  ],
+);
+
+/// The charts with the most texts.
+final Map<String, MonoChart> _full = {
+  'line': trips(projectedFrom: 7),
+  'area with a goal': trips(variant: MonoChartVariant.area, series: const [_one], projectedFrom: 7, goal: _goal),
+  'area with a high goal': trips(
+    variant: MonoChartVariant.area,
+    series: const [_one],
+    projectedFrom: 9,
+    goal: const MonoChartGoal(label: 'The limit of the subscription', value: 24000),
+  ),
+  'line with a goal below': trips(
+    series: const [_one],
+    projectedFrom: 2,
+    goal: const MonoChartGoal(label: 'Goal', value: 4400),
+  ),
+  'bars with a goal': trips(variant: MonoChartVariant.bar, count: 6, projectedFrom: 4, goal: _goal),
+  'near lines': trips(series: _near),
+  'stacked': stacks(projectedFrom: 4),
+  'names': _named(),
+  'below zero': stacks(series: refunds),
+  'days': trips(
+    variant: MonoChartVariant.bar,
+    categories: MonoChartCategories.dates(days(60)),
+    series: letters(3, length: 60),
+  ),
+};
+
+/// Each text of the plot with its box, from the start of the plot that shows.
+Map<String, Rect> _textsOf(PlotLayout layout) {
+  final names = layout.namesAt(layout.model.positions);
+  Rect inPlot(Rect rect) => rect.shift(layout.plot.topLeft);
+  return {
+    if (layout.axisTitle case final title?) 'title of the axis': title.rect,
+    for (final item in layout.legend) 'legend ${item.name.text.plainText}': item.name.rect,
+    for (final tick in layout.ticks) 'tick ${tick.text.plainText}': tick.rect,
+    for (final label in layout.categories)
+      if (label.rect.left < layout.plot.width + 8)
+        'category ${label.text.plainText} ${label.rect.left}': label.rect.shift(layout.plot.bottomLeft),
+    if (layout.projected != null)
+      if (layout.projectedAt(0) case final rect?) 'projected': rect.shift(Offset(layout.plot.left, 0)),
+    if (layout.goalRect case final rect?) 'goal': inPlot(rect),
+    if (layout.lastRect case final rect?) 'last value': inPlot(rect),
+    for (final (s, name) in layout.names.indexed)
+      if (names[s] case final place?)
+        'name ${name.plainText}': Offset(layout.plot.right, layout.plot.top + place.y - name.height / 2) & name.size,
+  };
+}
+
+void main() {
+  testWidgets('chart/text-space: no text is on a different text', (tester) async {
+    for (final MapEntry(key: name, value: chart) in _full.entries) {
+      for (final width in [320.0, 390.0, 834.0]) {
+        for (final textSize in [1.0, 1.3, 2.0, 3.0]) {
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpChart(
+            chart,
+            around: Around(size: Size(width, 844), textSize: textSize),
+          );
+          expect(tester.takeException(), isNull);
+          final layout = tester.plot;
+          final texts = _textsOf(layout).entries.toList();
+          final box = (Offset.zero & Size(layout.width, layout.height)).inflate(17);
+          for (var i = 0; i < texts.length; i++) {
+            final (a, first) = (texts[i].key, texts[i].value);
+            final reason = '$name, $width px, $textSize: $a $first';
+            // The names of a plot that scrolls go out of its box.
+            final isCut = layout.scrolls && a.startsWith('category');
+            expect(first.left >= box.left && first.top >= box.top, isTrue, reason: reason);
+            expect(isCut || first.right <= box.right, isTrue, reason: reason);
+            for (var j = i + 1; j < texts.length; j++) {
+              final both = first.intersect(texts[j].value);
+              expect(both.width > 1 && both.height > 1.5, isFalse, reason: '$reason, ${texts[j]}');
+            }
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('chart/labels: the names are at the ends of the lines, or in a legend', (tester) async {
+    await tester.pumpChart(trips(), around: _desktop);
+    expect(tester.plot.names.map((name) => name.plainText), ['Bus', 'Train']);
+    expect(tester.plot.legend, isEmpty);
+    await tester.pumpChart(trips(series: _near), around: _desktop);
+    final places = tester.plot.namesAt(tester.plot.model.positions);
+    expect(places.any((place) => place!.moved), isTrue);
+    await tester.pumpChart(
+      trips(series: _near),
+      around: const Around(size: Windows.narrow),
+    );
+    expect(tester.plot.names, isEmpty);
+    expect(tester.plot.legend.length, 3);
+    expect(tester.heard, contains('Series, North, South and south-west region, East'));
+    // Two series of bars have a legend. One series has no legend.
+    await tester.pumpChart(trips(variant: MonoChartVariant.bar), around: _desktop);
+    expect(tester.plot.legend.length, 2);
+    await tester.pumpChart(
+      trips(variant: MonoChartVariant.bar, series: const [bus]),
+      around: _desktop,
+    );
+    expect(tester.plot.legend, isEmpty);
+  });
+
+  testWidgets('chart/axis-labels: 4 to 6 labels, or 3 to 5 in the layout of a phone', (tester) async {
+    for (final (size, least, most) in [(Windows.desktop, 4, 6), (Windows.phone, 3, 5)]) {
+      for (final count in [6, 10, 12, 30, 90]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpChart(
+          trips(
+            variant: MonoChartVariant.area,
+            categories: MonoChartCategories.dates(count > 12 ? days(count) : months(count)),
+            series: letters(1, length: count),
+          ),
+          around: Around(size: size),
+        );
+        expect(tester.plot.ticks.length, inInclusiveRange(least, most));
+        expect(tester.plot.categories.length, inInclusiveRange(least, most), reason: '$count at $size');
+      }
+      // The visible part of a plot that scrolls has this number of labels.
+      await tester.pumpChart(
+        trips(
+          variant: MonoChartVariant.bar,
+          categories: MonoChartCategories.dates(days(364)),
+          series: letters(3, length: 364),
+        ),
+        around: Around(size: size),
+      );
+      final layout = tester.plot;
+      final visible = layout.categories.where((label) => label.rect.center.dx < layout.plot.width).length;
+      expect(visible, inInclusiveRange(least, most), reason: '$size, ${layout.contentWidth}');
+    }
+  });
+
+  testWidgets('chart/names: each bar has its name, and a larger text has no ellipsis', (tester) async {
+    await tester.pumpChart(_named(), around: _desktop);
+    expect(tester.plot.categories.length, 6);
+    expect(tester.plot.categories.any((label) => label.text.didExceedMaxLines), isFalse);
+    // At the usual text size, a phone shows all the bars at one time.
+    await tester.pumpChart(_named());
+    expect(tester.plot.scrolls, isFalse);
+    expect(tester.plot.categories.length, 6);
+    for (final textSize in [2.0, 3.0]) {
+      await tester.pumpChart(
+        _named(),
+        around: Around(size: Windows.narrow, textSize: textSize),
+      );
+      expect(tester.plot.scrolls, isTrue);
+      expect(tester.plot.categories.length, 6);
+      expect(tester.plot.categories.any((label) => label.text.didExceedMaxLines), isFalse);
+    }
+    // Names with a number are a sequence.
+    await tester.pumpChart(_named(categories: MonoChartCategories.names([for (var i = 1; i <= 40; i++) 'Week $i'])));
+    expect(tester.plot.scrolls, isFalse);
+    expect(tester.plot.categories.length, lessThan(20));
+  });
+
+  testWidgets('chart/density: the sizes of the labels', (tester) async {
+    for (final (density, axis, name) in [(MonoDensity.pointer, 11.0, 12.0), (MonoDensity.touch, 12.0, 13.0)]) {
+      await tester.pumpChart(
+        trips(),
+        around: Around(size: Windows.desktop, density: density),
+      );
+      final look = tester.plot.look;
+      expect(look.axis.fontSize, axis);
+      expect(look.axis.color, look.mono.color.fgMuted);
+      expect(look.name.fontSize, name);
+    }
+  });
+
+  group('chart/height:', () {
+    testWidgets('the plot has 300 px or more, and it uses the height of a higher chart', (tester) async {
+      await tester.pumpChart(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: trips()),
+              Expanded(
+                child: trips(series: const [_one], summary: List.filled(40, 'A long summary.').join(' ')),
+              ),
+            ],
+          ),
+        ),
+        around: _desktop,
+      );
+      final charts = tester
+          .widgetList<CustomPaint>(plotFinder)
+          .map((w) => (w.painter! as MarksPainter).layout)
+          .toList();
+      expect(charts.first.plot.height, greaterThan(400));
+      expect(charts.last.plot.height, greaterThanOrEqualTo(300));
+      final boxes = find.byType(MonoChart);
+      expect(tester.getSize(boxes.first).height, tester.getSize(boxes.last).height);
+      final plots = find.byType(ChartPlot);
+      expect(tester.getBottomLeft(plots.first).dy, tester.getBottomLeft(plots.last).dy);
+    });
+
+    testWidgets('next to its table, the plot has the height of 12 rows or less', (tester) async {
+      await tester.pumpChart(trips(initialView: MonoChartView.both), around: _desktop);
+      expect(tester.getSize(find.byType(ChartPlot)).height, closeTo(tester.getSize(find.byType(Table)).height, 24));
+      expect(tester.plot.plot.height, greaterThan(400));
+      await tester.pumpChart(
+        trips(
+          initialView: MonoChartView.both,
+          categories: MonoChartCategories.dates(days(30)),
+          series: letters(1, length: 30),
+          key: const ValueKey('long'),
+        ),
+        around: _desktop,
+      );
+      expect(tester.plot.plot.height, 300);
+      // Below the plot, the table keeps its height.
+      await tester.pumpChart(trips(initialView: MonoChartView.both, key: const ValueKey('phone')));
+      expect(tester.plot.plot.height, 300);
+      expect(tester.getTopLeft(find.byType(Table)).dy, greaterThan(tester.getBottomLeft(plotFinder).dy - 8));
+    });
+  });
+
+  group('chart/projected:', () {
+    testWidgets('a dashed line after the last actual value, with a label', (tester) async {
+      await tester.pumpChart(
+        trips(variant: MonoChartVariant.area, series: const [_one], projectedFrom: 7),
+        around: _desktop,
+      );
+      final layout = tester.plot;
+      expect(layout.projected!.plainText, 'Projected');
+      expect(layout.model.lastActual, 6);
+      expect(plain(layout.lastText!.plainText), '18,400 trips \u00b7 Jul');
+      expect(tester.texts.showsLast, isTrue);
+      final mouse = await tester.hover(plotFinder);
+      await mouse.moveTo(tester.pointAt(0, 2));
+      await tester.pump();
+      expect(tester.texts.showsLast, isFalse);
+      // chart/area-fill: one fill, only below the actual values.
+      final mono = tester.monoAt(plotFinder);
+      expect(plotFinder, paints..path(color: mono.color.accentSoft, style: PaintingStyle.fill));
+    });
+
+    testWidgets('the label stays in view when the plot scrolls', (tester) async {
+      await tester.pumpChart(
+        trips(
+          variant: MonoChartVariant.bar,
+          categories: MonoChartCategories.dates(days(60)),
+          series: letters(3, length: 60),
+          projectedFrom: 40,
+          goal: const MonoChartGoal(label: 'Goal', value: 50),
+        ),
+      );
+      final layout = tester.plot;
+      expect(layout.projectedAt(0), isNull);
+      final end = layout.projectedAt(layout.contentWidth - layout.plot.width)!;
+      expect(end.left, greaterThanOrEqualTo(0));
+      expect(end.right, lessThanOrEqualTo(layout.plot.width + 0.01));
+      // chart/goal: its text is a part of the plot that does not scroll.
+      expect(layout.goalRect!.right, lessThanOrEqualTo(layout.plot.width));
+    });
+  });
+
+  testWidgets('chart/goal: the axis includes the goal, and the bars do not hide its text', (tester) async {
+    await tester.pumpChart(
+      trips(
+        variant: MonoChartVariant.bar,
+        goal: const MonoChartGoal(label: 'Goal', value: 90000),
+      ),
+      around: _desktop,
+    );
+    expect(tester.plot.model.scale.max, greaterThanOrEqualTo(90000));
+    expect(plain(tester.plot.goalText!.plainText), 'Goal 90,000 trips');
+    expect(tester.heard, contains('Goal 90,000 trips'));
+    final texts = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is TextsPainter);
+    expect(texts, paints..rect(color: tester.monoAt(plotFinder).color.surface));
+  });
+
+  group('chart/not-color:', () {
+    testWidgets('a line has markers with different shapes', (tester) async {
+      await tester.pumpChart(trips(series: letters(5), count: 3), around: _desktop);
+      final color = tester.monoAt(plotFinder).color;
+      // A circle, a square, a triangle, a diamond, and a cross.
+      final marks = <Color, String>{};
+      expect(
+        plotFinder,
+        paints..everything((method, arguments) {
+          final paint = arguments.lastOrNull;
+          if (method != #drawPath || paint is! Paint || paint.style != PaintingStyle.fill) return true;
+          final path = arguments.first as Path;
+          final center = path.getBounds().center;
+          marks.putIfAbsent(
+            Color(paint.color.toARGB32()),
+            () => [
+              for (var x = -5.25; x <= 5.25; x += 0.75)
+                for (var y = -5.25; y <= 5.25; y += 0.75) path.contains(center + Offset(x, y)) ? '1' : '0',
+            ].join(),
+          );
+          return true;
+        }),
+      );
+      expect(marks.keys, containsAll([color.chartC1, color.chartC2, color.chartC3, color.chartC4, color.chartC5]));
+      expect(marks.values.toSet().length, 5);
+    });
+
+    testWidgets('with more than eight categories, only some points have a marker', (tester) async {
+      await tester.pumpChart(
+        trips(
+          count: 10,
+          projectedFrom: 7,
+          series: const [
+            MonoChartSeries(label: 'Bus', values: [1, null, 3, null, 5, 6, 7, 8, 9, 10]),
+          ],
+          initialSelected: const MonoChartPoint(series: 'Bus', index: 5),
+        ),
+        around: _desktop,
+      );
+      List<int> shown() => [
+        for (var i = 0; i < 10; i++)
+          if (tester.plot.model.valueAt((series: 0, index: i)) != null &&
+              tester.marks.showsMarker((series: 0, index: i)))
+            i,
+      ];
+      expect(shown(), [0, 2, 5, 6, 9]);
+      final mouse = await tester.hover(plotFinder);
+      await mouse.moveTo(tester.pointAt(0, 7));
+      await tester.pump();
+      expect(shown(), [0, 2, 5, 6, 7, 9]);
+    });
+  });
+
+  testWidgets('chart/series-limit: five colors, then Other', (tester) async {
+    await tester.pumpChart(
+      trips(
+        count: 3,
+        series: [
+          ...letters(6),
+          const MonoChartSeries(label: 'Other', values: [1, 1, 1]),
+        ],
+      ),
+      around: _desktop,
+    );
+    final model = tester.plot.model;
+    expect(model.series.map((s) => s.label), ['A', 'B', 'C', 'D', 'E', 'Other']);
+    expect(model.series.map((s) => s.slot), [0, 1, 2, 3, 4, 5]);
+    expect(model.series.last.values, [61, 62, 63]);
+    await tester.tapAt(tester.pointAt(5, 1));
+    await tester.pump();
+    expect(tester.marks.state.selected, (series: 5, index: 1));
+    await tester.pumpChart(
+      trips(
+        count: 3,
+        series: letters(7),
+        otherValue: (values) => values.fold(0.0, (a, b) => a + b) / values.length,
+        initialView: MonoChartView.table,
+        key: const ValueKey('table'),
+      ),
+      around: _desktop,
+    );
+    // The table also shows each series of Other.
+    expect(tester.heard.join(' '), allOf(contains('F (Other)'), contains('G (Other)')));
+    expect(tester.heard, contains('Other, January 2026, 65'));
+  });
+
+  group('chart/stacked:', () {
+    testWidgets('the parts, the space of 2 px, and the corners', (tester) async {
+      await tester.pumpChart(
+        stacks(
+          count: 1,
+          series: const [
+            MonoChartSeries(label: 'Photos', values: [50]),
+            MonoChartSeries(label: 'Videos', values: [0.001]),
+            MonoChartSeries(label: 'Music', values: [50]),
+          ],
+        ),
+        around: _desktop,
+      );
+      final layout = tester.plot;
+      final color = layout.look.mono.color;
+      final boxes = <RRect>[];
+      expect(
+        plotFinder,
+        paints..something((method, arguments) {
+          if (method == #drawRRect && _hasColor(arguments.last, color.chartC1)) boxes.add(arguments.first as RRect);
+          return boxes.isNotEmpty;
+        }),
+      );
+      final base = layout.model.positions.base / 100 * layout.plot.height;
+      expect(boxes.single.bottom, closeTo(base, 0.01));
+      expect(boxes.single.tlRadius, Radius.zero);
+      expect(layout.targetOf((series: 1, index: 0)).height, lessThan(1));
+      expect(layout.barWidth, 36);
+      expect(tester.heard.any((text) => text.startsWith('Videos, ')), isTrue);
+    });
+
+    testWidgets('chart/stacked-total: the value label tells the total', (tester) async {
+      await tester.pumpChart(stacks(series: refunds), around: _desktop);
+      final mouse = await tester.hover(plotFinder);
+      await mouse.moveTo(tester.pointAt(2, 1));
+      await tester.pump();
+      expect(tester.valueLabel, [
+        'Refunds \u00b7 February 2026',
+        '\u2212450 GB \u00b7 \u2212250 from January 2026',
+        'Total 1,050 GB',
+      ]);
+      // chart/stacked-negative: a part below zero is below the baseline.
+      final layout = tester.plot;
+      final base = layout.model.positions.base / 100 * layout.plot.height;
+      expect(layout.targetOf((series: 2, index: 1)).top, closeTo(base, 0.01));
+      expect(layout.targetOf((series: 0, index: 1)).bottom, closeTo(base, 0.01));
+      expect(layout.model.totals![4], isNull);
+      expect(tester.heard.where((text) => text.contains('May')), isEmpty);
+    });
+  });
+
+  group('chart/missing:', () {
+    testWidgets('a gap in the line, and no point', (tester) async {
+      await tester.pumpChart(
+        trips(
+          count: 4,
+          series: const [
+            MonoChartSeries(label: 'Bus', values: [1, double.nan, null, 4]),
+          ],
+        ),
+        around: _desktop,
+      );
+      expect(tester.heard.where((text) => text.startsWith('Bus, ')), [
+        'Bus, January 2026, 1 trips',
+        'Bus, April 2026, 4 trips',
+      ]);
+      final mouse = await tester.hover(plotFinder);
+      await mouse.moveTo(tester.placeOf(Offset(tester.plot.xOf(1), 100)));
+      await tester.pump();
+      expect(tester.activePoint, '0:0');
+    });
+  });
+
+  group('chart/minus:', () {
+    testWidgets('the axis and the value label have the true minus sign', (tester) async {
+      await tester.pumpChart(stacks(series: refunds), around: _desktop);
+      final ticks = tester.plot.ticks.map((tick) => tick.text.plainText);
+      expect(ticks, contains(startsWith('\u2212')));
+      expect(ticks.where((text) => text.contains('-')), isEmpty);
+      expect(tester.heard, contains('Refunds, January 2026, \u2212200 GB'));
+      expect(tester.heard.where((text) => text.contains('-')), isEmpty);
+    });
+  });
+
+  testWidgets('chart/value-axis: a value of zero has no bar', (tester) async {
+    await tester.pumpChart(
+      trips(
+        variant: MonoChartVariant.bar,
+        count: 1,
+        series: const [
+          MonoChartSeries(label: 'Bus', values: [0]),
+        ],
+      ),
+      around: _desktop,
+    );
+    expect(plotFinder, isNot(paints..rrect()));
+    await tester.tab(times: 3);
+    expect(tester.focusedPoint, '0:0');
+    expect(plotFinder, paints..rrect(color: tester.monoAt(plotFinder).color.ring));
+    // A line can start at a different value.
+    await tester.pumpChart(
+      trips(count: 3, series: letters(1), axisStart: MonoChartAxisStart.data, key: const ValueKey('line')),
+      around: _desktop,
+    );
+    expect(tester.plot.model.scale.min, 10);
+    expect(tester.plot.ticks.first.text.plainText, '10');
+  });
+
+  testWidgets('chart/locale: the locale gives the digits and the dates', (tester) async {
+    await tester.pumpChart(trips(), around: _desktop.copyWith(locale: const Locale('de')));
+    expect(tester.plot.ticks.last.text.plainText, '60.000');
+    expect(tester.heard, contains(startsWith('Bus, Januar 2026, 32.000')));
+    await tester.pumpChart(
+      const MonoChart(
+        title: 'Trips',
+        locale: Locale('fr'),
+        categories: MonoChartCategories.names(['Nord']),
+        categoryLabel: 'Region',
+        series: [
+          MonoChartSeries(label: 'Bus', values: [32000.5]),
+        ],
+      ),
+      around: _desktop,
+    );
+    expect(tester.heard.join(' '), contains(RegExp('32[\u202f\u00a0]000,5')));
+  });
+
+  testWidgets('chart/direction: each part of the plot has its mirror place', (tester) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpChart(
+        trips(goal: const MonoChartGoal(label: 'Goal', value: 50000)),
+        around: _desktop.copyWith(direction: direction),
+      );
+      final plot = tester.getRect(find.byType(ChartPlot));
+      final goal = tester.getRect(
+        find.byWidgetPredicate((w) => w is Semantics && plain(w.properties.label ?? '') == 'Goal 50,000 trips'),
+      );
+      final isRtl = direction == TextDirection.rtl;
+      expect(isRtl ? plot.right - goal.right : goal.left - plot.left, closeTo(tester.plot.plot.left, 0.5));
+      final node = find.semantics.byLabel(RegExp('^.{0,2}Bus.{0,2}, .{0,2}January')).evaluate().single;
+      expect(node.rect.center.dx, isRtl ? greaterThan(1000) : lessThan(200));
+    }
+  });
+
+  sizeTests('chart', {
+    for (final MapEntry(key: name, value: chart) in _full.entries) name: (_) => SingleChildScrollView(child: chart),
+    'both': (_) => SingleChildScrollView(child: trips(initialView: MonoChartView.both)),
+    'table': (_) => SingleChildScrollView(child: trips(initialView: MonoChartView.table)),
+    'loading': (_) => SingleChildScrollView(child: trips(state: MonoChartState.loading)),
+    'error': (_) => SingleChildScrollView(
+      child: trips(state: MonoChartState.error, onRetry: () {}),
+    ),
+  });
+  targetTests('chart', {
+    'line': (_) => SingleChildScrollView(child: trips(count: 4)),
+    'error': (_) => SingleChildScrollView(
+      child: trips(state: MonoChartState.error, onRetry: () {}),
+    ),
+  });
+  contrastTests('chart', {
+    'table': (_) => SingleChildScrollView(child: trips(initialView: MonoChartView.table)),
+    'error': (_) => SingleChildScrollView(
+      child: trips(state: MonoChartState.error, onRetry: () {}),
+    ),
+    'empty': (_) => SingleChildScrollView(child: trips(series: const [])),
+  });
+
+  testWidgets('chart/value-label: Escape is for the label, and not for the page', (tester) async {
+    var escapes = 0;
+    await tester.pumpChart(
+      Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) escapes += 1;
+          return KeyEventResult.ignored;
+        },
+        child: trips(),
+      ),
+      around: _desktop,
+    );
+    await tester.tab(times: 3);
+    expect(labelFinder, findsOneWidget);
+    await tester.type(LogicalKeyboardKey.escape);
+    expect(labelFinder, findsNothing);
+    expect(escapes, 0);
+    await tester.type(LogicalKeyboardKey.escape);
+    expect(escapes, 1);
+  });
+}
+
+bool _hasColor(Object? paint, Color color) => paint is Paint && paint.color.toARGB32() == color.toARGB32();
