@@ -9,7 +9,7 @@ final fieldCase = FieldCase<String>(
   'segmented-control',
   first: 'list',
   second: 'map',
-  hasError: false,
+  hasValidator: false,
   enter: (tester, field) => tester.tap(find.descendant(of: field, matching: find.text('Map')).last),
   other: (tester, field) async {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -26,6 +26,7 @@ final fieldCase = FieldCase<String>(
     autofocus: props.autofocus,
     onFocusChange: props.onFocusChange,
     enabled: props.enabled,
+    error: props.error,
     segments: const [
       MonoSegment(value: 'list', label: 'List'),
       MonoSegment(value: 'map', label: 'Map'),

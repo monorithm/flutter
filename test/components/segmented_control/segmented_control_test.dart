@@ -8,8 +8,10 @@ import 'package:monorithm_ui/src/components/segmented_control/segment_layout.dar
 import 'package:monorithm_ui/src/base/cross_fade.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
+import 'package:monorithm_ui/src/base/message_line.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/base/roving.dart';
 import 'package:monorithm_ui/src/components/segmented_control/segmented_control.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
@@ -253,6 +255,45 @@ void main() {
       reason: 'A row gives no limit, thus the control takes the width of the labels',
     );
     expect(tester.getSize(control()).width, labels);
+  });
+
+  testWidgets('segmented-control/full-width: a column that stretches changes only a control with block', (
+    tester,
+  ) async {
+    Future<double> width({required bool block}) async {
+      await tester.pumpMono(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [MonoSegmentedControl(label: 'Period', segments: periods, block: block)],
+        ),
+      );
+      return tester.getSize(find.byType(RovingGroup)).width;
+    }
+
+    expect(await width(block: false), lessThan(300));
+    expect(await width(block: true), Windows.phone.width);
+  });
+
+  testWidgets('segmented-control/form: an error shows below the control, and a screen reader reads it with the name', (
+    tester,
+  ) async {
+    Widget page(String? error) => Column(
+      children: [MonoSegmentedControl(label: 'Period', segments: periods, error: error)],
+    );
+    final moments = await tester.pumpMono(page(null));
+    final before = tester.getRect(find.byType(RovingGroup));
+    await tester.tap(segment('30d'));
+    await tester.pumpMono(page('Select a period of 7 days'), moments: moments);
+    await tester.pumpAndSettle();
+    expect(moments, [moment(MonoMoment.select, 'segmented-control'), moment(MonoMoment.error, 'segmented-control')]);
+    expect(tester.getRect(find.byType(RovingGroup)), before, reason: 'the control does not move');
+    expect(isSelected(tester, '30d'), isTrue);
+    final group = tester.nodeOf(control()).getSemanticsData();
+    expect((group.label, group.hint), ('Period', 'Not valid, Select a period of 7 days'));
+    expect(group.validationResult, SemanticsValidationResult.invalid);
+    final line = tester.semanticsOf(find.byType(MessageLine));
+    expect((line.label, line.flagsCollection.isLiveRegion), ('Select a period of 7 days', true));
+    expect(tester.getRect(find.byType(MessageLine)).top, before.bottom + 6);
   });
 
   testWidgets('segmented-control/wrap: long labels go to a second line in the container', (tester) async {
