@@ -16,14 +16,14 @@ dependencies:
     git:
       url: https://github.com/monorithm/flutter.git
       tag_pattern: v{{version}}
-    version: ^0.1.0
+    version: ^0.2.0
 ```
 
 2. Get the package: `flutter pub get`.
 
 Flutter 3.50.3 or a newer version is necessary.
 
-Before version 1.0.0, a new second number can bring a change that breaks an app. Thus `^0.1.0` gets only the versions that start with 0.1. The command `flutter pub outdated` shows the newer versions. The command `flutter pub upgrade --major-versions` changes the app to the newest version.
+Before version 1.0.0, a new second number can bring a change that breaks an app. Thus `^0.2.0` gets only the versions that start with 0.2. The command `flutter pub outdated` shows the newer versions. The command `flutter pub upgrade --major-versions` changes the app to the newest version.
 
 ## Start an app
 
