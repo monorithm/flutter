@@ -278,6 +278,8 @@ void main() {
     expect(moments, [error], reason: 'A disabled checkbox shows no error');
   });
 
+  errorWaitsTest('checkbox', (error) => MonoCheckbox(label: 'Alerts', error: error));
+
   testWidgets('checkbox/no-direct-feedback: the checkbox calls no service of the platform', (tester) async {
     await tester.pumpMono(const MonoCheckbox(label: 'Photos'));
     await expectNoPlatformFeedback(tester, () => tester.tap(row));

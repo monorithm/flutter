@@ -379,6 +379,8 @@ void main() {
     expect(moments, hasLength(1), reason: 'A disabled group shows no error');
   });
 
+  errorWaitsTest('radio-group', (error) => MonoRadioGroup(label: 'Plan', options: _plans, error: error));
+
   testWidgets('radio-group/no-direct-feedback: the group calls no service of the platform', (tester) async {
     await tester.pumpMono(const MonoRadioGroup(label: 'Size', options: _sizes));
     await expectNoPlatformFeedback(tester, () => tester.tap(option('Small')));
