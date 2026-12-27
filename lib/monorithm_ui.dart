@@ -32,6 +32,7 @@ export 'src/components/combobox/combobox.dart';
 export 'src/components/command_menu/command_menu.dart';
 export 'src/components/composer/composer.dart';
 export 'src/components/date_picker/date_picker.dart';
+export 'src/components/date_range_picker/date_range_picker.dart';
 export 'src/components/deadline_notice/deadline_notice.dart';
 export 'src/components/dialog/dialog.dart';
 export 'src/components/document_row/document_row.dart';

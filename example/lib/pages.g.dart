@@ -24,6 +24,7 @@ import 'pages/command_menu.dart' as command_menu_page;
 import 'pages/comments.dart' as comments_page;
 import 'pages/composer.dart' as composer_page;
 import 'pages/date_picker.dart' as date_picker_page;
+import 'pages/date_range_picker.dart' as date_range_picker_page;
 import 'pages/deadline_notice.dart' as deadline_notice_page;
 import 'pages/dialog.dart' as dialog_page;
 import 'pages/document_row.dart' as document_row_page;
@@ -101,6 +102,7 @@ final List<GalleryPage> pages = [
   comments_page.page,
   composer_page.page,
   date_picker_page.page,
+  date_range_picker_page.page,
   deadline_notice_page.page,
   dialog_page.page,
   document_row_page.page,
