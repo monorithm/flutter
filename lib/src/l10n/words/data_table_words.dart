@@ -89,8 +89,8 @@ mixin DataTableWords on CommonWords {
   /// A cell with no value.
   String get dataTableNoValue => commonNoValue;
 
-  /// The text between the name and the value of a detail in the list layout.
-  String get dataTableSeparator => ': ';
+  /// The text between the name and the value of a detail in the list layout. The space keeps the two on one line.
+  String get dataTableSeparator => ':\u00a0';
 
   /// The title when no row matches the filters.
   String get dataTableNoResultTitle => 'No rows match the filters';
