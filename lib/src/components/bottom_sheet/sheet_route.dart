@@ -10,6 +10,7 @@ import '../../base/announcer.dart';
 import '../../base/dismiss.dart';
 import '../../base/follow_opener.dart';
 import '../../base/motion.dart';
+import '../../base/tab_steps.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../l10n/localizations.dart';
@@ -640,7 +641,7 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
                   skipTraversal: true,
                   includeSemantics: false,
                   onKeyEvent: _onKey,
-                  child: viewBuilder(context, this),
+                  child: TabSteps(onStep: isSide ? SideKeys.step : null, child: viewBuilder(context, this)),
                 ),
               );
             },
