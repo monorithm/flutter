@@ -1044,17 +1044,11 @@ class _MonoFileUploadState extends State<MonoFileUpload>
                     _files(context, invalid: error != null),
                   if (_refused.isNotEmpty || _notAdded > 0) _problems(context),
                   if (pending > 0)
-                    Row(
-                      spacing: geometry.areaGap,
-                      children: [
-                        Spinner(size: geometry.problemIcon, color: mono.color.fg2, delayed: false),
-                        Expanded(
-                          child: DirectedText(
-                            words.fileUploadPending(MonoFormats.of(context).number(pending), pending),
-                            style: small,
-                          ),
-                        ),
-                      ],
+                    _signedLine(
+                      context,
+                      sign: Spinner(size: geometry.problemIcon, color: mono.color.fg2, delayed: false),
+                      text: words.fileUploadPending(MonoFormats.of(context).number(pending), pending),
+                      style: small,
                     ),
                 ],
               ),
@@ -1308,7 +1302,6 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     final mono = context.mono;
     final geometry = FileUploadGeometry(mono);
     final style = textStyleOf(context, MonoTextSize.small, color: mono.color.dangerText);
-    final line = lineHeightOf(context, style);
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -1327,25 +1320,32 @@ class _MonoFileUploadState extends State<MonoFileUpload>
               role: SemanticsRole.listItem,
               label: spoken,
               excludeSemantics: true,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: geometry.addGap,
-                children: [
-                  SizedBox(
-                    height: line,
-                    child: Center(
-                      child: IconSize(
-                        size: geometry.problemIcon,
-                        child: MonoIcon(MonoIcons.error, color: mono.color.dangerText),
-                      ),
-                    ),
-                  ),
-                  Expanded(child: DirectedText(text, style: style)),
-                ],
+              child: _signedLine(
+                context,
+                sign: IconSize(
+                  size: geometry.problemIcon,
+                  child: MonoIcon(MonoIcons.error, color: mono.color.dangerText),
+                ),
+                text: text,
+                style: style,
               ),
             ),
         ],
       ),
     );
   }
+
+  /// A text about the files, with [sign] at the center of its first line.
+  Widget _signedLine(BuildContext context, {required Widget sign, required String text, required TextStyle style}) =>
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: FileUploadGeometry(context.mono).addGap,
+        children: [
+          SizedBox(
+            height: lineHeightOf(context, style),
+            child: Center(child: sign),
+          ),
+          Expanded(child: DirectedText(text, style: style)),
+        ],
+      );
 }
