@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/media.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/components/audio_recorder/recorder_microphone.dart';
-import 'package:monorithm_ui/src/components/audio_recorder/recorder_session.dart';
 
 import '../../base/fake_microphone.dart';
 import '../../common/mono_tester.dart';
@@ -64,17 +63,6 @@ class RecorderApp {
     onCancel: () => events.add('cancel'),
     onError: (problem) => events.add('error ${problem.name}'),
   );
-}
-
-/// The clock of the recorder is the clock of the test. Call it in `setUp`.
-void useTestClock() {
-  final real = recorderClock;
-  recorderClock = () => Duration(
-    microseconds: (TestWidgetsFlutterBinding.instance as AutomatedTestWidgetsFlutterBinding).clock
-        .now()
-        .microsecondsSinceEpoch,
-  );
-  addTearDown(() => recorderClock = real);
 }
 
 /// A route with no look. It is not opaque with [isDialog].

@@ -98,7 +98,28 @@ void main() {
 
   setUp(() {
     app = RecorderApp();
-    useTestClock();
+  });
+
+  testWidgets('audio-recorder: the test of an app holds the microphone with pump, and sends', (tester) async {
+    // A short hold is an error of the finger, and it sends nothing.
+    for (final (time, sent) in [(const Duration(seconds: 2), true), (const Duration(milliseconds: 100), false)]) {
+      final recordings = <MonoAudioRecorderRecording<String>>[];
+      await tester.pumpMono(
+        MonoAudioRecorder<String>(
+          key: UniqueKey(),
+          device: FakeMicrophone(),
+          form: MonoAudioRecorderForm.hold,
+          onSend: recordings.add,
+        ),
+        settle: false,
+      );
+      final finger = await tester.startGesture(tester.getCenter(find.bySemanticsLabel('Record audio').last));
+      await tester.pump();
+      await tester.pump(time);
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect([for (final recording in recordings) recording.duration], sent ? [time] : isEmpty);
+    }
   });
 
   // n/a audio-recorder/forced-colors: the platforms of Flutter have no forced colors.

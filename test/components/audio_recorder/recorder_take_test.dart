@@ -41,7 +41,6 @@ void main() {
 
   setUp(() {
     app = RecorderApp();
-    useTestClock();
   });
 
   group('audio-recorder/permission:', () {

@@ -142,7 +142,6 @@ void main() {
     app = RecorderApp();
     _files.clear();
     _count = 0;
-    useTestClock();
   });
 
   Future<void> record(WidgetTester tester, {Duration? maxDuration}) async {
