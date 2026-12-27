@@ -328,7 +328,10 @@ void main() {
     testWidgets('audio-player/seek: with no length, the waveform is not a control', (tester) async {
       final player = AudioItem(FakeSound(null)..send(const MonoPlaybackState()));
       await tester.pumpMono(player());
-      expect(tester.semanticsOf(wave), isSemantics(isSlider: true, isEnabled: false, hasEnabledState: true, value: ''));
+      expect(
+        tester.semanticsOf(wave),
+        isSemantics(isSlider: true, isEnabled: false, hasEnabledState: true, value: '0:00'),
+      );
       await tester.tapAt(at(tester, 0.5));
       await tester.tab();
       await tester.tab();

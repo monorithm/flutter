@@ -258,7 +258,9 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
         focusNode: _wave,
         position: _scrub ?? _session.position,
         duration: duration,
-        textOf: (time) => words.audioPlayerSeekValue(formats.clock(time), formats.clock(duration ?? Duration.zero)),
+        textOf: (time) => duration == null
+            ? formats.clock(time)
+            : words.audioPlayerSeekValue(formats.clock(time), formats.clock(duration)),
         onSeek: _session.seek,
         onScrub: (time) => setState(() => _scrub = time),
         builder: (context, state) => FocusRing(
