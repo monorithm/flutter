@@ -440,6 +440,17 @@ void main() {
     }
   });
 
+  testWidgets('dialog/type text/user-size: the title takes 60 % of the change of the text size', (tester) async {
+    // At 200 %, the title has the size of the body text.
+    for (final (textSize, size) in [(1.1, 17 * 1.06), (2.0, 16 * 2.0)]) {
+      await show(tester, around: _phone.copyWith(textSize: textSize));
+      final shown = tester.renderObject<RenderParagraph>(title);
+      expect(shown.textScaler.scale(shown.text.style!.fontSize!), moreOrLessEquals(size));
+      await tester.tap(safe);
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('dialog/footer: two long labels go on two lines at the end side', (tester) async {
     await show(
       tester,

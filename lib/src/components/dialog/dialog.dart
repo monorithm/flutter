@@ -492,6 +492,7 @@ class _Text extends StatelessWidget {
               weight: mono.fontWeight.strong,
               color: mono.color.fgStrong,
             ),
+            textScaler: titleScalerOf(context),
           ),
         ),
         node(DirectedText(description, style: style)),

@@ -64,6 +64,7 @@ class MonoFormSection extends StatelessWidget {
                       color: mono.color.fgStrong,
                       weight: mono.fontWeight.strong,
                     ),
+                    textScaler: titleScalerOf(context),
                   ),
                 ),
                 if (description != null)

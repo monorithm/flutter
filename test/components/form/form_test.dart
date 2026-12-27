@@ -156,6 +156,28 @@ void main() {
       });
     }
 
+    testWidgets('form/section-look text/user-size: the title takes 60 % of the change of the text size', (
+      tester,
+    ) async {
+      // At 200 %, the title has the size of the body text.
+      for (final (textSize, size) in [(1.1, 17 * 1.06), (2.0, 16 * 2.0)]) {
+        await show(
+          tester,
+          form(
+            children: const [
+              MonoFormSection(
+                title: 'Account',
+                children: [MonoTextField(label: 'Name')],
+              ),
+            ],
+          ),
+          around: Around(textSize: textSize),
+        );
+        final shown = tester.renderObject<RenderParagraph>(find.text('Account'));
+        expect(shown.textScaler.scale(shown.text.style!.fontSize!), moreOrLessEquals(size));
+      }
+    });
+
     testWidgets('form/actions: a line above the bar, and the primary action at the end side', (tester) async {
       await show(
         tester,
