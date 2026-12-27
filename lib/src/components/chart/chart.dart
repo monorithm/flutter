@@ -9,6 +9,7 @@ import '../../base/focus_ring.dart';
 import '../../base/group_name.dart';
 import '../../base/last_input.dart';
 import '../../base/message_line.dart';
+import '../../base/tells_when_shown.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
@@ -270,7 +271,7 @@ class MonoChart extends StatefulWidget {
   State<MonoChart> createState() => _MonoChartState();
 }
 
-class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixin {
+class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixin, TellsWhenShown {
   FocusNode? _ownNode;
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'chart'));
   bool _isFocused = false;
@@ -305,7 +306,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
     super.initState();
     // The feedback is above the chart: it is ready after the first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.state == MonoChartState.error) _tellError();
+      if (mounted && widget.state == MonoChartState.error) whenShown(_tellState);
     });
   }
 
@@ -335,9 +336,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
       _node.requestFocus();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (widget.state == MonoChartState.loading) announce(context, _texts.loading);
-      if (widget.state == MonoChartState.error) _tellError();
+      if (mounted) whenShown(_tellState);
     });
   }
 
@@ -395,7 +394,9 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
   ChartTexts get _texts => ChartTexts(MonoLocalizations.of(context), widget.messages);
 
   /// One moment and one message for each load that fails. A change of the data is never told.
-  void _tellError() {
+  void _tellState() {
+    if (widget.state == MonoChartState.loading) announce(context, _texts.loading);
+    if (widget.state != MonoChartState.error) return;
     emitMoment(context, MonoMoment.error, source: 'chart');
     announce(context, _texts.words.commonJoin(_texts.error, _texts.errorHelp));
   }

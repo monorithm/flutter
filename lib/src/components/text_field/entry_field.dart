@@ -12,6 +12,7 @@ import '../../base/in_view.dart';
 import '../../base/kept_focus.dart';
 import '../../base/keyboard_bar.dart';
 import '../../base/spoken.dart';
+import '../../base/tells_when_shown.dart';
 import '../../base/text_entry.dart';
 import '../../base/text_style.dart';
 import '../../base/whole_number.dart';
@@ -300,7 +301,7 @@ class _UserText extends TextInputFormatter {
 
 /// The state of an [EntryField].
 class EntryFieldState<T> extends State<EntryField<T>>
-    with FieldValue<T, EntryField<T>>, WidgetsBindingObserver, KeptInView {
+    with FieldValue<T, EntryField<T>>, WidgetsBindingObserver, KeptInView, TellsWhenShown {
   final GlobalKey<TextEntryState> _entry = GlobalKey<TextEntryState>();
   TextEditingController? _ownController;
   FocusNode? _ownNode;
@@ -742,7 +743,10 @@ class EntryFieldState<T> extends State<EntryField<T>>
     if (_shown == before) return;
     tellError();
     final isNewWarning = _shownWarning != null && before?.isError != false;
-    if (isNewWarning && !widget.readOnly) emitMoment(context, MonoMoment.warning, source: widget.source);
+    if (!isNewWarning || widget.readOnly) return;
+    whenShown(() {
+      if (_shownWarning != null) emitMoment(context, MonoMoment.warning, source: widget.source);
+    });
   }
 
   /// A message stays while its source, the app or the check of the field, has a message of the same type.

@@ -11,6 +11,7 @@ import '../../base/directed_text.dart';
 import '../../base/focus_after.dart';
 import '../../base/held_size.dart';
 import '../../base/spoken.dart';
+import '../../base/tells_when_shown.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
@@ -244,7 +245,7 @@ class MonoDataTable<T> extends StatefulWidget {
 /// The number of rows of shapes in the first load: they fill the box.
 const int _firstShapes = 11;
 
-class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
+class _MonoDataTableState<T> extends State<MonoDataTable<T>> with TellsWhenShown {
   final TableBoxController _box = TableBoxController();
   final FocusNode _rowsNode = FocusNode(debugLabel: 'data table rows');
   final FocusNode _moreNode = FocusNode(debugLabel: 'data table load more');
@@ -355,7 +356,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     _setSelected(const {});
   }
 
-  void _tell(String text, {required String? sort, required bool isLoading}) {
+  void _tell(String text, {required String? sort, required bool isLoading}) => whenShown(() {
     final before = _announced;
     final hasNewSort = before != null && sort != null && sort != _announcedSort;
     _announced = text;
@@ -366,7 +367,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     } else if (before == null ? isLoading : before != text) {
       announce(context, text);
     }
-  }
+  });
 
   /// After Load more, the first new row gets the focus, when the user is still at the button.
   void _focusNewRow(List<String> ids) {

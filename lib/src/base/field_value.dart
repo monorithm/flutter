@@ -367,11 +367,14 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   /// its own [shownError] calls it after each change of the error.
   @protected
   void tellError() {
-    final has = shownError != null;
-    if (has && !_hadError && tellsError && !(_form?.isQuiet ?? false)) {
-      emitMoment(context, MonoMoment.error, source: _config.source);
+    final isQuiet = _form?.isQuiet ?? false;
+    if (shownError == null) {
+      _hadError = false;
+    } else if (!_hadError && (isQuiet || Visibility.of(context))) {
+      // In a closed tab or section, the moment waits. The field gets this call again when the user opens it.
+      _hadError = true;
+      if (tellsError && !isQuiet) emitMoment(context, MonoMoment.error, source: _config.source);
     }
-    _hadError = has;
     updateStay();
   }
 
