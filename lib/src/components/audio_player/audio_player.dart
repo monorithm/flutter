@@ -62,7 +62,8 @@ class MonoAudioPlayer extends StatefulWidget {
   /// play and stop together, for example the one of a list and the one of a page.
   final MonoPlayback? playback;
 
-  /// The length of the item. Give it when the app knows it: the time then shows before the item loads.
+  /// The length of the item. Give it when the app knows it: the time then shows before the item loads, and all the waveforms of
+  /// a list have the same width.
   final Duration? duration;
 
   /// The peaks of the sound from 0 to 1, in any number. Give the same list at each build: the player then reads it one time.
