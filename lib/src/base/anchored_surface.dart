@@ -299,6 +299,10 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       _endTip = PopupTrigger.open(context, this);
       _opener = _findOpener();
       _home = FocusHome.maybeOf(context);
+      // At the close, the scope writes false in its node. The next [FocusScope] reads it from there, and keeps it.
+      _scope
+        ..canRequestFocus = true
+        ..descendantsAreFocusable = true;
       _portal.show();
       _show
         ..duration = mono.duration.fast
