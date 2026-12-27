@@ -26,6 +26,9 @@ const base = <String>[
   'src/feedback/feedback.g.dart show MonoMoment',
   'src/feedback/moments.dart hide emitMoment',
   'src/icons/mono_icon.dart show MonoIcon',
+  'src/l10n/formats.dart',
+  'src/l10n/localizations.dart',
+  'src/l10n/money.dart',
 ];
 
 /// The components that have only a simple body at this time. No library exports them.
