@@ -33,11 +33,16 @@ final class AddressParts extends FormRegistry {
   /// The field of the part [part], or null.
   FormEntry? fieldOf(String part) => _entries.where((entry) => entry.part == part).lastOrNull?.field;
 
-  /// Tells the form that the user changed the part [part].
-  void tellChange(String part) {
+  /// Tells the form that the user changes the parts [names] now. They still have the values from before the change.
+  void tellStart(Set<String> names) {
     final form = _form;
-    if (form == null) return;
-    _entries.where((entry) => entry.part == part).forEach(form.changed);
+    if (form != null) _entries.where((entry) => names.contains(entry.part)).forEach(form.willChange);
+  }
+
+  /// Tells the form that the user changed the parts [names].
+  void tellChange(Set<String> names) {
+    final form = _form;
+    if (form != null) _entries.where((entry) => names.contains(entry.part)).toList().forEach(form.changed);
   }
 
   /// The texts with no field.
@@ -90,6 +95,9 @@ final class AddressParts extends FormRegistry {
 
   @override
   bool get isQuiet => isChecking || (_form?.isQuiet ?? false);
+
+  @override
+  bool get skipsCheck => _form?.skipsCheck ?? false;
 
   @override
   void submitFrom(FormEntry field) {

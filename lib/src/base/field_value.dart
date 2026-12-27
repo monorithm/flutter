@@ -22,7 +22,7 @@ abstract interface class FormEntry {
   /// The error that shows now.
   String? get shownError;
 
-  /// The place of the field on the screen. The form gets the sequence of its fields from the places.
+  /// The place of the field in the tree. The form gets the sequence of its fields from the places.
   BuildContext get context;
 
   /// Examines the value, and shows the error if there is one. True: the value is correct.
@@ -43,9 +43,15 @@ abstract class FormRegistry extends ChangeNotifier {
   /// Removes a field. The field calls it at its end.
   void remove(FormEntry field);
 
+  /// Tells that the user changes the value of [field] now. The field still has the value from before the change.
+  void willChange(FormEntry field) {}
+
   /// Tells that the user changed the value of [field]. An error of the server for this field goes away. A change by the app
   /// does not remove it, thus the field does not call this for one.
   void changed(FormEntry field);
+
+  /// Tells that the value of [field] is no change of the user, for example the empty text of a composer after its own send.
+  void forgetChange(FormEntry field) {}
 
   /// The error of the server for the field [name], or null.
   String? serverErrorOf(String name);
@@ -55,6 +61,9 @@ abstract class FormRegistry extends ChangeNotifier {
 
   /// True while the form examines all its fields. Then only the form emits a moment for the errors.
   bool get isQuiet => false;
+
+  /// True while the form sends its data with no check, for example a draft. A field then shows no new error.
+  bool get skipsCheck => false;
 
   /// Sends the form after Enter in a text field.
   void submitFrom(FormEntry field);
@@ -75,6 +84,17 @@ class FormScope extends InheritedNotifier<FormRegistry> {
   /// The registry of the nearest form, or null.
   static FormRegistry? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FormScope>()?.notifier;
+
+  /// True below a form. A part that builds its content only when the user opens it has this content from the start in a form,
+  /// thus the form knows its fields. A change of the form does not build the widget of [context] again.
+  static bool isAround(BuildContext context) => context.getInheritedWidgetOfExactType<FormScope>()?.notifier != null;
+}
+
+/// Asks the lazy lists of a form to keep the row of a field. The form stops it, thus a list of the page around the form can
+/// let the form go while the user changed nothing in it.
+class FormKeepAlive extends KeepAliveNotification {
+  /// Asks for the row until [handle] ends.
+  const FormKeepAlive(super.handle);
 }
 
 /// The properties that each field has. The state of a field makes it from its widget.
@@ -138,6 +158,8 @@ final class FieldConfig<T> {
 ///
 /// The value comes from the app, or the field keeps it. One change gives one call of `onChanged`. The state implements
 /// [configOf] and calls [change] when the user changes the value.
+///
+/// A lazy list keeps the row of a field that has something to lose, see [mustStay].
 mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   late T _own;
   late T _first;
@@ -154,7 +176,17 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   String? _appError;
   bool _errorWaits = false;
   FormRegistry? _form;
+
+  /// The form of a field that is not below it. No [FormScope] tells this field about a change.
+  FormRegistry? _outside;
   bool _hadError = false;
+
+  /// True after a change of the user, until a reset.
+  bool _isTouched = false;
+  bool _hasFocus = false;
+
+  /// Keeps the row of the field in the lazy lists: everywhere, or only in the lists of its form.
+  ({KeepAliveHandle handle, bool everywhere})? _stay;
 
   /// The properties of [widget].
   FieldConfig<T> configOf(W widget);
@@ -202,6 +234,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   void initState() {
     super.initState();
     PressWatch.hold();
+    _FocusWatch.hold();
     final config = _config;
     _appError = config.error;
     _first = config.initialValue ?? config.value ?? config.empty;
@@ -212,7 +245,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _join();
-    tellError();
+    followForm();
   }
 
   @override
@@ -252,17 +285,69 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   }
 
   @override
+  void activate() {
+    super.activate();
+    updateStay();
+  }
+
+  @override
+  void deactivate() {
+    // The field can go to a different list.
+    _stay?.handle.dispose();
+    _stay = null;
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     PressWatch.release();
+    _FocusWatch.release(this);
+    _outside?.removeListener(_onForm);
     _form?.remove(this);
     super.dispose();
   }
 
   void _join() {
-    final form = _config.form ?? FormScope.maybeOf(context);
+    final outside = _config.form;
+    if (outside != _outside) {
+      _outside?.removeListener(_onForm);
+      _outside = outside?..addListener(_onForm);
+    }
+    final form = outside ?? FormScope.maybeOf(context);
     if (form == _form) return;
     _form?.remove(this);
     _form = form?..add(this);
+  }
+
+  void _onForm() => setState(followForm);
+
+  /// Called when the form of the field changes, for example after its server gave an error. A field with its own [shownError]
+  /// looks for this error here.
+  @protected
+  void followForm() => tellError();
+
+  /// True while a lazy list must not remove the field when the user scrolls away from it: the user changed a value that only
+  /// the field has, an error shows, or the focus is in the field.
+  @protected
+  bool get mustStay => (_isTouched && _config.value == null) || _hasFocus || shownError != null;
+
+  /// Asks the lazy lists again after a change of [mustStay]. A form keeps each of its fields in its own lists, else its data
+  /// is different after a scroll.
+  @protected
+  void updateStay() {
+    final everywhere = mustStay
+        ? true
+        : _form != null
+        ? false
+        : null;
+    if (everywhere == _stay?.everywhere) return;
+    final old = _stay;
+    _stay = everywhere == null ? null : (handle: KeepAliveHandle(), everywhere: everywhere);
+    if (_stay case (:final handle, :final everywhere)) {
+      (everywhere ? KeepAliveNotification(handle) : FormKeepAlive(handle)).dispatch(context);
+    }
+    // At the end, thus a list has one of the two at all times.
+    old?.handle.dispose();
   }
 
   /// Emits the moment of an error one time, when the error shows. A new text of the same error gives nothing. A field with
@@ -274,6 +359,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
       emitMoment(context, MonoMoment.error, source: _config.source);
     }
     _hadError = has;
+    updateStay();
   }
 
   /// The value after a reset. A field can bring it into its limits of now.
@@ -283,6 +369,8 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   /// Changes the value and tells the app. The error of the last check goes away, but not during a press.
   void change(T next) {
     if (!isEnabled || next == value) return;
+    _form?.willChange(this);
+    _isTouched = true;
     _given = (next,);
     // Before the next build, thus a value that the app does not take never shows.
     WidgetsBinding.instance.scheduleFrameCallback((_) => _given = null);
@@ -325,6 +413,14 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     tellError();
   }
 
+  /// Tells that the value of now is no change of the user, for example after a composer sent its text.
+  @protected
+  void forgetChange() {
+    _isTouched = false;
+    _form?.forgetChange(this);
+    updateStay();
+  }
+
   /// Corrects the value of a field with no value of the app, for example after a new limit. It operates also during the
   /// build: the app gets the value after the frame.
   @protected
@@ -357,6 +453,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     final start = firstValue;
     final changed = start != value;
     _given = null;
+    _isTouched = false;
     _resetting = (start,);
     WidgetsBinding.instance.addPostFrameCallback((_) => _resetting = null);
     setState(() {
@@ -365,6 +462,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     });
     if (changed) _config.onChanged?.call(start);
     _hadError = shownError != null;
+    updateStay();
   }
 
   @override
@@ -387,6 +485,38 @@ abstract final class FieldFocus {
   /// Forgets a field that goes away.
   static void forget(VoidCallback follow) {
     if (_last == follow) _last = null;
+  }
+}
+
+/// Tells the fields around the control with the focus that they have it, for [FieldValue.mustStay].
+abstract final class _FocusWatch {
+  static List<FieldValue> _fields = const [];
+  static int _holds = 0;
+
+  static void hold() {
+    if (_holds++ == 0) FocusManager.instance.addListener(_onFocus);
+  }
+
+  static void release(FieldValue field) {
+    _fields = [..._fields.where((it) => it != field)];
+    if (--_holds == 0) FocusManager.instance.removeListener(_onFocus);
+  }
+
+  static void _onFocus() {
+    final before = _fields;
+    _fields = [];
+    final place = FocusManager.instance.primaryFocus?.context;
+    if (place != null && place.mounted) {
+      place.visitAncestorElements((element) {
+        if (element case StatefulElement(state: final FieldValue field)) _fields.add(field);
+        return true;
+      });
+    }
+    for (final field in {...before, ..._fields}) {
+      field
+        .._hasFocus = _fields.contains(field)
+        ..updateStay();
+    }
   }
 }
 

@@ -408,8 +408,9 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
       _cause = cause;
       _byUser = next;
     });
-    _latest = next;
+    // The form reads the old values at the start of the change.
     change(widget._join(next));
+    _latest = next;
     return true;
   }
 

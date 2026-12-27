@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 
+import 'tree_order.dart';
+import 'visible_part.dart';
+
 /// Gives the focus to [node], and scrolls it into view by the smallest distance, up or down. Flutter only scrolls down for Tab,
 /// and only up for Shift and Tab. Thus Tab from the last control to the first one shows nothing.
 ///
@@ -56,15 +59,32 @@ class PageTabOrder extends ReadingOrderTraversalPolicy {
             .add(node);
       }
     }
-    if (blocks.isEmpty) return super.sortDescendants(items, currentNode).toList();
+    if (blocks.isEmpty) return _place(items, currentNode);
     final sorted = [
-      for (final item in super.sortDescendants(items, currentNode))
+      for (final item in _place(items, currentNode))
         if (item is _Block) ..._sort(item.nodes, item.view, currentNode) else item,
     ];
     for (final block in blocks.values) {
       block.dispose();
     }
     return sorted;
+  }
+
+  /// The reading order of [items]. A row that a lazy list keeps while it is out of view has no place in the window: it goes
+  /// before or after the rows that show, as in the list.
+  List<FocusNode> _place(List<FocusNode> items, FocusNode currentNode) {
+    final shown = {
+      for (final item in items)
+        if (hasPlace(item.context?.findRenderObject())) item,
+    };
+    final sorted = super.sortDescendants(shown, currentNode);
+    if (shown.length == items.length) return sorted.toList();
+    final all = inTreeOrder(items, (item) => item.context!);
+    return [
+      ...all.takeWhile((item) => !shown.contains(item)),
+      ...sorted,
+      ...all.skipWhile((item) => !shown.contains(item)).where((item) => !shown.contains(item)),
+    ];
   }
 
   /// The scroll view of [node] that is directly in [around], or null.
