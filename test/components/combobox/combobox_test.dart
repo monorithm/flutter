@@ -15,6 +15,7 @@ import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/combobox/search_box.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 
+import '../../base/announcements.dart';
 import '../../common/common_tests.dart';
 
 // n/a combobox/forced-colors: Flutter has no forced colors on Android and iOS.
@@ -436,6 +437,14 @@ void main() {
       await open(tester);
       final voice = tester.semanticsOf(option(arabic)).attributedLabel.attributes.single as LocaleStringAttribute;
       expect(voice.locale, const Locale('ar'));
+      // The focus stays in the text, thus a screen reader hears the active option as a message.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(messagesNow(tester).expand(voicesOf), ['$arabic ar']);
+      await tester.pumpAndSettle();
       await write(tester, 'eng');
       expect([entry().locale, entry().textDirection], [null, TextDirection.ltr]);
     });

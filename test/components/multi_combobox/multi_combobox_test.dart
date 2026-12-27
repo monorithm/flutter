@@ -28,6 +28,7 @@ import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
+import '../../base/announcements.dart';
 import '../../common/common_tests.dart';
 
 // n/a multi-combobox/forced-colors: Flutter has no forced colors.
@@ -488,6 +489,33 @@ void main() {
         await tester.pumpMono(const SizedBox());
         await tester.pumpAndSettle();
       }
+    });
+
+    testWidgets('multi-combobox/count: a screen reader hears the name of the option in its own language', (
+      tester,
+    ) async {
+      const kana = '\u6771\u4eac';
+      final field = _field(
+        options: const [
+          MonoComboboxOption(value: 'tokyo', label: kana, locale: Locale('ja')),
+          MonoComboboxOption(value: 'osaka', label: 'Osaka'),
+        ],
+      );
+      await tester.pumpMono(field, around: _desktop);
+      await _open(tester);
+      // The number of the results.
+      await _told(tester);
+      await tester.tap(_option(kana));
+      await tester.pump();
+      expect(
+        [for (final message in messagesNow(tester)) (message.string, voicesOf(message).join())],
+        [('$kana added', '$kana ja')],
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(_removeOf(kana));
+      await tester.pump();
+      expect(messagesNow(tester).expand(voicesOf), ['$kana ja']);
+      await tester.pumpAndSettle(const Duration(seconds: 2));
     });
 
     testWidgets('multi-combobox/count: a value that is not in the options has no part in their number', (tester) async {

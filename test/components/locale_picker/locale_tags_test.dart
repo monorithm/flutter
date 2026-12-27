@@ -41,6 +41,10 @@ void main() {
       ('en-GB', 'en-US', true),
       ('tlh', 'tlh-GH', true),
       ('de', 'en', false),
+      // The languages with two codes. nn is a different language.
+      ('no', 'nb-NO', true),
+      ('tl', 'fil-PH', true),
+      ('no', 'nn', false),
     ]) {
       expect(isSameLanguage(read(one), read(other)), same, reason: '$one and $other');
     }
@@ -56,6 +60,61 @@ void main() {
       ],
       ['DE', 'TW', 'US', null, 'PK'],
     );
+  });
+
+  test('locale-picker/two-choices: a region does not change the script of a language', () {
+    for (final (language, region, tag) in [
+      ('zh', 'HK', 'zh-Hans-HK'),
+      ('zh', 'US', 'zh-Hans-US'),
+      ('zh', 'CN', 'zh-CN'),
+      ('zh', 'DE', 'zh-DE'),
+      ('zh-Hant', 'CN', 'zh-Hant-CN'),
+      ('zh-TW', 'CN', 'zh-Hant-CN'),
+      ('zh-TW', 'HK', 'zh-HK'),
+      ('sr', 'ME', 'sr-Cyrl-ME'),
+      ('sr-Latn', 'RS', 'sr-Latn-RS'),
+      ('pa', 'PK', 'pa-Guru-PK'),
+      ('de', 'GH', 'de-GH'),
+      ('tlh', 'US', 'tlh-US'),
+    ]) {
+      expect(withRegion(parseLocale(language)!, region).toLanguageTag(), tag, reason: '$language in $region');
+    }
+  });
+
+  test('locale-picker/value: each language of an app is there one time, and the same code comes first', () {
+    List<Locale> read(String tags) => [for (final tag in tags.split(' ')) parseLocale(tag)!];
+    for (final (locales, languages) in [
+      ('en-US en-GB de', 'en de'),
+      ('zh zh-Hans zh-Hant zh-Hans-CN zh-Hant-TW zh-Hant-HK', 'zh-Hans zh-Hant'),
+      ('zh-Hans zh', 'zh-Hans'),
+      ('en zh zh-TW', 'en zh zh-Hant'),
+      ('sr sr-Latn sr-ME', 'sr sr-Latn'),
+      // An app that has the two codes has two languages.
+      ('no nb nn', 'no nb nn'),
+    ]) {
+      expect([for (final language in languagesOf(read(locales))) language.toLanguageTag()].join(' '), languages);
+    }
+    for (final (languages, locale, tag) in [
+      ('en no', 'nb-NO', 'no'),
+      ('no nb', 'nb-NO', 'nb'),
+      ('nb no', 'no-NO', 'no'),
+      ('en fil', 'tl-PH', 'fil'),
+      ('en zh zh-Hant', 'zh-HK', 'zh-Hant'),
+      ('en de', 'fr-FR', null),
+    ]) {
+      expect(
+        findLanguage(read(languages), parseLocale(locale)!)?.toLanguageTag(),
+        tag,
+        reason: '$locale in $languages',
+      );
+    }
+  });
+
+  test('locale-picker/own-name: no name has a Georgian capital letter', () {
+    // People do not write a name with one capital letter, and many fonts do not have these letters.
+    for (final MapEntry(:key, :value) in languageData.entries) {
+      expect(value.own.runes.where((rune) => rune >= 0x1c90 && rune <= 0x1cbf), isEmpty, reason: key);
+    }
   });
 
   test('locale-picker/own-name: the data has a name, a script, and a region for each language', () {

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/announcer.dart';
 
 import '../common/mono_tester.dart';
+import 'announcements.dart';
 
 /// Tells its label when it changes, as a component does it.
 class _Status extends StatefulWidget {
@@ -94,6 +95,24 @@ void main() {
       announce(context, message);
     }
     expect((await toEnd(tester)).last, 'Bold on');
+  });
+
+  testWidgets('announcer/language: a part of a message has its own voice, and the next message has none', (
+    tester,
+  ) async {
+    final context = await start(tester);
+    announce(context, 'Deutsch, German', part: 'Deutsch', locale: const Locale('de'));
+    // The same text again is the same message.
+    announce(context, 'Deutsch, German');
+    announce(context, 'Saved');
+    final told = <(String, List<String>)>[];
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+      final message = messagesNow(tester).single;
+      told.add((message.string, voicesOf(message)));
+      await tester.pump(second);
+    }
+    expect('$told', '[(Deutsch, German, [Deutsch de]), (Saved, []), (, [])]');
   });
 
   testWidgets('announcer/build: a component can tell a message while it builds', (tester) async {

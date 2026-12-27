@@ -96,6 +96,9 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   final ScrollController _scroll = ScrollController();
   final Map<int, GlobalKey> _rows = {};
   bool _isPointing = false;
+
+  /// True: the active option comes from the mouse, and not from a key or from the query.
+  bool _isPointed = false;
   Timer? _settled;
   String? _told;
 
@@ -150,18 +153,29 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
 
   void _onActive() {
     if (!mounted) return;
+    _isPointed = _isPointing;
     setState(() {});
     // The list does not move below a mouse.
     if (!_isPointing) _showActive();
     final active = _search.active;
     // The focus is in the text, thus a screen reader does not read the option by itself.
-    if (_search.isMovedByKey && active != null) announce(context, _spoken(active, withState: true));
+    if (_search.isMovedByKey && active != null) {
+      announce(context, _spoken(active, withState: true), part: active.label, locale: active.locale);
+    }
   }
 
   void _point(int index) {
     _isPointing = true;
     _search.list.active = index;
     _isPointing = false;
+  }
+
+  /// The mouse went out of a list that is always in view. Its option is not active any more, because Enter would select an option
+  /// that the user only went over. The first result is active again, but the list does not move for it.
+  void _leave() {
+    if (!_isPointed) return;
+    final isAtStart = !_scroll.hasClients || _scroll.offset <= _scroll.position.minScrollExtent;
+    _search.query.isNotEmpty && isAtStart ? _search.list.first() : _search.list.active = null;
   }
 
   // The state of the list for a screen reader.
@@ -376,7 +390,8 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
         itemBuilder: (context, index) => items[index](context),
       ),
     );
-    if (widget.fills || widget.isInPage) return list;
+    if (widget.isInPage) return MouseRegion(onExit: (_) => _leave(), child: list);
+    if (widget.fills) return list;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: math.max(rows, geometry.listTargetHeight) + 2 * geometry.listPadding),
       child: list,

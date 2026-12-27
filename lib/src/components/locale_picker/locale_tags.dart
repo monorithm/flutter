@@ -29,9 +29,35 @@ String? _codeOf(String? code) => code == null || code.isEmpty ? null : code;
 /// The region of [locale], or null.
 String? regionOf(Locale locale) => _codeOf(locale.countryCode);
 
+/// The languages with two codes, for example Norwegian. A device can have the one code, and an app the other.
+const Map<String, String> _otherCodes = {'nb': 'no', 'tl': 'fil'};
+
+String _languageCodeOf(Locale locale) => _otherCodes[locale.languageCode] ?? locale.languageCode;
+
 /// True: the two locales have the same language in the same script. The region has no effect, but it can tell the script.
 bool isSameLanguage(Locale one, Locale other) =>
-    one.languageCode == other.languageCode && scriptCodeOf(one) == scriptCodeOf(other);
+    _languageCodeOf(one) == _languageCodeOf(other) && scriptCodeOf(one) == scriptCodeOf(other);
+
+/// The one of [languages] that is the language of [locale], or null. The same code comes before the other code of the language.
+Locale? findLanguage(Iterable<Locale> languages, Locale locale) {
+  final same = languages.where((language) => isSameLanguage(language, locale));
+  return same.where((language) => language.languageCode == locale.languageCode).firstOrNull ?? same.firstOrNull;
+}
+
+/// The languages of an app with no region, each one time. zh and zh-Hans are one language: the tag with the script stays, because
+/// its name tells more next to the name of zh-Hant.
+List<Locale> languagesOf(Iterable<Locale> locales) {
+  final languages = <Locale>[];
+  for (final language in locales.map(languageOf)) {
+    final same = findLanguage(languages, language);
+    if (same == null || same.languageCode != language.languageCode) {
+      languages.add(language);
+    } else if (_codeOf(same.scriptCode) == null) {
+      languages[languages.indexOf(same)] = language;
+    }
+  }
+  return languages;
+}
 
 /// The language of [locale] with no region. A script that comes from the region stays: zh-Hant for zh-TW.
 Locale languageOf(Locale locale) {
@@ -47,12 +73,14 @@ Locale languageOf(Locale locale) {
 String? usualRegionOf(Locale locale) =>
     languageData['${locale.languageCode}-${scriptCodeOf(locale)}']?.region ?? languageData[locale.languageCode]?.region;
 
-/// [language] with a region. The language keeps its form.
-Locale withRegion(Locale language, String region) => Locale.fromSubtags(
-  languageCode: language.languageCode,
-  scriptCode: _codeOf(language.scriptCode),
-  countryCode: region,
-);
+/// [language] with a region. The language keeps its form. But people in the region can write the language in a different script:
+/// then the tag also has the script, for example zh-Hans-HK for zh with HK.
+Locale withRegion(Locale language, String region) {
+  Locale tagOf(String? script) =>
+      Locale.fromSubtags(languageCode: language.languageCode, scriptCode: script, countryCode: region);
+  final tag = tagOf(_codeOf(language.scriptCode));
+  return isSameLanguage(tag, language) ? tag : tagOf(scriptCodeOf(language));
+}
 
 /// The name of [language] from [nameOf], which gets a tag. A script that is the usual one is not part of the name.
 String? languageNameOf(Locale language, String? Function(String tag) nameOf) {
