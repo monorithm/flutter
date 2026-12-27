@@ -12,6 +12,7 @@ import 'package:monorithm_ui/src/base/press_scale.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/audio_recorder/recorder_microphone.dart';
 import 'package:monorithm_ui/src/components/audio_recorder/recorder_session.dart';
+import 'package:monorithm_ui/src/feedback/feedback_output.dart';
 
 import '../../base/announcements.dart';
 import '../../base/fake_microphone.dart';
@@ -962,6 +963,50 @@ void main() {
     app.microphone.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
     await tester.start();
     expect(moments.skip(4), [moment(MonoMoment.press, _source), moment(MonoMoment.error, _source)]);
+  });
+
+  testWidgets('audio-recorder/playback: the app makes no sound while the microphone is on', (tester) async {
+    bool isQuiet() => FeedbackQuiet.instance.stopsSounds;
+    await tester.pumpMono(app(maxDuration: const Duration(seconds: 3)));
+    expect(isQuiet(), isFalse);
+    // A send. The microphone is off before the moment of the send.
+    var finger = await tester.hold();
+    expect(isQuiet(), isTrue);
+    await tester.pump(_second);
+    expect(isQuiet(), isTrue);
+    await finger.up();
+    await tester.next();
+    expect(isQuiet(), isFalse);
+    // A cancel.
+    await tester.start();
+    expect(isQuiet(), isTrue);
+    await tester.choose(_cancel);
+    expect(isQuiet(), isFalse);
+    // The maximum length.
+    finger = await tester.hold();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.next();
+    expect(isQuiet(), isFalse, reason: 'The recording waits, and the microphone is off');
+    await finger.up();
+    await tester.next();
+    // A failure.
+    await tester.start();
+    app.microphone.tellFailed();
+    await tester.next();
+    expect(isQuiet(), isFalse);
+    // The question of the system takes the finger.
+    final answer = app.microphone.answer = Completer();
+    finger = await tester.hold();
+    await finger.cancel();
+    expect(isQuiet(), isFalse);
+    answer.complete();
+    await tester.next();
+    expect(isQuiet(), isFalse);
+    // The recorder goes away.
+    await tester.start();
+    expect(isQuiet(), isTrue);
+    await tester.pumpMono(const SizedBox());
+    expect(isQuiet(), isFalse);
   });
 
   group('audio-recorder field:', () {
