@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
@@ -7,8 +8,11 @@ import 'package:flutter/widgets.dart';
 ///
 /// The nearest [AnnouncerHost] tells it: the app, or the modal surface that is open. [assertive] stops the message that the
 /// screen reader reads now. Use it only for an error that stops the task of the user.
+///
+/// A component can call it while it builds, for example in `didUpdateWidget`. A [context] that is not in the tree does
+/// nothing.
 void announce(BuildContext context, String message, {bool assertive = false}) {
-  if (message.isEmpty) return;
+  if (message.isEmpty || !context.mounted) return;
   context.findAncestorStateOfType<AnnouncerHostState>()?.say(message, assertive: assertive);
 }
 
@@ -27,14 +31,21 @@ class AnnouncerHost extends StatefulWidget {
 /// The state of an [AnnouncerHost]. It keeps a queue of three messages.
 class AnnouncerHostState extends State<AnnouncerHost> {
   static const int _limit = 3;
-  static const Duration _hold = Duration(milliseconds: 1000);
+  static const Duration _hold = Duration(milliseconds: 1000); // ignore-rule: a time for a screen reader, not a motion
 
   final List<String> _queue = [];
   String _message = '';
   Timer? _timer;
 
-  /// Adds a message to the queue. A message that is already in the queue does not come again.
+  /// Adds a message to the queue. A message that is in the queue, or that the region tells now, does not come again.
   void say(String message, {bool assertive = false}) {
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      // The region cannot change during a build.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) say(message, assertive: assertive);
+      });
+      return;
+    }
     if (assertive && MediaQuery.supportsAnnounceOf(context)) {
       unawaited(
         SemanticsService.sendAnnouncement(
@@ -46,7 +57,7 @@ class AnnouncerHostState extends State<AnnouncerHost> {
       );
       return;
     }
-    if (_queue.contains(message)) return;
+    if (message == _message || _queue.contains(message)) return;
     if (assertive) _queue.clear();
     _queue.add(message);
     if (_queue.length > _limit) _queue.removeAt(0);

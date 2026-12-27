@@ -1,10 +1,16 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// A row with a text and an end part, for example a value or an action. The end part goes below the text when the text
 /// would get too little space.
 ///
-/// The text gets one third of the width or more, [minTextWidth] or more, and never less than its longest word.
-class FitRow extends StatelessWidget {
+/// The text gets one third of the width or more, [minTextWidth] or more, and never less than its longest word. The end part
+/// has its own width, and it can wrap only when it is wider than the full row.
+///
+/// The two parts must have an intrinsic width, thus a `LayoutBuilder` is not possible in them.
+class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> {
   /// Puts [end] after [text], or below it.
   const FitRow({
     super.key,
@@ -15,13 +21,13 @@ class FitRow extends StatelessWidget {
     this.minTextWidth = 0,
     this.crossAxisAlignment = CrossAxisAlignment.center,
     this.endAlignment = AlignmentDirectional.centerStart,
-  });
+  }) : assert(crossAxisAlignment != CrossAxisAlignment.stretch, 'The two parts keep their own heights');
 
   /// The text. It takes the free width.
   final Widget text;
 
-  /// The part at the end side.
-  final Widget end;
+  /// The part at the end side. Null gives the full width to the text.
+  final Widget? end;
 
   /// The horizontal gap.
   final double gap;
@@ -32,19 +38,287 @@ class FitRow extends StatelessWidget {
   /// A limit of the contract, for example 14 times the text size.
   final double minTextWidth;
 
-  /// The alignment of the two parts in a row.
+  /// The alignment of the two parts in a row. With `baseline`, the first lines of the two parts are on one line.
   final CrossAxisAlignment crossAxisAlignment;
 
-  /// The place of [end] below [text].
+  /// The place of [end] below [text]. Only its horizontal part has an effect.
   final AlignmentGeometry endAlignment;
 
   @override
-  Widget build(BuildContext context) => Row(
+  Iterable<FitRowSlot> get slots => FitRowSlot.values;
+
+  @override
+  Widget? childForSlot(FitRowSlot slot) => switch (slot) {
+    FitRowSlot.text => text,
+    FitRowSlot.end => end,
+  };
+
+  @override
+  RenderFitRow createRenderObject(BuildContext context) => RenderFitRow(
+    gap: gap,
+    runGap: runGap,
+    minTextWidth: minTextWidth,
     crossAxisAlignment: crossAxisAlignment,
-    spacing: gap,
-    children: [
-      Expanded(child: text),
-      end,
-    ],
+    endAlignment: endAlignment,
+    direction: Directionality.of(context),
   );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFitRow renderObject) {
+    renderObject
+      ..gap = gap
+      ..runGap = runGap
+      ..minTextWidth = minTextWidth
+      ..crossAxisAlignment = crossAxisAlignment
+      ..endAlignment = endAlignment
+      ..direction = Directionality.of(context);
+  }
+}
+
+/// The two parts of a [FitRow].
+enum FitRowSlot {
+  /// The text.
+  text,
+
+  /// The part at the end side.
+  end,
+}
+
+/// The layout of a [FitRow].
+class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitRowSlot, RenderBox> {
+  /// Makes the layout.
+  RenderFitRow({
+    required this._gap,
+    required this._runGap,
+    required this._minTextWidth,
+    required this._crossAxisAlignment,
+    required this._endAlignment,
+    required this._direction,
+  });
+
+  /// The horizontal gap.
+  double get gap => _gap;
+  double _gap;
+  set gap(double value) {
+    if (value == _gap) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  /// The vertical gap.
+  double get runGap => _runGap;
+  double _runGap;
+  set runGap(double value) {
+    if (value == _runGap) return;
+    _runGap = value;
+    markNeedsLayout();
+  }
+
+  /// The smallest width of the text in a row.
+  double get minTextWidth => _minTextWidth;
+  double _minTextWidth;
+  set minTextWidth(double value) {
+    if (value == _minTextWidth) return;
+    _minTextWidth = value;
+    markNeedsLayout();
+  }
+
+  /// The alignment of the two parts in a row.
+  CrossAxisAlignment get crossAxisAlignment => _crossAxisAlignment;
+  CrossAxisAlignment _crossAxisAlignment;
+  set crossAxisAlignment(CrossAxisAlignment value) {
+    if (value == _crossAxisAlignment) return;
+    _crossAxisAlignment = value;
+    markNeedsLayout();
+  }
+
+  /// The place of the end part below the text.
+  AlignmentGeometry get endAlignment => _endAlignment;
+  AlignmentGeometry _endAlignment;
+  set endAlignment(AlignmentGeometry value) {
+    if (value == _endAlignment) return;
+    _endAlignment = value;
+    markNeedsLayout();
+  }
+
+  /// The direction of the layout.
+  TextDirection get direction => _direction;
+  TextDirection _direction;
+  set direction(TextDirection value) {
+    if (value == _direction) return;
+    _direction = value;
+    markNeedsLayout();
+  }
+
+  /// True when the end part is below the text.
+  bool get isBelow => _isBelow;
+  bool _isBelow = false;
+
+  RenderBox? get _text => childForSlot(FitRowSlot.text);
+  RenderBox? get _end => childForSlot(FitRowSlot.end);
+
+  @override
+  Iterable<RenderBox> get children => [?_text, ?_end];
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! BoxParentData) child.parentData = BoxParentData();
+  }
+
+  /// The place of the two parts for [constraints], with [measure] for the size of a part.
+  _FitLayout _arrange(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints constraints) measure,
+    double? Function(RenderBox child, BoxConstraints constraints) baselineOf,
+  ) {
+    final text = _text;
+    final end = _end;
+    final width = constraints.maxWidth;
+    if (text == null) return const _FitLayout.empty();
+    if (end == null) return _FitLayout(size: measure(text, _fullWidth(width)));
+    final endConstraints = BoxConstraints(maxWidth: width);
+    final endSize = measure(end, endConstraints);
+    final free = width - gap - endSize.width;
+    // The sum of three widths can have a small error.
+    const error = 0.01;
+    final below =
+        width.isFinite &&
+        (free + error < width / 3 ||
+            free + error < math.min(minTextWidth, width) ||
+            free + error < text.getMinIntrinsicWidth(double.infinity));
+    final isLtr = direction == TextDirection.ltr;
+    if (below) {
+      final textSize = measure(text, _fullWidth(width));
+      final top = textSize.height + runGap;
+      return _FitLayout(
+        size: Size(width, top + endSize.height),
+        end: Offset(endAlignment.resolve(direction).alongOffset(Offset(width - endSize.width, 0)).dx, top),
+        isBelow: true,
+      );
+    }
+    final textConstraints = _fullWidth(free);
+    final textSize = measure(text, textConstraints);
+    var textTop = 0.0;
+    var endTop = 0.0;
+    var height = math.max(textSize.height, endSize.height);
+    switch (crossAxisAlignment) {
+      case CrossAxisAlignment.start || CrossAxisAlignment.stretch:
+        break;
+      case CrossAxisAlignment.end:
+        textTop = height - textSize.height;
+        endTop = height - endSize.height;
+      case CrossAxisAlignment.center:
+        textTop = (height - textSize.height) / 2;
+        endTop = (height - endSize.height) / 2;
+      case CrossAxisAlignment.baseline:
+        final textLine = baselineOf(text, textConstraints) ?? textSize.height;
+        final endLine = baselineOf(end, endConstraints) ?? endSize.height;
+        final line = math.max(textLine, endLine);
+        textTop = line - textLine;
+        endTop = line - endLine;
+        height = math.max(textTop + textSize.height, endTop + endSize.height);
+    }
+    return _FitLayout(
+      size: Size(textSize.width + gap + endSize.width, height),
+      text: Offset(isLtr ? 0 : endSize.width + gap, textTop),
+      end: Offset(isLtr ? textSize.width + gap : 0, endTop),
+    );
+  }
+
+  /// The text takes the full [width], when there is a limit.
+  static BoxConstraints _fullWidth(double width) =>
+      width.isFinite ? BoxConstraints.tightFor(width: width) : const BoxConstraints();
+
+  @override
+  void performLayout() {
+    final layout = _arrange(
+      constraints,
+      (child, constraints) => (child..layout(constraints, parentUsesSize: true)).size,
+      (child, _) => child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true),
+    );
+    _isBelow = layout.isBelow;
+    size = constraints.constrain(layout.size);
+    if (_text case final text?) (text.parentData! as BoxParentData).offset = layout.text;
+    if (_end case final end?) (end.parentData! as BoxParentData).offset = layout.end;
+  }
+
+  _FitLayout _dry(BoxConstraints constraints) => _arrange(
+    constraints,
+    (child, constraints) => child.getDryLayout(constraints),
+    (child, constraints) => child.getDryBaseline(constraints, TextBaseline.alphabetic),
+  );
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) => constraints.constrain(_dry(constraints).size);
+
+  @override
+  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) {
+    final text = _text;
+    if (text == null) return null;
+    final layout = _dry(constraints);
+    final width = constraints.maxWidth;
+    final end = _end;
+    final textWidth = end == null || layout.isBelow
+        ? width
+        : width - gap - end.getDryLayout(BoxConstraints(maxWidth: width)).width;
+    final line = text.getDryBaseline(_fullWidth(textWidth), baseline);
+    return line == null ? null : line + layout.text.dy;
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final text = _text;
+    final line = text?.getDistanceToActualBaseline(baseline);
+    return line == null ? null : line + (text!.parentData! as BoxParentData).offset.dy;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      math.max(_text?.getMinIntrinsicWidth(double.infinity) ?? 0, _end?.getMinIntrinsicWidth(double.infinity) ?? 0);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final text = _text?.getMaxIntrinsicWidth(double.infinity) ?? 0;
+    final end = _end?.getMaxIntrinsicWidth(double.infinity);
+    if (end == null) return text;
+    // One third of the width is for the text, thus the width is also sufficient for a short text with a long end part.
+    return math.max(math.max(text, minTextWidth) + gap + end, (gap + end) * 3 / 2);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => computeMaxIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _dry(BoxConstraints(maxWidth: width)).size.height;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in children) {
+      context.paintChild(child, offset + (child.parentData! as BoxParentData).offset);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in children.toList().reversed) {
+      final isHit = result.addWithPaintOffset(
+        offset: (child.parentData! as BoxParentData).offset,
+        position: position,
+        hitTest: (result, position) => child.hitTest(result, position: position),
+      );
+      if (isHit) return true;
+    }
+    return false;
+  }
+}
+
+class _FitLayout {
+  const _FitLayout({required this.size, this.text = Offset.zero, this.end = Offset.zero, this.isBelow = false});
+
+  const _FitLayout.empty() : this(size: Size.zero);
+
+  final Size size;
+  final Offset text;
+  final Offset end;
+  final bool isBelow;
 }
