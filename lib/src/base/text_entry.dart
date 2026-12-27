@@ -10,6 +10,7 @@ import '../theme/mono_theme.dart';
 import '../theme/theme_defaults.dart';
 import '../tokens/tokens.g.dart';
 import 'directed_text.dart';
+import 'finger_menu.dart';
 import 'text_selection.dart';
 import 'text_style.dart';
 
@@ -165,7 +166,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
   @override
   bool get selectionEnabled => widget.enabled;
 
-  late final TextSelectionGestureDetectorBuilder _gestures = _EntryGestures(this);
+  late final _EntryGestures _gestures = _EntryGestures(this);
   late final _EntryAutofill _autofill = _EntryAutofill(this);
   final ValueNotifier<bool> _showsHandles = ValueNotifier(false);
   late final EntrySelectionControls _controls = EntrySelectionControls(
@@ -191,6 +192,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
         !(selection.isCollapsed && (widget.readOnly || defaultTargetPlatform == TargetPlatform.iOS));
     if (shows != _showsHandles.value) setState(() => _showsHandles.value = shows);
     if (cause == SelectionChangedCause.longPress) editableTextKey.currentState?.bringIntoView(selection.extent);
+    if (editableTextKey.currentState case final FingerMenuTextState text) text.followSelection(selection, cause);
     // On a computer, the menu of an old selection goes away when the user selects a different text.
     if (cause == SelectionChangedCause.drag && !_isPhone) editableTextKey.currentState?.hideToolbar();
   }
@@ -276,8 +278,9 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
           // An empty text has no sequence. A text with only digits goes from left to right.
           final direction = widget.textDirection ?? (text.isEmpty ? layout : directionOf(text));
           final isStart = widget.textAlign == TextAlign.start;
-          final editable = EditableText(
+          final editable = FingerMenuText(
             key: editableTextKey,
+            isFinger: _gestures.isFinger,
             controller: widget.controller,
             focusNode: widget.focusNode,
             readOnly: widget.readOnly || !widget.enabled,
@@ -317,7 +320,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             inputFormatters: widget.inputFormatters,
             showSelectionHandles: _showsHandles.value,
             selectionControls: _controls,
-            contextMenuBuilder: _menu,
+            menu: _menu,
             magnifierConfiguration: EntryMagnifier.configuration,
             onSelectionChanged: _onSelection,
             onSelectionHandleTapped: _onHandleTapped,
@@ -382,6 +385,22 @@ class _EntryGestures extends TextSelectionGestureDetectorBuilder {
   _EntryGestures(this._entry) : super(delegate: _entry);
 
   final TextEntryState _entry;
+  bool _isRightClick = false;
+
+  /// True when the last press was a finger or a pen.
+  bool isFinger() => shouldShowSelectionToolbar && !_isRightClick;
+
+  @override
+  void onSecondaryTapDown(TapDownDetails details) {
+    _isRightClick = true;
+    super.onSecondaryTapDown(details);
+  }
+
+  @override
+  void onTapDown(TapDragDownDetails details) {
+    _isRightClick = false;
+    super.onTapDown(details);
+  }
 
   @override
   void onSingleTapUp(TapDragUpDetails details) {

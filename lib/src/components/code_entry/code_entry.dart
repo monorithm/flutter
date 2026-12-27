@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/field_value.dart';
+import '../../base/finger_menu.dart';
 import '../../base/in_view.dart';
 import '../../base/keyboard_bar.dart';
 import '../../base/message_line.dart';
@@ -391,9 +392,13 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
     _editable.currentState?.requestKeyboard();
   }
 
+  /// False after a right click.
+  bool _isFinger = false;
+
   /// The menu with Paste.
-  void _openMenu(int position) {
+  void _openMenu(int position, {required bool isFinger}) {
     if (!isEnabled) return;
+    _isFinger = isFinger;
     _press(position);
     // The menu is near the box, thus the box must have its new place.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -578,8 +583,8 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _press(index),
-          onLongPress: () => _openMenu(index),
-          onSecondaryTap: () => _openMenu(index),
+          onLongPress: () => _openMenu(index, isFinger: true),
+          onSecondaryTap: () => _openMenu(index, isFinger: false),
           child: SmoothBox(
             duration: _time(context),
             decoration: BoxDecoration(
@@ -625,8 +630,9 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
       skipTraversal: true,
       includeSemantics: false,
       onKeyEvent: _onKey,
-      child: EditableText(
+      child: FingerMenuText(
         key: _editable,
+        isFinger: () => _isFinger,
         controller: _controller,
         focusNode: _node,
         autofocus: widget.autofocus && widget.enabled,
@@ -645,7 +651,7 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
         smartDashesType: SmartDashesType.disabled,
         smartQuotesType: SmartQuotesType.disabled,
         selectionControls: EntrySelectionControls.instance,
-        contextMenuBuilder: _menu,
+        menu: _menu,
         onEditingComplete: _onAction,
         rendererIgnoresPointer: true,
       ),
