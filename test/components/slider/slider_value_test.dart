@@ -63,6 +63,12 @@ void main() {
       (0.0, 0.5, null, 0.01),
       (0.0, 2.0, null, 1.0),
       (0.0, 500.0, null, 1.0),
+      (0.0, 499.5, null, 1.0),
+      (-50.0, 0.0, null, -49.0),
+      (0.5, 1.2, null, 0.51),
+      (1.5, 2.5, null, 1.51),
+      (1.0, 2.0, null, 2.0),
+      (4.0, 5.0, null, 5.0),
       (0.0, 1.0, 0.25, 0.25),
     ]) {
       final changes = <double>[];
@@ -73,6 +79,31 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       expect(changes, [next], reason: '$min to $max, $step');
     }
+  });
+
+  testWidgets('a quantity from 1 to 2 has whole numbers, the same as from 1 to 3', (tester) async {
+    final changes = <double>[];
+    for (final stock in [3.0, 2.0]) {
+      await tester.pumpMono(
+        MonoSlider(
+          key: ValueKey(stock),
+          label: 'Quantity',
+          initialValue: 2,
+          min: 1,
+          max: stock,
+          onChanged: changes.add,
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+    }
+    expect(changes, [1, 1]);
+    final ranges = <MonoSliderValues>[];
+    await tester.pumpMono(MonoSliderRange(label: 'Quantity', min: 1, max: 2, onChanged: ranges.add));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(ranges, [(start: 2.0, end: 2.0)]);
   });
 
   testWidgets('a value above 1 with no maximum tells the app to give the maximum', (tester) async {
