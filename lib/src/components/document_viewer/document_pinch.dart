@@ -4,7 +4,7 @@ import 'package:flutter/gestures.dart';
 ///
 /// - One finger scrolls the pages, thus this recognizer only looks at it. It takes the two fingers when the second one comes,
 ///   also when the first one already scrolls.
-/// - A third finger does nothing.
+/// - A third finger does nothing: this recognizer takes it, thus it does not scroll the pages and does not press a control.
 class DocumentPinchRecognizer extends OneSequenceGestureRecognizer {
   /// Makes the recognizer.
   DocumentPinchRecognizer({super.debugOwner});
@@ -24,7 +24,7 @@ class DocumentPinchRecognizer extends OneSequenceGestureRecognizer {
   final Map<int, Offset> _fingers = {};
   Offset _center = Offset.zero;
   double _distance = 1;
-  Offset? _pad;
+  ({int pointer, Offset start})? _pad;
   bool _pinches = false;
 
   Offset get _middle => (_fingers.values.first + _fingers.values.last) / 2;
@@ -32,14 +32,12 @@ class DocumentPinchRecognizer extends OneSequenceGestureRecognizer {
 
   @override
   bool isPointerAllowed(PointerDownEvent event) =>
-      event.kind != PointerDeviceKind.mouse &&
-      _fingers.length < 2 &&
-      event.buttons == kPrimaryButton &&
-      super.isPointerAllowed(event);
+      event.kind != PointerDeviceKind.mouse && event.buttons == kPrimaryButton && super.isPointerAllowed(event);
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
+    if (_pinches) return resolvePointer(event.pointer, GestureDisposition.accepted);
     _fingers[event.pointer] = event.localPosition;
     if (_fingers.length < 2) return;
     _distance = _between < 1 ? 1 : _between;
@@ -50,7 +48,7 @@ class DocumentPinchRecognizer extends OneSequenceGestureRecognizer {
   void addAllowedPointerPanZoom(PointerPanZoomStartEvent event) {
     super.addAllowedPointerPanZoom(event);
     startTrackingPointer(event.pointer, event.transform);
-    _pad = event.localPosition;
+    _pad = (pointer: event.pointer, start: event.localPosition);
   }
 
   void _start(Offset center) {
@@ -68,11 +66,11 @@ class DocumentPinchRecognizer extends OneSequenceGestureRecognizer {
   @override
   void handleEvent(PointerEvent event) {
     switch (event) {
-      case PointerMoveEvent():
+      case PointerMoveEvent() when _fingers.containsKey(event.pointer):
         _fingers[event.pointer] = event.localPosition;
         if (_pinches) _move(_middle, _between / _distance);
       case PointerPanZoomUpdateEvent(:final scale, :final localPan):
-        final center = _pad! + localPan;
+        final center = _pad!.start + localPan;
         if (!_pinches && (scale - 1).abs() > _slop) _start(center);
         if (_pinches) _move(center, scale);
       case PointerUpEvent() || PointerCancelEvent() || PointerPanZoomEndEvent():
@@ -81,8 +79,10 @@ class DocumentPinchRecognizer extends OneSequenceGestureRecognizer {
   }
 
   void _end(int pointer) {
-    _fingers.remove(pointer);
-    if (_pinches) {
+    final isPad = pointer == _pad?.pointer;
+    if (isPad) _pad = null;
+    final isPart = _fingers.remove(pointer) != null || isPad;
+    if (_pinches && isPart) {
       _pinches = false;
       onStop?.call(_center);
     }
@@ -96,7 +96,7 @@ class DocumentPinchRecognizer extends OneSequenceGestureRecognizer {
   void rejectGesture(int pointer) {}
 
   @override
-  void didStopTrackingLastPointer(int pointer) => _pad = null;
+  void didStopTrackingLastPointer(int pointer) {}
 
   @override
   String get debugDescription => 'pinch of the pages';

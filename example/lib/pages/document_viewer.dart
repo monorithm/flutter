@@ -69,6 +69,41 @@ class _Statement extends StatelessWidget {
   }
 }
 
+/// One page of the sample plan: the app draws it again for each zoom, as a package for PDF files does.
+class _Plan extends StatelessWidget {
+  const _Plan(this.zoom);
+
+  final double zoom;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = (400 * zoom).round();
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 20,
+        children: [
+          MonoText('A drawing for ${MonoFormats.of(context).percent(zoom)}', size: MonoTextSize.title3, strong: true),
+          AspectRatio(
+            aspectRatio: 1,
+            child: Image(
+              image: SampleImage(2, width: side, height: side),
+              gaplessPlayback: true,
+              excludeFromSemantics: true,
+            ),
+          ),
+          MonoText(
+            'This image has $side pixels at each side. The page gets the zoom when the motion ends.',
+            size: MonoTextSize.small,
+            color: MonoTextColor.secondary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 final _statement = [
   for (var part = 0; part < 3; part++)
     MonoDocumentPage.rendered(_Statement(part), label: 'Months ${part * 4 + 1} to ${part * 4 + 4}'),
@@ -77,6 +112,7 @@ final _photos = [
   for (var i = 1; i <= 5; i++)
     MonoDocumentPage.image(SampleImage(i, height: 1131), size: const Size(800, 1131), alt: 'Sample $i'),
 ];
+final _plan = [MonoDocumentPage.builder((context, zoom) => _Plan(zoom), label: 'Plan of the garden')];
 const _mixed = [
   MonoDocumentPage.image(SampleImage(3, width: 1200), size: Size(1200, 800)),
   MonoDocumentPage.image(BrokenImage(), size: Size(800, 1131)),
@@ -120,7 +156,7 @@ class _PageState extends State<_Page> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       GallerySection(
-        title: 'Rendered pages, images, and a long file name',
+        title: 'Rendered pages, images, a long file name, and a page that the app draws for the zoom',
         children: [
           Wrap(
             spacing: 12,
@@ -146,6 +182,12 @@ class _PageState extends State<_Page> {
                       MonoDocumentPage.image(SampleImage(5, width: 600, height: 1500), size: Size(600, 1500)),
                     ],
                 shares: false,
+              ),
+              _button(
+                'View the plan',
+                'plan.pdf',
+                () =>
+                    () => _plan,
               ),
             ],
           ),

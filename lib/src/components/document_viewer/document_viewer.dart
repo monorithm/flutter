@@ -83,15 +83,17 @@ final class MonoDocumentViewerMessages {
 /// In a window of 768 px or more, the viewer is a dialog. In a narrower window, it fills the screen.
 ///
 /// - [name] is the file name with its extension. It is the title.
-/// - [loadPages] gives the pages. The viewer calls it at the open, and again at Try again. While its future is open, a spinner
-///   shows. An exception or a list with no pages shows that the document cannot load. A page that cannot load does its own
-///   second attempt.
+/// - [loadPages] gives the pages. The viewer calls it before it opens, and again at Try again. It never calls it in a build,
+///   thus your app can change its state in it. While its future is open, a spinner shows. An exception or a list with no pages
+///   shows that the document cannot load. A page that cannot load does its own second attempt.
 /// - [onDownload] gets the file: the action Download in a window of 768 px or more. [onShare] opens the share sheet of the
 ///   platform: the action Share in a narrower window. It gets the place of the button, because a share sheet on an iPad
 ///   points to it. With only one of the two, this one shows in each window.
 ///
-/// The package does not read PDF files. Draw each page with a PDF package of your app in a [MonoDocumentPage.rendered], or get
-/// the pages as images from your server.
+/// The package does not read PDF files. Draw each page with a PDF package of your app in a [MonoDocumentPage.builder], which gets
+/// the zoom, or get the pages as images from your server.
+///
+/// Only the pages near the part that shows are in the memory, thus a document can have many pages.
 ///
 /// For photos with no document, use the gallery.
 Future<void> showMonoDocumentViewer({
@@ -107,6 +109,7 @@ Future<void> showMonoDocumentViewer({
 }) {
   final mono = context.mono;
   final area = FocusNode(debugLabel: 'pages of the document');
+  final answer = askForPages(loadPages);
   return showModalSurface<void>(
     context: context,
     source: 'document-viewer',
@@ -121,6 +124,7 @@ Future<void> showMonoDocumentViewer({
     ),
     builder: (context, animation) => DocumentView(
       name: name,
+      answer: answer,
       loadPages: loadPages,
       onDownload: onDownload,
       onShare: onShare,

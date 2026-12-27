@@ -6,18 +6,20 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/scroll_behavior.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/zoom.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import 'document_layout.dart';
+import 'document_page.dart';
 import 'document_pinch.dart';
+import 'document_scroll.dart';
 
-/// Builds a page. [rest] is the width of a page at 100 %, [zoom] is the zoom at the end of a motion, and [isNear] is false for
-/// a page that is far from the part that shows.
-typedef DocumentPageBuilder = Widget Function(
-  BuildContext context,
+/// Makes a page. [rest] is the width of a page at 100 %, [zoom] is the zoom at the end of a motion, and [isNear] is false for a
+/// page that is far from the part that shows.
+typedef DocumentPageBuilder = DocumentPage Function(
   int index, {
   required double rest,
   required double zoom,
@@ -52,7 +54,7 @@ class DocumentArea extends StatefulWidget {
   /// Called with each new zoom. In a motion, it is the zoom at the end.
   final ValueChanged<double> onZoom;
 
-  /// Builds a page.
+  /// Makes a page.
   final DocumentPageBuilder pageBuilder;
 
   @override
@@ -65,6 +67,9 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
   static const Duration _doubleTime = Duration(milliseconds: 300); // ignore-rule: a time of the input, not a motion
   static const double _doubleDistance = 32;
 
+  /// The wheel and a pinch give many steps. When they stop for this time, the pages draw for the new zoom.
+  static const Duration _restTime = Duration(milliseconds: 150); // ignore-rule: a time of the input, not a motion
+
   /// The change of the zoom for one pixel of the wheel. One notch of a mouse gives 100 pixels, thus one event has a limit.
   static const double _wheel = 0.01;
   static const double _wheelMax = 40;
@@ -76,8 +81,8 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
   static const double _line = 50;
 
   final GlobalKey _layout = GlobalKey();
-  final ScrollController _vertical = ScrollController();
-  final ScrollController _horizontal = ScrollController();
+  final ScrollController _vertical = DocumentScroll();
+  final ScrollController _horizontal = DocumentScroll();
 
   late final AnimationController _way = AnimationController.unbounded(
     vsync: this,
@@ -88,7 +93,14 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
   ({double zoom, DocumentPlace place})? _pinch;
   double _goal = 1;
 
+  /// The zoom that the pages draw for. The layout makes them larger at each step, and does not build them again for it.
+  double _drawn = 1;
+  Timer? _rest;
+
   DocumentRange _view = (index: 0, first: 0, last: 1);
+
+  /// The pages of the last build. A page that is the same keeps its widget, thus a page that is far away does not build again.
+  List<({DocumentPage page, Widget item})> _items = const [];
 
   /// The page of the last key. The next key counts from it, also while the area scrolls, and also when the page is lower
   /// than half of the area.
@@ -118,6 +130,7 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
   @override
   void dispose() {
     _taps?.cancel();
+    _rest?.cancel();
     _way.dispose();
     _vertical.dispose();
     _horizontal.dispose();
@@ -127,15 +140,43 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
   // The zoom.
 
   void _onWay() {
-    if (_motion case (:final from, :final to, :final place, :final point)) {
-      _render?.show(from + (to - from) * _way.value, place, point);
-    }
+    final (render, motion) = (_render, _motion);
+    if (render == null || motion == null) return;
+    final (:from, :to, :place, :point) = motion;
+    // The user can scroll while the zoom moves: the place goes with the page. When it goes out of the area, the nearest place
+    // that shows is the new one.
+    final next = point - render.moved;
+    final inside = Offset(next.dx.clamp(0, render.size.width), next.dy.clamp(0, render.size.height));
+    final now = (from: from, to: to, place: inside == next ? place : render.placeAt(inside), point: inside);
+    _motion = now;
+    render.show(from + (to - from) * _way.value, now.place, now.point);
   }
 
-  void _tell(double goal) {
-    if (goal == _goal) return;
-    setState(() => _goal = goal);
-    widget.onZoom(goal);
+  /// A zoom that moves keeps the part that shows at this height of the area, because the user goes to this part.
+  void _keepAt(double y) {
+    final (render, motion) = (_render, _motion);
+    if (render == null || motion == null) return;
+    final point = Offset(motion.point.dx, y);
+    final place = render.placeAt(point);
+    _motion = (from: motion.from, to: motion.to, place: place, point: point);
+    render.show(render.zoom, place, point);
+  }
+
+  /// Tells the new zoom. With [isStep], more steps can come.
+  void _tell(double goal, {required bool isStep}) {
+    _rest?.cancel();
+    if (isStep) {
+      _rest = Timer(_restTime, _draw);
+    }
+    if (goal != _goal) {
+      _goal = goal;
+      widget.onZoom(goal);
+    }
+    if (!isStep) _draw();
+  }
+
+  void _draw() {
+    if (_drawn != _goal) setState(() => _drawn = _goal);
   }
 
   static double _limit(double zoom) => zoom.clamp(1, Zoom.max).toDouble();
@@ -144,15 +185,17 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
   void _go(double goal, {Offset? point, bool moves = true}) {
     _way.stop();
     _motion = null;
-    _target = null;
-    _tell(goal);
+    _stopTravel();
+    _tell(goal, isStep: !moves);
     final render = _render;
     if (render == null || goal == render.zoom) return;
     final at = point ?? render.size.center(Offset.zero);
     final place = render.placeAt(at);
     if (!moves || reducedMotionOf(context)) return render.show(goal, place, at);
-    _motion = (from: render.zoom, to: goal, place: place, point: at);
     _way.value = 0;
+    // The motion starts at the scroll of this time.
+    render.show(render.zoom, place, at);
+    _motion = (from: render.zoom, to: goal, place: place, point: at);
     springTo(_way, 1, context.mono.spring.sheet, velocity: 0, precision: 0.001);
   }
 
@@ -189,7 +232,7 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
     if (place == null) return;
     final next = Zoom.band(zoom * scale, 1, Zoom.max);
     _render?.show(next, place, center);
-    _tell(_limit(next));
+    _tell(_limit(next), isStep: true);
   }
 
   void _onPinchStop(Offset center) {
@@ -245,9 +288,18 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
   /// Goes to the start of the next page or of the previous page. The result is null if there is no such page.
   int? turn(int step) {
     final to = (_target ?? _view.index) + step;
-    if (to < 0 || to >= widget.count || _render == null) return null;
+    final render = _render;
+    if (to < 0 || to >= widget.count || render == null) return null;
+    render.keepsEnd = false;
     unawaited(_travel(to));
     return to;
+  }
+
+  /// A new zoom keeps the part that shows, thus the area does not go on to a page.
+  void _stopTravel() {
+    if (_travels) _vertical.jumpTo(_vertical.offset);
+    _travels = false;
+    _target = null;
   }
 
   Future<void> _travel(int to) async {
@@ -271,6 +323,7 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
       // A page can get its height while the area scrolls.
       if ((start() - goal).abs() >= 1) _vertical.jumpTo(start());
     }
+    _keepAt(widget.padding.top);
     _travels = false;
   }
 
@@ -296,13 +349,69 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
     _travels = false;
     _target = null;
     controller.jumpTo((controller.offset + by).clamp(0, controller.position.maxScrollExtent));
+    if (by.isInfinite) _keepAt(by < 0 ? 0 : height);
+    // The last pages can get their height only now.
+    if (by == double.infinity) _render?.keepsEnd = true;
     return true;
+  }
+
+  // The content.
+
+  List<Widget> _pagesFor(double rest) {
+    final before = _items;
+    _items = [for (var i = 0; i < widget.count; i++) _itemOf(i, i < before.length ? before[i] : null, rest: rest)];
+    return [for (final (page: _, :item) in _items) item];
+  }
+
+  ({DocumentPage page, Widget item}) _itemOf(
+    int i,
+    ({DocumentPage page, Widget item})? before, {
+    required double rest,
+  }) {
+    final isNear = i >= _view.first && i <= _view.last;
+    // A page that is far away draws nothing for the zoom.
+    final page = widget.pageBuilder(i, rest: rest, zoom: isNear ? _drawn : 1, isNear: isNear);
+    if (before != null && page.isSameAs(before.page)) return before;
+    return (
+      page: page,
+      item: Semantics(
+        key: ValueKey(i),
+        container: true,
+        explicitChildNodes: true,
+        role: SemanticsRole.listItem,
+        child: page,
+      ),
+    );
+  }
+
+  /// The scrollbars of a list, one for each direction. The scroll view for two directions has none.
+  Widget _withScrollbars(BuildContext context, Widget area) {
+    final behavior = ScrollConfiguration.of(context);
+    final details = ScrollableDetails.vertical(controller: _vertical);
+    // The scroll of the app gives a bar on a computer. It gives none for the other direction, but a page with a zoom needs it.
+    final hasBars = !identical(behavior.buildScrollbar(context, area, details), area);
+    if (!hasBars) return area;
+    bool isHorizontal(ScrollMetrics metrics) => metrics.axis == Axis.horizontal;
+    return behavior.buildScrollbar(
+      context,
+      // The vertical bar takes the numbers of each message, thus it gets only its own ones.
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (message) => isHorizontal(message.metrics),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (message) => isHorizontal(message.metrics),
+          child: ThinScrollbar(controller: _horizontal, axis: Axis.horizontal, child: area),
+        ),
+      ),
+      details,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final geometry = DocumentViewerGeometry(context.mono);
     final media = MediaQuery.of(context);
+    // The viewer keeps the pages out of the bars of the phone, thus a list in a page adds no space for them.
+    final inner = media.removePadding(removeLeft: true, removeTop: true, removeRight: true, removeBottom: true);
     // A movement in two directions starts after two times the distance of a list. Here it starts as in a list.
     final slop = (media.gestureSettings.touchSlop ?? kTouchSlop) / 2;
     return LayoutBuilder(
@@ -325,45 +434,33 @@ class DocumentAreaState extends State<DocumentArea> with SingleTickerProviderSta
               (tap) => tap.onTapUp = _onTap,
             ),
           },
-          child: MediaQuery(
-            data: media.copyWith(gestureSettings: DeviceGestureSettings(touchSlop: slop)),
-            child: TwoDimensionalScrollable(
-              diagonalDragBehavior: DiagonalDragBehavior.free,
-              verticalDetails: ScrollableDetails.vertical(controller: _vertical),
-              // The pages have no mirror.
-              horizontalDetails: ScrollableDetails.horizontal(controller: _horizontal),
-              viewportBuilder: (context, vertical, horizontal) => Listener(
-                onPointerSignal: _onSignal,
-                child: MediaQuery(
-                  data: media,
-                  child: Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    role: SemanticsRole.list,
-                    child: DocumentLayout(
-                      key: _layout,
-                      vertical: vertical,
-                      horizontal: horizontal,
-                      padding: widget.padding,
-                      gap: geometry.pagesGap,
-                      maxWidth: geometry.pageMaxWidth,
-                      onView: _onView,
-                      children: [
-                        for (var i = 0; i < widget.count; i++)
-                          Semantics(
-                            key: ValueKey(i),
-                            container: true,
-                            explicitChildNodes: true,
-                            role: SemanticsRole.listItem,
-                            child: widget.pageBuilder(
-                              context,
-                              i,
-                              rest: rest,
-                              zoom: _goal,
-                              isNear: i >= _view.first && i <= _view.last,
-                            ),
-                          ),
-                      ],
+          child: _withScrollbars(
+            context,
+            MediaQuery(
+              data: media.copyWith(gestureSettings: DeviceGestureSettings(touchSlop: slop)),
+              child: TwoDimensionalScrollable(
+                diagonalDragBehavior: DiagonalDragBehavior.free,
+                verticalDetails: ScrollableDetails.vertical(controller: _vertical),
+                // The pages have no mirror.
+                horizontalDetails: ScrollableDetails.horizontal(controller: _horizontal),
+                viewportBuilder: (context, vertical, horizontal) => Listener(
+                  onPointerSignal: _onSignal,
+                  child: MediaQuery(
+                    data: inner,
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      role: SemanticsRole.list,
+                      child: DocumentLayout(
+                        key: _layout,
+                        vertical: vertical,
+                        horizontal: horizontal,
+                        padding: widget.padding,
+                        gap: geometry.pagesGap,
+                        maxWidth: geometry.pageMaxWidth,
+                        onView: _onView,
+                        children: _pagesFor(rest),
+                      ),
                     ),
                   ),
                 ),

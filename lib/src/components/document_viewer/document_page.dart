@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -18,22 +20,54 @@ final class MonoDocumentPage {
   /// A page as an image.
   ///
   /// Give the [size] when you know it: the page then has its place before it loads. Only the ratio of the size counts.
-  const MonoDocumentPage.image(ImageProvider this.image, {this.alt, this.size}) : child = null, textDirection = null;
+  const MonoDocumentPage.image(ImageProvider this.image, {this.alt, this.size})
+    : child = null,
+      builder = null,
+      textDirection = null;
 
-  /// A page that the app draws, for example with a PDF package, or a table with real text.
+  /// A page with real text and shapes, for example a table. Use [MonoDocumentPage.builder] for a page of pixels.
   ///
   /// The [child] gets the width of the page at 100 %, and it can be higher than the others. The zoom makes the full page
-  /// larger, thus the lines do not break again. The viewer builds the child when the page comes near, and then keeps it.
+  /// larger, thus the lines do not break again, and the text stays sharp.
+  ///
+  /// The viewer builds the child when the page comes near, and removes it when the page is far away. The page then keeps its
+  /// height. It stays while it has the focus, and while a part of it asks for it with an [AutomaticKeepAliveClientMixin]. Keep
+  /// the text of a field in a controller of your app.
   const MonoDocumentPage.rendered(Widget this.child, {String? label, this.textDirection})
     : alt = label,
       image = null,
+      builder = null,
       size = null;
 
-  /// The image, or null for a rendered page.
+  /// A page that the app draws again for each zoom, for example the pixels of a PDF package.
+  ///
+  /// The widget gets the width of the page at 100 %, and the viewer makes it larger, as in [MonoDocumentPage.rendered]. Thus
+  /// pixels stay sharp only when there are more of them: draw them at the zoom times the pixel ratio of the screen.
+  ///
+  /// ```dart
+  /// MonoDocumentPage.builder(
+  ///   (context, zoom) => PageOfThePdf(page, pixelRatio: zoom * MediaQuery.devicePixelRatioOf(context)),
+  /// )
+  /// ```
+  ///
+  /// The zoom is 1 for 100 %, and at most 4. The builder gets the zoom at the end of a motion, and not each step of a pinch.
+  const MonoDocumentPage.builder(
+    Widget Function(BuildContext context, double zoom) this.builder, {
+    String? label,
+    this.textDirection,
+  }) : alt = label,
+       image = null,
+       child = null,
+       size = null;
+
+  /// The image, or null for a page of the app.
   final ImageProvider? image;
 
-  /// The widget, or null for an image.
+  /// The widget, or null for an image and for a page with a [builder].
   final Widget? child;
+
+  /// Makes the widget for a zoom, or null.
+  final Widget Function(BuildContext context, double zoom)? builder;
 
   /// The text for a screen reader after the position, for example "Page 2 of 3, Table of the costs".
   final String? alt;
@@ -75,6 +109,18 @@ class DocumentPage extends StatelessWidget {
   /// Called before the page loads again, thus the focus stays in the viewer.
   final VoidCallback onRetry;
 
+  /// True when [other] shows the same. The area then keeps the old widget, and the page does not build again.
+  bool isSameAs(DocumentPage other) =>
+      page == other.page &&
+      name == other.name &&
+      failed == other.failed &&
+      retry == other.retry &&
+      rest == other.rest &&
+      isNear == other.isNear &&
+      onRetry == other.onRetry &&
+      // The child of a rendered page does not know the zoom.
+      (zoom == other.zoom || page.child != null);
+
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
@@ -115,9 +161,13 @@ class _PhotoState extends State<_Photo> {
   @override
   void didUpdateWidget(_Photo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.image == widget.image) return;
-    _state = ImageState.loading;
-    _ratio = null;
+    if (oldWidget.image != widget.image) {
+      _state = ImageState.loading;
+      _ratio = null;
+    } else if (!widget.view.isNear && _state == ImageState.loaded) {
+      // The image goes out of the memory, thus it loads a second time. The page keeps its ratio.
+      _state = ImageState.loading;
+    }
   }
 
   void _onState(ImageState state) => setState(() {
@@ -202,13 +252,85 @@ class _Rendered extends StatefulWidget {
 }
 
 class _RenderedState extends State<_Rendered> {
-  bool _isBuilt = false;
-
-  /// The direction of the first text of the page.
+  /// The direction of the first text of the page. It also stays when the app changes its own direction.
   TextDirection? _found;
+  bool _looks = false;
+
+  /// The ratio that the page had before it went away.
+  double? _ratio;
+
+  bool _hasFocus = false;
+
+  /// The parts of the page that ask to stay in the memory.
+  final Map<Listenable, VoidCallback> _asks = {};
+
+  /// False: the page is far away, and only its place is there.
+  bool get _isThere => widget.view.isNear || _hasFocus || _asks.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(_Rendered oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.view.isNear && !_isThere) _keepRatio();
+    _look();
+  }
+
+  @override
+  void dispose() {
+    _asks.forEach((ask, stop) => ask.removeListener(stop));
+    super.dispose();
+  }
+
+  void _keepRatio() {
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.hasSize && !box.size.isEmpty) _ratio = box.size.aspectRatio;
+  }
+
+  void _onFocus(bool hasFocus) {
+    _hasFocus = hasFocus;
+    _leave();
+  }
+
+  bool _onAsk(KeepAliveNotification notification) {
+    final ask = notification.handle;
+    void stop() {
+      ask.removeListener(_asks.remove(ask)!);
+      _leave();
+    }
+
+    _asks[ask] = stop;
+    ask.addListener(stop);
+    return false;
+  }
+
+  /// A page that is far away goes when it has no more cause to stay. The last cause can go in a build, thus this comes after it.
+  void _leave() {
+    if (_isThere) return;
+    scheduleMicrotask(() {
+      if (!mounted || _isThere) return;
+      _keepRatio();
+      setState(() {});
+    });
+  }
+
+  /// Looks for the first text of the page after each frame until there is one, because a text can come later than its page.
+  void _look() {
+    if (_looks || _found != null || !_isThere || widget.view.page.textDirection != null) return;
+    _looks = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _looks = false;
+      if (!mounted) return;
+      if (_isThere) _find();
+      _look();
+    });
+  }
 
   void _find() {
-    if (!mounted || _found != null) return;
     String? first;
     void visit(RenderObject object) {
       if (first != null) return;
@@ -222,8 +344,9 @@ class _RenderedState extends State<_Rendered> {
 
     context.findRenderObject()?.visitChildren(visit);
     if (first case final text?) {
-      final found = directionOf(text);
-      if (found != Directionality.of(context)) setState(() => _found = found);
+      final before = Directionality.of(context);
+      _found = directionOf(text);
+      if (_found != before) setState(() {});
     }
   }
 
@@ -231,21 +354,27 @@ class _RenderedState extends State<_Rendered> {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final view = widget.view;
+    final page = view.page;
     final ratio = mono.ratio.portrait;
-    if (!_isBuilt) {
-      if (!view.isNear) return AspectRatio(aspectRatio: ratio);
-      _isBuilt = true;
-      if (view.page.textDirection == null) WidgetsBinding.instance.addPostFrameCallback((_) => _find());
-    }
-    return FittedBox(
-      fit: BoxFit.fitWidth,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: view.rest, maxWidth: view.rest, minHeight: view.rest / ratio),
-        child: Directionality(
-          textDirection: view.page.textDirection ?? _found ?? Directionality.of(context),
-          child: DefaultTextStyle(
-            style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
-            child: view.page.child!,
+    if (!_isThere) return AspectRatio(aspectRatio: _ratio ?? ratio);
+    return NotificationListener<KeepAliveNotification>(
+      onNotification: _onAsk,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onFocusChange: _onFocus,
+        child: FittedBox(
+          fit: BoxFit.fitWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: view.rest, maxWidth: view.rest, minHeight: view.rest / ratio),
+            child: Directionality(
+              textDirection: page.textDirection ?? _found ?? Directionality.of(context),
+              child: DefaultTextStyle(
+                style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
+                child: page.child ?? Builder(builder: (context) => page.builder!(context, view.zoom)),
+              ),
+            ),
           ),
         ),
       ),

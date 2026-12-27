@@ -75,6 +75,7 @@ class _Plain extends StatefulWidget {
 
 class _PlainState extends State<_Plain> {
   final FocusNode _node = FocusNode();
+  late final DocumentAnswer _answer = askForPages(widget.load);
 
   @override
   void dispose() {
@@ -85,6 +86,7 @@ class _PlainState extends State<_Plain> {
   @override
   Widget build(BuildContext context) => DocumentView(
     name: 'photos-of-the-summer-workshop-in-the-garden-2026.pdf',
+    answer: _answer,
     loadPages: widget.load,
     onDownload: widget.onDownload,
     onShare: widget.onShare,
@@ -95,12 +97,85 @@ class _PlainState extends State<_Plain> {
   );
 }
 
+/// A page of the app that shows its own activity while it gets the pages.
+class _Loader extends StatefulWidget {
+  const _Loader(this.load);
+
+  final _Load load;
+
+  @override
+  State<_Loader> createState() => _LoaderState();
+}
+
+class _LoaderState extends State<_Loader> {
+  int _calls = 0;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text('Calls: $_calls'),
+      _button(() {
+        setState(() => _calls++);
+        return widget.load();
+      }),
+    ],
+  );
+}
+
+/// A part of a page that tells while it is there. With [asks], it asks to stay when its page is far away.
+class _Alive extends StatefulWidget {
+  const _Alive(this.name, this.log, {this.height, this.asks = false});
+
+  final Object name;
+  final Set<Object> log;
+  final double? height;
+  final bool asks;
+
+  @override
+  State<_Alive> createState() => _AliveState();
+}
+
+class _AliveState extends State<_Alive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => widget.asks;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.log.add(widget.name);
+  }
+
+  @override
+  void didUpdateWidget(_Alive oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    updateKeepAlive();
+  }
+
+  @override
+  void dispose() {
+    widget.log.remove(widget.name);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return SizedBox(height: widget.height);
+  }
+}
+
 Finder get _viewer => find.byType(DocumentView);
 Finder get _area => find.byType(DocumentArea);
 Finder _action(String name) => find.byWidgetPredicate((widget) => widget is MonoIconButton && widget.label == name);
 RenderDocumentLayout _layout(WidgetTester tester) => tester.renderObject(find.byType(DocumentLayout));
 Rect _page(WidgetTester tester, int i) => tester.getRect(find.byType(DocumentPage).at(i));
 double _zoom(WidgetTester tester) => _layout(tester).zoom;
+
+/// The distance from the top of the area to the start of a page. It is 16 after Page Down.
+double _start(WidgetTester tester, int i) => _page(tester, i).top - tester.getRect(_area).top;
+
+/// The name of the header action with the focus.
+String? get _focused => primaryFocus?.context?.findAncestorWidgetOfExactType<MonoIconButton>()?.label;
 
 extension on WidgetTester {
   Future<List<MonoMomentEvent>> open(
@@ -130,6 +205,19 @@ extension on WidgetTester {
 
   Future<void> key(LogicalKeyboardKey key) async {
     await sendKeyEvent(key);
+    await pumpAndSettle();
+  }
+
+  Future<void> frames(int count) async {
+    for (var i = 0; i < count; i++) {
+      await pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Scrolls with the wheel of a mouse, thus the focus stays where it is.
+  Future<void> wheel(Offset distance) async {
+    final mouse = TestPointer(9, PointerDeviceKind.mouse)..hover(getCenter(_area));
+    await sendEventToBinding(mouse.scroll(distance));
     await pumpAndSettle();
   }
 
@@ -170,6 +258,42 @@ void main() {
         expect(find.bySemanticsLabel(name), findsWidgets);
         await tester.key(LogicalKeyboardKey.escape);
       }
+    });
+
+    testWidgets('document-viewer/role a very long name scrolls, and the pages keep their space', (tester) async {
+      final name = '${'summary-of-the-costs-and-the-dates-' * 7}2026.pdf';
+      for (final size in [Windows.narrow, const Size(667, 375)]) {
+        await tester.open(
+          () => _pages(2),
+          name: name,
+          around: Around(size: size, textSize: 2),
+          onShare: (_) {},
+        );
+        expect(tester.getSize(_area).height, greaterThan(size.height / 2), reason: '$size');
+        final top = tester.getRect(_area).top;
+        Rect text() => tester.getRect(find.text(name));
+        expect(text().bottom, greaterThan(top), reason: 'The name is higher than its part of the header');
+        while (primaryFocus?.debugLabel != 'name of the document') {
+          await tester.tab(back: true);
+        }
+        await tester.key(LogicalKeyboardKey.end);
+        expect(text().bottom, lessThanOrEqualTo(top), reason: 'The keys show the end of the name');
+        await tester.key(LogicalKeyboardKey.home);
+        expect(text().top, greaterThanOrEqualTo(0));
+        await tester.key(LogicalKeyboardKey.arrowDown);
+        expect(text().top, lessThan(0));
+        await tester.key(LogicalKeyboardKey.escape);
+      }
+    });
+
+    testWidgets('document-viewer/role a name with enough space is not in the sequence of the Tab key', (tester) async {
+      await tester.open(() => _pages(1), around: _phone.copyWith(textSize: 2), onShare: (_) {});
+      final names = <String?>[];
+      for (var i = 0; i < 4; i++) {
+        await tester.tab(back: true);
+        names.add(_focused);
+      }
+      expect(names, ['Share', 'Zoom in', 'Zoom out', 'Close']);
     });
 
     testWidgets('document-viewer/form a dialog of at most 960 px, or the full screen', (tester) async {
@@ -326,26 +450,77 @@ void main() {
       expect(_page(tester, 1).size, const Size(720, 2400));
     });
 
-    testWidgets('document-viewer/pages only the near pages are there, and a page then stays', (tester) async {
-      final built = <int>{};
+    testWidgets('document-viewer/pages only the near pages are in the memory, and a far one keeps its height', (
+      tester,
+    ) async {
+      final alive = <Object>{};
+      await tester.open(() => [for (var i = 0; i < 60; i++) _text(i, child: _Alive(i, alive, height: 1400))]);
+      expect(alive, contains(0));
+      expect(alive, isNot(contains(5)));
+      for (var i = 0; i < 59; i++) {
+        await tester.key(LogicalKeyboardKey.pageDown);
+        expect(alive.length, lessThan(6));
+      }
+      expect(alive, isNot(contains(50)));
+      for (var i = 0; i < 59; i++) {
+        expect(_page(tester, i).height, closeTo(1400, 0.001), reason: 'Page ${i + 1} went away');
+      }
+      expect(alive, contains(59));
+      expect(tester.semanticsOf(find.byType(DocumentPage).first).label, 'Page 1 of 60');
+      await tester.key(LogicalKeyboardKey.home);
+      expect(alive, contains(0));
+      expect(alive, isNot(contains(59)));
+    });
+
+    testWidgets('document-viewer/pages a page stays while it has the focus', (tester) async {
       await tester.open(
         () => [
-          for (var i = 0; i < 12; i++)
-            _text(
-              i,
-              child: Builder(
-                builder: (context) {
-                  built.add(i);
-                  return const SizedBox();
-                },
-              ),
-            ),
+          _text(
+            1,
+            child: const Center(child: MonoTextField(label: 'Note')),
+          ),
+          for (var i = 2; i < 20; i++) _text(i),
         ],
       );
-      expect(built, isNot(contains(5)));
+      await tester.enterText(find.byType(EditableText), 'Sample');
+      await tester.pumpAndSettle();
+      await tester.wheel(const Offset(0, 9000));
+      expect(_page(tester, 0).bottom, lessThan(-7000));
+      expect(find.text('Sample', skipOffstage: false), findsOneWidget);
+      await tester.wheel(const Offset(0, -9000));
+      expect(find.text('Sample').hitTestable(), findsOneWidget);
+      await tester.wheel(const Offset(0, 9000));
+      await tester.tapAt(tester.getCenter(_area));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText, skipOffstage: false), findsNothing, reason: 'The focus went to the area');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('document-viewer/pages a page stays while a part of it asks for it', (tester) async {
+      final alive = <Object>{};
+      final asks = ValueNotifier(true);
+      addTearDown(asks.dispose);
+      await tester.open(
+        () => [
+          _text(
+            1,
+            child: ValueListenableBuilder(
+              valueListenable: asks,
+              builder: (context, asks, _) => _Alive('asks', alive, asks: asks),
+            ),
+          ),
+          _text(2, child: _Alive('usual', alive)),
+          for (var i = 3; i < 20; i++) _text(i),
+        ],
+      );
+      expect(alive, {'asks', 'usual'});
       await tester.key(LogicalKeyboardKey.end);
-      expect(built, contains(11));
-      expect(tester.semanticsOf(find.byType(DocumentPage).at(11)).label, 'Page 12 of 12');
+      expect(alive, {'asks'});
+      asks.value = false;
+      await tester.pumpAndSettle();
+      expect(alive, isEmpty);
+      await tester.key(LogicalKeyboardKey.home);
+      expect(alive, {'asks', 'usual'});
     });
 
     testWidgets('document-viewer/pages an image that is far away is not in the memory of the viewer', (tester) async {
@@ -376,6 +551,125 @@ void main() {
       }
       expect(_page(tester, 0).height, closeTo(720 * 3, 1), reason: 'The image has its own ratio');
       expect(_page(tester, 1), before);
+    });
+
+    testWidgets('document-viewer/pages a finger scrolls on when a page that comes near gets its height', (
+      tester,
+    ) async {
+      await tester.open(() => _pages(6, height: 1600), around: _phone);
+      final before = _page(tester, 0).top;
+      final finger = await tester.startGesture(tester.getCenter(_area));
+      for (var i = 0; i < 41; i++) {
+        await finger.moveBy(const Offset(0, -40));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(_page(tester, 0).top, closeTo(before - 1600, 1));
+      await finger.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('document-viewer/pages at 100 %, a finger does not move the pages to the side', (tester) async {
+      await tester.open(() => _pages(6), around: _phone);
+      Future<void> fling() async {
+        final finger = await tester.startGesture(tester.getCenter(_area));
+        for (var i = 0; i < 6; i++) {
+          await finger.moveBy(const Offset(20, -20));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+      }
+
+      final (left, top) = (_page(tester, 0).left, _page(tester, 0).top);
+      await fling();
+      expect(_page(tester, 0).left, left);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(_page(tester, 0).left, left, reason: 'After the release');
+      await tester.pumpAndSettle();
+      expect(_page(tester, 0).top, lessThan(top - 80));
+      await tester.key(LogicalKeyboardKey.equal);
+      final before = _page(tester, 0).left;
+      await fling();
+      expect(_page(tester, 0).left, greaterThan(before + 20), reason: 'A page with a zoom moves');
+      await tester.pumpAndSettle();
+      await tester.key(LogicalKeyboardKey.digit0);
+      await fling();
+      expect(_page(tester, 0).left, left);
+      await tester.pumpAndSettle();
+    }, variant: TargetPlatformVariant.mobile());
+
+    testWidgets('document-viewer/pages the safe area of the phone gives no space in a list of a page', (tester) async {
+      await tester.open(
+        () => [
+          _text(1, child: ListView(shrinkWrap: true, children: const [Text('First line')])),
+        ],
+        around: const Around(padding: EdgeInsets.fromLTRB(0, 47, 0, 34)),
+      );
+      expect(tester.getTopLeft(find.text('First line')).dy, _page(tester, 0).top);
+    });
+
+    testWidgets('document-viewer/pages a computer has the scrollbar of a list, and one to the side for a zoom', (
+      tester,
+    ) async {
+      await tester.open(
+        () => _pages(30),
+        around: const Around(size: Windows.desktop, density: MonoDensity.pointer),
+      );
+      expect(find.descendant(of: _viewer, matching: find.byType(RawScrollbar)), findsNWidgets(2));
+      final area = tester.getRect(_area);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: area.center);
+      Future<void> drag(Offset from, Offset by) async {
+        // A bar shows when the mouse comes.
+        await mouse.moveTo(from);
+        await tester.pumpAndSettle();
+        await mouse.down(from);
+        await mouse.moveBy(by);
+        await mouse.up();
+        await tester.pumpAndSettle();
+      }
+
+      await drag(area.topRight + const Offset(-5, 10), const Offset(0, 300));
+      expect(_layout(tester).placeAt(Offset.zero).page, greaterThan(8));
+      var page = _page(tester, 0);
+      await drag(area.bottomLeft + const Offset(20, -5), const Offset(90, 0));
+      expect(_page(tester, 0), page, reason: 'At 100 %, there is nothing at the side');
+      for (var i = 0; i < 3; i++) {
+        await tester.key(LogicalKeyboardKey.equal);
+      }
+      page = _page(tester, 0);
+      await drag(area.bottomCenter - const Offset(0, 5), const Offset(-80, 0));
+      expect(_page(tester, 0).left, greaterThan(page.left + 80), reason: 'The page moves more than the bar');
+      expect(_page(tester, 0).top, page.top);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('document-viewer/pages a phone has no scrollbar', (tester) async {
+      await tester.open(() => _pages(30), around: _phone);
+      expect(find.descendant(of: _viewer, matching: find.byType(RawScrollbar)), findsNothing);
+    }, variant: TargetPlatformVariant.mobile());
+
+    testWidgets('document-viewer/pages the scroll of a list in a page is not the scroll of the area', (tester) async {
+      final depths = <int>{};
+      await tester.pumpMono(
+        NotificationListener<ScrollUpdateNotification>(
+          onNotification: (message) {
+            depths.add(message.depth);
+            return false;
+          },
+          child: _view(
+            () => [
+              _text(1, height: 400, child: ListView(children: [for (var i = 0; i < 40; i++) Text('Line $i')])),
+              _text(2),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('Line 3'), const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(depths, {1});
+      await tester.dragFrom(_page(tester, 1).topLeft + const Offset(20, 40), const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(depths, {0, 1});
     });
 
     testWidgets('document-viewer/pages a list in a rendered page is not a page', (tester) async {
@@ -435,6 +729,54 @@ void main() {
     });
   });
 
+  group('the direction of a page', () {
+    testWidgets('document-viewer/direction a page whose text comes later has the direction of its text', (
+      tester,
+    ) async {
+      final text = Completer<String>();
+      await tester.open(
+        () => [
+          _text(
+            1,
+            child: FutureBuilder<String>(
+              future: text.future,
+              // The box keeps its size, thus the new text gives the page no new layout.
+              builder: (context, answer) =>
+                  SizedBox.square(dimension: 300, child: Row(children: [Text(answer.data ?? '100 %')])),
+            ),
+          ),
+        ],
+        around: _wide.copyWith(direction: TextDirection.rtl),
+      );
+      expect(Directionality.of(tester.element(find.text('100 %'))), TextDirection.rtl);
+      text.complete('Terms of the contract');
+      await tester.pumpAndSettle();
+      final line = find.text('Terms of the contract');
+      expect(Directionality.of(tester.element(line)), TextDirection.ltr);
+      expect(tester.getTopLeft(line).dx, _page(tester, 0).left);
+    });
+
+    testWidgets('document-viewer/direction a page keeps its direction when the app changes its own', (tester) async {
+      final view = _button(() => _pages(1));
+      await tester.pumpMono(view, around: _wide);
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      await tester.pumpMono(view, around: _wide.copyWith(direction: TextDirection.rtl), settle: false);
+      while (tester.getCenter(_action('Close')).dx > 200) {
+        await tester.pump();
+      }
+      expect(Directionality.of(tester.element(find.text('Text of page 1'))), TextDirection.ltr);
+    });
+
+    testWidgets('document-viewer/direction the app can give the direction', (tester) async {
+      await tester.open(
+        () => const [MonoDocumentPage.rendered(Text('Terms'), textDirection: TextDirection.rtl)],
+        around: _phone,
+      );
+      expect(Directionality.of(tester.element(find.text('Terms'))), TextDirection.rtl);
+    });
+  });
+
   group('the zoom', () {
     testWidgets('document-viewer/zoom 100 % is the width of the area and at most 720 px', (tester) async {
       await tester.open(() => _pages(1));
@@ -474,6 +816,70 @@ void main() {
       await tester.key(LogicalKeyboardKey.equal);
       final after = tester.getRect(find.textContaining('A long text'));
       expect(after.size, before.size * 1.5);
+    });
+
+    testWidgets('document-viewer/zoom a page with a builder gets the zoom at the end of a motion', (tester) async {
+      final zooms = <double>[];
+      await tester.open(
+        () => [
+          MonoDocumentPage.builder((context, zoom) {
+            zooms.add(zoom);
+            return const Text('Plan of the garden');
+          }, label: 'Plan'),
+        ],
+        around: _phone,
+      );
+      expect(zooms, [1]);
+      expect(tester.semanticsOf(find.byType(DocumentPage)).label, 'Page 1 of 1, Plan');
+      final width = tester.getSize(find.text('Plan of the garden')).width;
+      await tester.key(LogicalKeyboardKey.equal);
+      expect(zooms, [1, 1.5], reason: 'The page gets the end of the motion, and one time only');
+      expect(tester.getSize(find.text('Plan of the garden')).width, width);
+      expect(tester.getRect(find.text('Plan of the garden')).width, closeTo(width * 1.5, 0.01));
+      final (one, two) = await tester.twoFingers(tester.getCenter(_area), 60);
+      for (var i = 0; i < 6; i++) {
+        await two.moveBy(const Offset(10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(_zoom(tester), closeTo(2.25, 0.001));
+      expect(zooms, [1, 1.5], reason: 'The fingers still move');
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(zooms.last, closeTo(2.25, 0.001), reason: 'The fingers rest');
+      await two.moveBy(const Offset(40, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      await two.up();
+      await tester.pump();
+      expect(zooms.last, closeTo(2.75, 0.001), reason: 'At the release');
+      await one.up();
+      await tester.pumpAndSettle();
+      expect(zooms, hasLength(4));
+      final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(tester.getCenter(_area));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      for (var i = 0; i < 3; i++) {
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 10)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(zooms, hasLength(4), reason: 'The wheel still turns');
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(zooms, hasLength(5));
+      expect(zooms.last, closeTo(_zoom(tester), 0.001));
+    });
+
+    testWidgets('document-viewer/zoom a step of a pinch does not build the pages again', (tester) async {
+      await tester.open(() => _pages(300), around: _phone);
+      final (one, two) = await tester.twoFingers(tester.getCenter(_area), 40);
+      await tester.pump();
+      final built = <Type>[];
+      debugOnRebuildDirtyWidget = (element, _) => built.add(element.widget.runtimeType);
+      await two.moveBy(const Offset(2, 0));
+      await tester.pump();
+      debugOnRebuildDirtyWidget = null;
+      expect(built, isNot(contains(DocumentPage)));
+      expect(built, isNot(contains(DocumentView)));
+      await one.up();
+      await two.up();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('document-viewer/zoom a pinch keeps the place below the fingers, and it has a limit', (tester) async {
@@ -541,6 +947,141 @@ void main() {
       await one.up();
       await tester.pumpAndSettle();
       expect(_layout(tester).placeAt(Offset.zero).y, closeTo(still.y, 0.001), reason: 'No scroll after a pinch');
+    });
+
+    testWidgets('document-viewer/zoom a third finger does nothing', (tester) async {
+      await tester.open(() => _pages(5), around: _phone);
+      final center = tester.getCenter(_area), top = tester.getTopLeft(_area);
+      for (final scrolls in [false, true]) {
+        await tester.key(LogicalKeyboardKey.digit0);
+        await tester.key(LogicalKeyboardKey.home);
+        await tester.key(LogicalKeyboardKey.pageDown);
+        final one = await tester.startGesture(center - const Offset(40, 0));
+        for (var i = 0; scrolls && i < 4; i++) {
+          await one.moveBy(Offset(0, i.isEven ? 30 : -30));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final two = await tester.startGesture(center + const Offset(40, 0));
+        await two.moveBy(const Offset(40, 0));
+        await tester.pump();
+        final middle = center + const Offset(20, 0) - top;
+        final place = _layout(tester).placeAt(middle);
+        final three = await tester.startGesture(center + const Offset(0, 100));
+        Future<void> move() async {
+          for (var i = 0; i < 10; i++) {
+            await three.moveBy(const Offset(0, -20));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        }
+
+        await move();
+        void expectStill(String reason) {
+          final now = _layout(tester).placeAt(middle);
+          expect(now.page, place.page, reason: reason);
+          expect(now.y, closeTo(place.y, 0.001), reason: reason);
+        }
+
+        expectStill('In the pinch');
+        final zoom = _zoom(tester);
+        await three.up();
+        await tester.pump();
+        await two.moveBy(const Offset(20, 0));
+        await tester.pump();
+        expect(_zoom(tester), greaterThan(zoom), reason: 'The pinch goes on after the third finger');
+        await two.moveBy(const Offset(-20, 0));
+        await one.up();
+        await two.up();
+        await tester.pumpAndSettle();
+        expectStill('After the pinch');
+      }
+    });
+
+    testWidgets('document-viewer/zoom the user can scroll while a zoom moves', (tester) async {
+      await tester.open(() => _pages(5), around: _phone);
+      final at = tester.getCenter(_area);
+      Future<double> drag({required int wait}) async {
+        for (final key in [LogicalKeyboardKey.digit0, LogicalKeyboardKey.home, LogicalKeyboardKey.pageDown]) {
+          await tester.key(key);
+        }
+        await tester.tapAt(at);
+        await tester.pump(const Duration(milliseconds: 80));
+        await tester.tapAt(at);
+        await tester.pump();
+        await tester.pump(Duration(milliseconds: wait));
+        final finger = await tester.startGesture(at);
+        for (var i = 0; i < 10; i++) {
+          await finger.moveBy(const Offset(0, -15));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 500));
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(_zoom(tester), 2);
+        return _start(tester, 1);
+      }
+
+      expect(await drag(wait: 50), closeTo(await drag(wait: 2000), 1), reason: 'With a finger');
+      Future<double> press(LogicalKeyboardKey? key, {required bool quick}) async {
+        for (final key in [LogicalKeyboardKey.digit0, LogicalKeyboardKey.home, LogicalKeyboardKey.pageDown]) {
+          await tester.key(key);
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        if (!quick) await tester.pumpAndSettle();
+        if (key != null) await tester.key(key);
+        await tester.pumpAndSettle();
+        expect(_zoom(tester), 1.5);
+        return _start(tester, 1);
+      }
+
+      final still = await press(null, quick: true);
+      expect(await press(LogicalKeyboardKey.arrowDown, quick: false), closeTo(still - 50, 0.5));
+      expect(await press(LogicalKeyboardKey.arrowDown, quick: true), closeTo(still - 50, 0.5));
+    });
+
+    testWidgets('document-viewer/zoom a key that goes to a place also goes there while a zoom moves', (tester) async {
+      await tester.open(() => _pages(5));
+      final area = tester.getRect(_area);
+      Future<void> during(LogicalKeyboardKey key) async {
+        await tester.key(LogicalKeyboardKey.digit0);
+        await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.key(key);
+        expect(_zoom(tester), 1.5);
+      }
+
+      await during(LogicalKeyboardKey.pageDown);
+      expect(_start(tester, 1), closeTo(16, 1));
+      await during(LogicalKeyboardKey.end);
+      expect(_page(tester, 4).bottom, closeTo(area.bottom - 16, 1));
+      await during(LogicalKeyboardKey.pageUp);
+      expect(_start(tester, 3), closeTo(16, 1));
+      await during(LogicalKeyboardKey.home);
+      expect(_start(tester, 0), closeTo(16, 1));
+      await tester.key(LogicalKeyboardKey.escape);
+      // The pages are so low that the place of the zoom still shows after the way to the next page.
+      const low = MonoDocumentPage.image(SampleImage(1, height: 100), size: Size(800, 100));
+      await tester.open(() => [for (var i = 0; i < 30; i++) low]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+      await tester.pump();
+      await tester.key(LogicalKeyboardKey.pageDown);
+      expect(_layout(tester).placeAt(const Offset(400, 17)).y, lessThan(0.01), reason: 'At the start of a page');
+    });
+
+    testWidgets('document-viewer/zoom a zoom stops the way to the next page', (tester) async {
+      await tester.open(() => _pages(5));
+      final center = _layout(tester).size.center(Offset.zero);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final before = _layout(tester).placeAt(center);
+      expect(before.y, greaterThan(0.6));
+      await tester.key(LogicalKeyboardKey.equal);
+      final after = _layout(tester).placeAt(center);
+      expect(after.page, before.page);
+      expect(after.y, closeTo(before.y, 0.01));
     });
 
     testWidgets('document-viewer/zoom a double tap changes between 100 % and 200 % at its place', (tester) async {
@@ -680,6 +1221,48 @@ void main() {
       expect(order.take(3), ['Share', 'Zoom in', 'Zoom out']);
     });
 
+    testWidgets('document-viewer/zoom-actions with a large text in the full screen, they have a line below the name', (
+      tester,
+    ) async {
+      const title = 'photos-of-the-summer-workshop-in-the-garden-2026.pdf';
+      for (final direction in TextDirection.values) {
+        await tester.open(
+          () => _pages(2),
+          name: title,
+          around: Around(size: Windows.narrow, textSize: 2, direction: direction),
+          onShare: (_) {},
+        );
+        final name = tester.getRect(find.text(title));
+        final top = tester.getRect(_area).top;
+        final order = <String?>[];
+        for (var i = 0; i < 4; i++) {
+          await tester.tab(back: true);
+          await tester.pumpAndSettle();
+          order.add(_focused);
+          final shows = _focused!.startsWith('Zoom');
+          expect(_action('Zoom in').hitTestable(), shows ? findsOneWidget : findsNothing, reason: '$order');
+          expect(tester.getSize(find.text(title)), name.size, reason: 'The name keeps its width');
+          if (!shows) {
+            expect(tester.getRect(_area).top, top, reason: 'The hidden actions take no height');
+            continue;
+          }
+          final action = tester.getRect(_action(_focused!));
+          expect(action.top, greaterThanOrEqualTo(tester.getRect(find.text(title)).bottom));
+          expect(action.bottom, lessThan(tester.getRect(_area).top));
+          expect(tester.getSize(_area).height, greaterThan(300));
+        }
+        expect(order, ['Share', 'Zoom in', 'Zoom out', 'Close']);
+        order.clear();
+        for (var i = 0; i < 3; i++) {
+          await tester.tab();
+          await tester.pumpAndSettle();
+          order.add(_focused);
+        }
+        expect(order, ['Zoom out', 'Zoom in', 'Share'], reason: 'The same sequence in the two directions');
+        await tester.key(LogicalKeyboardKey.escape);
+      }
+    });
+
     testWidgets('document-viewer/zoom-actions a screen reader hears the new zoom', (tester) async {
       await tester.open(() => _pages(2));
       await tester.key(LogicalKeyboardKey.equal);
@@ -751,6 +1334,39 @@ void main() {
         expect(tester.spoken().first, 'Page ${page + 1} of 4');
         await tester.pump(const Duration(seconds: 1));
       }
+    });
+
+    testWidgets('document-viewer/keys End goes to the end, also when the last pages get their height only then', (
+      tester,
+    ) async {
+      final height = ValueNotifier<double>(2400);
+      addTearDown(height.dispose);
+      await tester.open(
+        () => [
+          for (var i = 0; i < 12; i++)
+            _text(
+              i,
+              child: ValueListenableBuilder(
+                valueListenable: height,
+                builder: (context, height, _) => SizedBox(height: height),
+              ),
+            ),
+        ],
+      );
+      double end() => tester.getRect(_area).bottom - _page(tester, 11).bottom;
+      await tester.key(LogicalKeyboardKey.end);
+      expect(end(), closeTo(16, 1));
+      height.value = 3000;
+      await tester.pumpAndSettle();
+      expect(end(), closeTo(16, 1), reason: 'The page grows, for example because its images load');
+      await tester.key(LogicalKeyboardKey.arrowUp);
+      expect(end(), closeTo(16 - 50, 1));
+      double part() => _layout(tester).placeAt(const Offset(400, 16)).y;
+      final before = part();
+      height.value = 3300;
+      await tester.pumpAndSettle();
+      expect(part(), closeTo(before, 0.001), reason: 'After a scroll, the part at the top stays');
+      expect(end(), lessThan(16 - 60));
     });
 
     testWidgets('document-viewer/keys two quick keys go two pages', (tester) async {
@@ -918,6 +1534,56 @@ void main() {
       expect(find.byType(Spinner), findsNothing);
     });
 
+    testWidgets('document-viewer/loading a page that loads a second time shows a spinner in its place', (tester) async {
+      final images = [for (var i = 0; i < 12; i++) LateImage('$i', width: 400, height: 700)];
+      await tester.open(
+        () => [for (final image in images) MonoDocumentPage.image(image, size: const Size(400, 500))],
+        settle: false,
+      );
+      // The real image is higher, thus it also loads for this larger size.
+      images.first.load();
+      await tester.frames(4);
+      images.first.load();
+      await tester.frames(10);
+      final height = _page(tester, 0).height;
+      expect(height, 720 * 7 / 4);
+      final requests = images.first.requests;
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.frames(10);
+      // In a long document, the memory of the images is full.
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.frames(10);
+      final spinner = find.descendant(of: find.byType(DocumentPage).first, matching: find.byType(Spinner));
+      expect(images.first.requests, requests + 1);
+      expect(spinner, findsOneWidget);
+      expect(_page(tester, 0).height, height, reason: 'The page keeps the ratio of its image');
+      images.first.load();
+      await tester.frames(10);
+      expect(spinner, findsNothing);
+    });
+
+    testWidgets('document-viewer/loading the app can change its own state in loadPages', (tester) async {
+      for (final isLate in [false, true]) {
+        var attempts = 0;
+        List<MonoDocumentPage> pages() => ++attempts == 1 ? throw Exception('no connection') : _pages(1);
+        await tester.pumpMono(_Loader(isLate ? () async => pages() : pages), around: _wide);
+        await tester.tap(find.text('View'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Calls: ${isLate ? 3 : 1}', skipOffstage: false), findsOneWidget);
+        expect(find.text('Cannot show the document'), findsOneWidget);
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Text of page 1'), findsOneWidget);
+        expect(attempts, 2);
+        await tester.key(LogicalKeyboardKey.escape);
+      }
+    });
+
     testWidgets('document-viewer/failed the document: a text and Try again, and the focus stays', (tester) async {
       var attempts = 0;
       await tester.open(() async => ++attempts < 3 ? throw Exception('no connection') : _pages(2), onDownload: () {});
@@ -997,7 +1663,8 @@ void main() {
     'document-viewer',
     page: (_) => _button(() => _pages(2)),
     open: (tester) => tester.tap(find.text('View')),
-    content: () => find.text('Text of page 1'),
+    // A page keeps the direction of its own text, thus this looks at the header.
+    content: () => _action('Close'),
     around: _wide,
   );
 }
