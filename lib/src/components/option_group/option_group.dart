@@ -21,7 +21,8 @@ import '../../tokens/tokens.g.dart';
 @immutable
 final class MonoOptionGroupOption<T extends Object> {
   /// Makes an option with the text [label].
-  const MonoOptionGroupOption({required this.value, required this.label, this.enabled = true, this.disabledReason});
+  const MonoOptionGroupOption({required this.value, required this.label, this.enabled = true, this.disabledReason})
+    : assert(label != '', 'The label of an option is not empty: it is its name for a screen reader');
 
   /// The value of the group while this option is selected.
   final T value;
@@ -73,7 +74,7 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
     this.name,
     this.focusNode,
     this.onFocusChange,
-  });
+  }) : assert(label != '', 'The label is not empty: it is the name of the group for a screen reader');
 
   /// The name of the group, for example "Size".
   final String label;
