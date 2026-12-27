@@ -780,6 +780,36 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('data-table/role after a filter, the rows are read in the sequence that shows', (tester) async {
+      final handle = tester.ensureSemantics();
+      final id = RegExp(r'N-\d+');
+      for (final (around, layout) in [(_computer, 'table'), (const Around(size: Size(390, 844)), 'list')]) {
+        await tester.pumpMono(_inPage(_table(onRowOpen: (_) {})), around: around);
+        await tester.pumpAndSettle();
+        void expectSequence(String reason) {
+          final read = {
+            for (final node in tester.semantics.simulatedAccessibilityTraversal()) ?id.firstMatch(node.label)?[0],
+          };
+          final shown = {
+            for (final text in tester.widgetList<Text>(find.textContaining(id)))
+              id.firstMatch(text.data ?? text.textSpan!.toPlainText())![0],
+          };
+          expect(read, isNotEmpty);
+          expect(read.toList(), shown.take(read.length).toList(), reason: '$layout $reason');
+        }
+
+        expectSequence('at the start');
+        await tester.tap(_chip('Open 20'));
+        await tester.pumpAndSettle();
+        expectSequence('after a filter');
+        await tester.tap(_chip('All 60'));
+        await tester.pumpAndSettle();
+        expectSequence('after the end of the filter');
+        await tester.pumpWidget(const SizedBox());
+      }
+      handle.dispose();
+    });
+
     testWidgets('data-table/bulk an action with the focus that goes into the menu gives the focus to the menu', (
       tester,
     ) async {

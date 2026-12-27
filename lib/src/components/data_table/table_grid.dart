@@ -62,6 +62,9 @@ class RowConstraints extends BoxConstraints {
 /// The box of the rows. It scrolls in the two directions, the first row stays at the top, and the first columns of each row
 /// stay at the start side.
 ///
+/// The box is not a node of the semantics tree: the part around it must be this node. When the two are one, Flutter keeps the old
+/// place of a row that only moves, for example after a filter.
+///
 /// Each child is a [GridRow], a [GridRows], or a widget with one of them that does not change the constraints.
 class TableGrid extends MultiChildRenderObjectWidget {
   /// Makes the box, in the viewport builder of a [TwoDimensionalScrollable].
@@ -72,8 +75,6 @@ class TableGrid extends MultiChildRenderObjectWidget {
     required this.columns,
     required this.maxHeight,
     required this.revealGap,
-    required this.label,
-    required this.focused,
     required List<Widget> rows,
   }) : super(children: rows);
 
@@ -92,12 +93,6 @@ class TableGrid extends MultiChildRenderObjectWidget {
   /// The space between the header and a control that gets the focus.
   final double revealGap;
 
-  /// The name for a screen reader.
-  final String label;
-
-  /// True while the box has the focus.
-  final bool focused;
-
   @override
   RenderTableGrid createRenderObject(BuildContext context) => RenderTableGrid(
     vertical: vertical,
@@ -105,8 +100,6 @@ class TableGrid extends MultiChildRenderObjectWidget {
     columns: columns,
     maxHeight: maxHeight,
     revealGap: revealGap,
-    label: label,
-    focused: focused,
     direction: Directionality.of(context),
   );
 
@@ -117,8 +110,6 @@ class TableGrid extends MultiChildRenderObjectWidget {
     ..columns = columns
     ..maxHeight = maxHeight
     ..revealGap = revealGap
-    ..label = label
-    ..focused = focused
     ..direction = Directionality.of(context);
 }
 
@@ -137,8 +128,6 @@ class RenderTableGrid extends RenderBox
     required this._columns,
     required this._maxHeight,
     required this.revealGap,
-    required this._label,
-    required this._focused,
     required this._direction,
   });
 
@@ -181,24 +170,6 @@ class RenderTableGrid extends RenderBox
     if (value == _maxHeight) return;
     _maxHeight = value;
     markNeedsLayout();
-  }
-
-  /// See [TableGrid.label].
-  String get label => _label;
-  String _label;
-  set label(String value) {
-    if (value == _label) return;
-    _label = value;
-    markNeedsSemanticsUpdate();
-  }
-
-  /// See [TableGrid.focused].
-  bool get focused => _focused;
-  bool _focused;
-  set focused(bool value) {
-    if (value == _focused) return;
-    _focused = value;
-    markNeedsSemanticsUpdate();
   }
 
   /// The direction of the layout.
@@ -407,18 +378,6 @@ class RenderTableGrid extends RenderBox
 
   @override
   Rect describeApproximatePaintClip(RenderObject child) => Offset.zero & size;
-
-  @override
-  void describeSemanticsConfiguration(SemanticsConfiguration config) {
-    super.describeSemanticsConfiguration(config);
-    config
-      ..isSemanticBoundary = true
-      ..explicitChildNodes = true
-      ..role = SemanticsRole.table
-      ..label = _label
-      ..isFocused = _focused
-      ..textDirection = _direction;
-  }
 
   @override
   RevealedOffset getOffsetToReveal(RenderObject target, double alignment, {Rect? rect, Axis? axis}) {
