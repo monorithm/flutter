@@ -75,13 +75,30 @@ class MonoFormController implements Listenable {
   /// True while the app sends the data.
   bool get isSending => _engine.isSending;
 
-  /// True while the user has a change that the form did not send: a field with a name has a different value than at the
-  /// start, in the last send with success, or after the last reset. The listeners get each change of it.
+  /// True while the user has unsaved changes: a field with a name has a different value than at the start, in the last send with
+  /// success, or after the last reset. The listeners get each change of it.
+  ///
+  /// This page asks a question before the user leaves it with unsaved changes:
   ///
   /// ```dart
   /// ListenableBuilder(
   ///   listenable: form,
-  ///   builder: (context, child) => PopScope(canPop: !form.isChanged, onPopInvokedWithResult: ask, child: child!),
+  ///   builder: (context, child) => PopScope(
+  ///     canPop: !form.isChanged,
+  ///     onPopInvokedWithResult: (didPop, _) async {
+  ///       if (didPop) return;
+  ///       final leaves = await showMonoDialog(
+  ///         context: context,
+  ///         title: 'Leave the form?',
+  ///         description: 'Your changes are not saved.',
+  ///         confirmLabel: 'Leave',
+  ///         cancelLabel: 'Continue to edit',
+  ///         variant: MonoDialogVariant.destructive,
+  ///       );
+  ///       if (leaves && context.mounted) Navigator.pop(context);
+  ///     },
+  ///     child: child!,
+  ///   ),
   ///   child: MonoForm(controller: form, onSubmit: save, children: fields),
   /// )
   /// ```

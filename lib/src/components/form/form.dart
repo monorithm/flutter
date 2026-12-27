@@ -51,6 +51,8 @@ export 'form_validators.dart' show MonoValidators;
 /// In a page, the form fills its place and scrolls by itself. On a phone, its actions then stay at the bottom edge, above the
 /// on-screen keyboard. In a scroll view, for example in a `MonoPageBody` or in `showMonoSheet`, the form does not scroll by
 /// itself, and its actions are at the end of the fields. See [scrolls].
+///
+/// To ask a question before the user leaves the form with unsaved changes, see [MonoFormController.isChanged].
 class MonoForm extends StatefulWidget {
   /// Makes a form.
   const MonoForm({

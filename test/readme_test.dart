@@ -88,6 +88,38 @@ class _ShopPageState extends State<ShopPage> {
   );
 }
 
+class LeaveGuard extends StatelessWidget {
+  const LeaveGuard({super.key, required this.form, required this.child});
+
+  final MonoFormController form;
+  final Widget child;
+
+  Future<void> _ask(BuildContext context) async {
+    final leaves = await showMonoDialog(
+      context: context,
+      title: 'Leave the form?',
+      description: 'Your changes are not saved.',
+      confirmLabel: 'Leave',
+      cancelLabel: 'Continue to edit',
+      variant: MonoDialogVariant.destructive,
+    );
+    if (leaves && context.mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: form,
+    builder: (context, child) => PopScope(
+      canPop: !form.isChanged,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _ask(context);
+      },
+      child: child!,
+    ),
+    child: child,
+  );
+}
+
 class GermanWords extends MonoLocalizations {
   const GermanWords();
 
@@ -244,7 +276,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(8));
+    expect(examples, hasLength(9));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }
@@ -442,6 +474,95 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  group('a form with unsaved changes asks before the user leaves it:', () {
+    late MonoFormController form;
+    setUp(() => form = MonoFormController());
+    tearDown(() => form.dispose());
+
+    Widget guarded(Widget Function(MonoForm form) page) => LeaveGuard(
+      form: form,
+      child: page(
+        MonoForm(
+          controller: form,
+          onSubmit: (_) => null,
+          children: const [MonoTextField(label: 'Name', name: 'name')],
+        ),
+      ),
+    );
+
+    /// Leaves with no change, then with one: the user continues to edit, then leaves. After a send, no question comes.
+    Future<void> examine(WidgetTester tester, VoidCallback open, {required Future<void> Function() leave}) async {
+      final question = find.text('Leave the form?');
+      open();
+      await tester.pumpAndSettle();
+      await leave();
+      await tester.pumpAndSettle();
+      expect([question.evaluate(), find.byType(MonoForm).evaluate()], [isEmpty, isEmpty]);
+
+      open();
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), 'Sam');
+      await tester.pump();
+      await leave();
+      await tester.pumpAndSettle();
+      expect(question, findsOneWidget);
+      await tester.tap(find.text('Continue to edit'));
+      await tester.pumpAndSettle();
+      expect([question.evaluate(), find.text('Sam').evaluate()], [isEmpty, hasLength(1)]);
+      await leave();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      expect([question.evaluate(), find.byType(MonoForm).evaluate()], [isEmpty, isEmpty]);
+
+      open();
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), 'Sam');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      await leave();
+      await tester.pumpAndSettle();
+      expect([question.evaluate(), find.byType(MonoForm).evaluate()], [isEmpty, isEmpty]);
+    }
+
+    testWidgets('a page, with the button of the app bar and with the back button of the device', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MonoApp(navigatorKey: navigator, home: const SizedBox()));
+      void open() => navigator.currentState!.push(
+        MonoPageRoute<void>(
+          builder: (_) => guarded(
+            (form) => MonoPageBody(
+              appBar: const MonoAppBar.detail(title: 'Edit the name'),
+              scrolls: false,
+              child: form,
+            ),
+          ),
+        ),
+      );
+      await examine(tester, open, leave: () => tester.tap(find.bySemanticsLabel('Back')));
+      await examine(tester, open, leave: tester.binding.handlePopRoute);
+    });
+
+    testWidgets('a sheet, with a press outside of it and with its close button', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MonoApp(navigatorKey: navigator, home: const SizedBox()));
+      void open() => showMonoSheet<void>(
+        context: navigator.currentContext!,
+        title: 'Edit the name',
+        builder: (_) => guarded((form) => form),
+      );
+      Future<void> close() =>
+          tester.tap(find.byWidgetPredicate((widget) => widget is MonoIconButton && widget.label == 'Close'));
+      tester.view.physicalSize = const Size(390, 844);
+      await examine(tester, open, leave: () => tester.tapAt(const Offset(195, 60)));
+      await examine(tester, open, leave: close);
+      tester.view.physicalSize = const Size(1280, 800);
+      await examine(tester, open, leave: close);
+    });
+  });
 
   test('the list of the components has each component one time, with a link to its file', () {
     final readme = File('README.md').readAsStringSync();
