@@ -450,12 +450,14 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
   /// The space of the bar for the toasts: the distance from its top edge to the safe area of the window. A bar that has space
   /// for a toast below it needs no space, for example in the middle of the window.
   double _toastSpace(double below, double edge) {
-    final layer = ToastLayer.maybeOf(context)?.context;
-    final safe = layer?.getInheritedWidgetOfExactType<MediaQuery>()?.data.viewPadding.bottom ?? 0;
+    final window = ToastLayer.maybeOf(context)?.context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
+    final safe = window?.viewPadding.bottom ?? 0;
+    // A `Scaffold` ends its body above the keyboard, and tells the body nothing about it.
+    final keyboard = window?.viewInsets.bottom ?? 0;
     final mono = context.mono;
     final toast = ToastGeometry(mono);
     final toastHeight = toast.discSize + 2 * toast.containerPaddingBlock + 2 * mono.space.x4;
-    if (_barHeight == 0 || below - math.max(edge, safe) >= mono.size.tabBar + toastHeight) return 0;
+    if (_barHeight == 0 || below - math.max(edge, math.max(safe, keyboard)) >= mono.size.tabBar + toastHeight) return 0;
     return math.max(0, below + _covered + _barHeight - safe);
   }
 }
