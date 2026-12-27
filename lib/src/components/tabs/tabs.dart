@@ -1,0 +1,166 @@
+import 'package:flutter/widgets.dart';
+
+import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
+import '../../l10n/formats.dart';
+import 'tab_panels.dart';
+import 'tab_strip.dart';
+
+/// One view of [MonoTabs].
+@immutable
+class MonoTab<T> {
+  /// Makes a view with its name and its content.
+  const MonoTab({
+    required this.value,
+    required this.label,
+    this.count,
+    this.enabled = true,
+    this.disabledReason,
+    required this.panel,
+  });
+
+  /// The identity of the view. Each view has a different value.
+  final T value;
+
+  /// The name, for example Products. Keep it short.
+  final String label;
+
+  /// The number of items in the view. It shows after the label.
+  final int? count;
+
+  /// False disables the tab. The arrow keys still go to it.
+  final bool enabled;
+
+  /// The cause of the disabled state, for a screen reader. Also show the cause near the tabs.
+  final String? disabledReason;
+
+  /// The content. It comes into the tree when the user selects the tab for the first time.
+  final Widget panel;
+}
+
+/// Changes the view in one page. A line moves to the tab that the user selects, and its panel shows.
+///
+/// Use two to six tabs. For the main places of an app, use a `MonoTabBar`.
+///
+/// A panel that does not show keeps its state, for example a text or a scroll position. It has no focus, and its animations
+/// stop.
+///
+/// ```dart
+/// MonoTabs(
+///   label: 'Storefront',
+///   tabs: [
+///     MonoTab(value: 'products', label: 'Products', count: 24, panel: Products()),
+///     MonoTab(value: 'about', label: 'About', panel: About()),
+///   ],
+/// )
+/// ```
+class MonoTabs<T> extends StatefulWidget {
+  /// Makes the tabs. With a null [value], they keep their own selection.
+  const MonoTabs({
+    super.key,
+    required this.label,
+    required this.tabs,
+    this.value,
+    this.initialValue,
+    this.onChanged,
+    this.swipeable = false,
+    this.expands = false,
+  });
+
+  /// The name of the list of the tabs for a screen reader, for example Storefront.
+  final String label;
+
+  /// The views.
+  final List<MonoTab<T>> tabs;
+
+  /// The selected view, when the app keeps the selection. A value that is not in [tabs] shows no panel.
+  final T? value;
+
+  /// The selected view at the start. The default is the first view that is not disabled.
+  final T? initialValue;
+
+  /// Called when the user selects a different view.
+  final ValueChanged<T>? onChanged;
+
+  /// True: on a touch device, a swipe on the panel also goes to the next view or to the previous one. Do not use it when a
+  /// panel has a large part that scrolls to the side.
+  final bool swipeable;
+
+  /// True gives the panel all of the remaining height, for example for a panel that scrolls. The tabs then need a parent
+  /// with a limited height. False gives the panel its own height.
+  final bool expands;
+
+  @override
+  State<MonoTabs<T>> createState() => _MonoTabsState<T>();
+}
+
+class _MonoTabsState<T> extends State<MonoTabs<T>> {
+  final GlobalKey<TabStripState> _strip = GlobalKey();
+  late T? _own = _isThere(widget.initialValue) ? widget.initialValue : _first;
+
+  T? get _first => (widget.tabs.where((tab) => tab.enabled).firstOrNull ?? widget.tabs.firstOrNull)?.value;
+
+  bool _isThere(T? value) => widget.tabs.any((tab) => tab.value == value);
+
+  T? get _current => widget.value ?? _own;
+
+  @override
+  void didUpdateWidget(MonoTabs<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value case final value?) _own = value;
+    if (!_isThere(_own)) _own = _first;
+  }
+
+  void _select(int index) {
+    final tab = widget.tabs[index];
+    if (!tab.enabled || tab.value == _current) return;
+    emitMoment(context, MonoMoment.select, source: 'tabs');
+    if (widget.value == null) setState(() => _own = tab.value);
+    widget.onChanged?.call(tab.value);
+  }
+
+  void _swipe(int step) {
+    final selected = widget.tabs.indexWhere((tab) => tab.value == _current);
+    if (selected < 0) return;
+    for (var index = selected + step; index >= 0 && index < widget.tabs.length; index += step) {
+      if (widget.tabs[index].enabled) return _select(index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final formats = MonoFormats.of(context);
+    final current = _current;
+    final index = widget.tabs.indexWhere((tab) => tab.value == current);
+    final selected = index < 0 ? null : index;
+    final panels = TabPanels(
+      panels: [for (final tab in widget.tabs) (id: tab.value, label: tab.label, child: tab.panel)],
+      selected: selected,
+      onSwipe: widget.swipeable ? _swipe : null,
+      onFocusLost: () => _strip.currentState?.focusSelected(),
+    );
+    return Column(
+      mainAxisSize: widget.expands ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TabStrip(
+          key: _strip,
+          label: widget.label,
+          tabs: [
+            for (final tab in widget.tabs)
+              (
+                id: tab.value,
+                label: tab.label,
+                count: tab.count == null ? null : formats.number(tab.count!),
+                enabled: tab.enabled,
+                disabledReason: tab.disabledReason,
+              ),
+          ],
+          selected: selected,
+          onSelected: _select,
+        ),
+        if (widget.expands) Expanded(child: panels) else panels,
+      ],
+    );
+  }
+}
