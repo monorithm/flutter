@@ -4,6 +4,7 @@ import '../components/checkbox/field_case.dart' as checkbox_field;
 import '../components/radio_group/field_case.dart' as radio_group_field;
 import '../components/segmented_control/field_case.dart' as segmented_control_field;
 import '../components/switch/field_case.dart' as switch_field;
+import '../components/text_field/field_case.dart' as text_field_field;
 import 'field_tests.dart';
 
 /// Each field of the package, for the common tests.
@@ -12,4 +13,5 @@ final List<FieldCase<Object>> fieldCases = [
   radio_group_field.fieldCase,
   segmented_control_field.fieldCase,
   switch_field.fieldCase,
+  text_field_field.fieldCase,
 ];

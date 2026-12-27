@@ -2,7 +2,7 @@
 library;
 
 export 'src/app/mono_app.dart';
-export 'src/app/mono_page_route.dart' show MonoPage, MonoPageRoute;
+export 'src/app/mono_page_route.dart' show MonoPage, MonoPageMotion, MonoPageRoute;
 export 'src/app/mono_window.dart';
 export 'src/base/anchored_surface.dart' show MonoOverlayController;
 export 'src/base/destination.dart';
