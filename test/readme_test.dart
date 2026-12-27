@@ -1,0 +1,129 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/icons.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+
+// The examples of README.md, as real code. The first test finds each example of README.md in this file, thus an example that
+// does not compile or does not operate fails here. If you change an example, change it at the two places.
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    return Center(
+      child: Container(
+        height: mono.size.controlMd,
+        padding: EdgeInsets.symmetric(horizontal: mono.space.x4),
+        decoration: BoxDecoration(color: mono.color.surface, borderRadius: BorderRadius.circular(mono.radius.md)),
+        child: const MonoIcon(MonoIcons.search),
+      ),
+    );
+  }
+}
+
+class GermanWords extends MonoLocalizations {
+  const GermanWords();
+
+  @override
+  String get commonClose => 'Schliessen';
+
+  @override
+  String comboboxCount(String count, int amount) => amount == 1 ? '$count Ergebnis' : '$count Ergebnisse';
+}
+
+class WordsDelegate extends LocalizationsDelegate<MonoLocalizations> {
+  const WordsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MonoLocalizations> load(Locale locale) =>
+      SynchronousFuture(locale.languageCode == 'de' ? const GermanWords() : const MonoLocalizations());
+
+  @override
+  bool shouldReload(WordsDelegate old) => false;
+}
+
+Widget buildApp(Widget home) => MonoApp(
+  localizationsDelegates: const [WordsDelegate()],
+  supportedLocales: const [Locale('en'), Locale('de')],
+  home: home,
+);
+
+Widget lightPart(Widget part) => MonoTheme(
+  brightness: Brightness.light,
+  child: MonoTheme(density: MonoDensity.touch, child: part),
+);
+
+/// The code with no imports, no `main`, no space, and no comma at the end of a list.
+String _plain(String code) => code
+    .replaceAll(RegExp(r"^import '.*';$", multiLine: true), '')
+    .replaceAll(RegExp(r'^void main\(\).*$', multiLine: true), '')
+    .replaceAll(RegExp(r'\s+'), '')
+    .replaceAllMapped(RegExp(r',([)\]}])'), (match) => match[1]!);
+
+void main() {
+  test('each example of README.md is in this file, and each of its imports is a library of the package', () {
+    final readme = File('README.md').readAsStringSync();
+    final here = _plain(File('test/readme_test.dart').readAsStringSync());
+    final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
+    expect(examples, hasLength(3));
+    for (final example in examples) {
+      expect(here, contains(_plain(example)));
+    }
+    for (final match in RegExp(r'package:monorithm_ui/(\w+\.dart)').allMatches(readme)) {
+      expect(File('lib/${match[1]}').existsSync(), isTrue, reason: match[0]);
+    }
+  });
+
+  test('README.md names each library of the package', () {
+    final readme = File('README.md').readAsStringSync();
+    for (final file in Directory('lib').listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      expect(readme, contains('| `$name` |'));
+    }
+  });
+
+  testWidgets('the first app of README.md shows its icon', (tester) async {
+    await tester.pumpWidget(const MonoApp(title: 'Example', home: HomePage()));
+    expect(find.byType(MonoIcon), findsOneWidget);
+  });
+
+  testWidgets('the translation of README.md gives German texts, and English for each other text', (tester) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('de', 'DE')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    late MonoLocalizations words;
+    await tester.pumpWidget(
+      buildApp(
+        Builder(
+          builder: (context) {
+            words = MonoLocalizations.of(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect([words.commonClose, words.comboboxCount('2', 2), words.commonBack], ['Schliessen', '2 Ergebnisse', 'Back']);
+  });
+
+  testWidgets('a part of an app has its own theme', (tester) async {
+    late MonoTokens mono;
+    await tester.pumpWidget(
+      lightPart(
+        Builder(
+          builder: (context) {
+            mono = context.mono;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect([mono.brightness, mono.density], [Brightness.light, MonoDensity.touch]);
+  });
+}

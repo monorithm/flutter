@@ -71,6 +71,70 @@ MonoTheme(
 
 The tokens are in groups, for example `color`, `size`, `radius`, and `space`. A group is the first part of the token path: `size.control-md` is `mono.size.controlMd`. In the group `color`, the colors of the roles have no prefix: `color.role.surface` is `mono.color.surface`. A name that starts with a digit gets the prefix `x`: `space.4` is `mono.space.x4`.
 
+## The libraries of the package
+
+| Library | Contents |
+| --- | --- |
+| `monorithm_ui.dart` | The theme, the tokens, the root of an app, and each component that is not in a different library |
+| `icons.dart` | The icons of the design, for example `MonoIcons.search`. An app gets only the drawings of the icons that it uses |
+| `charts.dart` | The chart: `MonoChart`, `MonoChartShare`, and `MonoChartSparkline` |
+| `rich_text.dart` | The rich text editor and the long text |
+| `media.dart` | The audio, the video, the photos, and the documents, for example `MonoGallery` |
+
+Import each library with the name of the package, for example `import 'package:monorithm_ui/charts.dart';`. The package does not play a media file and does not record a sound. For these components, the app connects a package of its choice.
+
+## Translate the texts
+
+The package has some texts of its own, for example the name of a close button for a screen reader. They are in English until the app gives a translation. To translate them, extend `MonoLocalizations` and give your class to the app with a delegate. A text that you do not translate stays in English:
+
+```dart
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+
+class GermanWords extends MonoLocalizations {
+  const GermanWords();
+
+  @override
+  String get commonClose => 'Schliessen';
+
+  @override
+  String comboboxCount(String count, int amount) => amount == 1 ? '$count Ergebnis' : '$count Ergebnisse';
+}
+
+class WordsDelegate extends LocalizationsDelegate<MonoLocalizations> {
+  const WordsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MonoLocalizations> load(Locale locale) =>
+      SynchronousFuture(locale.languageCode == 'de' ? const GermanWords() : const MonoLocalizations());
+
+  @override
+  bool shouldReload(WordsDelegate old) => false;
+}
+
+Widget buildApp(Widget home) => MonoApp(
+  localizationsDelegates: const [WordsDelegate()],
+  supportedLocales: const [Locale('en'), Locale('de')],
+  home: home,
+);
+```
+
+The numbers, the dates, and the amounts of money have the format of the locale. For a different format, extend `MonoIntlFormats` and put a `MonoFormatsScope` above the app.
+
+## Prepare Android for the back gesture
+
+On Android, the page follows the finger during the back gesture. On Android 13, 14, and 15, the system does this only for an app that asks for it. Add this line to the element `application` in `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+android:enableOnBackInvokedCallback="true"
+```
+
+From Android 16, the line is not necessary for an app with the target SDK 36 or higher. On Android 13 and 14, the motion shows only with the developer option for predictive back animations. With no line, Back operates, but the page does not follow the finger.
+
 ## Add the fonts
 
 The design uses Inter for text and JetBrains Mono for code. The package has the files of the two fonts, but it does not declare them. Thus an app that uses different fonts does not become larger. If an app does not declare the fonts, the font of the system applies.
@@ -141,6 +205,7 @@ CI does these checks on each pull request and on each push to `main`:
 | The analysis of the package and of the example app | `flutter analyze` |
 | The tests | `flutter test`, also in `example/` |
 | The package archive | `flutter pub publish --dry-run`. A dry run does not upload the package |
+| The lowest version of Flutter in `pubspec.yaml` | `flutter analyze lib test` and `flutter test`, with this version |
 
 The name of each test of a component starts with the id of a rule of its contract, for example `switch/keyboard`.
 
