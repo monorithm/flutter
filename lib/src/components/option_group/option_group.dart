@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/choice_group.dart';
 import '../../base/choice_row.dart';
 import '../../base/dashed_border.dart';
+import '../../base/directed_text.dart';
 import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
 import '../../base/held_size.dart';
@@ -12,7 +13,6 @@ import '../../base/roving.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
-import '../../l10n/direction.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
@@ -289,11 +289,10 @@ class _Option extends StatelessWidget {
         : state.hovered
         ? mono.color.lineStrong
         : mono.color.line;
-    Widget text(FontWeight weight) => Text(
+    // A text with no letter, for example 5+, keeps its sequence.
+    Widget text(FontWeight weight) => DirectedText(
       option.label,
-      // A text with no letter, for example 5+, keeps its sequence.
-      textDirection: directionOf(option.label, TextDirection.ltr),
-      textAlign: TextAlign.center,
+      align: TextAlign.center,
       style: textStyleOf(
         context,
         MonoTextSize.body,

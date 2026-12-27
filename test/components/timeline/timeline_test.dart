@@ -11,8 +11,28 @@ import 'package:monorithm_ui/src/components/timeline/timeline.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/lost_signs.dart';
 
 void main() {
+  testWidgets('timeline: the minus sign stays on the line of its number', (tester) async {
+    const text = 'The refund of the order is \u2212\$300.00 today';
+    for (var width = 200.0; width < 390; width += 5) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: const MonoTimeline(
+            label: 'Order',
+            current: 0,
+            steps: [MonoTimelineStep(label: text, date: 'March 4', note: text)],
+          ),
+        ),
+        settle: false,
+      );
+      expect(find.textContaining(text), findsWidgets);
+      expect(lostSigns(tester), isEmpty, reason: '$width px');
+    }
+  });
+
   const steps = [
     MonoTimelineStep(label: 'Paid', date: '26 Oct, 09:14'),
     MonoTimelineStep(label: 'Shipped', date: '27 Oct, 08:30', note: 'with the courier'),

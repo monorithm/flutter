@@ -178,7 +178,7 @@ class _Step extends StatelessWidget {
                                 DirectedText(step.label, style: style.copyWith(color: color)),
                           ),
                           // The layout gives the sequence of the date and the note. A date alone has its own direction.
-                          hasNote ? Text(date, style: small) : DirectedText(date, style: small),
+                          hasNote ? signedText(date, style: small) : DirectedText(date, style: small),
                         ],
                       ),
                     ),

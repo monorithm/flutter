@@ -14,6 +14,7 @@ import 'package:monorithm_ui/src/icons/icons.g.dart';
 
 import '../../base/choice_form.dart';
 import '../../common/common_tests.dart';
+import '../../common/lost_signs.dart';
 
 const _sizes = [
   MonoOptionGroupOption(value: 's', label: 'Small'),
@@ -23,6 +24,28 @@ const _sizes = [
 ];
 
 void main() {
+  testWidgets('option-group: the minus sign stays on the line of its number', (tester) async {
+    const text = 'The refund of the order is \u2212\$300.00 today';
+    for (var width = 200.0; width < 390; width += 5) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: MonoOptionGroup<int>(
+            label: 'Refund',
+            options: const [
+              MonoOptionGroupOption(value: 1, label: text),
+              MonoOptionGroupOption(value: 2, label: 'None'),
+            ],
+            onChanged: (_) {},
+          ),
+        ),
+        settle: false,
+      );
+      expect(find.text(text), findsWidgets);
+      expect(lostSigns(tester), isEmpty, reason: '$width px');
+    }
+  });
+
   final group = find.byType(MonoOptionGroup<String>);
   // Each option has its text two times: a hidden copy in the other weight holds the size of the box.
   Finder option(String label) => find.byWidgetPredicate((widget) => widget is Pressable && widget.label == label);

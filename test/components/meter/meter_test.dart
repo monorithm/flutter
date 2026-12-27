@@ -7,8 +7,24 @@ import 'package:monorithm_ui/src/components/meter/meter.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/lost_signs.dart';
 
 void main() {
+  testWidgets('meter: the minus sign stays on the line of its number', (tester) async {
+    const text = 'The refund of the order is \u2212\$300.00 today';
+    for (var width = 200.0; width < 390; width += 5) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: const MonoMeter(label: text, value: 3, max: 10),
+        ),
+        settle: false,
+      );
+      expect(find.text(text), findsWidgets);
+      expect(lostSigns(tester), isEmpty, reason: '$width px');
+    }
+  });
+
   // n/a meter/forced-colors: Flutter has no forced colors.
   // n/a meter/print: Flutter does not print widgets.
   // n/a meter/watch: a watch is out of the scope of this package.
