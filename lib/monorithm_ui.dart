@@ -18,6 +18,7 @@ export 'src/components/card/card.dart';
 export 'src/components/checkbox/checkbox.dart';
 export 'src/components/chip/chip.dart';
 export 'src/components/code_entry/code_entry.dart';
+export 'src/components/deadline_notice/deadline_notice.dart';
 export 'src/components/dialog/dialog.dart';
 export 'src/components/empty_state/empty_state.dart';
 export 'src/components/icon_button/icon_button.dart';

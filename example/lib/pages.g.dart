@@ -15,6 +15,7 @@ import 'pages/chip.dart' as chip_page;
 import 'pages/code_entry.dart' as code_entry_page;
 import 'pages/colors.dart' as colors_page;
 import 'pages/comments.dart' as comments_page;
+import 'pages/deadline_notice.dart' as deadline_notice_page;
 import 'pages/dialog.dart' as dialog_page;
 import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
@@ -65,6 +66,7 @@ final List<GalleryPage> pages = [
   code_entry_page.page,
   colors_page.page,
   comments_page.page,
+  deadline_notice_page.page,
   dialog_page.page,
   edit_product_page.page,
   empty_state_page.page,
