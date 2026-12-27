@@ -409,10 +409,7 @@ void main() {
         'Norsk bokm\u00e5l',
         'Norsk bokm\u00e5l, Norwegian Bokm\u00e5l, $note',
       ));
-      expect(await page(const [english, nb], value: const Locale('no', 'NO')), (
-        'Norsk bokm\u00e5l',
-        'English, English, en',
-      ));
+      expect(await page(const [english, nb], value: const Locale('no', 'NO')), ('Norsk bokm\u00e5l', 'English, en'));
       expect((await page(const [english, Locale('fil')], value: const Locale('tl', 'PH'))).$1, 'Filipino');
     });
 
@@ -485,7 +482,7 @@ void main() {
       final rows = tester.widgetList<OptionRow>(_rows).toList();
       expect(
         [for (final row in rows) row.label.string.split(',').take(2).join(' /')],
-        ['Deutsch / German', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629 / Arabic', 'Sample / Sample'],
+        ['Deutsch / German', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629 / Arabic', 'Sample / tlh'],
       );
       expect(
         [for (final row in rows) (row.label.attributes.single as LocaleStringAttribute).locale],

@@ -228,7 +228,7 @@ class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   }
 
   String _spoken(MonoComboboxOption<T> option, [Iterable<String?> state = const []]) =>
-      joinSpoken(context, [option.label, option.path, option.detail, ...state])!;
+      joinSpoken(context, [option.label, if (option.path != option.label) option.path, option.detail, ...state])!;
 
   /// The focus is in the text, thus a screen reader does not read an option by itself.
   void _tell(MonoComboboxOption<T> option, {required bool isSelected}) {
