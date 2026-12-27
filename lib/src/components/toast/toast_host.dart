@@ -73,6 +73,9 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
   final GlobalKey _stackKey = GlobalKey();
   final Map<ToastEntry, _ToastTimer> _timers = {};
   final Set<ToastEntry> _hovered = {};
+
+  /// The toast below each finger, also after the finger moves out of it.
+  final Map<int, ToastEntry> _fingers = {};
   ToastLayerState? _layer;
 
   /// The last control with the focus that is not in a toast.
@@ -86,6 +89,9 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
   /// The navigator of Flutter waits for the same time.
   static const Duration _readerWait = Duration(milliseconds: 300); // ignore-rule: a time of Android, not a motion
   Timer? _readerTimer;
+
+  /// With a screen reader, a toast stays four times as long.
+  static const int _readerFactor = 4;
 
   ToastQueue get _queue => widget.queue;
 
@@ -137,6 +143,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
 
   void _changed() {
     _hovered.removeWhere((entry) => entry.phase != ToastPhase.shows);
+    _fingers.removeWhere((_, entry) => entry.phase != ToastPhase.shows);
     _runTimers();
     _rebuild();
   }
@@ -151,14 +158,24 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     _runTimers();
   }
 
+  void _onFinger(ToastEntry entry, PointerEvent event) {
+    // The app can go away below the finger.
+    if (!mounted) return;
+    event is PointerDownEvent ? _fingers[event.pointer] = entry : _fingers.remove(event.pointer);
+    _runTimers();
+  }
+
   void _runTimers() {
     final app = WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
     // When a toast goes out, the others move. Thus all the timers wait while the user is at one of them.
-    final waits = _hovered.isNotEmpty || _scope.hasFocus || app != AppLifecycleState.resumed;
+    final waits = _hovered.isNotEmpty || _fingers.isNotEmpty || _scope.hasFocus || app != AppLifecycleState.resumed;
+    final time = context.mono.duration.toast;
+    // A screen reader first reads the message, and then the user goes to the toast.
+    final length = MediaQuery.accessibleNavigationOf(context) ? time * _readerFactor : time;
     for (final entry in _queue.shown) {
       if (entry.content.stays) continue;
-      final timer = _timers[entry] ??= _ToastTimer(context.mono.duration.toast, () => _queue.close(entry));
-      waits ? timer.pause() : timer.run();
+      final timer = _timers[entry] ??= _ToastTimer(() => _queue.close(entry));
+      waits ? timer.pause() : timer.run(length);
     }
   }
 
@@ -462,9 +479,11 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
                         child: ToastItem(
                           entry: entry,
                           content: entry.content,
+                          repeats: entry.repeats,
                           leaves: entry.phase == ToastPhase.leaves,
                           queue: _queue,
                           onHover: (isIn) => _onHover(entry, isIn: isIn),
+                          onFinger: (event) => _onFinger(entry, event),
                         ),
                       ),
                   ],
@@ -480,17 +499,20 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
 
 /// A timer that can wait.
 class _ToastTimer {
-  _ToastTimer(this._length, this._onEnd);
+  _ToastTimer(this._onEnd);
 
-  final Duration _length;
   final VoidCallback _onEnd;
   final Stopwatch _since = GestureBinding.instance.samplingClock.stopwatch();
+  Duration? _length;
   Timer? _timer;
 
-  void run() {
-    if (_timer != null) return;
+  /// Runs to the end of [length], which can change while the timer runs.
+  void run(Duration length) {
+    if (_timer != null && length == _length) return;
+    _timer?.cancel();
+    _length = length;
     _since.start();
-    final left = _length - _since.elapsed;
+    final left = length - _since.elapsed;
     _timer = Timer(left.isNegative ? Duration.zero : left, _onEnd);
   }
 

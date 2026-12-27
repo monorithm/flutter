@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -30,9 +32,11 @@ class ToastItem extends StatefulWidget {
     super.key,
     required this.entry,
     required this.content,
+    required this.repeats,
     required this.leaves,
     required this.queue,
     required this.onHover,
+    required this.onFinger,
   });
 
   /// The toast.
@@ -40,6 +44,9 @@ class ToastItem extends StatefulWidget {
 
   /// What the toast shows.
   final ToastContent content;
+
+  /// How many times the app showed the same toast again.
+  final int repeats;
 
   /// True: the toast goes out.
   final bool leaves;
@@ -49,6 +56,9 @@ class ToastItem extends StatefulWidget {
 
   /// The pointer goes in or out.
   final ValueChanged<bool> onHover;
+
+  /// A finger goes down on the toast, or it goes up.
+  final ValueChanged<PointerEvent> onFinger;
 
   @override
   State<ToastItem> createState() => _ToastItemState();
@@ -66,6 +76,9 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
   MonoToastTone? _toldTone;
   String? _message;
   bool _isTold = false;
+
+  /// It runs while the screen reader reads the message: an estimate, because no platform tells the end.
+  Timer? _speech;
 
   @override
   void initState() {
@@ -96,11 +109,14 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
       _in.reverse();
     } else if (widget.content != oldWidget.content) {
       _tell();
+    } else if (widget.repeats != oldWidget.repeats) {
+      _tell(isRepeat: true);
     }
   }
 
   @override
   void dispose() {
+    _speech?.cancel();
     _fade?.dispose();
     _in.dispose();
     super.dispose();
@@ -112,10 +128,11 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
 
   double get _drop => _rest ?? _enterDistance * (1 - _fade!.value);
 
-  /// The moment and the message come with the first frame of the entrance, and of the change to a result.
-  void _tell() {
+  /// The moment and the message come with the first frame of the entrance, and of the change to a result. When the app shows the
+  /// same toast again, only the message comes again, but not before the end of the first one.
+  void _tell({bool isRepeat = false}) {
     final content = widget.content;
-    _isTold = OpenSurfaces.any;
+    if (!isRepeat) _isTold = OpenSurfaces.any;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.entry.phase != ToastPhase.shows) return;
       final before = _toldTone;
@@ -136,11 +153,16 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
         ?content.text,
         if (action?.onPressed != null) MonoLocalizations.of(context).toastActionAvailable(action!.label),
       ].where((text) => text.isNotEmpty).map(_sentence).join(' ');
-      if (message == _message) return;
+      if (message == _message && (!isRepeat || _speech!.isActive)) return;
       _message = message;
+      _speech?.cancel();
+      _speech = Timer(Duration(seconds: 1 + message.length ~/ _lettersPerSecond), () {});
       announce(context, message, assertive: content.tone == MonoToastTone.danger);
     });
   }
+
+  /// The usual speed of a screen reader.
+  static const int _lettersPerSecond = 15;
 
   static final RegExp _end = RegExp('[.!?\u2026\u3002\uff01\uff1f\u061f\u06d4]\$');
 
@@ -246,20 +268,25 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
               child: MouseRegion(
                 onEnter: (_) => widget.onHover(true),
                 onExit: (_) => widget.onHover(false),
-                child: Focus(
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  onKeyEvent: _onKey,
-                  child: Semantics(
-                    tagForChildren: _tag,
+                child: Listener(
+                  onPointerDown: widget.onFinger,
+                  onPointerUp: widget.onFinger,
+                  onPointerCancel: widget.onFinger,
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: _onKey,
                     child: Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      // The announcer tells each message. On the web, an alert also tells it when no surface is open.
-                      role: content.tone == MonoToastTone.danger && !_isTold
-                          ? SemanticsRole.alert
-                          : SemanticsRole.status,
-                      child: surface,
+                      tagForChildren: _tag,
+                      child: Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        // The announcer tells each message. On the web, an alert also tells it when no surface is open.
+                        role: content.tone == MonoToastTone.danger && !_isTold
+                            ? SemanticsRole.alert
+                            : SemanticsRole.status,
+                        child: surface,
+                      ),
                     ),
                   ),
                 ),

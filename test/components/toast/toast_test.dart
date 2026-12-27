@@ -180,6 +180,21 @@ void main() {
     }
   });
 
+  testWidgets('toast/title toast/action: a toast with no title, and an action with no label, give an error', (
+    tester,
+  ) async {
+    await page(tester);
+    final loading = await show(tester, tone: MonoToastTone.loading, title: 'Uploading');
+    for (final title in ['', ' ']) {
+      expect(() => toasts().show(tone: MonoToastTone.success, title: title), throwsAssertionError);
+      expect(() => loading.update(tone: MonoToastTone.success, title: title), throwsAssertionError);
+    }
+    expect(() => MonoToastAction(label: '', onPressed: () {}), throwsAssertionError);
+    await tester.pump();
+    expect(find.byType(ToastItem), findsOneWidget);
+    expect(find.text('Uploading'), findsOneWidget);
+  });
+
   testWidgets('toast/wrap: a long title and a long text go on more lines', (tester) async {
     await page(tester, around: phone.copyWith(size: Windows.narrow, textSize: 2));
     const title = 'The documents of the full project are not in the trash at this time';
@@ -401,6 +416,56 @@ void main() {
     expect(find.byType(ToastItem), findsNothing);
   });
 
+  testWidgets('toast/no-repeat toast/time: the same toast again stays in its place, and its 5 s start again', (
+    tester,
+  ) async {
+    final moments = await page(tester);
+    final messages = listen(tester);
+    final first = await show(tester);
+    await show(tester, title: 'Below', action: undo);
+    final place = tester.getRect(toast('Product hidden'));
+    moments.clear();
+    await wait(tester, 1);
+    // The screen reader reads the first message.
+    toasts().show(tone: MonoToastTone.success, title: 'Product hidden');
+    await wait(tester, 4);
+    expect(messages, ['Product hidden.', 'Below. Undo is available.']);
+    final second = toasts().show(tone: MonoToastTone.success, title: 'Product hidden');
+    await wait(tester, 4);
+    expect(messages.skip(2), ['Product hidden.']);
+    expect(moments, isEmpty);
+    expect(tester.getRect(toast('Product hidden')), place);
+    await wait(tester, 2);
+    expect(find.text('Product hidden'), findsNothing);
+    expect((first.isClosed, second.isClosed), (true, true));
+  });
+
+  testWidgets('toast/no-repeat toast/dismiss: one part of the app does not close the message of a different part', (
+    tester,
+  ) async {
+    await page(tester);
+    var dismissals = 0;
+    Future<MonoToast> offline() =>
+        show(tester, tone: MonoToastTone.danger, title: 'No connection', onDismiss: () => dismissals++);
+    final first = await offline(), second = await offline();
+    second.close();
+    await tester.pumpAndSettle();
+    expect((first.isClosed, second.isClosed), (false, true));
+    expect(find.text('No connection'), findsOneWidget);
+    final third = await offline();
+    third.update(tone: MonoToastTone.success, title: 'Connected');
+    await tester.pumpAndSettle();
+    expect(find.byType(ToastItem), findsNWidgets(2));
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.text('No connection'), findsNothing);
+    expect(find.text('Connected'), findsOneWidget);
+    expect(dismissals, 1);
+    third.close();
+    await tester.pumpAndSettle();
+    expect(find.byType(ToastItem), findsNothing);
+  });
+
   testWidgets(
     'toast/time toast/time-danger toast/close: 5 s, and no timer with an action, for danger, and for loading',
     (tester) async {
@@ -464,6 +529,61 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     expect(await isThereAfter(1000), isTrue, reason: 'The app was not on the screen');
     expect(await isThereAfter(4000), isFalse);
+  });
+
+  testWidgets('toast/pause: the timer also waits while a finger is down on a toast', (tester) async {
+    await page(tester, around: phone);
+    Future<bool> isThereAfter(int seconds) async {
+      await tester.pump(Duration(seconds: seconds));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      return find.text('Product hidden').evaluate().isNotEmpty;
+    }
+
+    await show(tester);
+    final first = await tester.startGesture(tester.getCenter(surface));
+    final second = await tester.startGesture(tester.getRect(surface).topLeft + const Offset(30, 10));
+    await first.up();
+    expect(await isThereAfter(20), isTrue, reason: 'The second finger is on the toast');
+    await second.moveBy(const Offset(0, -300));
+    expect(await isThereAfter(20), isTrue, reason: 'The finger is down');
+    await second.cancel();
+    expect(await isThereAfter(4), isTrue, reason: 'The timer continues');
+    expect(await isThereAfter(1), isFalse);
+    // A toast that goes away below the finger does not stop the others.
+    final loading = await show(tester, tone: MonoToastTone.loading, title: 'Uploading');
+    final finger = await tester.startGesture(tester.getCenter(surface));
+    loading.close();
+    await show(tester);
+    expect(await isThereAfter(5), isFalse);
+    await finger.up();
+  });
+
+  testWidgets('toast/time: with a screen reader, a toast with no action stays for 20 s', (tester) async {
+    void set({required bool reader}) => tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures(accessibleNavigation: reader);
+    Future<bool> isThereAfter(int seconds) async {
+      await tester.pump(Duration(seconds: seconds));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      return find.text('Product hidden').evaluate().isNotEmpty;
+    }
+
+    await page(tester);
+    set(reader: true);
+    await show(tester);
+    expect(await isThereAfter(18), isTrue);
+    expect(await isThereAfter(2), isFalse);
+    // The setting changes while the toast shows.
+    set(reader: false);
+    await show(tester);
+    expect(await isThereAfter(3), isTrue);
+    set(reader: true);
+    await tester.pump();
+    expect(await isThereAfter(10), isTrue);
+    set(reader: false);
+    await tester.pump();
+    expect(await isThereAfter(0), isFalse);
   });
 
   testWidgets('toast/pause: the pointer is on a toast that goes away, and the others get their timers again', (

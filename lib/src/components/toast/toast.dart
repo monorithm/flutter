@@ -43,7 +43,6 @@ final class MonoToasts {
 
   final ToastLayerState _layer;
   final ToastQueue _queue = ToastQueue();
-  final Expando<MonoToast> _toasts = Expando();
 
   /// Shows a toast, or puts it in the queue when three toasts show.
   ///
@@ -53,47 +52,69 @@ final class MonoToasts {
   /// - [onDismiss] tells that the user closed the toast with its close button or with Escape. The end of the timer, the
   ///   action, and [MonoToast.close] do not call it.
   ///
-  /// A toast with the tone, the title, the text, and the action of a toast that shows or waits does not come again: you get that
-  /// toast. Two actions are the same when they have the same label and the same function. Thus the Undo of a second product is a
-  /// second toast.
+  /// A toast with the tone, the title, the text, and the action of a toast that shows or waits does not come again: that toast
+  /// stays in its place, and its 5 s start again. Two actions are the same when they have the same label and the same function.
+  /// Thus the Undo of a second product is a second toast.
+  ///
+  /// Each call gives an object of its own, also for the same toast. Thus one part of the app does not close or change the
+  /// message of a different part, for example "No connection".
   MonoToast show({
     required MonoToastTone tone,
     required String title,
     String? text,
     MonoToastAction? action,
     VoidCallback? onDismiss,
-  }) {
-    final entry = _queue.add(
-      ToastContent(tone: tone, title: title, text: text, action: action, onDismiss: onDismiss),
+  }) => MonoToast._(
+    _queue,
+    _queue.add(
+      _contentOf(tone: tone, title: title, text: text, action: action),
+      onDismiss: onDismiss,
       cause: ToastCause.now(_layer),
-    );
-    return _toasts[entry] ??= MonoToast._(_queue, entry);
-  }
+    ),
+  );
 
   /// Closes all the toasts, and removes those that wait.
   void closeAll() => _queue.closeAll();
 }
 
-/// One toast of [MonoToasts].
+/// One toast of [MonoToasts], for the part of the app that showed it.
 final class MonoToast {
-  MonoToast._(this._queue, this._entry);
+  MonoToast._(this._queue, this._handle);
 
   final ToastQueue _queue;
-  final ToastEntry _entry;
+  final ToastHandle _handle;
 
-  /// True after the toast closed.
-  bool get isClosed => _entry.phase == ToastPhase.leaves || _entry.phase == ToastPhase.gone;
+  /// True after [close], and after the toast closed: the user, the end of its time, or its action closes it for each part of
+  /// the app.
+  bool get isClosed => !_handle.isOpen;
 
   /// Changes the full content of the toast in its position, for example a loading toast to its result. A result that closes
-  /// after a time then gets its 5 s. After the user closed the toast, it does nothing.
+  /// after a time then gets its 5 s. After the toast closed, it does nothing.
+  ///
+  /// When a different part of the app shows the same toast, that toast stays as it is, and this one becomes a toast of its own.
   void update({
     required MonoToastTone tone,
     required String title,
     String? text,
     MonoToastAction? action,
     VoidCallback? onDismiss,
-  }) => _queue.update(_entry, ToastContent(tone: tone, title: title, text: text, action: action, onDismiss: onDismiss));
+  }) => _queue.update(
+    _handle,
+    _contentOf(tone: tone, title: title, text: text, action: action),
+    onDismiss: onDismiss,
+  );
 
-  /// Closes the toast, or removes it from the queue.
-  void close() => _queue.close(_entry);
+  /// Closes the toast, or removes it from the queue. When more than one call of [MonoToasts.show] shows the same toast, it
+  /// closes after the close of each of them.
+  void close() => _queue.release(_handle);
+}
+
+ToastContent _contentOf({
+  required MonoToastTone tone,
+  required String title,
+  required String? text,
+  required MonoToastAction? action,
+}) {
+  assert(title.trim().isNotEmpty, 'A toast needs a title: it tells the result.');
+  return ToastContent(tone: tone, title: title, text: text, action: action);
 }
