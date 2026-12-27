@@ -54,26 +54,53 @@ Future<T?> showModalSurface<T>({
 }) {
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   return navigator.push(
-    ModalSurfaceRoute<T>(
-      opener: context,
-      link: OpenerLink.of(context, to: navigator.context),
+    modalSurfaceRoute<T>(
+      context: context,
+      navigator: navigator,
       source: source,
-      motion: reducedMotionOf(context)
-          ? ModalMotion(
-              enter: context.mono.timing.reducedIn,
-              exit: context.mono.timing.reducedOut,
-              enterCurve: context.mono.easing.easeOut,
-              exitCurve: context.mono.easing.easeIn,
-            )
-          : motion,
-      surfaceBuilder: builder,
+      motion: motion,
+      builder: builder,
       dismissible: dismissible,
-      label: barrierLabel ?? MonoLocalizations.of(context).commonClose,
+      barrierLabel: barrierLabel,
       initialFocusNode: initialFocusNode,
       settings: settings,
     ),
   );
 }
+
+/// The route of [showModalSurface], for a part that also closes the surface. Push it on [navigator].
+///
+/// With [hasScrim] false, no scrim covers the page. It is for a surface that fills the window.
+ModalSurfaceRoute<T> modalSurfaceRoute<T>({
+  required BuildContext context,
+  required NavigatorState navigator,
+  required String source,
+  required ModalMotion motion,
+  required Widget Function(BuildContext context, Animation<double> animation) builder,
+  bool dismissible = true,
+  bool hasScrim = true,
+  String? barrierLabel,
+  FocusNode? initialFocusNode,
+  RouteSettings? settings,
+}) => ModalSurfaceRoute<T>(
+  opener: context,
+  link: OpenerLink.of(context, to: navigator.context),
+  source: source,
+  motion: reducedMotionOf(context)
+      ? ModalMotion(
+          enter: context.mono.timing.reducedIn,
+          exit: context.mono.timing.reducedOut,
+          enterCurve: context.mono.easing.easeOut,
+          exitCurve: context.mono.easing.easeIn,
+        )
+      : motion,
+  surfaceBuilder: builder,
+  dismissible: dismissible,
+  hasScrim: hasScrim,
+  label: barrierLabel ?? MonoLocalizations.of(context).commonClose,
+  initialFocusNode: initialFocusNode,
+  settings: settings,
+);
 
 /// The route of a modal surface. Use [showModalSurface].
 class ModalSurfaceRoute<T> extends PopupRoute<T> {
@@ -85,6 +112,7 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
     required this.motion,
     required this.surfaceBuilder,
     required this.dismissible,
+    this.hasScrim = true,
     required this.label,
     this.initialFocusNode,
     super.settings,
@@ -112,6 +140,9 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
 
   /// True: Escape, Back, and a press on the scrim close the surface.
   final bool dismissible;
+
+  /// False: the surface fills the window, thus the page behind it does not become darker.
+  final bool hasScrim;
 
   /// The name of the scrim for a screen reader.
   final String label;
@@ -145,7 +176,8 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
     link: link,
     child: Builder(
       builder: (context) {
-        final color = context.mono.color.scrim;
+        final scrim = context.mono.color.scrim;
+        final color = hasScrim ? scrim : scrim.withValues(alpha: 0);
         return Listener(
           onPointerDown: (_) => _takesPress = isCurrent,
           child: AnimatedModalBarrier(
