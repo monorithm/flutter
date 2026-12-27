@@ -624,26 +624,30 @@ void main() {
       ),
     );
 
-    testWidgets('image-frame/shared-element: a photo moves from its card to its page in 360 ms', (tester) async {
-      await show(
-        tester,
-        home: Align(alignment: Alignment.topLeft, child: photo(100, 10)),
-      );
-      await push(tester, route('two', child: photo(300, 0)), after: const Duration(milliseconds: 180));
-      final flight = find.byKey(const ValueKey('photo'));
-      expect(flight, findsOneWidget);
-      final size = tester.getSize(flight);
-      expect(size.width, closeTo(200, 6));
-      expect(size.aspectRatio, closeTo(1, 0.01));
-      final corners = tester.widget<ClipRRect>(find.ancestor(of: flight, matching: find.byType(ClipRRect)).first);
-      expect((corners.borderRadius as BorderRadius).topLeft.x, inExclusiveRange(3, 7));
-      await tester.pump(const Duration(milliseconds: 181));
-      await tester.pumpAndSettle();
-      expect(tester.getSize(flight), const Size.square(300));
-      navigatorKey.currentState!.pop();
-      await tester.pumpAndSettle();
-      expect(tester.getRect(flight), const Rect.fromLTWH(0, 0, 100, 100));
-    });
+    // Also on a computer, where the pages change with a fade in two steps.
+    for (final density in MonoDensity.values) {
+      testWidgets('image-frame/shared-element: a photo moves to its page in 360 ms (${density.name})', (tester) async {
+        await show(
+          tester,
+          around: Around(density: density),
+          home: Align(alignment: Alignment.topLeft, child: photo(100, 10)),
+        );
+        await push(tester, route('two', child: photo(300, 0)), after: const Duration(milliseconds: 180));
+        final flight = find.byKey(const ValueKey('photo'));
+        expect(flight, findsOneWidget);
+        final size = tester.getSize(flight);
+        expect(size.width, closeTo(200, 6));
+        expect(size.aspectRatio, closeTo(1, 0.01));
+        final corners = tester.widget<ClipRRect>(find.ancestor(of: flight, matching: find.byType(ClipRRect)).first);
+        expect((corners.borderRadius as BorderRadius).topLeft.x, inExclusiveRange(3, 7));
+        await tester.pump(const Duration(milliseconds: 181));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(flight), const Size.square(300));
+        navigatorKey.currentState!.pop();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(flight), const Rect.fromLTWH(0, 0, 100, 100));
+      });
+    }
 
     /// A page with its name and a photo.
     Widget named(Widget child) => Column(children: [const Text('two'), child]);
