@@ -471,6 +471,70 @@ void main() {
     }
   });
 
+  testWidgets('chart: a change in a list of the app shows in the next build', (tester) async {
+    final names = ['January', 'February', 'March'];
+    final dates = months(3);
+    final values = <double?>[1, 2, 3];
+    final series = [MonoChartSeries(label: 'Sales', values: values)];
+    late StateSetter change;
+    MonoChartCategories categories = MonoChartCategories.names(names);
+    await tester.pumpChart(
+      StatefulBuilder(
+        builder: (context, setState) {
+          change = setState;
+          return MonoChart(
+            title: 'Sales',
+            categoryLabel: 'Month',
+            categories: categories,
+            series: series,
+            initialView: MonoChartView.table,
+          );
+        },
+      ),
+    );
+    Future<void> expectAfter(VoidCallback work, String text) async {
+      expect(find.textContaining(text, findRichText: true), findsNothing);
+      change(work);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text, findRichText: true), findsWidgets);
+    }
+
+    await expectAfter(() => values[1] = 500, '500');
+    await expectAfter(() => series[0] = const MonoChartSeries(label: 'Sales', values: [700, 2, 3]), '700');
+    await expectAfter(() => series.add(const MonoChartSeries(label: 'Costs', values: [4, 5, 6])), 'Costs');
+    await expectAfter(() => names[2] = 'May', 'May');
+    change(() => categories = MonoChartCategories.dates(dates));
+    await tester.pumpAndSettle();
+    await expectAfter(() => dates[2] = DateTime(2026, 8), 'Aug');
+  });
+
+  testWidgets('chart: a build with the same data does not calculate the chart again and draws nothing', (tester) async {
+    late StateSetter build;
+    await tester.pumpChart(
+      StatefulBuilder(
+        builder: (context, setState) {
+          build = setState;
+          // The lists are new in each build, as in most apps.
+          return MonoChart(
+            title: 'Sales',
+            categoryLabel: 'Month',
+            categories: MonoChartCategories.dates(months(4)),
+            series: [
+              MonoChartSeries(label: 'Sales', values: List.of([1, null, double.nan, 3])),
+            ],
+          );
+        },
+      ),
+    );
+    final model = tester.widget<ChartPlot>(find.byType(ChartPlot)).model;
+    final painted = await tester.paintsAfter(() => build(() {}));
+    expect(tester.widget<ChartPlot>(find.byType(ChartPlot)).model, same(model));
+    expect([
+      for (final box in painted)
+        if (box case RenderCustomPaint(painter: AxisPainter() || MarksPainter() || TextsPainter())) box,
+    ], isEmpty);
+  });
+
   testWidgets('chart: a scroll of the page does not draw the plot again, and a hover draws only its own plot', (
     tester,
   ) async {
