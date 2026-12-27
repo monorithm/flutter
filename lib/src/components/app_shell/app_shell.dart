@@ -1,4 +1,5 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/destination_stack.dart';
@@ -6,6 +7,7 @@ import '../../app/mono_page_route.dart';
 import '../../app/mono_window.dart';
 import '../../app/page_keys.dart';
 import '../../app/page_shown.dart';
+import '../../app/router_page.dart';
 import '../../app/shared_photo.dart';
 import '../../app/toast_layer.dart';
 import '../../base/destination.dart';
@@ -262,7 +264,7 @@ class MonoAppShell extends StatefulWidget {
   State<MonoAppShell> createState() => _MonoAppShellState();
 }
 
-class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
+class _MonoAppShellState extends State<MonoAppShell> implements PageHost, RouterPagesHost {
   final GlobalKey _content = GlobalKey();
   final GlobalKey _tabBar = GlobalKey();
   final Map<ShellPart, GlobalKey> _parts = {for (final part in ShellPart.values) part: GlobalKey()};
@@ -318,10 +320,12 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
     final ids = {for (final destination in _destinations) destination.id};
     _focus.keepOnly(ids);
     _pages.removeWhere((id, _) => widget.builder == null || !ids.contains(id));
+    _findBelow(oldWidget);
   }
 
   @override
   void dispose() {
+    _setBelow(null);
     _keys?.remove(this);
     _focus.dispose();
     super.dispose();
@@ -356,6 +360,79 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
     widget.onReselected?.call(index);
   }
 
+  /// The pages of a router in the content.
+  final Set<RouterPageState> _routerPages = {};
+
+  /// The first level of a router with a detail page above it, until the motion of the detail page ends. On a phone, it has the
+  /// bars, thus they move with it.
+  RouterPageState? _below;
+
+  /// The bar of the last first level. The app gives no bar while a detail page is open.
+  ({Widget? bar, bool isPhoneBar}) _firstBar = (bar: null, isPhoneBar: false);
+
+  /// Builds a page of the router: the one that has the bars, or a page as it is.
+  late Widget Function(BuildContext context, {required bool isBelow, required Widget child}) _buildRouterPage;
+
+  @override
+  void addPage(RouterPageState page) => _routerPages.add(page);
+
+  @override
+  void removePage(RouterPageState page) {
+    _routerPages.remove(page);
+    if (page != _below) return;
+    _setBelow(null);
+    _rebuild();
+  }
+
+  @override
+  Widget buildPage(BuildContext context, RouterPageState page, Widget child) =>
+      _buildRouterPage(context, isBelow: page == _below, child: child);
+
+  /// Finds the first level at the start of the motion of a detail page, and at the start of its return.
+  void _findBelow(MonoAppShell oldWidget) {
+    if (widget.builder != null || widget.currentIndex != oldWidget.currentIndex) return _setBelow(null);
+    if (widget.detail && !oldWidget.detail) {
+      _setBelow(_routerPages.where(_isFirstLevel).firstOrNull);
+    } else if (!widget.detail && oldWidget.detail) {
+      final below = _below ?? _routerPages.where(_isFirstLevel).firstOrNull;
+      _setBelow(below == null || below.route.secondaryAnimation!.isDismissed ? null : below);
+    }
+  }
+
+  /// True for the first page of the navigator that shows. A router can have a navigator for each destination, and a page can have
+  /// one of its own.
+  bool _isFirstLevel(RouterPageState page) {
+    final navigator = page.route.navigator?.context;
+    return navigator != null &&
+        page.route.isFirst &&
+        navigator.findAncestorStateOfType<NavigatorState>() == context.findAncestorStateOfType<NavigatorState>() &&
+        isPageShown(navigator);
+  }
+
+  void _setBelow(RouterPageState? page) {
+    if (page == _below) return;
+    _below?.route.secondaryAnimation?.removeStatusListener(_onBelow);
+    _below = page;
+    page?.route.secondaryAnimation?.addStatusListener(_onBelow);
+  }
+
+  void _onBelow(AnimationStatus status) {
+    if (status != AnimationStatus.dismissed || widget.detail) return;
+    _setBelow(null);
+    _rebuild();
+  }
+
+  /// A page can go away while the tree builds.
+  void _rebuild() {
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
   /// The bars of a phone go into the first level while a detail page is above it.
   void _onDetail() {
     if (_layout == MonoLayout.phone) setState(() {});
@@ -382,13 +459,20 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
     _layout = MonoWindow.of(context).layout;
     final isPhone = _layout == MonoLayout.phone;
     // On a phone, a detail page covers the bars, and the bars move with the first level below it.
-    final fills = isPhone && widget.builder != null;
-    final isCovered = fills && (_current?.hasDetail ?? false);
+    final hasRouter = widget.builder == null;
     final phoneHeader = isPhone
         ? widget.phoneHeaderBuilder?.call(context, widget.currentIndex) ?? widget.phoneHeader
         : null;
-    final bar = phoneHeader ?? (isPhone && widget.detail ? null : widget.header);
-    final hasTabBar = isPhone && !widget.detail;
+    // A detail page with the bar of the shell does not move over the bars.
+    final isCovered =
+        isPhone &&
+        (hasRouter ? _below != null && !(widget.detail && phoneHeader != null) : _current?.hasDetail ?? false);
+    final fills = isPhone && (!hasRouter || isCovered);
+    if (!widget.detail) _firstBar = (bar: phoneHeader ?? widget.header, isPhoneBar: phoneHeader != null);
+    final bar = widget.detail
+        ? (isCovered ? _firstBar.bar : phoneHeader ?? (isPhone ? null : widget.header))
+        : _firstBar.bar;
+    final hasTabBar = isPhone && (!widget.detail || isCovered);
     // A tab bar that comes back can have a different height.
     if (!hasTabBar) _tabBarHeight = null;
     // The keyboard covers the tab bar. While it comes in, and with the low bar of a hardware keyboard, the tab bar still shows.
@@ -419,19 +503,48 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
         ),
       if (bar != null) _part(ShellPart.header, bar),
     ];
+    final hasTitle = isPhone && bar is MonoAppBar && bar.hasMainHeading;
     Widget firstLevel(int index, Widget child) => _FirstLevel(
       bars: isCovered && index == widget.currentIndex ? bars : const [],
       isTyping: isTyping,
       around: data,
       child: MediaQuery(
         data: inner,
+        child: PageBarScope(hasPhoneBar: phoneHeader != null || widget.detail, hasTitle: hasTitle, child: child),
+      ),
+    );
+    // The detail pages of a router have the full window of a phone. The shell gives the bars to the page below them.
+    Widget router(Widget child) => _FirstLevel(
+      bars: const [],
+      isTyping: isTyping,
+      around: data,
+      child: MediaQuery(
+        data: isCovered ? data : inner,
         child: PageBarScope(
-          hasPhoneBar: phoneHeader != null || widget.detail,
-          hasTitle: isPhone && bar is MonoAppBar && bar.hasMainHeading,
-          child: child,
+          hasPhoneBar: phoneHeader != null || widget.detail || isCovered,
+          hasTitle: !isCovered && hasTitle,
+          child: RouterPages(host: this, child: child),
         ),
       ),
     );
+    _buildRouterPage = (context, {required isBelow, required child}) {
+      final hasBars = isBelow && isCovered;
+      final around = MediaQuery.of(context);
+      final scope = PageBarScope.maybeOf(context)!;
+      return _FirstLevel(
+        bars: hasBars ? bars : const [],
+        isTyping: isTyping,
+        around: hasBars ? data : around,
+        child: MediaQuery(
+          data: hasBars ? inner : around,
+          child: PageBarScope(
+            hasPhoneBar: hasBars ? _firstBar.isPhoneBar : scope.hasPhoneBar,
+            hasTitle: hasBars ? hasTitle : scope.hasTitle,
+            child: child,
+          ),
+        ),
+      );
+    };
     return MonoSideSheetSpace(
       child: ShellScope(
         layout: _layout,
@@ -458,7 +571,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
                         data: fills ? data : inner,
                         child: ClipRect(
                           key: _content,
-                          child: FocusHome(focusNode: _focus.content, child: _screen(context, firstLevel)),
+                          child: FocusHome(focusNode: _focus.content, child: _screen(context, firstLevel, router)),
                         ),
                       ),
                     ),
@@ -529,7 +642,11 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
     );
   }
 
-  Widget _screen(BuildContext context, Widget Function(int index, Widget child) firstLevel) {
+  Widget _screen(
+    BuildContext context,
+    Widget Function(int index, Widget child) firstLevel,
+    Widget Function(Widget child) router,
+  ) {
     final builder = widget.builder;
     return Semantics(
       role: SemanticsRole.main,
@@ -539,7 +656,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
       child: builder == null
           ? NavigatorPopHandler(
               onPopWithResult: (_) => _navigatorOfRouter()?.maybePop(),
-              child: SharedPhotoScope(child: firstLevel(widget.currentIndex, widget.child!)),
+              child: SharedPhotoScope(child: router(widget.child!)),
             )
           : DestinationStack(
               index: widget.currentIndex,

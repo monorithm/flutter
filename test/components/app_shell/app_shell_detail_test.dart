@@ -331,7 +331,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     expect(find.text('Sample shop'), findsNothing);
-    expect(tabBar, findsNothing);
+    // The bars of the first level are below the page.
+    expect(find.text('Overview').first, findsOneWidget);
+    expect(tabBar, findsOneWidget);
     final page = tester.getRect(find.ancestor(of: body, matching: find.byType(MonoPageBody)));
     expect(page.left, greaterThan(200));
     expect(tester.getRect(find.text('Order 3')).center.dx, closeTo(page.center.dx, 1));
