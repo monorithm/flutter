@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 class MonoDestination {
   /// Makes a destination.
   const MonoDestination({
+    String? id,
     required this.label,
     required this.icon,
     this.count,
@@ -14,7 +15,11 @@ class MonoDestination {
     this.inTabBar = true,
     this.enabled = true,
     this.disabledReason,
-  });
+  }) : id = id ?? label;
+
+  /// The identity, by default the [label]: a destination that gets a different label keeps its focus and its content when its
+  /// [id] stays the same.
+  final String id;
 
   /// The name.
   final String label;

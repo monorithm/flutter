@@ -314,6 +314,25 @@ void main() {
     expect(ring(tester, 'Messages'), isTrue);
   });
 
+  testWidgets('sidebar/focus-stays: a destination with an id keeps the focus when its label changes', (tester) async {
+    Widget show(String label) => bar(
+      groups: [
+        MonoDestinationGroup(
+          label: 'Sell',
+          destinations: [
+            sell[0],
+            MonoDestination(id: 'inbox', label: label, icon: const MonoIcon(MonoIcons.message)),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpMono(show('Messages'));
+    await tester.tab(times: 2);
+    expect(ring(tester, 'Messages'), isTrue);
+    await tester.pumpMono(show('Inbox'));
+    expect(ring(tester, 'Inbox'), isTrue);
+  });
+
   testWidgets('sidebar/scroll: a low bar scrolls, and the page next to it does not', (tester) async {
     final page = ScrollController();
     addTearDown(page.dispose);

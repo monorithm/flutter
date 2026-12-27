@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/destination.dart';
+import '../../base/destination_control.dart';
 import '../../base/directed_text.dart';
 import '../../base/navigation_bar.dart';
 import '../../base/text_style.dart';
@@ -48,7 +49,7 @@ class MonoSidebar extends StatelessWidget {
   /// The name of the navigation for a screen reader, for example Main.
   final String label;
 
-  /// The groups of the destinations. Each destination has a different label.
+  /// The groups of the destinations. Each destination has a different [MonoDestination.id], also in different groups.
   final List<MonoDestinationGroup> groups;
 
   /// The index of the current destination. The first destination of the first group has the index 0, and the count continues in
@@ -70,6 +71,7 @@ class MonoSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    assert(hasDifferentIds('MonoSidebar', [for (final group in groups) ...group.destinations]));
     final mono = context.mono;
     final geometry = SidebarGeometry(mono);
     var index = 0;
@@ -100,7 +102,7 @@ class MonoSidebar extends StatelessWidget {
   }
 
   Widget _item(MonoDestination destination, int index) => SidebarItem(
-    key: ValueKey(destination.label),
+    key: ValueKey(destination.id),
     destination: destination,
     current: index == currentIndex,
     maxCount: maxCount,
