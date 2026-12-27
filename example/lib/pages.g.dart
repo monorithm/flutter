@@ -18,6 +18,7 @@ import 'pages/colors.dart' as colors_page;
 import 'pages/comments.dart' as comments_page;
 import 'pages/deadline_notice.dart' as deadline_notice_page;
 import 'pages/dialog.dart' as dialog_page;
+import 'pages/document_row.dart' as document_row_page;
 import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
 import 'pages/icon_button.dart' as icon_button_page;
@@ -30,17 +31,20 @@ import 'pages/meter.dart' as meter_page;
 import 'pages/motion.dart' as motion_page;
 import 'pages/navigation_rail.dart' as navigation_rail_page;
 import 'pages/option_group.dart' as option_group_page;
+import 'pages/pagination.dart' as pagination_page;
 import 'pages/phone_dashboard.dart' as phone_dashboard_page;
 import 'pages/product_options.dart' as product_options_page;
 import 'pages/progress.dart' as progress_page;
 import 'pages/radio_group.dart' as radio_group_page;
 import 'pages/rich_text_editor.dart' as rich_text_editor_page;
 import 'pages/segmented_control.dart' as segmented_control_page;
+import 'pages/select.dart' as select_page;
 import 'pages/seller_dashboard.dart' as seller_dashboard_page;
 import 'pages/sidebar.dart' as sidebar_page;
 import 'pages/sign_in.dart' as sign_in_page;
 import 'pages/slider.dart' as slider_page;
 import 'pages/stepper.dart' as stepper_page;
+import 'pages/steps.dart' as steps_page;
 import 'pages/switch.dart' as switch_page;
 import 'pages/tab_bar.dart' as tab_bar_page;
 import 'pages/tabs.dart' as tabs_page;
@@ -70,6 +74,7 @@ final List<GalleryPage> pages = [
   comments_page.page,
   deadline_notice_page.page,
   dialog_page.page,
+  document_row_page.page,
   edit_product_page.page,
   empty_state_page.page,
   icon_button_page.page,
@@ -82,17 +87,20 @@ final List<GalleryPage> pages = [
   motion_page.page,
   navigation_rail_page.page,
   option_group_page.page,
+  pagination_page.page,
   phone_dashboard_page.page,
   product_options_page.page,
   progress_page.page,
   radio_group_page.page,
   rich_text_editor_page.page,
   segmented_control_page.page,
+  select_page.page,
   seller_dashboard_page.page,
   sidebar_page.page,
   sign_in_page.page,
   slider_page.page,
   stepper_page.page,
+  steps_page.page,
   switch_page.page,
   tab_bar_page.page,
   tabs_page.page,
