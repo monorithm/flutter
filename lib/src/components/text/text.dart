@@ -117,7 +117,7 @@ class MonoText extends StatelessWidget {
     this.color,
     this.strong = false,
     this.tabular = false,
-    this.align,
+    this.textAlign,
     this.maxLines,
     this.locale,
     this.semanticLabel,
@@ -131,7 +131,7 @@ class MonoText extends StatelessWidget {
     this.color,
     this.strong = false,
     this.tabular = false,
-    this.align,
+    this.textAlign,
     this.maxLines,
     this.locale,
   }) : data = null,
@@ -156,7 +156,7 @@ class MonoText extends StatelessWidget {
   final bool tabular;
 
   /// The place in the line. The start is the right edge in a layout from right to left.
-  final TextAlign? align;
+  final TextAlign? textAlign;
 
   /// The maximum number of lines. The text then ends with an ellipsis, and a screen reader reads all of it. While a link in
   /// the text has the focus of a keyboard, all the lines show.
@@ -207,7 +207,7 @@ class MonoText extends StatelessWidget {
       semanticLabel: semanticLabel,
       locale: locale,
       direction: directionOf(words),
-      align: sideOf(align ?? alignOf(context), layout),
+      align: sideOf(textAlign ?? alignOf(context), layout),
       maxLines: maxLines,
       scaler: isTitle ? titleScalerOf(context) : null,
     );
@@ -227,7 +227,7 @@ class MonoHeading extends StatelessWidget {
     super.key,
     required this.level,
     this.size,
-    this.align,
+    this.textAlign,
     this.maxLines,
     this.locale,
     this.focusNode,
@@ -244,7 +244,7 @@ class MonoHeading extends StatelessWidget {
   final MonoTextSize? size;
 
   /// The place in the line.
-  final TextAlign? align;
+  final TextAlign? textAlign;
 
   /// The maximum number of lines.
   final int? maxLines;
@@ -265,7 +265,7 @@ class MonoHeading extends StatelessWidget {
       child: MonoText(
         data,
         size: size ?? (level == 1 ? MonoTextSize.title1 : MonoTextSize.title3),
-        align: align,
+        textAlign: textAlign,
         maxLines: maxLines,
         locale: locale,
       ),

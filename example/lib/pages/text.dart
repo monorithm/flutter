@@ -94,7 +94,7 @@ final page = GalleryPage(
               ],
               size: MonoTextSize.small,
               color: MonoTextColor.muted,
-              align: TextAlign.center,
+              textAlign: TextAlign.center,
             ),
           ),
           const MonoText.rich([MonoSpan('Send it '), MonoSpan('today', emphasis: true), MonoSpan(', not tomorrow.')]),
