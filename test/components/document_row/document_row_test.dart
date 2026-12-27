@@ -7,6 +7,7 @@ import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/base/value_track.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/document_row/document_page.dart';
 import 'package:monorithm_ui/src/components/document_row/document_row.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
@@ -411,6 +412,56 @@ void main() {
       expect(focused(), 'After');
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'a dialog confirms the removal: the focus goes to the next row after a key, and stays near after a press',
+      (tester) async {
+        for (final byKey in [true, false]) {
+          var files = ['a.pdf', 'b.pdf', 'c.pdf'];
+          await tester.pumpMono(
+            StatefulBuilder(
+              builder: (context, setState) => page([
+                for (final name in files)
+                  MonoDocumentRow.failed(
+                    key: ValueKey(name),
+                    name: name,
+                    onRetry: _nothing,
+                    onRemove: () async {
+                      final isConfirmed = await showMonoDialog(
+                        context: context,
+                        title: 'Delete this file?',
+                        description: 'The file goes to the trash.',
+                        confirmLabel: 'Delete file',
+                        cancelLabel: 'Keep file',
+                      );
+                      if (isConfirmed) setState(() => files = [...files]..remove(name));
+                    },
+                  ),
+              ]),
+            ),
+          );
+          Future<void> press(Finder control) async {
+            if (byKey) {
+              focusIn(tester, control);
+              await tester.pump();
+              await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+            } else {
+              await tester.tap(control);
+            }
+            await tester.pumpAndSettle();
+          }
+
+          await press(byLabel('Remove b.pdf'));
+          await tester.pump(const Duration(seconds: 1));
+          await press(find.text('Delete file'));
+          expect(files, ['a.pdf', 'c.pdf']);
+          expect(focused(), byKey ? 'Try again: c.pdf' : null);
+          final place = FocusManager.instance.primaryFocus!.context!;
+          expect(place.findAncestorWidgetOfExactType<FocusHome>(), isNotNull);
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
 
     testWidgets('a file that came at the top goes away: the focus goes to the next row on the screen', (tester) async {
       await tester.pumpMono(page([file('b.pdf'), file('c.pdf')]));
