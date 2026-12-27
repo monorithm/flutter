@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/text_style.dart';
+
 /// The controls of a bar in one or more lines. A [BarItem] can take the free space of its line, or go to the end side.
 class BarFlow extends MultiChildRenderObjectWidget {
   /// Makes the bar.
@@ -113,7 +115,7 @@ class _RenderBarFlow extends RenderBox
           layoutChild(
             item,
             _dataOf(item).basis == null
-                ? BoxConstraints(maxWidth: math.min(most, _widthOf(item, most) + 0.01))
+                ? BoxConstraints(maxWidth: math.min(most, _widthOf(item, most) + textSlack))
                 : BoxConstraints.tightFor(width: _widthOf(item, most) + free),
           ),
       ];
