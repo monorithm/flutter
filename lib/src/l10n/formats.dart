@@ -67,6 +67,8 @@ class MonoWeekday {
 /// ```
 ///
 /// Each negative number has the true minus sign, U+2212. A number that is zero after its round has no sign.
+///
+/// A phone number has a format of its own: `MonoPhoneField.format`.
 abstract class MonoFormats {
   /// Makes the formats.
   const MonoFormats();
