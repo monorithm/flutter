@@ -363,7 +363,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(12));
+    expect(examples, hasLength(13));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }

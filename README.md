@@ -491,6 +491,42 @@ An Android app needs one permission for the haptics. The system does not ask the
 
 ## Test an app
 
+This page has a form with one field:
+
+```dart
+class NamePage extends StatefulWidget {
+  const NamePage({super.key});
+
+  @override
+  State<NamePage> createState() => _NamePageState();
+}
+
+class _NamePageState extends State<NamePage> {
+  String? _name;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      MonoForm(
+        onSubmit: (data) {
+          setState(() => _name = data['name']! as String);
+          return null;
+        },
+        children: [
+          MonoTextField(
+            label: 'Name',
+            name: 'name',
+            isRequired: true,
+            validator: MonoValidators.notEmpty('Enter your name'),
+          ),
+        ],
+      ),
+      if (_name case final name?) Text('Hello, $name'),
+    ],
+  );
+}
+```
+
 A test finds a button by its text, and a field by its type and its label:
 
 ```dart
