@@ -26,41 +26,26 @@ Future<MonoTokens> _tokens(
 }
 
 void main() {
-  testWidgets(
-    'theme/platform: with no MonoTheme, the settings of the platform apply',
-    (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      final tokens = await _tokens(
-        tester,
-        brightness: Brightness.light,
-        wrap: (probe) => probe,
-      );
-      debugDefaultTargetPlatformOverride = null;
-      expect(tokens.brightness, Brightness.light);
-      expect(tokens.density, MonoDensity.pointer);
-      expect(tokens.color.accent, MonoColor.light.accent);
-    },
-  );
+  testWidgets('theme/platform: with no MonoTheme, the settings of the platform apply', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final tokens = await _tokens(tester, brightness: Brightness.light, wrap: (probe) => probe);
+    debugDefaultTargetPlatformOverride = null;
+    expect(tokens.brightness, Brightness.light);
+    expect(tokens.density, MonoDensity.pointer);
+    expect(tokens.color.accent, MonoColor.light.accent);
+  });
 
-  testWidgets('theme/override: a MonoTheme sets the axes of its widgets', (
-    tester,
-  ) async {
+  testWidgets('theme/override: a MonoTheme sets the axes of its widgets', (tester) async {
     final tokens = await _tokens(
       tester,
       brightness: Brightness.light,
-      wrap: (probe) => MonoTheme(
-        brightness: Brightness.dark,
-        density: MonoDensity.touch,
-        child: probe,
-      ),
+      wrap: (probe) => MonoTheme(brightness: Brightness.dark, density: MonoDensity.touch, child: probe),
     );
     expect(tokens.color, same(MonoColor.dark));
     expect(tokens.size.controlMd, MonoSize.touch.controlMd);
   });
 
-  testWidgets('theme/nested: a MonoTheme keeps the axis that it does not set', (
-    tester,
-  ) async {
+  testWidgets('theme/nested: a MonoTheme keeps the axis that it does not set', (tester) async {
     final tokens = await _tokens(
       tester,
       brightness: Brightness.dark,
@@ -74,13 +59,10 @@ void main() {
     expect(tokens.density, MonoDensity.pointer);
   });
 
-  test(
-    'theme/density: touch on the phone platforms, pointer on the desktop',
-    () {
-      expect(platformDensity(TargetPlatform.android), MonoDensity.touch);
-      expect(platformDensity(TargetPlatform.iOS), MonoDensity.touch);
-      expect(platformDensity(TargetPlatform.macOS), MonoDensity.pointer);
-      expect(platformDensity(TargetPlatform.windows), MonoDensity.pointer);
-    },
-  );
+  test('theme/density: touch on the phone platforms, pointer on the desktop', () {
+    expect(platformDensity(TargetPlatform.android), MonoDensity.touch);
+    expect(platformDensity(TargetPlatform.iOS), MonoDensity.touch);
+    expect(platformDensity(TargetPlatform.macOS), MonoDensity.pointer);
+    expect(platformDensity(TargetPlatform.windows), MonoDensity.pointer);
+  });
 }

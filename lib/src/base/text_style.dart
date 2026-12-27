@@ -1,0 +1,99 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../l10n/scripts.dart';
+import '../theme/mono_theme.dart';
+import '../tokens/tokens.g.dart';
+
+/// The text style [size] for the density and for the script of the language.
+///
+/// [Text] applies the text size and the option for bold text of the user. RichText and TextPainter do not.
+///
+/// - [weight] is only `fontWeight.regular`, `strong`, or `bold`.
+/// - [tabular] gives each digit the same width, for a number that changes or that is in a column.
+/// - [italic] is an emphasis. In a script with no italic, the emphasis has the weight `strong` and stays upright.
+/// - [locale] is the language of the text, when it is not the language of the page.
+TextStyle textStyleOf(
+  BuildContext context,
+  MonoTextSize size, {
+  Color? color,
+  FontWeight? weight,
+  bool tabular = false,
+  bool code = false,
+  bool italic = false,
+  Locale? locale,
+}) {
+  final mono = context.mono;
+  final metrics = mono.metrics(size);
+  final script = scriptOf(locale ?? Localizations.maybeLocaleOf(context) ?? const Locale('en'));
+  final slants = italic && script.italic;
+  var strength = weight ?? mono.fontWeight.regular;
+  if (italic && !script.italic && strength.value < mono.fontWeight.strong.value) strength = mono.fontWeight.strong;
+  return TextStyle(
+    inherit: false,
+    color: color ?? mono.color.fg,
+    fontFamily: code ? mono.fontFamily.code : mono.fontFamily.text,
+    fontFamilyFallback: [if (script.font != mono.fontFamily.text) script.font],
+    fontSize: metrics.fontSize,
+    height: scaledLineHeight(metrics.lineHeight, script) / metrics.fontSize,
+    letterSpacing: script.letterSpacing && !code ? metrics.letterSpacing * metrics.fontSize : 0,
+    fontWeight: strength,
+    fontStyle: slants ? FontStyle.italic : FontStyle.normal,
+    fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+    leadingDistribution: TextLeadingDistribution.even,
+    textBaseline: TextBaseline.alphabetic,
+    decoration: TextDecoration.none,
+    locale: locale,
+  );
+}
+
+/// The text size of the user as a factor of the body text, for example 1.6 for 160 %.
+double textFactorOf(BuildContext context) {
+  final body = context.mono.fontSize.body;
+  return (MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling).scale(body) / body;
+}
+
+/// The scaler of a title: it follows 60 % of the change, and the title is never smaller than the body text.
+TextScaler titleScalerOf(BuildContext context) => _TitleScaler(
+  MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
+  context.mono.ratio.titleGrowth,
+  context.mono.fontSize.body,
+);
+
+/// The scaler of a text in a bar with a fixed place, for example the tab bar: it stops at 130 %.
+TextScaler barScalerOf(BuildContext context) => (MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling).clamp(
+  maxScaleFactor: context.mono.ratio.barTextMax,
+);
+
+/// The scaler of a text of [fontSize] in a fixed shape: the text stops at [maxSize] logical pixels.
+TextScaler fixedScalerOf(BuildContext context, {required double fontSize, required double maxSize}) =>
+    (MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling).clamp(
+      maxScaleFactor: math.max(1, maxSize / fontSize),
+    );
+
+class _TitleScaler extends TextScaler {
+  const _TitleScaler(this.user, this.growth, this.body);
+
+  final TextScaler user;
+  final double growth;
+  final double body;
+
+  @override
+  double scale(double fontSize) => math.max(
+    fontSize + (user.scale(fontSize) - fontSize) * growth,
+    math.min(fontSize, body) * user.scale(body) / body,
+  );
+
+  @override
+  // The method is abstract in TextScaler.
+  // ignore: deprecated_member_use
+  double get textScaleFactor => scale(body) / body;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _TitleScaler && other.user == user && other.growth == growth && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(user, growth, body);
+}

@@ -1,72 +1,155 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../tokens/tokens.g.dart';
 
 /// Gives the tokens of the design to the widgets below it.
 ///
-/// With no [brightness], the platform brightness of the [MediaQuery] applies. With no [density], the density of the
-/// platform applies (see [platformDensity]). A [MonoTheme] in a different [MonoTheme] keeps the axis that it does not
-/// set: `MonoTheme(density: MonoDensity.touch, child: ...)` keeps the theme of the [MonoTheme] above it.
-class MonoTheme extends StatelessWidget {
-  /// Applies [brightness] and [density] to [child]. A null value keeps the context above.
+/// A null value keeps the value of the [MonoTheme] above. With no [MonoTheme] above, the settings of the platform apply:
+/// the brightness, the density (see [platformDensity]), the option for more contrast, and the option for reduced motion.
+class MonoTheme extends StatefulWidget {
+  /// Applies the values to [child].
   const MonoTheme({
     super.key,
     this.brightness,
     this.density,
+    this.moreContrast,
+    this.reducedMotion,
     required this.child,
   });
 
-  /// The context of the axis theme. If it is null, the context above applies.
+  /// The dark theme or the light theme.
   final Brightness? brightness;
 
-  /// The context of the axis density. If it is null, the context above applies.
+  /// Touch for a phone and a tablet, pointer for a computer.
   final MonoDensity? density;
+
+  /// True gives text and lines with more contrast. macOS and Windows do not tell this option, thus an app can set it.
+  final bool? moreContrast;
+
+  /// True removes all movement. Fades and changes of color stay. macOS and Windows do not tell this option, thus an app
+  /// can set it.
+  final bool? reducedMotion;
 
   /// The widgets that get the tokens.
   final Widget child;
 
-  /// The tokens of [context]. With no [MonoTheme] above [context], the settings of the platform apply.
-  static MonoTokens of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_MonoScope>()?.tokens ??
-      MonoTokens(
-        brightness:
-            MediaQuery.maybePlatformBrightnessOf(context) ??
-            const MonoTokens().brightness,
-        density: platformDensity(defaultTargetPlatform),
-      );
+  /// The tokens of [context].
+  static MonoTokens of(BuildContext context) => ThemeValues.of(context).tokens;
+
+  /// True when nothing must move. Fades and changes of color stay.
+  static bool reducedMotionOf(BuildContext context) => ThemeValues.of(context).reducedMotion;
+
+  @override
+  State<MonoTheme> createState() => _MonoThemeState();
+}
+
+class _MonoThemeState extends State<MonoTheme> {
+  late final ValueNotifier<ThemeValues> _live;
+  bool _started = false;
+
+  @override
+  void dispose() {
+    if (_started) _live.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final above = MonoTheme.of(context);
-    return _MonoScope(
+    final above = ThemeValues.of(context);
+    final values = ThemeValues(
       tokens: MonoTokens(
-        brightness: brightness ?? above.brightness,
-        density: density ?? above.density,
+        brightness: widget.brightness ?? above.tokens.brightness,
+        density: widget.density ?? above.tokens.density,
+        moreContrast: widget.moreContrast ?? above.tokens.moreContrast,
       ),
-      child: child,
+      reducedMotion: widget.reducedMotion ?? above.reducedMotion,
+      textDirection: Directionality.maybeOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    if (!_started) {
+      _started = true;
+      _live = ValueNotifier(values);
+    } else if (_live.value != values) {
+      // A surface that listens is in a different part of the tree. It must not rebuild during this build.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _live.value = values;
+      });
+    }
+    return ThemeScope(values: values, live: _live, child: widget.child);
+  }
+}
+
+/// What a widget reads from its place in the tree: the tokens, the motion, the direction, and the language.
+@immutable
+final class ThemeValues {
+  /// Makes the values.
+  const ThemeValues({required this.tokens, required this.reducedMotion, this.textDirection, this.locale});
+
+  /// The tokens for the theme, the density, and the contrast.
+  final MonoTokens tokens;
+
+  /// True when nothing must move.
+  final bool reducedMotion;
+
+  /// The direction of the layout at the place of the [MonoTheme].
+  final TextDirection? textDirection;
+
+  /// The language at the place of the [MonoTheme].
+  final Locale? locale;
+
+  /// The values of the nearest [MonoTheme], or the settings of the platform.
+  static ThemeValues of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<ThemeScope>();
+    if (scope != null) return scope.values;
+    return ThemeValues(
+      tokens: MonoTokens(
+        brightness: MediaQuery.maybePlatformBrightnessOf(context) ?? const MonoTokens().brightness,
+        density: platformDensity(defaultTargetPlatform),
+        moreContrast: MediaQuery.maybeHighContrastOf(context) ?? false,
+      ),
+      reducedMotion:
+          (MediaQuery.maybeDisableAnimationsOf(context) ?? false) || (MediaQuery.maybeReduceMotionOf(context) ?? false),
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThemeValues &&
+      other.tokens == tokens &&
+      other.reducedMotion == reducedMotion &&
+      other.textDirection == textDirection &&
+      other.locale == locale;
+
+  @override
+  int get hashCode => Object.hash(tokens, reducedMotion, textDirection, locale);
+}
+
+/// The inherited values. It is an [InheritedTheme]: the handles and the menu of a text are in the root overlay, and the
+/// widgets layer takes only an [InheritedTheme] to that place.
+class ThemeScope extends InheritedTheme {
+  /// Gives [values] to [child].
+  const ThemeScope({super.key, required this.values, this.live, required super.child});
+
+  /// The values for the widgets below.
+  final ThemeValues values;
+
+  /// The same values for a surface that is not below this widget, for example a route.
+  final ValueListenable<ThemeValues>? live;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) => ThemeScope(values: values, live: live, child: child);
+
+  @override
+  bool updateShouldNotify(ThemeScope oldWidget) => values != oldWidget.values || live != oldWidget.live;
 }
 
 /// The density of [platform]: touch on Android, iOS, and Fuchsia, and pointer on the desktop platforms.
 MonoDensity platformDensity(TargetPlatform platform) => switch (platform) {
-  TargetPlatform.android ||
-  TargetPlatform.iOS ||
-  TargetPlatform.fuchsia => MonoDensity.touch,
-  TargetPlatform.linux ||
-  TargetPlatform.macOS ||
-  TargetPlatform.windows => MonoDensity.pointer,
+  TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => MonoDensity.touch,
+  TargetPlatform.linux || TargetPlatform.macOS || TargetPlatform.windows => MonoDensity.pointer,
 };
-
-class _MonoScope extends InheritedWidget {
-  const _MonoScope({required this.tokens, required super.child});
-
-  final MonoTokens tokens;
-
-  @override
-  bool updateShouldNotify(_MonoScope oldWidget) => tokens != oldWidget.tokens;
-}
 
 /// The tokens of the design for a [BuildContext].
 extension MonoContext on BuildContext {

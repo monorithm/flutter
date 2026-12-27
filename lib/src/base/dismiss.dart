@@ -1,0 +1,105 @@
+import 'dart:async';
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+/// Gets Back while a surface that is not a route is open, for example a popover. Back then closes only the surface, and not
+/// the page.
+///
+/// It puts a route with no look and no focus above the page. A `LocalHistoryEntry` is not sufficient: a `PopScope` of the
+/// page gets Back before it, and a surface in a second navigator does not get Back.
+final class BackGuard {
+  /// Calls [onBack] for Back while the guard holds.
+  BackGuard(this.onBack);
+
+  /// Closes the surface.
+  final VoidCallback onBack;
+
+  _BackRoute? _route;
+
+  /// True when nothing opened above the surface, for example a dialog.
+  bool get isTop => _route == null || !_route!.isActive || _route!.isCurrent;
+
+  /// Starts at the open of the surface.
+  void hold(BuildContext context) {
+    final navigator = Navigator.maybeOf(context, rootNavigator: true);
+    if (navigator == null || _route != null) return;
+    final route = _route = _BackRoute(this);
+    _outsideBuild(() {
+      if (_route == route && navigator.mounted) unawaited(navigator.push(route));
+    });
+  }
+
+  /// Ends at the close of the surface, and before an action that opens a different page.
+  void release() {
+    final route = _route;
+    if (route == null) return;
+    _route = null;
+    _outsideBuild(() {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+}
+
+/// A navigator does not change during a build.
+void _outsideBuild(VoidCallback work) {
+  final scheduler = SchedulerBinding.instance;
+  if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    scheduler.addPostFrameCallback((_) => work());
+  } else {
+    work();
+  }
+}
+
+/// Tells a press out of [child] and of the other regions with the same [group].
+///
+/// A `TapRegion` tells nothing while a route is above its page, and a [BackGuard] is such a route.
+class OutsidePress extends SingleChildRenderObjectWidget {
+  /// Calls [onOutside] at the pointer down.
+  const OutsidePress({super.key, required this.group, this.onOutside, this.consumes = false, super.child});
+
+  /// The regions with the same group are one region, for example a trigger and its surface.
+  final Object group;
+
+  /// Called for a press at a different place.
+  final VoidCallback? onOutside;
+
+  /// True: the press does nothing at its place.
+  final bool consumes;
+
+  @override
+  RenderTapRegion createRenderObject(BuildContext context) => RenderTapRegion(
+    registry: TapRegionRegistry.maybeOf(context),
+    groupId: group,
+    onTapOutside: _callback,
+    consumeOutsideTaps: consumes,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderTapRegion renderObject) => renderObject
+    ..registry = TapRegionRegistry.maybeOf(context)
+    ..groupId = group
+    ..onTapOutside = _callback
+    ..consumeOutsideTaps = consumes;
+
+  TapRegionCallback? get _callback => onOutside == null ? null : (_) => onOutside!();
+}
+
+class _BackRoute extends OverlayRoute<void> {
+  _BackRoute(this.guard) : super(requestFocus: false);
+
+  final BackGuard guard;
+
+  @override
+  Iterable<OverlayEntry> createOverlayEntries() => [OverlayEntry(builder: (context) => const SizedBox.shrink())];
+
+  @override
+  bool didPop(void result) {
+    final pops = super.didPop(result);
+    if (guard._route == this) {
+      guard._route = null;
+      guard.onBack();
+    }
+    return pops;
+  }
+}

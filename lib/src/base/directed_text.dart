@@ -1,0 +1,65 @@
+import 'package:flutter/widgets.dart';
+
+import '../l10n/direction.dart';
+
+/// A text of the user or of the app in the direction of its first strong letter, thus the ellipsis is at the correct end.
+/// The text starts at the start side of the layout.
+class DirectedText extends StatelessWidget {
+  /// Shows [data].
+  const DirectedText(
+    this.data, {
+    super.key,
+    this.style,
+    this.maxLines,
+    this.overflow,
+    this.align = TextAlign.start,
+    this.textScaler,
+    this.locale,
+    this.semanticLabel,
+  });
+
+  /// The text.
+  final String data;
+
+  /// The style, from `textStyleOf`.
+  final TextStyle? style;
+
+  /// The maximum number of lines. Null shows the full text.
+  final int? maxLines;
+
+  /// The end of a text that is too long. Use an ellipsis only where a contract names it.
+  final TextOverflow? overflow;
+
+  /// The place in the layout, not in the direction of the text.
+  final TextAlign align;
+
+  /// A limit of the text size, for example `barScalerOf`.
+  final TextScaler? textScaler;
+
+  /// The language of the text, when it is not the language of the page.
+  final Locale? locale;
+
+  /// A different text for a screen reader.
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = Directionality.of(context);
+    final isLtr = layout == TextDirection.ltr;
+    return Text(
+      data,
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow,
+      textDirection: directionOf(data, layout),
+      textAlign: switch (align) {
+        TextAlign.start => isLtr ? TextAlign.left : TextAlign.right,
+        TextAlign.end => isLtr ? TextAlign.right : TextAlign.left,
+        _ => align,
+      },
+      textScaler: textScaler,
+      locale: locale,
+      semanticsLabel: semanticLabel,
+    );
+  }
+}

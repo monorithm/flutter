@@ -1,0 +1,200 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/focus_ring.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart';
+
+import '../common/common_tests.dart';
+
+void main() {
+  late PressState state;
+  late int presses;
+
+  Widget control({
+    bool enabled = true,
+    bool busy = false,
+    bool target = true,
+    PressRole role = PressRole.button,
+    FocusNode? node,
+    double side = 20,
+    String? label = 'Save',
+  }) => Pressable(
+    source: 'button',
+    label: label,
+    focusNode: node,
+    busy: busy,
+    role: role,
+    target: target,
+    onPressed: enabled ? () => presses++ : null,
+    builder: (context, value) {
+      state = value;
+      return FocusRing(
+        show: value.ring,
+        child: SizedBox.square(key: const Key('look'), dimension: side),
+      );
+    },
+  );
+
+  setUp(() => presses = 0);
+
+  fingerAndMouse('a press gives one action and one moment', (tester, press) async {
+    final moments = await tester.pumpMono(control());
+    await press(find.byKey(const Key('look')));
+    expect(presses, 1);
+    expect(moments, [moment(MonoMoment.press, 'button')]);
+  });
+
+  testWidgets('the look is pressed from pointer down to pointer up', (tester) async {
+    await tester.pumpMono(control());
+    final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('look'))));
+    await tester.pump();
+    expect(state.pressed, isTrue);
+    expect(presses, 0);
+    await tester.pump(const Duration(milliseconds: 100));
+    await finger.up();
+    await tester.pump();
+    expect(state.pressed, isFalse);
+    expect(presses, 1);
+  });
+
+  testWidgets('the look of a quick press shows for 100 ms, also in a list', (tester) async {
+    await tester.pumpMono(ListView(children: [control(side: 60)]), alignment: null);
+    await tester.tap(find.byKey(const Key('look')));
+    await tester.pump();
+    expect(presses, 1);
+    expect(state.pressed, isTrue);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(state.pressed, isFalse);
+  });
+
+  testWidgets('a scroll cancels the press', (tester) async {
+    final moments = await tester.pumpMono(
+      ListView(children: [control(side: 60), for (var i = 0; i < 30; i++) const SizedBox(height: 60)]),
+      alignment: null,
+    );
+    final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('look'))));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(state.pressed, isTrue);
+    await finger.moveBy(const Offset(0, -60));
+    await tester.pump();
+    expect(state.pressed, isFalse);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(presses, 0);
+    expect(moments, isEmpty);
+  });
+
+  testWidgets('the target is 44 px for touch and 24 px for a pointer, and the look stays 20 px', (tester) async {
+    for (final density in MonoDensity.values) {
+      await tester.pumpMono(control(), around: Around(density: density));
+      final side = density == MonoDensity.touch ? 44.0 : 24.0;
+      expect(tester.getSize(find.byType(Pressable)), Size.square(side));
+      expect(tester.getSize(find.byKey(const Key('look'))), const Size.square(20));
+      await tester.tapAt(tester.getTopLeft(find.byType(Pressable)) + const Offset(1, 1));
+      await tester.pump();
+    }
+    expect(presses, 2, reason: 'A press next to the look operates it');
+  });
+
+  testWidgets('Enter and Space press one time, also when the user holds the key', (tester) async {
+    final moments = await tester.pumpMono(control());
+    await tester.tab();
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+      await tester.sendKeyDownEvent(key);
+      await tester.sendKeyRepeatEvent(key);
+      await tester.sendKeyRepeatEvent(key);
+      await tester.pump();
+      expect(state.pressed, isTrue);
+      await tester.sendKeyUpEvent(key);
+      await tester.pump();
+      expect(state.pressed, isFalse);
+    }
+    expect(presses, 2);
+    expect(moments, hasLength(2));
+  });
+
+  testWidgets('a link does not operate with Space', (tester) async {
+    await tester.pumpMono(control(role: PressRole.link));
+    await tester.tab();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(presses, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(presses, 1);
+  });
+
+  testWidgets('the ring shows for a key and not for a press', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpMono(control(node: node));
+    await tester.click(find.byKey(const Key('look')));
+    await tester.pump();
+    expect(node.hasFocus, isTrue, reason: 'A mouse press moves the focus');
+    expect(state.ring, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(state.ring, isTrue, reason: 'A key shows the ring of the control with the focus');
+    node.unfocus();
+    await tester.pump();
+    await tester.tab();
+    expect(state.ring, isTrue);
+  });
+
+  testWidgets('a finger does not move the focus', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpMono(control(node: node));
+    await tester.tap(find.byKey(const Key('look')), kind: PointerDeviceKind.touch);
+    await tester.pump();
+    expect(node.hasFocus, isFalse);
+  });
+
+  testWidgets('a disabled control and a busy control keep the focus and do nothing', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    var parent = 0;
+    Widget page({required bool enabled, required bool busy}) => GestureDetector(
+      onTap: () => parent++,
+      child: control(node: node, enabled: enabled, busy: busy),
+    );
+    final moments = await tester.pumpMono(page(enabled: true, busy: false));
+    await tester.tab();
+    expect(node.hasPrimaryFocus, isTrue);
+    for (final (enabled, busy) in [(false, false), (true, true)]) {
+      await tester.pumpMono(
+        page(enabled: enabled, busy: busy),
+        moments: moments,
+      );
+      expect(node.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.tap(find.byKey(const Key('look')));
+      await tester.pump();
+      expect(state.enabled, enabled);
+      expect(state.busy, busy);
+      expect(tester.semanticsOf(find.byType(Pressable)).flagsCollection.isEnabled.toBoolOrNull(), enabled);
+    }
+    expect(presses, 0);
+    expect(moments, isEmpty);
+    expect(parent, 0, reason: 'The control around it gets no press');
+  });
+
+  testWidgets('hover shows only for a mouse', (tester) async {
+    await tester.pumpMono(control());
+    expect(state.hovered, isFalse);
+    await tester.hover(find.byKey(const Key('look')));
+    expect(state.hovered, isTrue);
+  });
+
+  testWidgets('a screen reader gets the role, the name, and the action', (tester) async {
+    await tester.pumpMono(control());
+    expect(
+      tester.getSemantics(find.byType(Pressable)),
+      isSemantics(label: 'Save', isButton: true, isEnabled: true, hasTapAction: true, isFocusable: true),
+    );
+    tester.semantics.tap(find.semantics.byLabel('Save'));
+    expect(presses, 1);
+  });
+}
