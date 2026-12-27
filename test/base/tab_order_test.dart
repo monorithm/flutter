@@ -77,6 +77,77 @@ void main() {
     expect(own.hitTestable(), findsOneWidget);
   });
 
+  testWidgets('a row that a lazy list keeps out of view has its place in the list', (tester) async {
+    await tester.pumpMono(
+      Column(
+        children: [
+          _control('first'),
+          Expanded(
+            child: ListView.builder(
+              itemCount: 40,
+              itemBuilder: (_, row) => row < 3 || row == 30 ? _Kept(child: _control('row $row')) : _control('row $row'),
+            ),
+          ),
+          _control('last'),
+        ],
+      ),
+      alignment: null,
+      around: const Around(size: Size(390, 420)),
+    );
+    final list = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    Future<List<String>> walk(int count, {bool back = false}) async {
+      final log = <String>[];
+      for (var i = 0; i < count; i++) {
+        await tester.tab(back: back);
+        await tester.pumpAndSettle();
+        expect(own.hitTestable(), findsOneWidget);
+        log.add(focused(tester));
+      }
+      return log;
+    }
+
+    // Also the row 30 is now in the list, before its last rows.
+    for (final offset in [44.0 * 28, list.maxScrollExtent]) {
+      list.jumpTo(offset);
+      await tester.pumpAndSettle();
+    }
+    await tester.click(find.text('row 39'));
+    await tester.pumpAndSettle();
+    expect(await walk(4), ['[last]', '[first]', '[row 0]', '[row 1]']);
+    // The list does not have its last rows now, only the row 30 that it keeps.
+    expect(await walk(4, back: true), ['[row 0]', '[first]', '[last]', '[row 30]']);
+    expect(await walk(2), ['[row 31]', '[row 32]']);
+    // The two parts of the list that it keeps.
+    list.jumpTo(44.0 * 15);
+    await tester.pumpAndSettle();
+    await tester.click(find.text('row 18'));
+    await tester.pumpAndSettle();
+    expect(await walk(2, back: true), ['[row 17]', '[row 16]']);
+    expect(await walk(4), ['[row 17]', '[row 18]', '[row 19]', '[row 20]']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new control in a row that a lazy list keeps out of view does not stop the keys', (tester) async {
+    Widget page(List<String> kept) => ListView.builder(
+      itemCount: 40,
+      itemBuilder: (_, row) =>
+          row == 0 ? _Kept(child: Column(children: [for (final name in kept) _control(name)])) : _control('row $row'),
+    );
+    const around = Around(size: Size(390, 420));
+    await tester.pumpMono(page(['old']), alignment: null, around: around);
+    tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(44.0 * 10);
+    await tester.pumpAndSettle();
+    await tester.pumpMono(page(['old', 'new']), alignment: null, around: around);
+    await tester.click(find.text('row 12'));
+    await tester.pumpAndSettle();
+    for (final (back, name) in [(false, 'row 13'), (true, 'row 12'), (true, 'row 11')]) {
+      await tester.tab(back: back);
+      await tester.pumpAndSettle();
+      expect(focused(tester), '[$name]');
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('bottom-sheet/side-sheet: each page leaves the space of a side sheet free, one time', (tester) async {
     final navigator = GlobalKey<NavigatorState>();
     final inner = GlobalKey<NavigatorState>();
@@ -104,4 +175,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byKey(const Key('third'))).width, 1280);
   });
+}
+
+/// A row that its list keeps while it is out of view.
+class _Kept extends StatefulWidget {
+  const _Kept({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }

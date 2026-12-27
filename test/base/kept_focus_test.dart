@@ -122,6 +122,36 @@ void main() {
     expect(focused(), isNull);
   });
 
+  testWidgets('the reading order has no row that a lazy list keeps out of view', (tester) async {
+    final nodes = [for (var i = 0; i < 3; i++) FocusNode(debugLabel: '$i')];
+    addTearDown(() {
+      for (final node in nodes) {
+        node.dispose();
+      }
+    });
+    await tester.pumpMono(
+      Column(
+        children: [
+          button('after the list', node: nodes[2]),
+          Expanded(
+            child: ListView.builder(
+              itemCount: 60,
+              itemBuilder: (context, i) => i == 0
+                  ? _Kept(child: button('kept', node: nodes[1]))
+                  : SizedBox(height: 100, child: i == 40 ? button('row', node: nodes[0]) : null),
+            ),
+          ),
+        ],
+      ),
+      alignment: null,
+    );
+    expect(readingOrder(nodes), [nodes[2], nodes[1]]);
+    tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(3900);
+    await tester.pumpAndSettle();
+    expect(nodes[1].context, isNotNull, reason: 'The list keeps the row');
+    expect(readingOrder(nodes), [nodes[2], nodes[0]]);
+  });
+
   testWidgets('a focus at a different place stays', (tester) async {
     await tester.pumpMono(page([button('a'), removable('b')]));
     await tester.click(find.text('a'));
@@ -151,4 +181,25 @@ class _RemovableState extends State<_Removable> {
           keepFocusNear(context);
           setState(() => _gone = true);
         });
+}
+
+/// A row that its list keeps while it is out of view.
+class _Kept extends StatefulWidget {
+  const _Kept({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }

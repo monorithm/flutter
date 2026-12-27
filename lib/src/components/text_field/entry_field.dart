@@ -408,8 +408,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void followForm() {
+    super.followForm();
     final server = _serverErrorNow;
     if (_isStarted && server == _serverError) return;
     // At the start, the message of the app shows at once.
@@ -816,7 +816,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     afterPress(() {
       _waitsForPress = false;
       if (!mounted || !isEnabled || _isFocused) return;
-      setState(() => _show(_messageNow, add: true));
+      // The press can be on an action that sends the form with no check.
+      setState(() => _show(_messageNow, add: !(form?.skipsCheck ?? false)));
     });
   }
 
@@ -857,6 +858,12 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _ => false,
   };
 
+  /// True while the Enter key of a hardware keyboard is down. The platform tells the key before it tells the action.
+  static bool get _isEnterDown {
+    final keys = HardwareKeyboard.instance.logicalKeysPressed;
+    return keys.contains(LogicalKeyboardKey.enter) || keys.contains(LogicalKeyboardKey.numpadEnter);
+  }
+
   /// Enter, or the action key of the on-screen keyboard. [isNext] is true for the key Next of the bar above a keyboard with no
   /// such key.
   void _onAction({bool isNext = false}) {
@@ -872,7 +879,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     }
     widget.onSubmitted?.call(value);
     final action = isNext ? TextInputAction.next : widget.textInputAction ?? TextInputAction.done;
-    if (!_isPhone) return form?.submitFrom(this);
+    // Also on a tablet, Enter of a hardware keyboard sends the form.
+    if (!_isPhone || (form != null && _isEnterDown)) return form?.submitFrom(this);
     switch (action) {
       case TextInputAction.next || TextInputAction.previous:
         final next = action == TextInputAction.next ? _next : _entryAt(-1);

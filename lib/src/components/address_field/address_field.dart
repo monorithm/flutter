@@ -152,6 +152,7 @@ class _MonoAddressFieldState extends AddressState {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     reviewErrors();
     return AutofillGroup(
       // Only a form that is complete keeps the data.

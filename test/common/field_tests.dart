@@ -412,6 +412,7 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
     form.submit();
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(FormSummary), matching: error), findsOneWidget);
+    if (field.hasError) expect(find.descendant(of: finder, matching: error), findsWidgets);
 
     await field.enter(tester, finder);
     await tester.pumpAndSettle();

@@ -1293,4 +1293,37 @@ void main() {
       expect([app.currentState!.value, textIn(tester, 'City')], [berlin, 'Berlin']);
     });
   });
+
+  group('in a form', () {
+    testWidgets('address-field/value: a list of the page keeps an address that the user changed', (tester) async {
+      Widget page({bool hasForm = true}) => ListView.builder(
+        itemCount: 40,
+        itemBuilder: (context, i) => i > 0
+            ? const SizedBox(height: 200)
+            : hasForm
+            ? MonoForm(
+                scrolls: false,
+                onSubmit: (_) => null,
+                children: [_field(name: 'home', initialValue: berlin)],
+              )
+            : _field(initialValue: berlin),
+      );
+      Future<void> scrollAwayAndBack() async {
+        final list = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+        list.jumpTo(list.maxScrollExtent);
+        await tester.pumpAndSettle();
+        list.jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+
+      for (final hasForm in [true, false]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(page(hasForm: hasForm), alignment: null, around: tall);
+        await tester.typeIn('City', 'Bonn');
+        await tester.leave();
+        await scrollAwayAndBack();
+        expect(textIn(tester, 'City'), 'Bonn', reason: 'In a form: $hasForm');
+      }
+    });
+  });
 }

@@ -8,6 +8,7 @@ import '../../app/toast_layer.dart';
 import '../../base/bottom_edge.dart';
 import '../../base/in_view.dart';
 import '../../base/side_clip.dart';
+import '../../base/tab_order.dart';
 import '../../base/text_style.dart';
 import '../../base/written_text.dart';
 import '../../theme/mono_theme.dart';
@@ -79,6 +80,7 @@ class MonoActionBarView extends StatefulWidget {
 class _MonoActionBarViewState extends State<MonoActionBarView> {
   final GlobalKey _bar = GlobalKey();
   final GlobalKey _content = GlobalKey();
+  final PageTabOrder _tabOrder = PageTabOrder();
 
   /// The height of the bar with no part for the safe area or the keyboard.
   double _barHeight = 0;
@@ -370,6 +372,7 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
                       removeBottom: true,
                       // Else Tab would go to the bar between two controls, when the second one is behind the bar.
                       child: FocusTraversalGroup(
+                        policy: _tabOrder,
                         child: SideClip(
                           enabled: widget.flush,
                           child: CustomScrollView(

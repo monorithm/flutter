@@ -70,7 +70,7 @@ class _Search {
 
 /// The logic of an address: the value, the values that each country keeps, the errors that show, the search for the address of a
 /// postal code, the focus, and the reset.
-abstract class AddressState extends State<MonoAddressField> {
+abstract class AddressState extends State<MonoAddressField> with AutomaticKeepAliveClientMixin {
   /// The form of the parts.
   late final AddressParts parts = AddressParts(this);
 
@@ -125,6 +125,13 @@ abstract class AddressState extends State<MonoAddressField> {
 
   MonoAddressFieldFormat? _formatOf(String country) =>
       widget.formats.where((format) => format.country == country).firstOrNull;
+
+  /// True after a change of the user, until a reset.
+  bool _isTouched = false;
+
+  /// A lazy list keeps the row of an address that the user changed, also when the full form is this row.
+  @override
+  bool get wantKeepAlive => _isTouched && widget.value == null;
 
   /// An address with no country gets the region of the locale, or the first format. A country with no format stays: an address
   /// never gets a different country without the user.
@@ -267,9 +274,21 @@ abstract class AddressState extends State<MonoAddressField> {
     _personal.clear();
   }
 
+  /// The parts that are different in two addresses.
+  static Set<String> _changes(MonoAddressFieldValue before, MonoAddressFieldValue next) => {
+    if (next.country != before.country) countryPart,
+    if (next.location != before.location) locationPart,
+    for (final part in {...before.values.keys, ...next.values.keys})
+      if (next.textOf(part) != before.textOf(part)) part,
+  };
+
   /// Tells the app a change of the user.
   void _tell(MonoAddressFieldValue next, {bool isReset = false}) {
     final before = value;
+    final changes = isReset ? const <String>{} : _changes(before, next);
+    parts.tellStart(changes);
+    _isTouched = !isReset;
+    updateKeepAlive();
     setState(() {
       _given = next;
       _own = next;
@@ -283,12 +302,7 @@ abstract class AddressState extends State<MonoAddressField> {
     if (next != before) widget.onChanged?.call(next);
     if (!mounted) return;
     _tellComplete();
-    if (isReset) return;
-    if (next.country != before.country) parts.tellChange(countryPart);
-    if (next.location != before.location) parts.tellChange(locationPart);
-    for (final part in {...before.values.keys, ...next.values.keys}) {
-      if (next.textOf(part) != before.textOf(part)) parts.tellChange(part);
-    }
+    parts.tellChange(changes);
   }
 
   void _tellComplete() {
@@ -673,8 +687,11 @@ abstract class AddressState extends State<MonoAddressField> {
     if (_inside == part) _inside = null;
     search(part);
     final before = round;
-    // The press can be on the button that resets the form, thus the check comes after the frame.
-    afterPress(() => _afterFrame(() => _examine(part, before)));
+    // The press can be on the button that resets the form, thus the check comes after the frame. A press on an action that sends
+    // the form with no check, for example for a draft, shows no new error.
+    afterPress(() {
+      if (!parts.skipsCheck) _afterFrame(() => _examine(part, before));
+    });
   }
 
   /// The error of one part shows after the focus goes out of it.
