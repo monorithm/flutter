@@ -174,7 +174,9 @@ class _Results extends StatelessWidget {
             title: 'Results',
             count: 24,
             content: const SheetRows(name: 'Result'),
-            child: Center(
+            // The upper half of the page: the sheet does not cover the button at Half.
+            child: Align(
+              alignment: const Alignment(0, -0.5),
               child: MonoButton(onPressed: () => Navigator.pop(context), child: const Text('Remove the sheet')),
             ),
           ),
