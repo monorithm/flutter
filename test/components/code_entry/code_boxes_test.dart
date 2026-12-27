@@ -51,6 +51,52 @@ void main() {
     expectBoxes(boxes('123', 3).edit(text('')), '', 0);
   });
 
+  test('quick keys, before the system has the text of the boxes', () {
+    // The system adds each key to its own text of before.
+    CodeBoxes? quick(CodeBoxes start, TextEditingValue last, List<TextEditingValue> texts) {
+      CodeBoxes? now = start;
+      for (final next in texts) {
+        now = (now ?? start).edit(next, last: last) ?? now;
+        last = next;
+      }
+      return now;
+    }
+
+    expectBoxes(
+      quick(boxes('123456', 0), boxes('123456', 0).text, [
+        text('${hidden}923456', 2),
+        text('${hidden}9823456', 3),
+        text('${hidden}98723456', 4),
+      ]),
+      '987456',
+      3,
+    );
+    // The same digit two times in the last box.
+    expectBoxes(
+      quick(boxes('12345', 5), boxes('12345', 5).text, [text('${hidden}123456'), text('${hidden}1234566')]),
+      '123456',
+      5,
+    );
+    // The boxes keep the digits after an empty box, and the system does not know the space for it.
+    expectBoxes(
+      quick(boxes('123456', 2), boxes('123456', 2).text, [text('${hidden}12456', 3), text('${hidden}1456', 2)]),
+      '1  456',
+      1,
+    );
+    // A quick letter changes nothing.
+    expectBoxes(
+      quick(boxes('123456', 0), boxes('123456', 0).text, [text('${hidden}923456', 2), text('${hidden}9a23456', 3)]),
+      '923456',
+      1,
+    );
+    // A code goes into all boxes.
+    expectBoxes(
+      quick(boxes('99', 1), boxes('99', 1).text, [text('${hidden}98', 3), text('${hidden}98123456')]),
+      '123456',
+      5,
+    );
+  });
+
   test('a code from a paste, from the system, or from an undo', () {
     for (final typed in ['123456', '123 456', '123-456', 'Code: 1234567', '\u0661\u0662\u0663\u0664\u0665\u0666']) {
       final result = boxes('99', 2).edit(text('${hidden}99$typed'));

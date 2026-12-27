@@ -76,7 +76,10 @@ final class CodeBoxes {
       CodeBoxes([for (final (i, digit) in digits.indexed) i >= from && i <= to ? '' : digit], position).at(next);
 
   /// The boxes after the system changed [text] to [next]. Null: nothing changes.
-  CodeBoxes? edit(TextEditingValue next) {
+  ///
+  /// [last] is the text that the system gave before. The user can type a digit before the system has [text]. Then [next] is a
+  /// change of [last].
+  CodeBoxes? edit(TextEditingValue next, {TextEditingValue? last}) {
     final TextEditingValue(text: before) = text;
     final TextEditingValue(text: after, :selection) = next;
     if (after == before) {
@@ -85,10 +88,13 @@ final class CodeBoxes {
       return isTyped ? at(position + 1) : null;
     }
     final head = before.substring(0, _start), tail = before.substring(_end);
-    if (after.length >= head.length + tail.length && after.startsWith(head) && after.endsWith(tail)) {
-      final typed = after.substring(head.length, after.length - tail.length);
-      return typed.isEmpty ? _clear(position, position, position) : put(typed);
+    final isAtBox = after.length >= head.length + tail.length && after.startsWith(head) && after.endsWith(tail);
+    final typed = isAtBox ? after.substring(head.length, after.length - tail.length) : null;
+    if (typed != null && typed.isEmpty) return _clear(position, position, position);
+    if (typed == null || typed.length > 1) {
+      if (_quickKey(last, next) case final value?) return edit(value);
     }
+    if (typed != null) return put(typed);
     final removed = before.length - after.length;
     final caret = selection.isValid ? selection.start : after.length;
     if (removed > 0 && after == before.replaceRange(_start - removed.clamp(0, _start), _start, '')) {
@@ -104,5 +110,23 @@ final class CodeBoxes {
     if (after.isEmpty) return _clear(0, digits.length - 1, 0);
     // The system replaced the full text, for example an autofill.
     return put(after);
+  }
+
+  /// The same key on [text], when [next] is [last] with one more character at the caret, or with one less.
+  TextEditingValue? _quickKey(TextEditingValue? last, TextEditingValue next) {
+    if (last == null || !last.selection.isValid || !last.selection.isCollapsed) return null;
+    final caret = last.selection.start;
+    TextEditingValue value(int from, String typed) => TextEditingValue(
+      text: text.text.replaceRange(from, _end, typed),
+      selection: TextSelection.collapsed(offset: from + typed.length),
+    );
+    switch (next.text.length - last.text.length) {
+      case 1:
+        final typed = next.text[caret];
+        return next.text == last.text.replaceRange(caret, caret, typed) ? value(_start, typed) : null;
+      case -1 when caret > _hidden.length && next.text == last.text.replaceRange(caret - 1, caret, ''):
+        return _end == _start && position == 0 ? null : value(_end > _start ? _start : _start - 1, '');
+    }
+    return null;
   }
 }
