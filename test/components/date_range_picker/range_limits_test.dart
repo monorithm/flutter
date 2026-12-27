@@ -90,6 +90,30 @@ void main() {
     expect([await check(tester), form.values, changes], [null, sent, isEmpty]);
   });
 
+  testWidgets('date-range-picker/calendar: a first day after the last day gives a message to the developer', (
+    tester,
+  ) async {
+    final message = isA<AssertionError>().having(
+      (error) => '${error.message}',
+      'message',
+      allOf(contains('Stay'), contains('2026-10-20'), contains('2026-10-10')),
+    );
+    await show(tester, field(min: 20, max: 10));
+    expect(tester.takeException(), message);
+    // New limits of the app. One permitted day is correct.
+    await show(tester, const SizedBox());
+    await show(tester, field(initialValue: _days(1, 2), min: 10, max: 10));
+    expect(tester.takeException(), isNull);
+    await show(tester, field(initialValue: _days(1, 2)));
+    await apply(tester, _saved);
+    await show(tester, field(initialValue: _days(1, 2), min: 20, max: 10));
+    expect(tester.takeException(), message);
+    // With correct limits, the field shows again, and it still has the range of the user.
+    await show(tester, field(initialValue: _days(1, 2), min: 1, max: 20));
+    expect([tester.takeException(), form.values], [isNull, sent]);
+    expect(find.text('5\u201320 Oct 2026'), findsOneWidget);
+  });
+
   testWidgets('date-range-picker/calendar: a limit that moves past a day of the range stops the form', (tester) async {
     for (final (min, max, message) in [
       (10, 30, 'Select 10 Oct 2026 or a later date'),

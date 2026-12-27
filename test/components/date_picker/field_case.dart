@@ -27,6 +27,10 @@ final fieldCase = FieldCase<MonoDate>(
       if (date != null) props.onChanged?.call(date);
     },
     name: props.name,
+    form: props.form,
+    focusNode: props.focusNode,
+    autofocus: props.autofocus,
+    onFocusChange: props.onFocusChange,
     enabled: props.enabled,
     error: props.error,
     validator: props.validator == null ? null : (date) => date == null ? null : props.validator!(date),

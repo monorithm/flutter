@@ -86,6 +86,7 @@ class MonoDatePicker extends StatefulWidget {
     this.onSubmitted,
     this.systemPicker,
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
     this.onOpenChanged,
   }) : assert(
@@ -195,6 +196,9 @@ class MonoDatePicker extends StatefulWidget {
 
   /// The focus of the text.
   final FocusNode? focusNode;
+
+  /// True gives the focus to the text at the start. The calendar stays closed.
+  final bool autofocus;
 
   /// Called when the focus comes into the field or its calendar, and when it goes out of the two.
   final ValueChanged<bool>? onFocusChange;
@@ -480,6 +484,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
 
   @override
   Widget build(BuildContext context) {
+    _limits.examine(widget.label);
     final mono = context.mono;
     final geometry = DatePickerGeometry(mono);
     final words = MonoLocalizations.of(context);
@@ -493,6 +498,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       initialValue: widget.initialValue,
       onChanged: _onChanged,
       focusNode: _textNode,
+      autofocus: widget.autofocus,
       focusSource: _focus,
       optional: widget.optional,
       optionalLabel: widget.optionalLabel,
