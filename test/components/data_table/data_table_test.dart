@@ -1759,6 +1759,40 @@ void main() {
       );
     });
 
+    testWidgets(
+      'data-table/search data-table/match-sign: an apostrophe in each of its forms does not change the result',
+      (tester) async {
+        final rows = [_order(1, client: 'O\u2019Brien Books'), _order(2, client: "O'Brien Tea"), _order(3)];
+        for (final search in ['obrien', "o'brien", 'O\u2019Brien', 'o\u02bcbrien b']) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpMono(
+            _table(
+              rows: rows,
+              initialView: MonoDataTableView(search: search),
+            ),
+            around: _wide,
+          );
+          expect(_ids(tester), search.endsWith('b') ? ['N-1'] : ['N-1', 'N-2'], reason: search);
+        }
+      },
+    );
+
+    testWidgets('data-table/list: on a phone, the search, Sort, and Select are on one line', (tester) async {
+      for (final width in [360.0, 390.0, 430.0]) {
+        await tester.pumpMono(
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _inPage(_table(selectable: true))),
+          around: Around(size: Size(width, 844)),
+        );
+        final search = tester.getRect(find.byType(TableSearch));
+        expect(tester.getRect(_button('Sort')).center.dy, search.center.dy);
+        expect(tester.getRect(_button('Select')).center.dy, search.center.dy);
+        expect(search.width, greaterThanOrEqualTo(150));
+      }
+      // With no space for it, the buttons go to a second line.
+      await tester.pumpMono(_inPage(_table(selectable: true)), around: const Around(size: Size(320, 700), textSize: 2));
+      expect(tester.getRect(_button('Select')).top, greaterThan(tester.getRect(find.byType(TableSearch)).bottom));
+    });
+
     testWidgets('data-table/search: a list that the app changes in place shows its new rows', (tester) async {
       final rows = [_order(1), _order(2)];
       late StateSetter set;

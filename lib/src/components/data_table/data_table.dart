@@ -436,7 +436,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
 
     // The rows: the server did the work, or the table does it here.
     final statusColumn = statusColumnOf(columns);
-    final query = foldText(view.search.trim());
+    final query = searchForm(view.search.trim());
     final work = remote != null ? null : _workFor((query, view.status, view.sort), statusColumn, formats);
     final matched = work?.matched ?? rows;
     final total = remote?.total ?? matched.length;
@@ -649,7 +649,8 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
             )
             case final search)
           isList
-              ? BarItem.grow(basis: geometry.searchWidth, child: search)
+              ? // On a phone, the search is on one line with Sort and Select. It gets the rest of the line.
+                BarItem.grow(basis: geometry.searchWidth * 0.6, child: search)
               : SizedBox(width: geometry.searchWidth, child: search),
       if (!isList) ...[
         ?chips,

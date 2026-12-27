@@ -19,12 +19,12 @@ String foldText(String text) {
 
 /// The words of a query, in the form of [foldText] and with no apostrophe.
 List<String> queryWords(String query) => [
-  for (final word in _searched(query).split(_spaces))
+  for (final word in searchForm(query).split(_spaces))
     if (word.isNotEmpty) word,
 ];
 
 /// The form of a text for a search: "obrien" finds each name with an apostrophe, and so does each sign that people use for it.
-String _searched(String text) =>
+String searchForm(String text) =>
     foldText(String.fromCharCodes(text.runes.where((rune) => !_apostrophes.contains(rune))));
 
 /// The apostrophe, the quotation marks and the accents that people type in its place, the prime, and the letters that look like it.
@@ -77,7 +77,7 @@ TextMatch? matchText(
   final words = queryWords(query);
   if (words.isEmpty) return const TextMatch(TextMatchRank.inside);
   final folded = _FoldedText(text);
-  final more = [for (final other in others) _searched(other), for (final name in names) _searched(name)];
+  final more = [for (final other in others) searchForm(other), for (final name in names) searchForm(name)];
   bool isIn(String word) => folded.text.contains(word) || more.any((other) => other.contains(word));
   if (!words.every(isIn)) return null;
   return TextMatch(
@@ -87,7 +87,7 @@ TextMatch? matchText(
 }
 
 /// The parts of [text] to mark for the [words] of [queryWords], or for other texts in the form of [foldText].
-List<TextRange> matchRanges(String text, Iterable<String> words) => _FoldedText(text).ranges(words.map(_searched));
+List<TextRange> matchRanges(String text, Iterable<String> words) => _FoldedText(text).ranges(words.map(searchForm));
 
 /// The items that match, in the sequence of their ranks. The items with the same rank keep their sequence.
 List<(T, TextMatch)> rankedMatches<T>(Iterable<T> items, TextMatch? Function(T item) match) {
