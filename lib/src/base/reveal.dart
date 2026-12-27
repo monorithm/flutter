@@ -76,6 +76,34 @@ class ClosedPart extends StatelessWidget {
   Widget build(BuildContext context) => _ClosedScope(isClosed: onOpen != null || isAround(context), child: child);
 }
 
+/// The content of an open surface above the page, for example of a popover. The page can hide the trigger, and the content shows.
+class SurfaceContent extends StatelessWidget {
+  /// Goes around the content.
+  const SurfaceContent({super.key, required this.child});
+
+  /// The content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _ClosedScope(isClosed: false, child: child);
+}
+
+/// True when a part of the page hides the widget of [context], also from the start of the motion of a part that closes. For a
+/// widget in the content of a surface, only the parts in this content count.
+bool isInHiddenPart(BuildContext context) {
+  if (ClosedPart.isAround(context)) return true;
+  if (Visibility.of(context)) return false;
+  var isHidden = true;
+  context.visitAncestorElements((element) {
+    // The page hides the trigger of the surface around the widget.
+    if (element.widget is SurfaceContent && !Visibility.of(element)) isHidden = false;
+    return isHidden &&
+        element.widget is! SurfaceContent &&
+        !(element.widget is Visibility && !(element.widget as Visibility).visible);
+  });
+  return isHidden;
+}
+
 class _ClosedScope extends InheritedWidget {
   const _ClosedScope({required this.isClosed, required super.child});
 
