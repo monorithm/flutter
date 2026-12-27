@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 
 import 'common_tests.dart';
-import 'field_cases.dart';
+import 'field_cases.g.dart';
 
 void main() {
   for (final field in fieldCases) {
@@ -19,7 +19,7 @@ void main() {
         if (file.path.endsWith('.dart') && file.readAsStringSync().contains(RegExp(r'(with|,)\s+FieldValue<')))
           file.parent.uri.pathSegments.lastWhere((part) => part.isNotEmpty),
     }.difference(names);
-    expect(missing, isEmpty, reason: 'Add the fields to test/common/field_cases.dart');
+    expect(missing, isEmpty, reason: 'Each field has a file test/components/<name>/field_case.dart');
   });
 
   group('a form with all fields', () {

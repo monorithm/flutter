@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,10 +86,83 @@ void contrastTests(String component, Map<String, WidgetBuilder> samples) {
           settle: false,
         );
         await tester.pump(const Duration(seconds: 1));
-        await expectLater(tester, meetsGuideline(textContrastGuideline), reason: '$name: ${brightness.name}');
+        await expectTextContrast(tester, reason: '$name: ${brightness.name}');
       }
     });
   }
+}
+
+/// Each text on the screen has a contrast of 4.5 or more with the color behind it, and a large text of 3 or more.
+///
+/// The color of a text comes from its style. The guideline of Flutter reads it from the pixels, and small letters have
+/// different pixels on each system. A text with an opacity is disabled or in a motion, thus the check does not include it.
+Future<void> expectTextContrast(WidgetTester tester, {String? reason}) async {
+  final view = tester.binding.renderViews.first;
+  final ratio = view.flutterView.devicePixelRatio;
+  final bounds = Offset.zero & (view.paintBounds.size / ratio);
+  late final ui.Image image;
+  late final ByteData pixels;
+  await tester.runAsync(() async {
+    image = await (view.debugLayer! as OffsetLayer).toImage(view.paintBounds, pixelRatio: 1 / ratio);
+    pixels = (await image.toByteData())!;
+  });
+  addTearDown(image.dispose);
+
+  // The color with the most pixels.
+  Color behind(Rect rect) {
+    final counts = <int, int>{};
+    for (var y = rect.top.floor(); y < rect.bottom.ceil() && y < image.height; y++) {
+      for (var x = rect.left.floor(); x < rect.right.ceil() && x < image.width; x++) {
+        final rgba = pixels.getUint32((y * image.width + x) * 4);
+        counts[rgba] = (counts[rgba] ?? 0) + 1;
+      }
+    }
+    final most = counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+    return Color.fromARGB(255, most >> 24 & 255, most >> 16 & 255, most >> 8 & 255);
+  }
+
+  final errors = <String>[];
+  void check(RenderBox box, InlineSpan span, TextStyle around, TextScaler scaler) {
+    if (span is! TextSpan) return;
+    final style = around.merge(span.style);
+    if (span.text?.trim().isNotEmpty ?? false) {
+      final rect = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+      final visible = Rect.fromLTRB(
+        rect.left / ratio,
+        rect.top / ratio,
+        rect.right / ratio,
+        rect.bottom / ratio,
+      ).intersect(bounds);
+      if (visible.width >= 1 && visible.height >= 1) {
+        final back = behind(visible);
+        final front = Color.alphaBlend(style.color ?? const Color(0xffffffff), back);
+        final (a, b) = (front.computeLuminance() + 0.05, back.computeLuminance() + 0.05);
+        final contrast = a > b ? a / b : b / a;
+        final size = scaler.scale(style.fontSize ?? 14);
+        final isLarge = size >= 24 || size >= 18.66 && (style.fontWeight ?? FontWeight.normal).value >= 700;
+        if (contrast < (isLarge ? 3 : 4.5) - 0.005) {
+          errors.add('"${span.text}": ${contrast.toStringAsFixed(2)}, $front on $back');
+        }
+      }
+    }
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      check(box, child, style, scaler);
+    }
+  }
+
+  void visit(RenderObject object) {
+    if (object is RenderOpacity && object.opacity < 1 || object is RenderAnimatedOpacity && object.opacity.value < 1) {
+      return;
+    }
+    if (object is RenderParagraph) check(object, object.text, const TextStyle(), object.textScaler);
+    if (object is RenderEditable && object.text != null) {
+      check(object, object.text!, const TextStyle(), object.textScaler);
+    }
+    object.visitChildrenForSemantics(visit);
+  }
+
+  visit(view);
+  expect(errors, isEmpty, reason: reason);
 }
 
 /// Runs [body] two times: with a finger and with a mouse. A finger does not move the focus, and a mouse does.
