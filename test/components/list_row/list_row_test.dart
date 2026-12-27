@@ -782,6 +782,27 @@ void main() {
       expect(tester.getRect(row('Beta')).top, page.top + 80);
     });
 
+    testWidgets('a list with the focus that scrolls out of a lazy list keeps the space', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      Widget page() => ListView.builder(
+        controller: scroll,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        itemCount: 40,
+        itemBuilder: (_, index) => index == 0
+            ? MonoList(label: 'Orders', flush: true, children: [plain('Alpha'), plain('Beta')])
+            : const SizedBox(height: 100),
+      );
+      await tester.pumpMono(page(), alignment: null);
+      await tester.tab();
+      scroll.jumpTo(2000);
+      await tester.pump();
+      await tester.pumpMono(page(), alignment: null);
+      expect(tester.takeException(), isNull);
+      scroll.jumpTo(0);
+      expect(await read(tester, find.byType(MonoList), TextDirection.ltr), (0.0, 0.0, 8.0, 8.0));
+    });
+
     testWidgets('list-row/one-target: a press at each edge of the list starts the action', (tester) async {
       var presses = 0;
       await tester.pumpMono(

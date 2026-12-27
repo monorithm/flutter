@@ -210,6 +210,17 @@ void main() {
       }
     });
 
+    testWidgets('a part that new rows move out of sight keeps the focus, and then goes away', (tester) async {
+      await show(tester);
+      change(() => rows = [for (var i = 100; i < 130; i++) i, ...rows]);
+      await tester.pumpAndSettle();
+      expect(focused(), 'row 1');
+      change(() => rows.remove(1));
+      await tester.pumpAndSettle();
+      expect(focused(), startsWith('row '));
+      expect(scroll.offset, 0);
+    });
+
     testWidgets('the list does not scroll when a part out of sight goes away', (tester) async {
       await show(tester);
       scroll.jumpTo(700);

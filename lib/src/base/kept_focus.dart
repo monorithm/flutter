@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'last_input.dart';
 import 'roving.dart';
 import 'tab_order.dart';
+import 'visible_part.dart';
 
 /// True when the user goes from control to control, with a keyboard or with a screen reader. The focus then goes to a different
 /// control when its control goes away.
@@ -81,9 +82,10 @@ FocusNode? nearestNode(List<FocusNode> order, FocusNode from, bool Function(Focu
   return order.skip(index + 1).where(accepts).firstOrNull ?? order.take(index).where(accepts).lastOrNull;
 }
 
-/// The nodes in the reading order: from the top to the bottom, and from the start side to the end side.
+/// The nodes in the reading order: from the top to the bottom, and from the start side to the end side. A control in a row that
+/// a lazy list keeps out of its view has no place, thus it is not in the result.
 List<FocusNode> readingOrder(Iterable<FocusNode> nodes) {
-  final list = nodes.where((node) => node.context != null).toList();
+  final list = nodes.where((node) => hasPlace(node.context?.findRenderObject())).toList();
   if (list.length < 2) return list;
   return inReadingOrder(
     list,

@@ -380,7 +380,8 @@ class _RenderTipPlace extends RenderBox with RenderObjectWithChildMixin<RenderBo
       visible = MatrixUtils.transformRect(matrix, visible);
       final clip = above.describeApproximatePaintClip(node);
       if (clip != null) visible = visible.intersect(clip);
-      if (visible.width <= 0 || visible.height <= 0) return null;
+      // A list gives a row that it only keeps a transform of zero, and each number is then NaN: it is not larger than zero.
+      if (!(visible.width > 0 && visible.height > 0)) return null;
       node = above;
     }
     return rect.overlaps(Offset.zero & size) ? rect : null;

@@ -130,6 +130,7 @@ class EditorTextState extends State<EditorText>
   ScrollController? _ownScroll;
   double? _goalX;
   bool _revealWaits = false;
+  bool _comesBack = false;
   bool _hadFocus = false;
   late final TouchSelection _touch = TouchSelection(this);
 
@@ -356,21 +357,30 @@ class EditorTextState extends State<EditorText>
     if (covered == _covered && width == _width) return;
     _covered = covered;
     _width = width;
-    if (widget.focusNode.hasFocus) reveal();
+    if (widget.focusNode.hasFocus) reveal(comesBack: false);
     afterFrame();
   }
 
   double _covered = 0, _width = 0;
 
   /// Scrolls the text and the pages around it until the caret is above the keyboard and above the toolbar.
-  void reveal() {
+  ///
+  /// A lazy list keeps the row of this editor while the user scrolls to a different place. A change of the text or of the
+  /// selection then comes back to the caret. With [comesBack] false, the list stays, for example when the keyboard closes.
+  void reveal({bool comesBack = true}) {
+    _comesBack |= comesBack;
     if (_revealWaits) return;
     _revealWaits = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      _revealWaits = false;
+      final comesBack = _comesBack;
+      _revealWaits = _comesBack = false;
       if (!mounted || !textBox.hasSize || !selection.isValid) return;
       textBox.showInCode(selection.extent);
-      _revealCaret();
+      if (_placeOfCaret.isFinite) {
+        _revealCaret();
+      } else if (comesBack) {
+        textBox.showOnScreen(rect: caretLine);
+      }
       if (SchedulerBinding.instance.hasScheduledFrame) _follow(_placeOfCaret, 0);
     });
     SchedulerBinding.instance.ensureVisualUpdate();
@@ -382,7 +392,10 @@ class EditorTextState extends State<EditorText>
   /// moves on the screen, or when the caret stays at its place for two frames. Thus it does not work against the user.
   void _follow(Offset before, int still) => SchedulerBinding.instance.addPostFrameCallback((_) {
     if (_revealWaits || !mounted || !widget.focusNode.hasFocus || !textBox.hasSize || !selection.isValid) return;
-    final moves = (_placeOfCaret - before).distance >= 1;
+    final place = _placeOfCaret;
+    // The text came back into the view of its list.
+    final arrives = place.isFinite && !before.isFinite;
+    final moves = arrives || (place - before).distance >= 1;
     if (!moves && still == 2) return;
     if (moves) _revealCaret();
     if (SchedulerBinding.instance.hasScheduledFrame) _follow(_placeOfCaret, moves ? 0 : still + 1);
@@ -510,7 +523,7 @@ class EditorTextState extends State<EditorText>
       (intent) => _moveLines(intent, 1),
     ),
     ExtendSelectionVerticallyToAdjacentPageIntent: _action<ExtendSelectionVerticallyToAdjacentPageIntent>((intent) {
-      _moveLines(intent, math.max(1, visibleBox.height * 0.8 ~/ textBox.lineHeight));
+      _moveLines(intent, math.max(1, box!.size.height * 0.8 ~/ textBox.lineHeight));
     }),
     SelectAllTextIntent: _action<SelectAllTextIntent>((_) => selectAll()),
     CopySelectionTextIntent: _action<CopySelectionTextIntent>((intent) {

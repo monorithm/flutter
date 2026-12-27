@@ -168,6 +168,41 @@ void main() {
     expect(text, contains('2\u22124'));
   });
 
+  testWidgets('chart/table: a copy has the same rows after the table scrolls out of a lazy list', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final copies = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copies.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpMono(
+      SelectableRegion(
+        selectionControls: emptyTextSelectionControls,
+        child: ListView.builder(
+          controller: scroll,
+          itemCount: 40,
+          itemBuilder: (_, index) => index == 0
+              ? stacks(series: refunds, count: 2, initialView: MonoChartView.table)
+              : const SizedBox(height: 100),
+        ),
+      ),
+      alignment: null,
+    );
+    tester.state<SelectableRegionState>(find.byType(SelectableRegion)).selectAll();
+    for (final offset in [0.0, 2500.0]) {
+      scroll.jumpTo(offset);
+      await tester.pumpAndSettle();
+      Actions.invoke(tester.element(find.byType(Scrollable).first), CopySelectionTextIntent.copy);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(MonoChart), findsNothing);
+    expect(plain(copies.first), contains('January 2026\t1,200\t400\t-200\t1,400\nFebruary 2026\t1,500'));
+    expect(copies.last, copies.first);
+  });
+
   testWidgets('chart/direction: in a right-to-left layout, each value reads from left to right', (tester) async {
     await tester.pumpChart(
       trips(

@@ -315,7 +315,8 @@ class _TableSelection extends StaticSelectionContainerDelegate {
     for (final cell in selectables) {
       final content = cell.getSelectedContent()?.plainText;
       if (content == null || content.isEmpty) continue;
-      final center = MatrixUtils.transformPoint(cell.getTransformTo(null), cell.size.center(Offset.zero)).dy;
+      // The place in the table: a table that a lazy list keeps out of its view has no place in the window.
+      final center = MatrixUtils.transformPoint(getTransformFrom(cell), cell.size.center(Offset.zero)).dy;
       if (row != null) text.write((center - row).abs() < 4 ? '\t' : '\n');
       row = center;
       text.write(withPlainMinus(withoutMarks(content)));

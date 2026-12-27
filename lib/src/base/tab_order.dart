@@ -29,7 +29,13 @@ class PageTabOrder extends ReadingOrderTraversalPolicy {
 
   @override
   Iterable<FocusNode> sortDescendants(Iterable<FocusNode> descendants, FocusNode currentNode) =>
-      _sort(descendants.toList(), null, currentNode);
+      _sort(descendants.where(_hasLayout).toList(), null, currentNode);
+
+  /// False for a new control in a row that a lazy list keeps out of its view. Flutter cannot sort it.
+  static bool _hasLayout(FocusNode node) => switch (node.context?.findRenderObject()) {
+    RenderBox(:final hasSize) => hasSize,
+    _ => true,
+  };
 
   List<FocusNode> _sort(List<FocusNode> nodes, ScrollableState? around, FocusNode currentNode) {
     if (nodes.length < 2) return nodes;

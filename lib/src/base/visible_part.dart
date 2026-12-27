@@ -1,5 +1,13 @@
 import 'package:flutter/rendering.dart';
 
+/// True when [object] has a place in the window. It has none before its first layout, and in a row that a lazy list keeps while
+/// the row is out of view: each number of its place is then NaN.
+bool hasPlace(RenderObject? object) =>
+    object != null &&
+    object.attached &&
+    (object is! RenderBox || object.hasSize) &&
+    MatrixUtils.transformPoint(object.getTransformTo(null), Offset.zero).isFinite;
+
 /// The part of [box] that shows, in its own coordinates. Each scroll view and each clip around it, and the window, can cut it.
 /// It is [Rect.zero] when nothing shows.
 ///
@@ -19,10 +27,11 @@ Rect visiblePartOf(RenderBox box) {
     way = step..multiply(way);
     final clip = above.describeApproximatePaintClip(node);
     if (clip != null) visible = visible.intersect(clip);
-    if (visible.width <= 0 || visible.height <= 0) return Rect.zero;
+    // A list gives a row that it only keeps a transform of zero, and each number is then NaN: it is not larger than zero.
+    if (!(visible.width > 0 && visible.height > 0)) return Rect.zero;
     node = above;
   }
   if (node is RenderBox) visible = visible.intersect(Offset.zero & node.size);
-  if (visible.width <= 0 || visible.height <= 0) return Rect.zero;
+  if (!(visible.width > 0 && visible.height > 0)) return Rect.zero;
   return MatrixUtils.inverseTransformRect(way, visible);
 }

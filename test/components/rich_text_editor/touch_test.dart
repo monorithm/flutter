@@ -357,4 +357,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(handles, findsNothing);
   }, variant: phones);
+
+  group('in a lazy list, while its row is out of view:', () {
+    late ScrollController scroll;
+    setUp(() => scroll = ScrollController());
+    tearDown(() => scroll.dispose());
+
+    Widget page() => ListView.builder(
+      controller: scroll,
+      itemCount: 40,
+      itemBuilder: (_, index) => index == 1
+          ? const MonoRichTextEditor(label: 'Text', initialValue: 'one two three\n\nfour')
+          : const SizedBox(height: 100),
+    );
+
+    /// Opens the page with the caret in the first word, and scrolls away from the editor.
+    Future<void> openAway(WidgetTester tester, {int taps = 1}) async {
+      await tester.pumpMono(page(), around: tablet, alignment: null);
+      for (var i = 0; i < taps; i++) {
+        await tester.tapAt(place(tester, 2));
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      scroll.jumpTo(2500);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('typing and the keys of the caret come back to the caret', (tester) async {
+      await openAway(tester);
+      final steps = <String, Future<void> Function()>{
+        'typing': () => tester.type('x'),
+        for (final key in [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.pageDown, LogicalKeyboardKey.pageUp])
+          key.keyLabel: () => tester.sendKeyEvent(key),
+      };
+      for (final MapEntry(key: name, value: step) in steps.entries) {
+        scroll.jumpTo(2500);
+        await tester.pumpAndSettle();
+        await step();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: name);
+        final caret = tester.prose.localToGlobal(tester.prose.caretAt(tester.editor.selection.extent).topLeft);
+        expect(caret.dy, inInclusiveRange(0, 1112), reason: name);
+      }
+    }, variant: android);
+
+    testWidgets('the edit menu goes away when the window changes, and the list stays', (tester) async {
+      await openAway(tester, taps: 2);
+      expect(find.byType(TextMenu), findsOneWidget);
+      await tester.pumpMono(page(), around: const Around(size: Size(1112, 834)), alignment: null);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TextMenu), findsNothing);
+      expect(scroll.offset, 2500);
+    }, variant: phones);
+  });
 }
