@@ -59,6 +59,7 @@ class SpringValue extends StatefulWidget {
     required this.value,
     required this.spring,
     this.precision = 0.005,
+    this.animate = true,
     this.onEnd,
     required this.builder,
     this.child,
@@ -72,6 +73,9 @@ class SpringValue extends StatefulWidget {
 
   /// The distance to the target at which the motion ends. The default is correct for a value from 0 to 1.
   final double precision;
+
+  /// False sets a new value at once, for example while a finger moves it.
+  final bool animate;
 
   /// Called when the value is at its target, never during a build. A new target in the middle of the motion does not call it.
   final VoidCallback? onEnd;
@@ -112,7 +116,7 @@ class _SpringValueState extends State<SpringValue> with SingleTickerProviderStat
   void didUpdateWidget(SpringValue oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) return;
-    if (reducedMotionOf(context)) {
+    if (!widget.animate || reducedMotionOf(context)) {
       _jump();
     } else {
       springTo(

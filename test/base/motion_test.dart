@@ -20,9 +20,10 @@ void main() {
     expect(travelTime(mono, 200, expressive: true), greaterThan(travelTime(mono, 200)));
   });
 
-  Widget spring(double value, List<double> values) => Builder(
+  Widget spring(double value, List<double> values, {bool animate = true}) => Builder(
     builder: (context) => SpringValue(
       value: value,
+      animate: animate,
       spring: context.mono.spring.control,
       builder: (context, value, _) {
         values.add(value);
@@ -44,6 +45,22 @@ void main() {
     expect(values.last, greaterThan(middle - 0.05), reason: 'No jump');
     await tester.pumpAndSettle();
     expect(values.last, 0);
+  });
+
+  testWidgets('a value that follows a finger changes at once, also in the middle of a motion', (tester) async {
+    final values = <double>[];
+    await tester.pumpMono(spring(0, values));
+    await tester.pumpMono(spring(1, values), settle: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    values.clear();
+    await tester.pumpMono(spring(0.4, values, animate: false), settle: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(values.last, 0.4);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpMono(spring(1, values), settle: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(values.last, inExclusiveRange(0.4, 1), reason: 'The next motion starts at this value');
+    await tester.pumpAndSettle();
   });
 
   testWidgets('with reduced motion, a spring value changes at once', (tester) async {
