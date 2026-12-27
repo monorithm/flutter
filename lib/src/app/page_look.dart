@@ -353,7 +353,9 @@ class RenderPageCanvas extends RenderProxyBox {
 
   static bool _fades(PageCanvas page) => page.opacity > 0 && page.opacity < 1;
 
-  Offset get _place => Offset(page.move.dx * size.width, page.move.dy * size.height + page.down);
+  /// A page below a different page can have no size yet, and a part of it can ask for its place at that time.
+  Offset get _place =>
+      hasSize ? Offset(page.move.dx * size.width, page.move.dy * size.height + page.down) : Offset(0, page.down);
 
   @override
   bool get alwaysNeedsCompositing => _fades(page);

@@ -68,6 +68,18 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
     _show(widget.selected, animates: false);
   }
 
+  /// True for a selected tab that did not come into view, because the list had no layout.
+  bool _waits = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The page shows now.
+    if (!TickerMode.valuesOf(context).enabled || !_waits) return;
+    _waits = false;
+    _show(widget.selected, animates: false);
+  }
+
   @override
   void didUpdateWidget(TabStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -77,7 +89,7 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
     final box = _box;
     final from = oldWidget.selected;
     final to = oldWidget.tabs.indexWhere((tab) => tab.id == _idOf(widget));
-    if (box == null || from == null || to < 0 || reducedMotionOf(context)) {
+    if (box == null || !box.hasSize || from == null || to < 0 || reducedMotionOf(context)) {
       _left.value = 0;
       _width.value = 0;
     } else {
@@ -121,6 +133,11 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
       final box = _box;
       if (!mounted || box == null || !_scroll.hasClients || index >= box.childCount) return;
       final position = _scroll.position;
+      // The page is below a different page from its first frame.
+      if (!box.hasSize || !position.hasContentDimensions) {
+        _waits = true;
+        return;
+      }
       final ring = _ringSpace(context.mono);
       final tab = box.tabRect(index);
       final width = box.size.width + 2 * ring;
