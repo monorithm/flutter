@@ -45,21 +45,26 @@ class DirectedText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = Directionality.of(context);
-    final isLtr = layout == TextDirection.ltr;
     return Text(
       data,
       style: style,
       maxLines: maxLines,
       overflow: overflow,
       textDirection: directionOf(data, layout),
-      textAlign: switch (align) {
-        TextAlign.start => isLtr ? TextAlign.left : TextAlign.right,
-        TextAlign.end => isLtr ? TextAlign.right : TextAlign.left,
-        _ => align,
-      },
+      textAlign: sideOf(align, layout),
       textScaler: textScaler,
       locale: locale,
       semanticsLabel: semanticLabel,
     );
   }
+}
+
+/// The side of [align] in a [layout], for a text that has a different direction than the layout.
+TextAlign sideOf(TextAlign align, TextDirection layout) {
+  final isLtr = layout == TextDirection.ltr;
+  return switch (align) {
+    TextAlign.start => isLtr ? TextAlign.left : TextAlign.right, // ignore-rule: the owner
+    TextAlign.end => isLtr ? TextAlign.right : TextAlign.left, // ignore-rule: the owner
+    _ => align,
+  };
 }
