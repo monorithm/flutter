@@ -47,6 +47,9 @@ class DateTexts {
 
   int _place(int weekday) => (weekday - firstDay + 7) % 7;
 
+  /// The full name of the day of the week: Tuesday.
+  String weekdayName(MonoDate date) => weekdays[placeInWeek(date)].name;
+
   /// The position of [date] in its week. 0 is the first day of the week.
   int placeInWeek(MonoDate date) => _place(date.weekday);
 
