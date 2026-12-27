@@ -182,7 +182,8 @@ class Pressable extends StatefulWidget {
   /// The description for a screen reader, for example the cause of the disabled state.
   final String? hint;
 
-  /// The state of an item that can be selected.
+  /// The state of an item that can be selected. An option with [inGroup] and [checked] gets it from [checked] on iOS and
+  /// macOS, because they do not read [checked] of an option.
   final bool? selected;
 
   /// The state of a control with on and off.
@@ -223,6 +224,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   bool _byFinger = false;
   Timer? _shortest;
   bool _released = false;
+  bool _isOver = true;
   TriggerScope? _trigger;
 
   bool get _enabled => widget.enabled && widget.onPressed != null;
@@ -231,6 +233,9 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   @override
   void didUpdateWidget(Pressable oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode && (oldWidget.focusNode ?? _ownNode)?.hasPrimaryFocus == true) {
+      _keepFocus();
+    }
     if (!_acts) {
       _shortest?.cancel();
       _shortest = null;
@@ -244,6 +249,25 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
     _shortest?.cancel();
     _ownNode?.dispose();
     super.dispose();
+  }
+
+  /// The control keeps the focus when it gets a different node. Flutter does not tell the change of the node.
+  void _keepFocus() {
+    _node.requestFocus();
+    // The manager of the focus gives the focus in a microtask, thus this one comes after it.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(() {
+        if (mounted) _onFocusChange(_node.hasFocus);
+      }),
+    );
+  }
+
+  void _onFocusChange(bool focused) {
+    // Flutter also calls it when the focus moves to a control in this one.
+    if (focused == isFocused) return;
+    focusChanged(focused);
+    if (!focused) _key = null;
+    widget.onFocusChange?.call(focused);
   }
 
   void _press() {
@@ -262,10 +286,11 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   void _onTapDown(TapDownDetails details) {
     if (_acts) {
       _released = false;
+      _isOver = true;
       _shortest?.cancel();
       _shortest = Timer(context.mono.duration.press, () {
         _shortest = null;
-        if (_released) _setDown(false);
+        if (_released || !_isOver) _setDown(false);
       });
       _setDown(true);
     }
@@ -281,7 +306,9 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   }
 
   void _onTapMove(TapMoveDetails details) {
-    if (_acts && _shortest == null) _setDown(_isOn(details.localPosition, details.globalPosition));
+    if (!_acts) return;
+    _isOver = _isOn(details.localPosition, details.globalPosition);
+    if (_shortest == null) _setDown(_isOver);
   }
 
   void _onTapUp(TapUpDetails details) {
@@ -356,7 +383,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       // iOS does not read the expanded state.
       value: widget.value ?? (trigger == null ? null : (trigger.isOpen ? words!.commonOpen : words!.commonClosed)),
       hint: widget.hint,
-      selected: widget.selected,
+      selected: widget.selected ?? _selectedForApple,
       toggled: widget.toggled,
       checked: widget.checked,
       mixed: widget.mixed,
@@ -386,13 +413,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
           canRequestFocus: widget.canRequestFocus,
           skipTraversal: widget.skipTraversal,
           includeSemantics: false,
-          onFocusChange: (focused) {
-            // Flutter also calls it when the focus moves to a control in this one.
-            if (focused == isFocused) return;
-            focusChanged(focused);
-            if (!focused) _key = null;
-            widget.onFocusChange?.call(focused);
-          },
+          onFocusChange: _onFocusChange,
           onKeyEvent: _onKey,
           child: RawGestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -424,6 +445,12 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
     }
     return control;
   }
+
+  // The other platforms read the two flags, thus they get only one.
+  bool? get _selectedForApple => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS || TargetPlatform.macOS when widget.inGroup ?? false => widget.checked,
+    _ => null,
+  };
 
   void _hover(bool hovered) {
     if (_hovered == hovered) return;

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
@@ -199,10 +198,3 @@ class _ChoiceGroupState extends State<ChoiceGroup> {
 
   String _optional(BuildContext context) => widget.optionalLabel ?? MonoLocalizations.of(context).commonOptional;
 }
-
-/// The flag `selected` of an option for a screen reader: iOS and macOS read it in place of `checked`. The other platforms get
-/// null, because they would read the state two times.
-bool? selectsLikeApple({required bool isSelected}) => switch (defaultTargetPlatform) {
-  TargetPlatform.iOS || TargetPlatform.macOS => isSelected,
-  _ => null,
-};
