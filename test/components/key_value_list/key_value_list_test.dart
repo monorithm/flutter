@@ -1,0 +1,242 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/tone.dart';
+import 'package:monorithm_ui/src/components/badge/badge.dart';
+import 'package:monorithm_ui/src/components/key_value_list/key_value_list.dart';
+import 'package:monorithm_ui/src/components/text/text.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart';
+
+import '../../common/common_tests.dart';
+
+const _address = '12 Long Street, the second floor, the door on the left side of the stairs';
+const _items = [
+  MonoKeyValueItem('Customer', 'Alex Kim'),
+  MonoKeyValueItem.widget('Status', MonoBadge('Shipped', tone: MonoTone.highlight)),
+  MonoKeyValueItem('Note', null),
+  MonoKeyValueItem('Address', _address),
+  MonoKeyValueItem('Total', '-1,120.00', numeric: true, strong: true),
+];
+
+/// A text size that rounds each font size down, as some systems do.
+class _Rounded extends TextScaler {
+  const _Rounded(this.factor);
+
+  final double factor;
+
+  @override
+  double scale(double fontSize) => (fontSize * factor * 64).floor() / 64;
+
+  @override
+  double get textScaleFactor => factor;
+}
+
+void main() {
+  Finder text(String words) => find.textContaining(words, findRichText: true).first;
+  Rect box(WidgetTester tester, String words) => tester.getRect(text(words));
+  RenderParagraph paragraph(WidgetTester tester, String words) => tester.renderObject(text(words));
+  TextStyle style(WidgetTester tester, String words) => paragraph(tester, words).text.style!;
+  Rect list(WidgetTester tester) => tester.getRect(find.byType(MonoKeyValueList));
+  double baseline(WidgetTester tester, String words) {
+    final lines = paragraph(tester, words);
+    return lines.localToGlobal(Offset(0, lines.getDryBaseline(lines.constraints, TextBaseline.alphabetic)!)).dy;
+  }
+
+  Set<double> lines(WidgetTester tester, String words) {
+    final part = paragraph(tester, words);
+    final end = part.text.toPlainText(includeSemanticsLabels: false).length;
+    return part
+        .getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: end))
+        .map((it) => it.top.roundToDouble())
+        .toSet();
+  }
+
+  testWidgets('key-value-list/role: a screen reader gets each key together with its value', (tester) async {
+    await tester.pumpMono(const MonoKeyValueList(items: _items));
+    expect(tester.spoken(), [
+      'Customer\nAlex Kim',
+      'Status\nShipped',
+      'Note\nNot set',
+      'Address\n$_address',
+      'Total\n\u22121,120.00',
+    ]);
+  });
+
+  testWidgets('key-value-list/control: no row is a target, and a link in a value is the only target', (tester) async {
+    var opens = 0;
+    await tester.pumpMono(
+      MonoKeyValueList(
+        items: [
+          const MonoKeyValueItem('Customer', 'Alex Kim'),
+          MonoKeyValueItem.widget('Parcel', MonoTextLink('PX 1048', onPressed: () => opens++)),
+        ],
+      ),
+    );
+    expect(tester.spoken(), ['Customer\nAlex Kim', 'Parcel', 'PX 1048']);
+    final row = tester.getSemantics(find.bySemanticsLabel('Parcel'));
+    expect(row.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+    expect(tester.getSemantics(find.bySemanticsLabel('PX 1048')), isSemantics(isLink: true, hasTapAction: true));
+    await tester.tapAt(box(tester, 'Parcel').center);
+    expect(opens, 0);
+    await tester.tap(text('PX 1048'));
+    expect(opens, 1);
+  });
+
+  testWidgets('key-value-list/layout: the two sides, one baseline, and a gap of 8 px', (tester) async {
+    await tester.pumpMono(
+      const MonoKeyValueList(
+        items: [
+          MonoKeyValueItem('Customer', 'Alex Kim'),
+          MonoKeyValueItem('Delivery', 'Courier'),
+          MonoKeyValueItem.widget('Status', MonoBadge('Shipped')),
+        ],
+      ),
+    );
+    final area = list(tester);
+    expect(area.width, 390);
+    for (final (label, value) in [('Customer', 'Alex Kim'), ('Delivery', 'Courier')]) {
+      expect(box(tester, label).left, area.left);
+      expect(box(tester, value).right, moreOrLessEquals(area.right, epsilon: 0.01));
+      expect(baseline(tester, label), moreOrLessEquals(baseline(tester, value), epsilon: 0.01));
+    }
+    expect(box(tester, 'Delivery').top - box(tester, 'Customer').bottom, moreOrLessEquals(8, epsilon: 0.01));
+    expect(tester.getRect(find.byType(MonoBadge)).right, moreOrLessEquals(area.right, epsilon: 0.01));
+    expect(baseline(tester, 'Status'), moreOrLessEquals(baseline(tester, 'Shipped'), epsilon: 0.01));
+  });
+
+  testWidgets('key-value-list/style key-value-list/strong key-value-list/empty-value: the size and the colors', (
+    tester,
+  ) async {
+    await tester.pumpMono(const MonoKeyValueList(items: _items));
+    final mono = tester.monoAt(find.byType(MonoKeyValueList));
+    final (label, value) = (style(tester, 'Customer'), style(tester, 'Alex Kim'));
+    expect((label.fontSize, label.color), (mono.fontSize.small, mono.color.fg2));
+    expect((value.fontSize, value.color), (mono.fontSize.small, mono.color.fg));
+    final total = style(tester, '1,120.00');
+    expect((total.color, total.fontWeight), (mono.color.fgStrong, mono.fontWeight.strong));
+    expect(style(tester, 'Not set').color, mono.color.fgMuted);
+    await tester.pumpMono(
+      const MonoKeyValueList(emptyLabel: 'No note', items: [MonoKeyValueItem('Note', ' ', strong: true)]),
+    );
+    expect(style(tester, 'No note').color, mono.color.fgMuted);
+  });
+
+  testWidgets('key-value-list/number: tabular figures on one line, and the key wraps next to it', (tester) async {
+    await tester.pumpMono(
+      const SizedBox(
+        width: 240,
+        child: MonoKeyValueList(
+          items: [MonoKeyValueItem('The total with the delivery', 'EUR 1,234,567.00', numeric: true)],
+        ),
+      ),
+    );
+    expect(style(tester, '1,234,567').fontFeatures, contains(const FontFeature.tabularFigures()));
+    expect(lines(tester, '1,234,567'), hasLength(1));
+    expect(lines(tester, 'The total').length, greaterThan(1));
+    expect(box(tester, '1,234,567').left - box(tester, 'The total').right, greaterThanOrEqualTo(16));
+    await tester.pumpMono(
+      const SizedBox(
+        width: 120,
+        child: MonoKeyValueList(items: [MonoKeyValueItem('Total', 'EUR 1,234,567,890.00', numeric: true)]),
+      ),
+    );
+    expect(box(tester, 'EUR').left, greaterThanOrEqualTo(box(tester, 'Total').right));
+    expect(box(tester, 'EUR').right, lessThanOrEqualTo(list(tester).right + 0.01));
+  });
+
+  testWidgets('key-value-list/wrap: the key has half of the width or less, and also a long word wraps', (tester) async {
+    const word = 'Donaudampfschifffahrtsgesellschaftskapitaensmuetze';
+    await tester.pumpMono(
+      const SizedBox(
+        width: 288,
+        child: MonoKeyValueList(items: [MonoKeyValueItem(word, _address), MonoKeyValueItem('Code', '$word$word')]),
+      ),
+    );
+    final area = list(tester);
+    expect(box(tester, word).width, lessThanOrEqualTo(144));
+    expect(box(tester, '12 Long').left - box(tester, word).right, greaterThanOrEqualTo(16));
+    expect(lines(tester, word).length, greaterThan(1));
+    expect(box(tester, 'Code').width, lessThan(60), reason: 'A short key keeps its width');
+    expect(lines(tester, 'Code'), hasLength(1));
+    for (final part in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+      expect(part.didExceedMaxLines, isFalse);
+      expect(part.size.width, lessThanOrEqualTo(area.width));
+    }
+  });
+
+  group('key-value-list/large-text:', () {
+    testWidgets('from 160 %, each value is below its key at the start side', (tester) async {
+      Future<void> show(double textSize) => tester.pumpMono(
+        const MonoKeyValueList(items: _items),
+        around: Around(size: Windows.narrow, textSize: textSize),
+      );
+      await show(1.59);
+      expect(box(tester, 'Alex Kim').top, lessThan(box(tester, 'Customer').bottom));
+      final sequence = tester.spoken();
+      await show(1.6);
+      final (label, value) = (box(tester, 'Customer'), box(tester, 'Alex Kim'));
+      expect(value.top - label.bottom, moreOrLessEquals(2, epsilon: 0.01));
+      expect(value.left, label.left);
+      expect(tester.getRect(find.byType(MonoBadge)).left, label.left);
+      expect(
+        tester.getRect(find.byType(MonoBadge)).top - box(tester, 'Status').bottom,
+        moreOrLessEquals(2, epsilon: 0.01),
+      );
+      expect(box(tester, 'Status').top - value.bottom, moreOrLessEquals(16, epsilon: 0.01));
+      expect(box(tester, _address).width, greaterThan(200), reason: 'The full width');
+      expect(tester.spoken(), sequence);
+    });
+
+    for (final density in MonoDensity.values) {
+      testWidgets('a text size that the system rounds, density ${density.name}', (tester) async {
+        await tester.pumpMono(
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const _Rounded(1.6)),
+              child: const MonoKeyValueList(items: _items),
+            ),
+          ),
+          around: Around(density: density),
+        );
+        expect(box(tester, 'Alex Kim').top, greaterThan(box(tester, 'Customer').bottom));
+      });
+    }
+  });
+
+  testWidgets('key-value-list/direction: the sides change, and each text keeps its direction', (tester) async {
+    for (final textSize in [1.0, 1.6]) {
+      await tester.pumpMono(
+        const MonoKeyValueList(items: _items),
+        around: Around(direction: TextDirection.rtl, textSize: textSize),
+      );
+      final area = list(tester);
+      expect(box(tester, 'Customer').right, moreOrLessEquals(area.right, epsilon: 0.01));
+      final value = box(tester, 'Alex Kim');
+      textSize == 1 ? expect(value.left, area.left) : expect(value.right, moreOrLessEquals(area.right, epsilon: 0.01));
+      expect(paragraph(tester, _address).textDirection, TextDirection.ltr);
+    }
+  });
+
+  testWidgets('key-value-list/sequence: the rows have the sequence of the app', (tester) async {
+    await tester.pumpMono(const MonoKeyValueList(items: _items));
+    final tops = [for (final item in _items) box(tester, item.label).top];
+    expect(tops, [...tops]..sort());
+  });
+
+  testWidgets('key-value-list: it can have the width of its content, for example in a popover', (tester) async {
+    await tester.pumpMono(
+      const IntrinsicWidth(
+        child: MonoKeyValueList(
+          items: [MonoKeyValueItem('Customer', 'Alex Kim'), MonoKeyValueItem('A longer key', 'Yes')],
+        ),
+      ),
+    );
+    expect(list(tester).width, lessThan(250));
+    expect(lines(tester, 'A longer key'), hasLength(1));
+    expect(lines(tester, 'Alex Kim'), hasLength(1));
+  });
+
+  final samples = <String, WidgetBuilder>{'a record': (_) => const MonoKeyValueList(items: _items)};
+  sizeTests('key-value-list', samples);
+  contrastTests('key-value-list', samples);
+}
