@@ -163,6 +163,33 @@ void main() {
     }
   });
 
+  testWidgets('in a wide window, the photo next to the text of the item is not higher than the window', (tester) async {
+    for (final size in [Windows.landscape.flipped, Windows.tablet, Windows.desktop]) {
+      final gallery = travelBag();
+      await show(
+        tester,
+        MonoPageBody(
+          child: Builder(
+            builder: (context) => switch (MonoWindow.of(context).layout) {
+              MonoLayout.phone => Column(children: [gallery, text]),
+              _ => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: context.mono.space.x6,
+                children: [
+                  Expanded(child: gallery),
+                  const Expanded(child: text),
+                ],
+              ),
+            },
+          ),
+        ),
+        around: Around(size: size),
+      );
+      expect(tester.getRect(frame).bottom, lessThan(size.height), reason: '$size');
+      expect(tester.getRect(find.text('Made of canvas')).bottom, lessThan(size.height), reason: '$size');
+    }
+  });
+
   testWidgets('gallery/swipe: in a sheet above a page, the gallery stays in its place', (tester) async {
     await show(
       tester,

@@ -40,6 +40,20 @@ export 'gallery_model.dart' show MonoGalleryPhoto;
 ///   sides. Dots show below the photo for six photos or less.
 /// - A swipe, the arrows, the arrow keys, and the thumbnails show a different photo.
 /// - A photo loads when it is next to the photo that shows. The first ones do not wait for the other ones.
+///
+/// In a wide window, a photo with the full width of a page is higher than the window. Thus put the gallery and the text of the
+/// item next to each other there:
+///
+/// ```dart
+/// switch (MonoWindow.of(context).layout) {
+///   MonoLayout.phone => Column(children: [gallery, text]),
+///   _ => Row(
+///     crossAxisAlignment: CrossAxisAlignment.start,
+///     spacing: context.mono.space.x6,
+///     children: [Expanded(child: gallery), Expanded(child: text)],
+///   ),
+/// }
+/// ```
 class MonoGallery extends StatefulWidget {
   /// Shows [photos].
   const MonoGallery({
