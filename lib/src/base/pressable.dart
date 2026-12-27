@@ -378,6 +378,8 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
           skipTraversal: widget.skipTraversal,
           includeSemantics: false,
           onFocusChange: (focused) {
+            // Flutter also calls it when the focus moves to a control in this one.
+            if (focused == isFocused) return;
             focusChanged(focused);
             if (!focused) _key = null;
             widget.onFocusChange?.call(focused);
