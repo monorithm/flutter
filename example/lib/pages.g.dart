@@ -3,6 +3,7 @@
 import 'gallery.dart';
 import 'pages/accordion.dart' as accordion_page;
 import 'pages/app_bar.dart' as app_bar_page;
+import 'pages/app_shell.dart' as app_shell_page;
 import 'pages/avatar.dart' as avatar_page;
 import 'pages/badge.dart' as badge_page;
 import 'pages/bottom_sheet.dart' as bottom_sheet_page;
@@ -13,20 +14,29 @@ import 'pages/checkbox.dart' as checkbox_page;
 import 'pages/chip.dart' as chip_page;
 import 'pages/code_entry.dart' as code_entry_page;
 import 'pages/colors.dart' as colors_page;
+import 'pages/comments.dart' as comments_page;
 import 'pages/dialog.dart' as dialog_page;
+import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
 import 'pages/icon_button.dart' as icon_button_page;
 import 'pages/icons.dart' as icons_page;
 import 'pages/identity_line.dart' as identity_line_page;
+import 'pages/image_frame.dart' as image_frame_page;
 import 'pages/key_value_list.dart' as key_value_list_page;
 import 'pages/list_row.dart' as list_row_page;
 import 'pages/meter.dart' as meter_page;
 import 'pages/motion.dart' as motion_page;
+import 'pages/navigation_rail.dart' as navigation_rail_page;
 import 'pages/option_group.dart' as option_group_page;
+import 'pages/phone_dashboard.dart' as phone_dashboard_page;
+import 'pages/product_options.dart' as product_options_page;
 import 'pages/progress.dart' as progress_page;
 import 'pages/radio_group.dart' as radio_group_page;
 import 'pages/rich_text_editor.dart' as rich_text_editor_page;
 import 'pages/segmented_control.dart' as segmented_control_page;
+import 'pages/seller_dashboard.dart' as seller_dashboard_page;
+import 'pages/sidebar.dart' as sidebar_page;
+import 'pages/sign_in.dart' as sign_in_page;
 import 'pages/slider.dart' as slider_page;
 import 'pages/stepper.dart' as stepper_page;
 import 'pages/switch.dart' as switch_page;
@@ -43,6 +53,7 @@ import 'pages/tooltip.dart' as tooltip_page;
 final List<GalleryPage> pages = [
   accordion_page.page,
   app_bar_page.page,
+  app_shell_page.page,
   avatar_page.page,
   badge_page.page,
   bottom_sheet_page.page,
@@ -53,20 +64,29 @@ final List<GalleryPage> pages = [
   chip_page.page,
   code_entry_page.page,
   colors_page.page,
+  comments_page.page,
   dialog_page.page,
+  edit_product_page.page,
   empty_state_page.page,
   icon_button_page.page,
   icons_page.page,
   identity_line_page.page,
+  image_frame_page.page,
   key_value_list_page.page,
   list_row_page.page,
   meter_page.page,
   motion_page.page,
+  navigation_rail_page.page,
   option_group_page.page,
+  phone_dashboard_page.page,
+  product_options_page.page,
   progress_page.page,
   radio_group_page.page,
   rich_text_editor_page.page,
   segmented_control_page.page,
+  seller_dashboard_page.page,
+  sidebar_page.page,
+  sign_in_page.page,
   slider_page.page,
   stepper_page.page,
   switch_page.page,
