@@ -74,4 +74,13 @@ mixin RichTextEditorWords on CommonWords {
 
   /// The action that closes the full-screen editor and keeps the new text.
   String get richTextEditorDone => commonDone;
+
+  /// The question before a changed text goes away.
+  String get richTextEditorDiscardTitle => 'Discard your changes?';
+
+  /// The answer that removes the changed text.
+  String get richTextEditorDiscard => 'Discard';
+
+  /// The answer that keeps the editor open.
+  String get richTextEditorKeep => 'Keep editing';
 }
