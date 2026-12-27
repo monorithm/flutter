@@ -1,0 +1,437 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/components/notification_list/notification_content.dart';
+import 'package:monorithm_ui/src/components/notification_list/notification_row.dart';
+
+import '../../common/common_tests.dart';
+import 'samples.dart';
+
+const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
+const _phone = Around(size: Windows.phone);
+
+void main() {
+  SampleState app(WidgetTester tester) => tester.state(find.byType(Sample));
+  final bell = find.byType(MonoNotificationBell);
+  final list = find.byType(NotificationContent);
+  Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(NotificationRow));
+  Finder button() => find.descendant(of: bell, matching: find.byType(MonoIconButton)).first;
+  Future<void> open(WidgetTester tester) async {
+    await tester.tap(button());
+    await tester.pumpAndSettle();
+  }
+
+  final samples = <String, WidgetBuilder>{
+    'no count': (_) => const Sample(bell: true, start: []),
+    'a count': (_) => Sample(bell: true, start: three),
+    'a wide count': (_) => Sample(bell: true, start: three, unreadCount: 12),
+  };
+  sizeTests('notification-list', samples);
+  targetTests('notification-list', samples);
+  for (final (name, around) in [('popover', _desktop), ('full screen', _phone)]) {
+    backTests(
+      'notification-list/$name',
+      page: (_) => Sample(bell: true, start: three),
+      open: open,
+      surface: () => list,
+      around: around,
+    );
+    changeTests(
+      'notification-list/$name',
+      page: (_) => Sample(bell: true, start: three, onSeeAll: () {}),
+      open: open,
+      content: () => list,
+      around: around,
+    );
+  }
+
+  testWidgets('notification-list/bell-name: the name has the full number', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpMono(Sample(bell: true, start: three, unreadCount: 1234));
+    expect(tester.semanticsOf(button()).label, 'Notifications, 1,234 unread');
+    await tester.pumpMono(Sample(bell: true, start: groups([item(1)]), key: const ValueKey(2)));
+    expect(tester.semanticsOf(button()).label, 'Notifications');
+    semantics.dispose();
+  });
+
+  testWidgets('notification-list/count: shows the number, 9+, or nothing', (tester) async {
+    for (final (count, text) in [(3, '3'), (9, '9'), (10, '\u20669+\u2069')]) {
+      await tester.pumpMono(Sample(bell: true, start: three, unreadCount: count));
+      expect(find.text(text), findsOneWidget);
+    }
+    await tester.pumpMono(Sample(bell: true, start: three, unreadCount: 0));
+    expect(find.byType(MonoBadgeCount), findsNothing);
+  });
+
+  testWidgets('notification-list/count-look: is at the top end corner, with a ring of 2 px', (tester) async {
+    for (final direction in TextDirection.values) {
+      for (final count in [1, 12]) {
+        await tester.pumpMono(
+          Sample(bell: true, start: three, unreadCount: count),
+          around: _desktop.copyWith(direction: direction),
+        );
+        final box = tester.getRect(button());
+        final badge = tester.getRect(find.byType(MonoBadgeCount));
+        final overhang = direction == TextDirection.ltr ? badge.right - box.right : box.left - badge.left;
+        expect(overhang, lessThanOrEqualTo(6), reason: '$direction $count');
+        expect(badge.bottom, box.center.dy);
+        if (count == 1) {
+          expect(direction == TextDirection.ltr ? badge.left - box.center.dx : box.center.dx - badge.right, 2);
+        }
+        final ring =
+            tester
+                    .widget<DecoratedBox>(
+                      find.ancestor(of: find.byType(MonoBadgeCount), matching: find.byType(DecoratedBox)).first,
+                    )
+                    .decoration
+                as ShapeDecoration;
+        expect(ring.shadows!.single.spreadRadius, 2);
+        expect(ring.shadows!.single.color, tester.monoAt(bell).color.bg);
+      }
+    }
+  });
+
+  testWidgets('notification-list/role: the bell is a button, and the list is a dialog with its name', (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final around in [_desktop, _phone]) {
+      await tester.pumpMono(
+        Sample(bell: true, start: three, key: ValueKey(around)),
+        around: around,
+      );
+      expect(tester.semanticsOf(button()).flagsCollection.isButton, isTrue);
+      await open(tester);
+      final dialog = find.semantics.byPredicate((node) => node.role == SemanticsRole.dialog);
+      expect(dialog, findsOne);
+      expect(dialog.evaluate().single.label, 'Notifications');
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('notification-list/popover: 400 px, and its end edge aligns with the bell', (tester) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpMono(
+        Sample(bell: true, start: three, key: ValueKey(direction)),
+        around: _desktop.copyWith(direction: direction),
+      );
+      await open(tester);
+      final surface = tester.getRect(list);
+      final box = tester.getRect(button());
+      expect(surface.width, 400);
+      expect(surface.top, box.bottom + 4);
+      direction == TextDirection.ltr ? expect(surface.right, box.right) : expect(surface.left, box.left);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('notification-list/scroll: in the popover, the area is not more than 560 px high', (tester) async {
+    await tester.pumpMono(
+      Sample(bell: true, start: groups([for (var n = 60; n > 0; n--) item(n)])),
+      around: const Around(size: Size(1280, 1400), density: MonoDensity.pointer),
+      alignment: Alignment.topCenter,
+    );
+    await open(tester);
+    final area = find.descendant(of: list, matching: find.byType(SingleChildScrollView));
+    expect(tester.getSize(area).height, 560);
+  });
+
+  testWidgets('notification-list/phone: fills the screen, and the content is in the safe area', (tester) async {
+    const around = Around(size: Windows.phone, padding: EdgeInsets.fromLTRB(10, 40, 20, 30));
+    await tester.pumpMono(
+      Sample(bell: true, start: three, title: 'Notifications of the project of the team', onSeeAll: () {}),
+      around: around,
+    );
+    await open(tester);
+    final rect = tester.getRect(list);
+    expect(rect, Rect.fromLTRB(10, 40, Windows.phone.width - 20, Windows.phone.height - 30));
+    final close = find.descendant(of: list, matching: find.byType(MonoIconButton));
+    expect(tester.getRect(close).right, lessThanOrEqualTo(rect.right));
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+  });
+
+  testWidgets('notification-list/resize: the list stays in its container while it is open', (tester) async {
+    await tester.pumpMono(Sample(bell: true, start: three), around: _desktop);
+    await open(tester);
+    await tester.tap(find.text('Unread 2').first);
+    await tester.pumpAndSettle();
+    await tester.pumpMono(
+      Sample(bell: true, start: three),
+      around: const Around(size: Size(500, 900)),
+    );
+    expect(tester.getSize(list).width, 400);
+    expect(row('The report is ready'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await open(tester);
+    expect(tester.getSize(list).width, 500);
+  });
+
+  group('notification-list/focus:', () {
+    for (final (name, around) in [('popover', _desktop), ('full screen', _phone)]) {
+      testWidgets('in the $name, the surface gets it, and then the bell', (tester) async {
+        final opened = <String>[];
+        await tester.pumpMono(
+          Sample(bell: true, start: three, onOpen: (item) => opened.add(item.id)),
+          around: around,
+        );
+        await tester.tab();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'notifications');
+        // A long press on Enter does nothing in the list.
+        for (var repeats = 0; repeats < 5; repeats++) {
+          await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+        }
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(opened, isEmpty);
+        expect(app(tester).list, three);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        expect(Focus.of(tester.element(find.descendant(of: bell, matching: find.byType(MonoBadgeCount)))), isNotNull);
+        expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MonoIconButton>(), isNotNull);
+      });
+
+      testWidgets('in the $name, a dialog of the notification keeps it, and then the bell gets it', (tester) async {
+        await tester.pumpMono(
+          Builder(
+            builder: (context) => Sample(
+              bell: true,
+              start: three,
+              onOpen: (_) => showMonoDialog(
+                context: context,
+                title: 'Delete this file?',
+                description: 'The file goes to the trash.',
+                confirmLabel: 'Delete',
+                cancelLabel: 'Keep',
+              ).ignore(),
+            ),
+          ),
+          around: around,
+        );
+        await tester.tab();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        focusIn(tester, row('The report is ready'));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        expect(find.text('Delete this file?'), findsOneWidget);
+        expect(Focus.of(tester.element(find.text('Keep').first)).hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MonoIconButton>(), isNotNull);
+      });
+    }
+  });
+
+  fingerAndMouse('notification-list/open-item: a list that opened from the bell closes', (tester, press) async {
+    for (final around in [_desktop, _phone]) {
+      final opened = <String>[];
+      await tester.pumpMono(
+        Sample(bell: true, start: three, onOpen: (item) => opened.add(item.id), key: ValueKey(around)),
+        around: around,
+      );
+      await press(button());
+      await tester.pumpAndSettle();
+      await press(row('A person shared a list with you'));
+      await tester.pumpAndSettle();
+      expect(opened, ['share']);
+      expect(list, findsNothing);
+    }
+  });
+
+  testWidgets('notification-list/open-item: a page that the notification opens stays', (tester) async {
+    await tester.pumpMono(
+      Builder(
+        builder: (context) => Sample(
+          bell: true,
+          start: three,
+          onOpen: (_) =>
+              Navigator.of(context)
+                  .push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Center(child: Text('The file'))))
+                  .ignore(),
+        ),
+      ),
+      around: _phone,
+    );
+    await open(tester);
+    await tester.tap(row('The report is ready'));
+    await tester.pumpAndSettle();
+    expect(find.text('The file'), findsOneWidget);
+    expect(list, findsNothing);
+  });
+
+  testWidgets('notification-list/see-all: opens the full page', (tester) async {
+    var pages = 0;
+    final moments = await tester.pumpMono(
+      Sample(bell: true, start: three, onSeeAll: () => pages++),
+      around: _desktop,
+    );
+    await open(tester);
+    await tester.tap(find.text('See all'));
+    await tester.pumpAndSettle();
+    expect(pages, 1);
+    expect(list, findsNothing);
+    expect(moments, const [
+      MonoMomentEvent(MonoMoment.open, source: 'notification-list'),
+      MonoMomentEvent(MonoMoment.press, source: 'notification-list'),
+      MonoMomentEvent(MonoMoment.close, source: 'notification-list'),
+    ]);
+  });
+
+  testWidgets('notification-list/moment: open, press, and close', (tester) async {
+    for (final around in [_desktop, _phone]) {
+      final states = <bool>[];
+      final moments = await tester.pumpMono(
+        Sample(bell: true, start: three, onOpenChanged: states.add, key: ValueKey(around)),
+        around: around,
+      );
+      await open(tester);
+      await tester.tap(row('The report is ready'));
+      await tester.pumpAndSettle();
+      expect(moments, const [
+        MonoMomentEvent(MonoMoment.open, source: 'notification-list'),
+        MonoMomentEvent(MonoMoment.press, source: 'notification-list'),
+        MonoMomentEvent(MonoMoment.close, source: 'notification-list'),
+      ], reason: '$around');
+      expect(states, [true, false]);
+    }
+  });
+
+  testWidgets('notification-list/motion: the full screen fades in for 150 ms and out for 100 ms', (tester) async {
+    await tester.pumpMono(Sample(bell: true, start: three), around: _phone);
+    double opacity() => tester
+        .widgetList<FadeTransition>(find.ancestor(of: list, matching: find.byType(FadeTransition)))
+        .fold(1, (all, one) => all * one.opacity.value);
+    await tester.tap(button());
+    await tester.pump();
+    await tester.pump();
+    final place = tester.getRect(list);
+    await tester.pump(const Duration(milliseconds: 75));
+    // Ease-out is past the middle at the half of the time.
+    expect(opacity(), inExclusiveRange(0.5, 1));
+    expect(tester.getRect(list), place);
+    await tester.pump(const Duration(milliseconds: 76));
+    expect(opacity(), 1);
+    await tester.systemBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(opacity(), inExclusiveRange(0.5, 1));
+    await tester.pump(const Duration(milliseconds: 51));
+    await tester.pump();
+    expect(list, findsNothing);
+  });
+
+  testWidgets('notification-list/arrival: the bell tells it while the list is closed, and while it is open', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    for (final (index, around) in [_desktop, _phone].indexed) {
+      final moments = await tester.pumpMono(
+        Sample(bell: true, start: groups([item(1)]), key: ValueKey(around)),
+        around: around,
+      );
+      for (final (step, opens) in [false, true].indexed) {
+        if (opens) await open(tester);
+        moments.clear();
+        final n = 700 + 10 * index + step;
+        app(tester).set(groups([item(n, unread: true), item(1)]));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(
+          tester.spoken().where((text) => text == 'New notification: Notification $n'),
+          hasLength(1),
+          reason: '$around, open: $opens',
+        );
+        expect(moments, const [MonoMomentEvent(MonoMoment.notify, source: 'notification-list')]);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 2));
+      }
+      if (index == 0) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('notification-list/arrival-place: an arrival in the popover does not scroll the page behind it', (
+    tester,
+  ) async {
+    final page = ScrollController();
+    addTearDown(page.dispose);
+    final many = [for (var n = 60; n > 0; n--) item(n)];
+    await tester.pumpMono(
+      SingleChildScrollView(
+        controller: page,
+        child: Column(
+          children: [
+            const SizedBox(height: 700, width: 10),
+            Sample(bell: true, start: groups(many)),
+            const SizedBox(height: 3000, width: 10),
+          ],
+        ),
+      ),
+      around: _desktop,
+      alignment: null,
+    );
+    page.jumpTo(600);
+    await tester.pump();
+    await open(tester);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    app(tester).set(groups([for (var n = 70; n > 60; n--) item(n, unread: true), ...many]));
+    await tester.pumpAndSettle();
+    expect(page.offset, 600);
+    expect(list, findsOneWidget);
+  });
+
+  testWidgets('the app can open and close the list with a controller', (tester) async {
+    for (final around in [_desktop, _phone]) {
+      final controller = MonoOverlayController();
+      await tester.pumpMono(
+        Sample(bell: true, start: three, controller: controller, key: ValueKey(around)),
+        around: around,
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(list, findsOneWidget);
+      controller.close();
+      await tester.pumpAndSettle();
+      expect(list, findsNothing);
+      controller.open();
+      await tester.pumpAndSettle();
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isFalse);
+      await tester.pumpMono(const SizedBox());
+      controller.dispose();
+    }
+  });
+
+  for (final (name, around) in [('popover', _desktop), ('full screen', _phone)]) {
+    testWidgets('notification-list end: the bell can go away while the $name is open', (tester) async {
+      await tester.pumpMono(Sample(bell: true, start: three), around: around);
+      await open(tester);
+      await tester.pumpMono(const SizedBox(), around: around);
+      await tester.pumpAndSettle();
+      expect(list, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
