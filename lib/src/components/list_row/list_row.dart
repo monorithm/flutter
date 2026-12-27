@@ -16,6 +16,7 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../badge/badge.dart';
+import 'list_item.dart';
 import 'list_scope.dart';
 
 export 'list.dart';
@@ -60,6 +61,7 @@ class MonoListRow extends StatefulWidget {
     required this.onPressed,
     this.disabledReason,
     this.focusNode,
+    this.autofocus = false,
   }) : _role = PressRole.link;
 
   /// Makes a row that opens a surface of the same screen, or that starts an action.
@@ -76,6 +78,7 @@ class MonoListRow extends StatefulWidget {
     required this.onPressed,
     this.disabledReason,
     this.focusNode,
+    this.autofocus = false,
   }) : _role = PressRole.button;
 
   /// The look.
@@ -108,6 +111,9 @@ class MonoListRow extends StatefulWidget {
   /// The focus of the row.
   final FocusNode? focusNode;
 
+  /// True gives the focus to the row when it comes on the page.
+  final bool autofocus;
+
   final PressRole _role;
   final bool? _chevron;
 
@@ -118,13 +124,8 @@ class MonoListRow extends StatefulWidget {
   State<MonoListRow> createState() => _MonoListRowState();
 }
 
-class _MonoListRowState extends State<MonoListRow> with AutomaticKeepAliveClientMixin {
+class _MonoListRowState extends State<MonoListRow> {
   InheritedElement? _list;
-  bool _isFocused = false;
-
-  // A lazy list does not remove the row with the focus when it scrolls away.
-  @override
-  bool get wantKeepAlive => _isFocused;
 
   @override
   void didChangeDependencies() {
@@ -139,7 +140,6 @@ class _MonoListRowState extends State<MonoListRow> with AutomaticKeepAliveClient
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final value = widget.value == null ? null : withTrueMinus(widget.value!);
     return FocusAfter(
       accepts: _isRowOfList,
@@ -149,16 +149,16 @@ class _MonoListRowState extends State<MonoListRow> with AutomaticKeepAliveClient
         onPressed: widget.onPressed,
         target: false,
         focusNode: widget.focusNode,
-        onFocusChange: (isFocused) {
-          _isFocused = isFocused;
-          updateKeepAlive();
-        },
+        autofocus: widget.autofocus,
         label: [
           for (final text in [widget.title, widget.text, value, widget.badge?.label])
             if (text != null && text.isNotEmpty) text,
         ].join(' '),
         hint: widget.onPressed == null ? widget.disabledReason : null,
-        builder: (context, state) => _Look(row: widget, value: value, state: state),
+        builder: (context, state) => RowMark(
+          isOutline: widget.variant == MonoListRowVariant.outline,
+          child: _Look(row: widget, value: value, state: state),
+        ),
       ),
     );
   }
@@ -189,7 +189,9 @@ class _Look extends StatelessWidget {
     final radius = isOutline ? mono.radius.lg : 0.0;
     final padding = isOutline
         ? EdgeInsets.symmetric(horizontal: geometry.outlinePaddingInline, vertical: geometry.outlinePaddingBlock)
-        : EdgeInsets.symmetric(horizontal: geometry.paddingInline, vertical: geometry.paddingBlock);
+        : (ListScope.outOf(context) ?? EdgeInsetsDirectional.symmetric(horizontal: geometry.paddingInline)).add(
+            EdgeInsets.symmetric(vertical: geometry.paddingBlock),
+          );
     final minHeight = isOutline ? geometry.outlineMinHeight : geometry.minHeight;
     final start = row.start;
     final content = Row(

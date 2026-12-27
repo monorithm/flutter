@@ -311,6 +311,7 @@ class _OrdersCard extends StatelessWidget {
       ),
       MonoList(
         label: 'Orders to send',
+        flush: true,
         children: [
           for (final order in orders.take(4))
             MonoListRow.link(
