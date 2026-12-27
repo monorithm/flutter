@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -7,11 +9,14 @@ import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/base/value_track.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/card/card.dart';
 import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/document_row/document_page.dart';
 import 'package:monorithm_ui/src/components/document_row/document_row.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/l10n/localizations.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
@@ -878,6 +883,80 @@ void main() {
       ),
     );
     expect(tester.getRect(row(1)).top - tester.getRect(row()).bottom, 1);
+  });
+
+  group('in a list with `flush`,', () {
+    Widget card(List<Widget> rows, {bool flush = true}) => MonoCard(
+      children: [
+        const MonoCardHeader(title: 'Statements', headingLevel: 2),
+        MonoCardBody(
+          child: MonoDocumentList(label: 'Statements', flush: flush, children: rows),
+        ),
+      ],
+    );
+
+    testWidgets('the page of each file is in line with the title of a card, and the actions end at the other edge', (
+      tester,
+    ) async {
+      for (final direction in TextDirection.values) {
+        for (final (flush, inset) in [(true, 0.0), (false, 14.0)]) {
+          for (final MapEntry(key: state, value: row) in all.entries) {
+            // A spinner never stops.
+            await tester.pumpMono(
+              card([ready, row], flush: flush),
+              around: Around(direction: direction),
+              settle: false,
+            );
+            final isLtr = direction == TextDirection.ltr;
+            final reason = '$state, ${direction.name}, flush $flush';
+            final list = tester.getRect(find.byType(MonoDocumentList));
+            final title = tester.getRect(find.text('Statements'));
+            final page = tester.getRect(find.byType(DocumentPage).last);
+            expect(isLtr ? title.left : title.right, isLtr ? list.left : list.right);
+            expect(isLtr ? page.left - list.left : list.right - page.right, inset, reason: reason);
+            final action = byLabel('Download $_name');
+            final end = tester.getRect(action.first);
+            expect(isLtr ? list.right - end.right : end.left - list.left, inset, reason: reason);
+          }
+        }
+      }
+    });
+
+    testWidgets('a control of the app next to a row stays in the list, and its full target operates', (tester) async {
+      final presses = <String>[];
+      Widget control(String name) =>
+          MonoIconButton(label: name, icon: const MonoIcon(MonoIcons.more), onPressed: () => presses.add(name));
+      for (final direction in TextDirection.values) {
+        await tester.pumpMono(
+          card([
+            Row(
+              children: [
+                control('Before'),
+                const Expanded(child: ready),
+                control('After'),
+              ],
+            ),
+          ]),
+          around: Around(direction: direction),
+        );
+        final list = tester.getRect(find.byType(MonoDocumentList));
+        final (first, last) = (tester.getRect(byLabel('Before')), tester.getRect(byLabel('After')));
+        expect((math.min(first.left, last.left), math.max(first.right, last.right)), (list.left, list.right));
+        for (final (name, box) in [('Before', first), ('After', last)]) {
+          for (final x in [box.left + 1, box.right - 1]) {
+            await tester.tapAt(Offset(x, box.center.dy));
+            expect(presses.removeLast(), name);
+          }
+        }
+      }
+    });
+
+    testWidgets('a row keeps the focus when the list changes', (tester) async {
+      await tester.pumpMono(card([ready]));
+      focusIn(tester, byLabel('Download $_name'));
+      await tester.pumpMono(card([ready], flush: false));
+      expect(focused(), 'Download $_name');
+    });
   });
 
   testWidgets('document-row/no-direct-feedback: only the buttons emit a moment', (tester) async {
