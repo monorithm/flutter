@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../l10n/localizations.dart';
@@ -29,6 +32,7 @@ class FieldFrame extends StatelessWidget {
     this.disabledReason,
     this.enabled = true,
     this.onLabelPressed,
+    this.controlHeight,
     required this.child,
   });
 
@@ -63,6 +67,10 @@ class FieldFrame extends StatelessWidget {
   /// A press on the label moves the focus to the control.
   final VoidCallback? onLabelPressed;
 
+  /// The height of the look of [child] with one line, when its target can be higher. The gaps give the space for the target,
+  /// thus the label and the message have the same distance to each control.
+  final double? controlHeight;
+
   /// The control.
   final Widget child;
 
@@ -73,10 +81,11 @@ class FieldFrame extends StatelessWidget {
     final style = textStyleOf(context, MonoTextSize.small, color: mono.color.fg2, weight: mono.fontWeight.strong);
     final muted = textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted);
     final hasMessage = (enabled && (error ?? warning) != null) || (!enabled && disabledReason != null) || help != null;
+    final gap = TextFieldGeometry(mono).labelGap;
+    final target = mono.size.targetMin;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      spacing: TextFieldGeometry(mono).labelGap,
       children: [
         ExcludeSemantics(
           child: FitRow(
@@ -100,11 +109,97 @@ class FieldFrame extends StatelessWidget {
             end: labelEnd,
           ),
         ),
-        child,
+        _ControlGaps(
+          above: gap,
+          below: hasMessage ? gap : 0,
+          target: target,
+          outside: math.max(0, (target - (controlHeight ?? target)) / 2),
+          child: child,
+        ),
         if (hasMessage)
           MessageLine(error: error, warning: warning, disabledReason: disabledReason, help: help, enabled: enabled),
       ],
     );
+  }
+}
+
+/// The gaps above and below a control. A gap is smaller by the part of the target that is outside of the look.
+class _ControlGaps extends SingleChildRenderObjectWidget {
+  const _ControlGaps({
+    required this.above,
+    required this.below,
+    required this.target,
+    required this.outside,
+    required super.child,
+  });
+
+  final double above;
+  final double below;
+  final double target;
+
+  /// The part of the target above the look, and the same part below it, when the look has one line.
+  final double outside;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderControlGaps(above, below, target, outside);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderControlGaps renderObject) =>
+      renderObject.update(above, below, target, outside);
+}
+
+class _RenderControlGaps extends RenderShiftedBox {
+  _RenderControlGaps(this._above, this._below, this._target, this._outside) : super(null);
+
+  double _above;
+  double _below;
+  double _target;
+  double _outside;
+
+  void update(double above, double below, double target, double outside) {
+    if (above == _above && below == _below && target == _target && outside == _outside) return;
+    _above = above;
+    _below = below;
+    _target = target;
+    _outside = outside;
+    markNeedsLayout();
+  }
+
+  /// The two gaps around a control with this [height]. A control with more lines is higher than the target, and then no part
+  /// of the target is outside of its look.
+  (double, double) _gaps(double height) {
+    final outside = height > _target ? 0.0 : _outside;
+    return (math.max(0, _above - outside), math.max(0, _below - outside));
+  }
+
+  double _full(double height) {
+    final (above, below) = _gaps(height);
+    return above + height + below;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _full(super.computeMinIntrinsicHeight(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _full(super.computeMaxIntrinsicHeight(width));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final size = child!.getDryLayout(constraints);
+    return constraints.constrain(Size(size.width, _full(size.height)));
+  }
+
+  @override
+  double? computeDryBaseline(BoxConstraints constraints, TextBaseline baseline) {
+    final line = child!.getDryBaseline(constraints, baseline);
+    return line == null ? null : line + _gaps(child!.getDryLayout(constraints).height).$1;
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child!..layout(constraints, parentUsesSize: true);
+    size = constraints.constrain(Size(child.size.width, _full(child.size.height)));
+    (child.parentData! as BoxParentData).offset = Offset(0, _gaps(child.size.height).$1);
   }
 }
 

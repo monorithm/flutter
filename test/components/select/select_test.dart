@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/field_frame.dart';
 import 'package:monorithm_ui/src/base/field_surface.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
@@ -191,6 +192,77 @@ void main() {
       await tester.pumpMono(_select(), around: _desktop);
       await open(tester);
       expect(tester.getSize(_option('Home')).height, 32);
+    });
+
+    testWidgets('select/name select/help select/target: each size is 6 px from its label and from its message', (
+      tester,
+    ) async {
+      for (final density in MonoDensity.values) {
+        for (final direction in TextDirection.values) {
+          for (final (width, textSize, lineHeight) in [
+            (390.0, 1.0, null),
+            (1280.0, 1.0, null),
+            (390.0, 1.2, null),
+            (390.0, 2.0, null),
+            (390.0, 1.0, 1.7),
+          ]) {
+            tester.useLineHeight(lineHeight);
+            // The long name has two lines or more, thus the small field is higher than its target.
+            for (final (size, name) in [
+              for (final size in MonoSelectSize.values) (size, 'Home'),
+              (MonoSelectSize.sm, _long),
+            ]) {
+              for (final (help, error) in [('Help', null), (null, 'Error')]) {
+                await tester.pumpMono(
+                  SizedBox(
+                    width: name == _long ? 200 : null,
+                    child: MonoSelect(
+                      label: 'Category',
+                      options: [MonoSelectOption(value: 1, label: name)],
+                      initialValue: 1,
+                      size: size,
+                      help: help,
+                      error: error,
+                    ),
+                  ),
+                  around: Around(size: Size(width, 844), density: density, direction: direction, textSize: textSize),
+                );
+                final reason = '$density $direction $width $textSize $lineHeight $size $name';
+                final look = tester.getRect(_box);
+                final target = tester.getRect(_trigger);
+                final label = tester.getRect(find.text('Category')).bottom;
+                final message = tester.getRect(find.text(help ?? error!)).top;
+                // The engine writes a line of text with full pixels.
+                expect(look.top - label, closeTo(6, 0.5), reason: 'The label: $reason');
+                expect(message - look.bottom, closeTo(6, 0.5), reason: 'The message: $reason');
+                expect(target.height, greaterThanOrEqualTo(density == MonoDensity.touch ? 44 : 24), reason: reason);
+                expect(target.top, greaterThanOrEqualTo(label), reason: reason);
+                expect(target.bottom, lessThanOrEqualTo(message), reason: reason);
+              }
+            }
+          }
+        }
+      }
+      // The part of the target that is outside of the look opens the list.
+      await tester.pumpWidget(const SizedBox());
+      tester.platformDispatcher.clearAllTestValues();
+      await tester.pumpMono(
+        const MonoSelect(label: 'Category', options: _options, size: MonoSelectSize.sm, help: 'Help'),
+      );
+      for (final place in [
+        tester.getRect(_box).topCenter - const Offset(0, 3),
+        tester.getRect(_box).bottomCenter + const Offset(0, 3),
+      ]) {
+        await tester.tapAt(place);
+        await tester.pumpAndSettle();
+        expect(_list, findsWidgets, reason: '$place');
+        await tester.systemBack();
+        await tester.pumpAndSettle();
+        expect(_list, findsNothing);
+      }
+      // With no message, the target keeps its space below the look.
+      await tester.pumpMono(_select(size: MonoSelectSize.sm));
+      expect(tester.getRect(find.byType(FieldFrame)).bottom, tester.getRect(_trigger).bottom);
     });
 
     testWidgets('select/help: a screen reader reads the help text and the error with the field', (tester) async {
