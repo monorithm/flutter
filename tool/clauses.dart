@@ -18,13 +18,15 @@ import 'dart:io';
 /// The rules that a test file has in the names of its tests, and the rules of its n/a lines by the number of the line.
 typedef RulesInFile = ({Set<String> tests, Map<int, String> reasons});
 
-/// A comment, a text, a word, or a different sign. Thus a `//` in a text does not start a comment.
-final _token = RegExp(
+/// A comment or a text of Dart. The text comes in one piece, thus a `//` in it does not start a comment.
+final commentOrText = RegExp(
   r'//.*|/\*[\s\S]*?\*/'
   r"|r?'''[\s\S]*?'''|r'[^'\n]*'|'(?:\\.|[^'\\\n])*'"
-  r'|r?"""[\s\S]*?"""|r"[^"\n]*"|"(?:\\.|[^"\\\n])*"'
-  r'|\w+|\S',
+  r'|r?"""[\s\S]*?"""|r"[^"\n]*"|"(?:\\.|[^"\\\n])*"',
 );
+
+/// A comment, a text, a word, or a different sign.
+final _token = RegExp('${commentOrText.pattern}|\\w+|\\S');
 final _reason = RegExp(r'^// n/a ([a-z0-9-]+/[a-z0-9-]+): \S');
 final _id = RegExp(r'[a-z0-9-]+/[a-z0-9-]+');
 

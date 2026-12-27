@@ -31,10 +31,10 @@ class EditorModel extends ChangeNotifier {
   static const int steps = 50;
 
   /// Letters that the user types with less time between them are one change.
-  static const Duration stepTime = Duration(seconds: 1);
+  static const Duration stepTime = Duration(seconds: 1); // ignore-rule: a time of the input, not a motion
 
   /// The app can give a text back for this time after the last change of the user. An older text after it is a new one.
-  static const Duration answerTime = Duration(seconds: 2);
+  static const Duration answerTime = Duration(seconds: 2); // ignore-rule: a time of the app, not a motion
 
   /// Called at each change of the text by the user, with the Markdown.
   ValueChanged<String>? onChanged;

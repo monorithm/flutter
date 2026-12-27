@@ -141,7 +141,7 @@ class ListNavigator extends ChangeNotifier {
     final labelOf = _labelOf;
     if (labelOf == null || _count == 0) return false;
     _pause?.cancel();
-    _pause = Timer(const Duration(seconds: 1), () => _typed = '');
+    _pause = Timer(const Duration(seconds: 1), () => _typed = ''); // ignore-rule: a time of the input, not a motion
     _typed += character;
     final folded = foldText(_typed);
     if (folded.isEmpty) return false;

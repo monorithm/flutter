@@ -34,6 +34,7 @@ class DocumentPage extends StatelessWidget {
             color: color.selected,
             child: Stack(
               children: [
+                // ignore-rule: the fold is at the right in each language, as on a sheet of paper
                 Positioned(
                   top: 0,
                   right: 0,
@@ -42,6 +43,7 @@ class DocumentPage extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: color.lineStrong,
+                      // ignore-rule: the corner of the fold
                       borderRadius: BorderRadius.only(bottomLeft: Radius.circular(geometry.pageFoldRadius)),
                     ),
                   ),

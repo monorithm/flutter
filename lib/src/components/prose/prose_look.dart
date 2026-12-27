@@ -174,6 +174,7 @@ final class ProseLook {
     final digits = '$last'.length;
     final size = base.fontSize!;
     if (digits < 2 && scaler.scale(size) <= size) return indent;
+    // ignore-rule: the styles of the look have the options of the user
     final zero = TextPainter(
       text: TextSpan(text: '0', style: markerStyle),
       textDirection: TextDirection.ltr,
@@ -423,6 +424,7 @@ final class BlockLayout {
 
   void _layout() {
     final base = _isCode ? look.codeStyle : look.base;
+    // ignore-rule: the styles of the look have the options of the user
     painter = TextPainter(
       text: _span(),
       textDirection: direction,
@@ -443,6 +445,7 @@ final class BlockLayout {
         final indent = ProseLook.indentIn(inner, wanted);
         start = _edge + indent;
         if (block.kind == ProseKind.numbers) {
+          // ignore-rule: the styles of the look have the options of the user
           _marker = TextPainter(
             text: TextSpan(text: '${place?.number ?? 1}.', style: look.markerStyle),
             textDirection: direction,

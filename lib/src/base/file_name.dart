@@ -159,6 +159,7 @@ class _RenderMiddleCut extends RenderProxyBox {
 
   double _widthOf(String text) {
     final paragraph = _paragraph;
+    // ignore-rule: the style of the paragraph has the options of the user
     final painter = TextPainter(
       text: _span(text),
       textDirection: paragraph.textDirection,

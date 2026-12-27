@@ -156,6 +156,7 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
       if (message == _message && (!isRepeat || _speech!.isActive)) return;
       _message = message;
       _speech?.cancel();
+      // ignore-rule: the time of a screen reader, not a motion
       _speech = Timer(Duration(seconds: 1 + message.length ~/ _lettersPerSecond), () {});
       announce(context, message, assertive: content.tone == MonoToastTone.danger);
     });

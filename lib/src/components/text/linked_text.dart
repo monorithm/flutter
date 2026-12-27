@@ -448,7 +448,7 @@ class _RenderLinkLayout extends RenderBox
       for (final mark in dim) {
         final paint = Paint()
           ..blendMode = BlendMode.dstOut
-          ..color = Color.fromRGBO(0, 0, 0, 1 - mark.opacity);
+          ..color = Color.fromRGBO(0, 0, 0, 1 - mark.opacity); // ignore-rule: only the opacity counts
         for (final box in mark.boxes) {
           context.canvas.drawRect(box.shift(offset), paint);
         }

@@ -57,6 +57,7 @@ class TouchSelection {
 
   void _endPaste() {
     _pasteEnds?.cancel();
+    // ignore-rule: a time of the system, not a motion
     if (_offersPaste) _pasteEnds = Timer(const Duration(seconds: 1), () => _offersPaste = false);
   }
 
