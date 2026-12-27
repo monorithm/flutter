@@ -59,7 +59,7 @@ export 'data_table_view.dart';
 /// ```
 ///
 /// In the table layout, the rows scroll in a box. In the list layout, the page scrolls: put the table in the scroll view of the
-/// page. In a place with no scroll view, for example the body of a `Scaffold`, the list scrolls by itself.
+/// page. In a place with no scroll view, for example the body of a `Scaffold`, the table scrolls by itself in the two layouts.
 class MonoDataTable<T> extends StatefulWidget {
   /// Makes a table.
   const MonoDataTable({
@@ -893,8 +893,9 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> with TellsWhenShown
     );
     // The table keeps its state when a turn of the phone changes the layout.
     final place = KeyedSubtree(key: _place, child: table);
-    // The place of the table has no page that scrolls, for example the body of a page: the list then scrolls by itself.
-    final scrolls = isList && Scrollable.maybeOf(context, axis: Axis.vertical) == null;
+    // The place of the table has no page that scrolls, for example the body of a page: the table then scrolls by itself. In the
+    // table layout too: the box of the rows and the footer can be higher than a low window.
+    final scrolls = Scrollable.maybeOf(context, axis: Axis.vertical) == null;
     // On a phone, Back ends the selection first. If not, it closes the page, and the selection is lost.
     return PopScope(
       canPop: !(isList && isChoosing),

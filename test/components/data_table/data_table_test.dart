@@ -1433,6 +1433,42 @@ void main() {
       expect(find.text('N-100').hitTestable(), findsOneWidget);
     });
 
+    for (final size in [const Size(844, 390), const Size(1280, 500)]) {
+      testWidgets('data-table/pages in a low place with no scroll view, the user gets to the pages, $size', (
+        tester,
+      ) async {
+        final density = size.width > 1000 ? MonoDensity.pointer : MonoDensity.touch;
+        await tester.pumpMono(
+          SizedBox.fromSize(
+            size: size,
+            child: _table(bulkActions: _actions()),
+          ),
+          around: Around(size: size, density: density, padding: EdgeInsets.zero),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final pages = find.textContaining('Page 1 of 3').hitTestable();
+        expect(pages, findsNothing);
+        // The finger is on the rows. At the end of the rows, the drag goes on to the table.
+        for (var i = 0; i < 12 && pages.evaluate().isEmpty; i++) {
+          await tester.dragFrom(Offset(size.width / 2, size.height - 60), const Offset(0, -260));
+          await tester.pumpAndSettle();
+        }
+        expect(pages, findsOneWidget);
+        expect(find.text('N-124').hitTestable(), findsOneWidget, reason: 'The last row of the page');
+        await tester.tap(_iconButton('Next page'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Page 2 of 3'), findsOneWidget);
+        // At the top again, the toolbar and the header show.
+        for (var i = 0; i < 12; i++) {
+          await tester.dragFrom(Offset(size.width / 2, 200), const Offset(0, 180));
+          await tester.pumpAndSettle();
+        }
+        expect(_search.hitTestable(), findsOneWidget);
+        expect(find.text('Order').hitTestable(), findsOneWidget);
+      });
+    }
+
     testWidgets('data-table/list in a column with no scroll view, the next part is directly below the table', (
       tester,
     ) async {
