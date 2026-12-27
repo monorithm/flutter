@@ -59,6 +59,17 @@ void main() {
       expect(defects, isEmpty, reason: defects.join('\n'));
     });
   }
+
+  testWidgets('Card: a group of cards that loads has one status text', (tester) async {
+    await _open(tester, 'Card');
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump();
+    final group = find.ancestor(of: find.text('Loading: a group of cards'), matching: find.byType(GallerySection));
+    expect(find.descendant(of: group, matching: find.byType(MonoCard)), findsNWidgets(4));
+    expect(find.descendant(of: group, matching: find.text('Loading')), findsOneWidget);
+    final one = find.ancestor(of: find.text('Loading: one card'), matching: find.byType(GallerySection));
+    expect(find.descendant(of: one, matching: find.text('Loading')), findsOneWidget);
+  });
 }
 
 const _fields = [

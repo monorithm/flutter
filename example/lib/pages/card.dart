@@ -169,7 +169,14 @@ class _PageState extends State<_Page> {
       GallerySection(title: 'Loading: one card', children: [_storage(loading: true)]),
       GallerySection(
         title: 'Loading: a group of cards',
-        children: [MonoCardGrid(columns: 1, children: _cards(loading: true))],
+        children: [
+          // One skeleton around the group: it has the one status text, and the cards show none.
+          MonoSkeleton(
+            label: 'Loading',
+            loading: true,
+            shapes: MonoCardGrid(columns: 1, children: _cards(loading: true)),
+          ),
+        ],
       ),
     ],
   );
