@@ -1,0 +1,187 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+
+import '../../common/common_tests.dart';
+
+/// The parts of a page that the app can give and take away.
+typedef _Form = ({bool bar, bool head, bool actions, double? maxWidth, bool scrolls, double width});
+
+const _start = (bar: false, head: false, actions: false, maxWidth: null, scrolls: true, width: 390.0);
+
+/// Each step changes one parameter. Together they go through each pair of the parts, in a narrow and in a wide window.
+const List<(String, _Form)> _steps = [
+  ('the action bar comes', (bar: false, head: false, actions: true, maxWidth: null, scrolls: true, width: 390)),
+  ('the head comes', (bar: false, head: true, actions: true, maxWidth: null, scrolls: true, width: 390)),
+  ('the app bar comes', (bar: true, head: true, actions: true, maxWidth: null, scrolls: true, width: 390)),
+  ('the window becomes wide', (bar: true, head: true, actions: true, maxWidth: null, scrolls: true, width: 1280)),
+  ('the column becomes narrow', (bar: true, head: true, actions: true, maxWidth: 560, scrolls: true, width: 1280)),
+  ('the action bar goes', (bar: true, head: true, actions: false, maxWidth: 560, scrolls: true, width: 1280)),
+  ('the head goes', (bar: true, head: false, actions: false, maxWidth: 560, scrolls: true, width: 1280)),
+  ('the action bar comes back', (bar: true, head: false, actions: true, maxWidth: 560, scrolls: true, width: 1280)),
+  ('the app bar goes', (bar: false, head: false, actions: true, maxWidth: 560, scrolls: true, width: 1280)),
+  ('the window becomes narrow', (bar: false, head: false, actions: true, maxWidth: 560, scrolls: true, width: 700)),
+  ('the column becomes wide', (bar: false, head: false, actions: true, maxWidth: null, scrolls: true, width: 700)),
+  ('all the parts go', (bar: false, head: false, actions: false, maxWidth: null, scrolls: true, width: 700)),
+  ('the head comes alone', (bar: false, head: true, actions: false, maxWidth: null, scrolls: true, width: 700)),
+  ('the app bar comes too', (bar: true, head: true, actions: false, maxWidth: null, scrolls: true, width: 700)),
+  ('the content scrolls itself', (bar: true, head: true, actions: false, maxWidth: null, scrolls: false, width: 700)),
+  ('its head goes', (bar: true, head: false, actions: false, maxWidth: null, scrolls: false, width: 700)),
+  ('its window is wide', (bar: true, head: false, actions: false, maxWidth: null, scrolls: false, width: 1280)),
+  ('its app bar goes', (bar: false, head: false, actions: false, maxWidth: null, scrolls: false, width: 1280)),
+  ('its head comes back', (bar: false, head: true, actions: false, maxWidth: null, scrolls: false, width: 1280)),
+  ('the page scrolls again', (bar: false, head: true, actions: false, maxWidth: null, scrolls: true, width: 1280)),
+];
+
+void main() {
+  final entry = find.byType(EditableText);
+  // The field is at a low place, thus a page that starts again is not at the place of the scroll.
+  const rows = 12;
+  Widget row(int index) => SizedBox(height: 60, child: Text('Line $index'));
+
+  Widget page(_Form form, {bool hasSlivers = false}) {
+    final appBar = form.bar ? const MonoAppBar.detail(title: 'Woven bag') : null;
+    final head = form.head ? const MonoPageHead(title: 'Edit the product', text: 'Not saved') : null;
+    final actionBar = form.actions
+        ? MonoActionBar(
+            primary: MonoButton(variant: MonoButtonVariant.primary, onPressed: () {}, child: const Text('Save')),
+          )
+        : null;
+    if (hasSlivers) {
+      return MonoPageBody.slivers(
+        appBar: appBar,
+        head: head,
+        actionBar: actionBar,
+        maxWidth: form.maxWidth,
+        slivers: [
+          SliverList.builder(itemCount: rows, itemBuilder: (context, index) => row(index)),
+          const SliverToBoxAdapter(child: MonoTextField(label: 'Name')),
+          SliverList.builder(itemCount: 40, itemBuilder: (context, index) => row(rows + index)),
+        ],
+      );
+    }
+    final content = Column(
+      children: [
+        for (var index = 0; index < rows; index++) row(index),
+        const MonoTextField(label: 'Name'),
+        for (var index = 0; index < 40; index++) row(rows + index),
+      ],
+    );
+    return MonoPageBody(
+      appBar: appBar,
+      head: head,
+      actionBar: actionBar,
+      maxWidth: form.maxWidth,
+      scrolls: form.scrolls,
+      // With a page that does not scroll, the content is higher than its place.
+      child: OverflowBox(
+        fit: OverflowBoxFit.deferToChild,
+        alignment: Alignment.topCenter,
+        maxHeight: double.infinity,
+        child: content,
+      ),
+    );
+  }
+
+  Around around(_Form form) =>
+      Around(size: Size(form.width, 844), density: form.width < 1024 ? MonoDensity.touch : MonoDensity.pointer);
+
+  group('app-shell/page: a field keeps its text, its cursor, and its focus', () {
+    for (final hasSlivers in [false, true]) {
+      testWidgets('in each change of the parts of the page, with ${hasSlivers ? 'slivers' : 'a child'}', (
+        tester,
+      ) async {
+        Future<void> show(_Form form) =>
+            tester.pumpMono(page(form, hasSlivers: hasSlivers), around: around(form), alignment: null);
+        await show(_start);
+        await tester.scrollUntilVisible(entry, 200, scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+        await tester.showKeyboard(entry);
+        await tester.enterText(entry, 'Sam');
+        await tester.pumpAndSettle();
+        final field = tester.state<EditableTextState>(entry);
+        field.userUpdateTextEditingValue(
+          field.textEditingValue.copyWith(selection: const TextSelection.collapsed(offset: 1)),
+          SelectionChangedCause.keyboard,
+        );
+        for (final (name, form) in _steps) {
+          // Slivers have no form that scrolls itself.
+          if (hasSlivers && !form.scrolls) continue;
+          await show(form);
+          await tester.pumpAndSettle();
+          final now = tester.state<EditableTextState>(entry);
+          expect(now, same(field), reason: name);
+          expect(now.textEditingValue.text, 'Sam', reason: name);
+          expect(now.textEditingValue.selection.baseOffset, 1, reason: name);
+          expect(now.widget.focusNode.hasFocus, isTrue, reason: name);
+          expect(tester.testTextInput.isVisible, isTrue, reason: name);
+        }
+        // The text of the keyboard goes to the field.
+        tester.testTextInput.enterText('Sam R');
+        await tester.pumpAndSettle();
+        expect(tester.state<EditableTextState>(entry).textEditingValue.text, 'Sam R');
+      });
+    }
+
+    testWidgets('when the action bar comes with the first letter and goes with Save, and the page stays at its place', (
+      tester,
+    ) async {
+      var isChanged = false;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) => MonoPageBody(
+            actionBar: isChanged
+                ? MonoActionBar(
+                    primary: MonoButton(
+                      variant: MonoButtonVariant.primary,
+                      onPressed: () => setState(() => isChanged = false),
+                      child: const Text('Save'),
+                    ),
+                  )
+                : null,
+            child: Column(
+              children: [
+                MonoTextField(label: 'Name', onChanged: (value) => setState(() => isChanged = value.isNotEmpty)),
+                for (var index = 0; index < 40; index++) row(index),
+              ],
+            ),
+          ),
+        ),
+        alignment: null,
+      );
+      await tester.enterText(entry, 'S');
+      await tester.pumpAndSettle();
+      expect(tester.state<EditableTextState>(entry).textEditingValue.text, 'S');
+      expect(tester.state<EditableTextState>(entry).widget.focusNode.hasFocus, isTrue);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      final place = tester.getTopLeft(find.text('Line 20'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Line 20')), place);
+    });
+  });
+
+  testWidgets('app-shell/page: on a phone, a list in the page does not get the controller of the page', (tester) async {
+    for (final hasActions in [false, true]) {
+      await tester.pumpMono(
+        MonoPageBody(
+          actionBar: hasActions
+              ? MonoActionBar(
+                  primary: MonoButton(variant: MonoButtonVariant.primary, onPressed: () {}, child: const Text('Save')),
+                )
+              : null,
+          child: Column(
+            children: [
+              ListView(shrinkWrap: true, children: [for (var index = 0; index < 30; index++) row(index)]),
+            ],
+          ),
+        ),
+        alignment: null,
+      );
+      final page = PrimaryScrollController.of(tester.element(find.byType(MonoPageBody)));
+      expect(page.positions, hasLength(1), reason: 'with an action bar: $hasActions');
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+}

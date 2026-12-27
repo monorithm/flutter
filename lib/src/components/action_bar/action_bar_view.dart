@@ -85,9 +85,27 @@ class PageActionBarView extends MonoActionBarView {
     super.key,
     required super.bar,
     required this.sides,
+    required this.contentKey,
     super.controller,
     required super.slivers,
   }) : super.slivers();
+
+  /// The scroll view of a page, with an action bar and with none. With the same [key], the page keeps its content, the place of
+  /// the scroll, and the focus when the bar comes or goes.
+  ///
+  /// A list in the page does not get the controller of the page.
+  static Widget scrollView({required Key key, ScrollController? controller, required List<Widget> slivers}) =>
+      PrimaryScrollController.none(
+        key: key,
+        child: CustomScrollView(
+          controller: controller,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: slivers,
+        ),
+      );
+
+  /// The key of the scroll view.
+  final GlobalKey contentKey;
 
   /// The space next to the actions: the margin of the page with the safe area.
   final EdgeInsets sides;
@@ -95,8 +113,13 @@ class PageActionBarView extends MonoActionBarView {
 
 class _MonoActionBarViewState extends State<MonoActionBarView> {
   final GlobalKey _bar = GlobalKey();
-  final GlobalKey _content = GlobalKey();
+  final GlobalKey _ownContent = GlobalKey();
   final PageTabOrder _tabOrder = PageTabOrder();
+
+  GlobalKey get _content => switch (widget) {
+    PageActionBarView(:final contentKey) => contentKey,
+    _ => _ownContent,
+  };
 
   /// The height of the bar with no part for the safe area or the keyboard.
   double _barHeight = 0;
@@ -367,6 +390,7 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
           : EdgeInsets.zero,
       child: _Limited(maxWidth: widget.maxWidth, child: widget.bar),
     );
+    final slivers = [...widget.slivers, if (isLow) SliverToBoxAdapter(child: bar)];
     return ToastSpace(
       bottom: isLow ? 0 : _toastSpace(below, edge),
       child: Listener(
@@ -395,15 +419,18 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
                         policy: _tabOrder,
                         child: SideClip(
                           enabled: widget.flush,
-                          child: CustomScrollView(
-                            key: _content,
-                            controller: widget.controller,
-                            clipBehavior: widget.flush ? Clip.none : Clip.hardEdge,
-                            slivers: [
-                              ...widget.slivers,
-                              if (isLow) SliverToBoxAdapter(child: bar),
-                            ],
-                          ),
+                          child: widget is PageActionBarView
+                              ? PageActionBarView.scrollView(
+                                  key: _content,
+                                  controller: widget.controller,
+                                  slivers: slivers,
+                                )
+                              : CustomScrollView(
+                                  key: _content,
+                                  controller: widget.controller,
+                                  clipBehavior: widget.flush ? Clip.none : Clip.hardEdge,
+                                  slivers: slivers,
+                                ),
                         ),
                       ),
                     ),

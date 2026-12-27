@@ -891,7 +891,8 @@ void main() {
       ),
     );
     await tester.pumpMono(app(), alignment: null);
-    expect(tester.getSize(find.byType(MonoPageHead)).height, 0);
+    // A page with only this head has no height, thus the framework counts it as not on the screen.
+    expect(tester.getSize(find.byType(MonoPageHead, skipOffstage: false)).height, 0);
     await tester.pumpMono(app(inBar: false), alignment: null);
     expect(find.text('Page'), findsOneWidget);
     await tester.pumpMono(app(actions: [_control('do')]), alignment: null);
