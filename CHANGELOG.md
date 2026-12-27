@@ -1,3 +1,77 @@
-On the branch `main`, the version of the package is always 0.0.0.
+## 0.1.0
 
-The page of the [releases](https://github.com/monorithm/flutter/releases) shows the changes of each version. At the tag of a version, this file has the changes of that version and of each version before it.
+### New
+
+- add the tokens, the 143 icons, and the moments of design 0.16.0
+- add the fonts of the design as an option
+- add the words of the package, and the formats of numbers, money, and dates
+- add the root of an app with the theme, the motion of a page, and the messages for a screen reader
+- add the haptics and the sounds, which start from the components
+- **accordion:** add the accordion, whose pressed header stays in the window
+- **action-bar:** add the actions of a form or a page, also at the bottom edge above the keyboard
+- **address-field:** add the address field with the parts of each country, suggestions, and a location
+- **alert:** add the message with four tones, the banner, and the stack of alerts
+- **app-bar:** add the app bar for a primary screen, a detail screen, an account, and a wide window
+- **app-shell:** add the app shell with the page head and the page body
+- **audio-player:** add the audio player and the interface for the media library of an app
+- **audio-recorder:** add the recorder for a short sound item
+- **avatar:** add the avatar, the group of avatars, and the button of the account menu
+- **badge:** add the badge for a status and the count of new items
+- **bottom-sheet:** add the bottom sheet, the side sheet, and the persistent sheet
+- **breadcrumb:** add the path from the area to the page
+- **button:** add the button with six variants, three sizes, and a loading state
+- **card:** add the card with its parts, the stat card, and the grid of cards
+- **chart:** add the chart with lines, bars, stacked bars, a table, a share, and the sparkline
+- **checkbox:** add the checkbox, with a parent for a set of options
+- **chip:** add the chip for a filter, a menu, and a value that the user can remove
+- **code-entry:** add the code entry with one text of the system behind its boxes
+- **combobox:** add the field with a search, for a list of the app or of a server
+- **command-menu:** add the menu that finds a page or an action with a search
+- **composer:** add the field that sends a comment or a message
+- **data-table:** add the records in a table with a search, a sort, and a selection, and in a list on a phone
+- **date-picker:** add the date picker with its calendar
+- **date-range-picker:** add the date range picker with presets
+- **deadline-notice:** add the notice that tells the time limit of an action
+- **dialog:** add the dialog that asks before an action
+- **document-row:** add the row of a file with its upload, its state, and its actions
+- **document-viewer:** add the viewer of a document with its zoom, its keys, and its states
+- **empty-state:** add the block that tells why there is no content
+- **feed-video:** add the post with a video and the feed of videos
+- **file-upload:** add the file upload with a progress for each file and a new sequence
+- **form:** add the form with its errors, its summary, its sections, and the send
+- **gallery:** add the photos of an item with the swipe, the thumbnails, and the viewer with zoom
+- **icon-button:** add the icon button with six variants, a dot, and two states
+- **identity-line:** add the identity line with the verified sign
+- **image-frame:** add the image frame, with a photo that moves from a card to its page
+- **key-value-list:** add the names and the values of one record
+- **list-row:** add the row with its texts, its value, and its badge, and the list that keeps the focus
+- **locale-picker:** add the choice of the language and the region, with a preview of the formats
+- **menu:** add the menu with sections and choices, and as a sheet on a phone
+- **menu:** add options that the user turns on and off while the menu stays open
+- **meter:** add the meter for a value against a goal
+- **multi-combobox:** add the field with a search for more than one value, each with its chip
+- **navigation-rail:** add the navigation rail, the main navigation of a medium window
+- **notification-list:** add the notification list with its bell
+- **option-group:** add the option group for one value from some short options
+- **pagination:** add the end of a long list, with pages in a wide window and Load more on a phone
+- **phone-field:** add the phone field with its search for a country
+- **popover:** add the popover that opens from a control, and as a sheet on a phone
+- **progress:** add the bar, the spinner, and the skeleton
+- **prose:** add the long text with eight formats
+- **radio-group:** add the radio group, with rows or with option cards
+- **rich-text-editor:** add the rich text editor with eight formats, a Markdown value, and a full-screen editor on a phone
+- **segmented-control:** add the segmented control for one value from two to five options
+- **select:** add the select with a list next to the field and a bottom sheet on a phone
+- **sidebar:** add the sidebar, the main navigation of a wide window, with groups and counts
+- **slider:** add the slider for one value, and for a range of two values
+- **stepper:** add the stepper for a number that changes by a few steps
+- **steps:** add the position in a flow of two to five steps
+- **switch:** add the switch for an option that is on or off
+- **tab-bar:** add the tab bar for the main navigation of a phone, with counts and the bottom safe area
+- **tabs:** add the tabs with counts, a list that scrolls, and panels that keep their state
+- **text:** add the text, the heading, and the link, with the type scale and links in a sentence
+- **text-field:** add the text field for one line, more lines, a search, a password, and an amount of money
+- **timeline:** add the steps of a status with their dates
+- **toast:** add the toasts with their queue and their layer
+- **tooltip:** add the tooltip for one short fact about a control, or its key
+- **video-player:** add the video player with the full screen and the captions
