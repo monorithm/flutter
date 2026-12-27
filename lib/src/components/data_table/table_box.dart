@@ -1,4 +1,4 @@
-import 'dart:ui' show clampDouble;
+import 'dart:ui' show SemanticsRole, clampDouble;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -183,15 +183,20 @@ class _TableBoxState extends State<TableBox> with FocusRingState {
                   controller: widget.controller.horizontal,
                   physics: const ClampingScrollPhysics(),
                 ),
-                viewportBuilder: (context, vertical, horizontal) => TableGrid(
-                  vertical: vertical,
-                  horizontal: horizontal,
-                  columns: widget.columns,
-                  maxHeight: widget.maxHeight,
-                  revealGap: widget.revealGap,
+                viewportBuilder: (context, vertical, horizontal) => Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  role: SemanticsRole.table,
                   label: widget.caption,
                   focused: _hasFocus,
-                  rows: _rowsFor(horizontal),
+                  child: TableGrid(
+                    vertical: vertical,
+                    horizontal: horizontal,
+                    columns: widget.columns,
+                    maxHeight: widget.maxHeight,
+                    revealGap: widget.revealGap,
+                    rows: _rowsFor(horizontal),
+                  ),
                 ),
               ),
             ),
