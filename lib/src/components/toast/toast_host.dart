@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -12,36 +13,46 @@ import '../../app/toast_layer.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/kept_focus.dart';
 import '../../base/motion.dart';
+import '../../base/visible_part.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../bottom_sheet/sheet_route.dart';
 import '../bottom_sheet/side_space.dart';
 import 'toast_item.dart';
 import 'toast_queue.dart';
+import 'toast_reader.dart';
 import 'toast_stack.dart';
 
 /// The place that gets the focus when a toast closes with the focus.
 final class ToastCause {
-  const ToastCause._(this._node, this._home);
+  const ToastCause._(this._node, this._home, this._part);
 
-  /// The control with the focus now, else null. In a toast, it is the cause of this toast.
-  static ToastCause? now() {
+  /// The control with the focus now, and the part of the screen with the cursor of a screen reader. In a toast, it is the cause
+  /// of this toast.
+  factory ToastCause.now(ToastLayerState layer) {
     final node = FocusManager.instance.primaryFocus;
     final place = node?.context;
-    if (place == null || node is FocusScopeNode) return null;
-    final toast = place.findAncestorWidgetOfExactType<ToastItem>();
-    if (toast != null) return toast.entry.cause as ToastCause?;
-    return ToastCause._(node!, FocusHome.maybeOf(place));
+    final part = layer.mounted ? ReaderCursor.now : null;
+    final around = _entryOf(node) ?? (part == null ? null : ReaderCursor.toastAt(part, layer.context));
+    if (around?.cause case final ToastCause cause?) return cause;
+    if (place == null || node is FocusScopeNode) return ToastCause._(null, null, part);
+    return ToastCause._(node, FocusHome.maybeOf(place), part);
   }
 
-  final FocusNode _node;
+  final FocusNode? _node;
   final FocusNode? _home;
+  final int? _part;
 }
+
+/// The toast around a control, or null.
+ToastEntry? _entryOf(FocusNode? node) => node?.context?.findAncestorWidgetOfExactType<ToastItem>()?.entry;
 
 /// The area of the toasts. It fills the window, and a press next to a toast goes to the page.
 ///
 /// It runs the timers, keeps the toasts out of the bars and away from the control with the focus, and gives a keyboard the
-/// way to the toasts: Tab from the last control of the page, and F6 from each place.
+/// way to the toasts: Tab from the last control of the page, and F6 from each place. When a toast closes, the focus and the
+/// cursor of a screen reader go back to the page.
 class ToastHost extends StatefulWidget {
   /// Shows the toasts of [queue].
   const ToastHost({super.key, required this.queue});
@@ -69,7 +80,12 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
 
   /// The space below the toasts, thus they do not cover the control with the focus.
   double _lift = 0;
-  bool _measures = false;
+  bool _watches = false;
+
+  /// Android moves the cursor of the screen reader by itself when the part with it goes away. A move before that has no effect.
+  /// The navigator of Flutter waits for the same time.
+  static const Duration _readerWait = Duration(milliseconds: 300); // ignore-rule: a time of Android, not a motion
+  Timer? _readerTimer;
 
   ToastQueue get _queue => widget.queue;
 
@@ -111,6 +127,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     for (final timer in _timers.values) {
       timer.pause();
     }
+    _readerTimer?.cancel();
     _scope.dispose();
     _move.dispose();
     super.dispose();
@@ -145,9 +162,13 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     }
   }
 
-  void _onLeave(ToastEntry entry) {
+  void _onLeave(ToastEntry entry, {required bool byUser}) {
     _timers.remove(entry)?.pause();
-    if (_hasFocus(entry)) _giveBack(entry.cause as ToastCause?);
+    final cause = entry.cause as ToastCause?;
+    if (_hasFocus(entry)) _giveBack(cause);
+    // With no known cursor, a press on a button of the toast tells that the user is there.
+    final cursor = ReaderCursor.now;
+    if (cursor == null ? byUser : ReaderCursor.toastAt(cursor, context) == entry) _returnReader(cause);
   }
 
   void _onChange(ToastEntry entry, ToastContent next) {
@@ -157,8 +178,6 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
   }
 
   // The focus.
-
-  static ToastEntry? _entryOf(FocusNode? node) => node?.context?.findAncestorWidgetOfExactType<ToastItem>()?.entry;
 
   bool _hasFocus(ToastEntry entry) => _entryOf(FocusManager.instance.primaryFocus) == entry;
 
@@ -173,20 +192,42 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
       _from = focused is FocusScopeNode ? null : focused;
     }
     _runTimers();
-    _measure();
+    // The next frame examines the place of the control.
+    if (_queue.items.isNotEmpty) WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// Gives the focus to the cause, else to the start of the page content, else to the first control of the page.
   void _giveBack(ToastCause? cause) {
-    final first = _pageControls.firstOrNull;
-    final place = first?.context;
-    final to = [
-      cause?._node,
-      cause?._home,
-      if (place != null) FocusHome.maybeOf(place),
-      first,
-    ].nonNulls.where(_canGoTo).firstOrNull;
+    final to = _placesFor(cause).where(_canGoTo).firstOrNull;
     to == null ? _scope.unfocus() : to.requestFocus();
+  }
+
+  /// The places that can get the focus back: the cause, the start of the page content, and the first control of the page.
+  List<FocusNode> _placesFor(ToastCause? cause) {
+    final controls = _pageControls;
+    // The bars of an app shell are not the content. The page of its destination has a scope of its own.
+    final first = controls.where((node) => node.nearestScope != _areaOf(node)).firstOrNull ?? controls.firstOrNull;
+    return [?cause?._node, ?cause?._home, if (first?.context case final place?) ?FocusHome.maybeOf(place), ?first];
+  }
+
+  /// Moves the cursor of a screen reader from a toast that goes out to the cause of the toast. On a computer, the screen reader
+  /// follows the focus.
+  void _returnReader(ToastCause? cause) {
+    if (!SemanticsBinding.instance.semanticsEnabled) return;
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    if (!isAndroid && defaultTargetPlatform != TargetPlatform.iOS) return;
+    final places = _placesFor(cause);
+    void go() {
+      if (!mounted || ReaderCursor.goToPart(cause?._part, context)) return;
+      // The action of the toast can open a page or a surface. Then the cursor goes there, and no place is on top.
+      if (places.where(_canGoTo).firstOrNull case final to?) ReaderCursor.goTo(to);
+    }
+
+    // The toast goes out of the semantics with the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _readerTimer?.cancel();
+      if (!isAndroid) return go();
+      if (mounted) _readerTimer = Timer(_readerWait, go);
+    });
   }
 
   bool _canGoTo(FocusNode node) {
@@ -203,11 +244,12 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     return true;
   }
 
-  List<FocusNode> get _pageControls => readingOrder(
-    FocusManager.instance.rootScope.traversalDescendants.where(
-      (node) => node is! FocusScopeNode && !node.ancestors.contains(_scope) && _canGoTo(node),
-    ),
+  /// The controls of the page, and of the surface above it.
+  Iterable<FocusNode> get _reachable => FocusManager.instance.rootScope.traversalDescendants.where(
+    (node) => node is! FocusScopeNode && !node.ancestors.contains(_scope) && _canGoTo(node),
   );
+
+  List<FocusNode> get _pageControls => readingOrder(_reachable);
 
   List<FocusNode> get _toastControls => readingOrder(_scope.traversalDescendants);
 
@@ -240,100 +282,128 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
       return KeyEventResult.handled;
     }
     final focused = FocusManager.instance.primaryFocus;
-    final place = focused?.context;
-    if (place == null || !isHere && !_isInPage(place)) return KeyEventResult.ignored;
+    if (focused?.context == null) return KeyEventResult.ignored;
     final isBack = keys.isShiftPressed;
-    if (_edge(focused!, isLast: !isBack) != focused) return KeyEventResult.ignored;
-    FocusNode? to;
-    if (!isHere) {
-      to = isBack ? controls.last : controls.first;
-    } else if (_from case final from? when _canGoTo(from)) {
-      to = _edge(from, isLast: isBack);
+    final FocusNode? to;
+    if (isHere) {
+      if (focused != (isBack ? controls.first : controls.last)) return KeyEventResult.ignored;
+      to = _edgeOfPage(isLast: isBack);
     } else {
-      final page = _pageControls;
-      to = isBack ? page.lastOrNull : page.firstOrNull;
+      if (!_isAtEdge(focused!, isLast: !isBack)) return KeyEventResult.ignored;
+      to = isBack ? controls.last : controls.first;
     }
     if (to == null) return KeyEventResult.ignored;
-    // As in each change to a different navigator: the next Tab into the page then starts at the first control, and not at
-    // this one.
-    if (!isHere) focused.unfocus();
     _goTo(to);
     return KeyEventResult.handled;
   }
 
-  static void _goTo(FocusNode node) => FocusTraversalPolicy.defaultTraversalRequestFocusCallback(node);
-
-  /// True in a page. Tab does not go out of a dialog, a menu, or a sheet: there, F6 goes to the toasts.
-  static bool _isInPage(BuildContext place) {
-    final route = ModalRoute.of(place);
-    return !OpenSurfaces.any && (route == null || route is PageRoute);
+  /// Moves the focus between the page and the toasts. As with each Tab, the scopes that lose the focus forget their last
+  /// control. Else Tab comes back to that control, and it does not go to the ones before it.
+  static void _goTo(FocusNode node) {
+    final around = {...node.ancestors};
+    var last = FocusManager.instance.primaryFocus;
+    while (last != null && last.enclosingScope != null && !around.contains(last.enclosingScope)) {
+      last.unfocus();
+      last = last.enclosingScope;
+    }
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(node);
   }
 
-  /// The first or the last control in the Tab sequence of the page of [node].
-  FocusNode? _edge(FocusNode node, {required bool isLast}) {
-    FocusNode? edge = _pageScope(node);
-    // The first or the last item can be a navigator in the page. Its own first or last control is then the result.
-    while (edge is FocusScopeNode) {
-      final scope = edge;
-      final policy = FocusTraversalGroup.maybeOf(scope.context!) ?? ReadingOrderTraversalPolicy();
-      edge = isLast
+  /// True at the first or the last control of the page. Tab does not go out of a dialog, a menu, or a bottom sheet: there, F6
+  /// goes to the toasts.
+  bool _isAtEdge(FocusNode focused, {required bool isLast}) {
+    if (OpenSurfaces.any) return false;
+    final area = _areaOf(focused);
+    final route = ModalRoute.of(area.context!);
+    if (route != null && route is! PageRoute && !(route is SheetRoute && route.isSide)) return false;
+    final edge = _edge(area, isLast: isLast);
+    if (edge != null && edge != focused) return false;
+    // A side sheet has its own keys between it and the page.
+    final areas = _areas;
+    return areas.length < 2 || area == (isLast ? areas.last : areas.first);
+  }
+
+  FocusNode? _edgeOfPage({required bool isLast}) {
+    // An open menu or dialog keeps the focus in it.
+    final from = _from;
+    if (OpenSurfaces.any && from != null && _canGoTo(from)) return _edge(from.nearestScope!, isLast: isLast);
+    final areas = _areas;
+    return areas.isEmpty ? null : _edge(isLast ? areas.last : areas.first, isLast: isLast);
+  }
+
+  /// The parts that Tab goes through before the toasts: the page, and then a side sheet next to it.
+  List<FocusScopeNode> get _areas => {for (final node in _reachable) _areaOf(node)}.toList();
+
+  /// The scope of the full page, or of the surface, around [node]. In an app shell, each destination has one more scope in it.
+  FocusScopeNode _areaOf(FocusNode node) {
+    final navigator = Navigator.maybeOf(node.context!, rootNavigator: true)?.focusNode;
+    var area = node.nearestScope!;
+    for (final above in node.ancestors) {
+      if (above == navigator || _scope.ancestors.contains(above)) break;
+      if (above is FocusScopeNode) area = above;
+    }
+    return area;
+  }
+
+  /// The first or the last control of [area] in the Tab sequence, or null with no control.
+  FocusNode? _edge(FocusScopeNode area, {required bool isLast}) {
+    for (var scope = area; ;) {
+      final policy = FocusTraversalGroup.maybeOfNode(scope) ?? ReadingOrderTraversalPolicy();
+      final node = isLast
           ? policy.findLastFocus(scope, ignoreCurrentFocus: true)
           : policy.findFirstFocus(scope, ignoreCurrentFocus: true);
-      // A navigator with no control gives itself.
-      if (edge == scope) return null;
+      if (node is! FocusScopeNode) return node;
+      if (node == scope || node == _scope) break;
+      scope = node;
     }
-    return edge;
-  }
-
-  /// The scope of the full page. A page can have a navigator in it, for example the content of an app shell. Tab goes from
-  /// the last control of this navigator to the next control of the page, and not to the toasts.
-  FocusScopeNode _pageScope(FocusNode node) {
-    var scope = node.nearestScope!;
-    while (scope.traversalEdgeBehavior != TraversalEdgeBehavior.closedLoop) {
-      final around = scope.enclosingScope;
-      final place = around?.context;
-      if (around == null || place == null || ModalRoute.of(place) == null) break;
-      scope = around;
-    }
-    return scope;
+    // The part at the edge has no control, for example a destination with only a text.
+    final controls = readingOrder(_reachable.where((node) => node.ancestors.contains(area)));
+    return isLast ? controls.lastOrNull : controls.firstOrNull;
   }
 
   // The place.
 
-  void _measure() {
-    if (_measures) return;
-    _measures = true;
+  /// Examines the place of the control with the focus after each frame while toasts show, because the page can scroll or change
+  /// its layout. It asks for no frame.
+  void _watch() {
+    if (_watches) return;
+    _watches = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _measures = false;
-      if (mounted) _updateLift();
+      _watches = false;
+      if (!mounted || _queue.items.isEmpty) return;
+      _updateLift();
+      _watch();
     });
   }
 
   /// A toast never fully covers the control with the focus: then the toasts go above it.
   void _updateLift() {
+    if (_scope.hasFocus) return;
     final stack = _stackKey.currentContext?.findRenderObject();
+    final place = _from?.context;
+    final control = place != null && place.mounted ? place.findRenderObject() : null;
     var lift = 0.0;
-    if (stack is RenderToastStack && stack.hasSize && _queue.shown.isNotEmpty) {
-      if (_scope.hasFocus) return;
-      final place = _from?.context;
-      final control = place != null && place.mounted ? place.findRenderObject() : null;
-      if (control is RenderBox && control.attached && control.hasSize) {
-        final rect = control.localToGlobal(Offset.zero) & control.size;
-        final start = stack.localToGlobal(Offset.zero);
-        final covers = stack.places.any((place) {
-          final toast = place.shift(start).inflate(0.5);
-          return toast.contains(rect.topLeft) && toast.contains(rect.bottomRight);
-        });
-        if (covers) lift = start.dy + stack.size.height - rect.top + context.mono.space.x4;
-      }
+    if (stack is RenderToastStack && stack.hasSize && control is RenderBox) {
+      // A scroll view can hide a part of the control.
+      final visible = visiblePartOf(control);
+      final rect = MatrixUtils.transformRect(control.getTransformTo(null), visible);
+      final start = stack.localToGlobal(Offset.zero);
+      final covers = stack.places.any((place) {
+        final toast = place.shift(start).inflate(0.5);
+        return toast.contains(rect.topLeft) && toast.contains(rect.bottomRight);
+      });
+      if (covers && !visible.isEmpty) lift = start.dy + stack.size.height - rect.top + context.mono.space.x4;
     }
     if ((lift - _lift).abs() > 0.5) setState(() => _lift = lift);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_queue.items.isEmpty) return const SizedBox.shrink();
-    _measure();
+    if (_queue.items.isEmpty) {
+      _lift = 0;
+      return const SizedBox.shrink();
+    }
+    _watch();
     final mono = context.mono;
     final geometry = ToastGeometry(mono);
     final window = MonoWindow.of(context);
