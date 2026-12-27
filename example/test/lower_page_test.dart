@@ -18,8 +18,7 @@ void main() {
         ..physicalSize = size;
       addTearDown(tester.view.reset);
       final defects = <String>[];
-      // The thumbnails of a gallery and the table of a chart need their own corrections.
-      for (final page in pages.where((page) => !const {'Gallery', 'Chart'}.contains(page.title))) {
+      for (final page in pages) {
         final navigator = GlobalKey<NavigatorState>();
         await tester.pumpWidget(
           GallerySettingsScope(

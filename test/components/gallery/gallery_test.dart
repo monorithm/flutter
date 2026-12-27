@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/app/mono_page_route.dart';
 import 'package:monorithm_ui/src/base/image_states.dart';
 import 'package:monorithm_ui/src/base/media_button.dart';
 import 'package:monorithm_ui/src/components/gallery/gallery.dart';
@@ -230,6 +231,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(focused(), 'thumbnail 2');
       expect(shows(tester, 'thumbnail 2'), isTrue);
+    });
+
+    testWidgets('a gallery below a different page from the first frame shows the thumbnail after Back', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpMono(
+        Navigator(
+          key: navigator,
+          pages: [
+            MonoPage<void>(
+              key: const ValueKey(1),
+              child: Center(child: gallery(photos(60), initialIndex: 50, width: 700)),
+            ),
+            const MonoPage<void>(key: ValueKey(2), child: Text('Help')),
+          ],
+          onDidRemovePage: (_) {},
+        ),
+        around: const Around(size: wide),
+        alignment: null,
+      );
+      expect(tester.takeException(), isNull);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(counter(tester), '51 / 60');
+      expect(shows(tester, 'thumbnail 50'), isTrue);
     });
 
     testWidgets('the Tab key stops at the thumbnail of the photo, also when it is out of view', (tester) async {
