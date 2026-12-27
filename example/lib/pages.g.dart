@@ -4,6 +4,7 @@ import 'gallery.dart';
 import 'pages/accordion.dart' as accordion_page;
 import 'pages/app_bar.dart' as app_bar_page;
 import 'pages/app_shell.dart' as app_shell_page;
+import 'pages/audio_player.dart' as audio_player_page;
 import 'pages/avatar.dart' as avatar_page;
 import 'pages/badge.dart' as badge_page;
 import 'pages/bottom_sheet.dart' as bottom_sheet_page;
@@ -15,12 +16,14 @@ import 'pages/checkbox.dart' as checkbox_page;
 import 'pages/chip.dart' as chip_page;
 import 'pages/code_entry.dart' as code_entry_page;
 import 'pages/colors.dart' as colors_page;
+import 'pages/combobox.dart' as combobox_page;
 import 'pages/comments.dart' as comments_page;
 import 'pages/deadline_notice.dart' as deadline_notice_page;
 import 'pages/dialog.dart' as dialog_page;
 import 'pages/document_row.dart' as document_row_page;
 import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
+import 'pages/gallery.dart' as gallery_page;
 import 'pages/icon_button.dart' as icon_button_page;
 import 'pages/icons.dart' as icons_page;
 import 'pages/identity_line.dart' as identity_line_page;
@@ -61,6 +64,7 @@ final List<GalleryPage> pages = [
   accordion_page.page,
   app_bar_page.page,
   app_shell_page.page,
+  audio_player_page.page,
   avatar_page.page,
   badge_page.page,
   bottom_sheet_page.page,
@@ -72,12 +76,14 @@ final List<GalleryPage> pages = [
   chip_page.page,
   code_entry_page.page,
   colors_page.page,
+  combobox_page.page,
   comments_page.page,
   deadline_notice_page.page,
   dialog_page.page,
   document_row_page.page,
   edit_product_page.page,
   empty_state_page.page,
+  gallery_page.page,
   icon_button_page.page,
   icons_page.page,
   identity_line_page.page,

@@ -2,6 +2,7 @@
 
 import '../components/checkbox/field_case.dart' as checkbox_field;
 import '../components/code_entry/field_case.dart' as code_entry_field;
+import '../components/combobox/field_case.dart' as combobox_field;
 import '../components/option_group/field_case.dart' as option_group_field;
 import '../components/radio_group/field_case.dart' as radio_group_field;
 import '../components/rich_text_editor/field_case.dart' as rich_text_editor_field;
@@ -17,6 +18,7 @@ import 'field_tests.dart';
 final List<FieldCase<Object>> fieldCases = [
   checkbox_field.fieldCase,
   code_entry_field.fieldCase,
+  combobox_field.fieldCase,
   option_group_field.fieldCase,
   radio_group_field.fieldCase,
   rich_text_editor_field.fieldCase,

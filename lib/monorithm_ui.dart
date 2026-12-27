@@ -5,6 +5,7 @@
 /// - `package:monorithm_ui/icons.dart`: The icons of the design.
 /// - `package:monorithm_ui/charts.dart`: The chart of the design.
 /// - `package:monorithm_ui/rich_text.dart`: The long text of the design and its editor.
+/// - `package:monorithm_ui/media.dart`: The media of the design: the audio, the video, the photos, and the documents.
 library;
 
 export 'src/app/mono_app.dart';
@@ -25,6 +26,7 @@ export 'src/components/card/card.dart';
 export 'src/components/checkbox/checkbox.dart';
 export 'src/components/chip/chip.dart';
 export 'src/components/code_entry/code_entry.dart';
+export 'src/components/combobox/combobox.dart';
 export 'src/components/deadline_notice/deadline_notice.dart';
 export 'src/components/dialog/dialog.dart';
 export 'src/components/document_row/document_row.dart';
@@ -61,4 +63,4 @@ export 'src/l10n/formats.dart';
 export 'src/l10n/localizations.dart';
 export 'src/l10n/money.dart';
 export 'src/theme/mono_theme.dart' hide ThemeScope, ThemeValues;
-export 'src/tokens/tokens.g.dart';
+export 'src/tokens/tokens.g.dart' hide designVersion;
