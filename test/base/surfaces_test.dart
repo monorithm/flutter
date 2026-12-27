@@ -240,9 +240,11 @@ void main() {
       Widget? trigger,
       SurfaceSide side = SurfaceSide.below,
       SurfaceAlign align = SurfaceAlign.start,
+      bool movesFocus = true,
     }) => AnchoredSurface(
       controller: controller,
       source: 'popover',
+      movesFocus: movesFocus,
       side: side,
       align: align,
       surface: (context) => ColoredBox(
@@ -302,6 +304,20 @@ void main() {
       final rect = tester.getRect(surface());
       expect(rect.top, 8);
       expect(rect.bottom, 390 - 200 - 8);
+    });
+
+    testWidgets('a trigger that keeps the focus, for example a text, is never covered', (tester) async {
+      await tester.pumpMono(
+        surfaceOf(controller, height: 400, movesFocus: false),
+        around: const Around(size: Windows.landscape, keyboard: 200),
+        alignment: const Alignment(0, -0.55),
+      );
+      await open(tester);
+      final rect = tester.getRect(surface());
+      final trigger = tester.getRect(find.byType(AnchoredSurface));
+      expect(rect.overlaps(trigger), isFalse, reason: '$rect $trigger');
+      expect(rect.height, greaterThan(40));
+      expect(rect.bottom, lessThanOrEqualTo(390 - 200 - 8));
     });
 
     testWidgets('it stays on its side of a hinge', (tester) async {

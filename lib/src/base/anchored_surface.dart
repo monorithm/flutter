@@ -72,7 +72,8 @@ enum SurfaceAlign {
 /// A surface next to its trigger. It is in front of each page and each dialog that is open.
 ///
 /// - It stays in the window: out of the safe areas, the on-screen keyboard, and the fold. It follows its trigger at a scroll.
-///   With little free height on the two sides, for example above an on-screen keyboard, it covers its trigger.
+///   With little free height on the two sides, for example above an on-screen keyboard, it covers its trigger. With
+///   [movesFocus] false it does not, because the user types in the trigger.
 /// - It opens in 150 ms from a scale of 0.98 at the corner of the trigger, and it closes in 100 ms. With reduced motion, it
 ///   only fades.
 /// - Escape, Back, and a press outside close it. One press closes one surface: in a dialog, the next press on the scrim closes
@@ -421,7 +422,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       maxWidth: widget.maxWidth,
       maxHeight: widget.maxHeight,
       // Three rows of a list.
-      minFreeHeight: 3 * mono.size.targetMin,
+      minFreeHeight: widget.movesFocus ? 3 * mono.size.targetMin : 0,
       onPlaced: _place.take,
     );
     return Positioned.fill(

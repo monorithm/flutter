@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -357,6 +358,27 @@ void main() {
     await tester.enterText(find.byType(EditableText), 'S');
     await tester.pump();
     expect(find.text('Your full name'), findsNothing);
+  });
+
+  testWidgets('a text with more lines is as high as its placeholder, and a text with one line cuts it', (tester) async {
+    const example = 'The name of a shop, a street, or a city, and then more words than one line has';
+    for (final direction in TextDirection.values) {
+      final heights = <int?, double>{};
+      for (final lines in [1, null, 5]) {
+        await tester.pumpMono(
+          entry(placeholder: example, maxLines: lines),
+          around: Around(direction: direction, textSize: 2),
+        );
+        final shown = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text(example), matching: find.byType(RichText)),
+        );
+        heights[lines] = shown.size.height;
+        expect(tester.getSize(find.byType(TextEntry)).height, shown.size.height, reason: '$direction $lines');
+        if (lines != 1) expect(shown.size.height, shown.getMaxIntrinsicHeight(300), reason: '$direction $lines');
+      }
+      expect(heights[null], greaterThanOrEqualTo(3 * heights[1]!), reason: '$direction');
+      expect(heights[5], heights[null], reason: '$direction');
+    }
   });
 
   testWidgets('a disabled entry opens no keyboard, and keeps the focus that it has', (tester) async {

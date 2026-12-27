@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/mono_window.dart';
@@ -16,6 +17,7 @@ import 'full_screen.dart';
 /// - The field and its surface are one field: [onFocusChange] gives one message when the focus comes in, and one message when
 ///   it goes out. A move between the field and its surface gives no message.
 /// - It emits the moments open and close.
+/// - Escape that the user holds closes only the surface, and not the dialog around the field.
 class FieldSurface extends StatefulWidget {
   /// Opens [surface] or [sheet] for the field that [builder] makes.
   const FieldSurface({
@@ -104,6 +106,9 @@ class _FieldSurfaceState extends State<FieldSurface> {
   bool _wasModalOpen = false;
   bool _focused = false;
 
+  /// True after Escape closed the surface, until the next press of the key.
+  bool _isEscapeOver = false;
+
   @override
   void initState() {
     super.initState();
@@ -131,6 +136,7 @@ class _FieldSurfaceState extends State<FieldSurface> {
 
   void _onController() {
     if (!widget.controller.isOpen) {
+      _isEscapeOver = HardwareKeyboard.instance.isLogicalKeyPressed(LogicalKeyboardKey.escape);
       _next.close();
       _modal.close();
     } else if (!_next.isOpen && !_modal.isOpen) {
@@ -154,6 +160,12 @@ class _FieldSurfaceState extends State<FieldSurface> {
     widget.onFocusChange?.call(focused);
   }
 
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) _isEscapeOver = false;
+    return _isEscapeOver && event is KeyRepeatEvent ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
   void _onModal(bool open) {
     widget.onOpenChanged?.call(open);
     // The modal surface is not below the field in the tree.
@@ -168,6 +180,7 @@ class _FieldSurfaceState extends State<FieldSurface> {
     canRequestFocus: false,
     skipTraversal: true,
     includeSemantics: false,
+    onKeyEvent: _onKey,
     onFocusChange: (focused) {
       _isIn = focused;
       _followFocus();

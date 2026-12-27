@@ -296,11 +296,17 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             dragStartBehavior: DragStartBehavior.start,
             mouseCursor: SystemMouseCursors.text,
           );
+          // The box of a text with more lines is as high as its placeholder.
+          final edge = widget.maxLines == 1 ? 0.0 : null;
           final entry = Stack(
             children: [
               if (text.isEmpty && widget.placeholder != null)
-                Positioned.fill(
+                PositionedDirectional(
                   key: const ValueKey('placeholder'),
+                  top: edge,
+                  bottom: edge,
+                  start: edge,
+                  end: edge,
                   child: IgnorePointer(
                     child: ExcludeSemantics(
                       child: Text(

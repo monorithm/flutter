@@ -22,6 +22,7 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
+import 'combobox_messages.dart';
 import 'combobox_option.dart';
 import 'option_search.dart';
 
@@ -40,6 +41,7 @@ class SearchPanel<T extends Object> extends StatefulWidget {
     this.heading,
     this.countText,
     this.emptyText,
+    this.messages = const MonoComboboxMessages(),
     this.fills = false,
   });
 
@@ -69,6 +71,9 @@ class SearchPanel<T extends Object> extends StatefulWidget {
 
   /// The text when no option matches the query. The default is the text of the combobox.
   final String Function(String query)? emptyText;
+
+  /// The texts of the app for this field.
+  final MonoComboboxMessages messages;
 
   /// True: the list takes the full height, as in the full-screen search.
   final bool fills;
@@ -138,16 +143,21 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   // The state of the list for a screen reader.
 
   /// The text in place of the options.
-  String? _advice(MonoLocalizations words) => _search.needsQuery
-      ? words.comboboxStart
-      : _search.isEmpty
-      ? (widget.emptyText ?? words.comboboxEmpty)(_search.query)
-      : null;
+  String? _advice(MonoLocalizations words) {
+    if (_search.needsQuery) return widget.messages.start ?? words.comboboxStart;
+    final query = _search.emptyQuery;
+    return query == null ? null : (widget.messages.empty ?? widget.emptyText ?? words.comboboxEmpty)(query);
+  }
 
   String _count(MonoLocalizations words) {
     final count = _search.found.length;
-    return (widget.countText ?? words.comboboxCount)(MonoFormats.of(context).number(count), count);
+    final write = widget.messages.count ?? widget.countText ?? words.comboboxCount;
+    return write(MonoFormats.of(context).number(count), count);
   }
+
+  String _error(MonoLocalizations words) => widget.messages.error ?? words.comboboxError;
+
+  String _loading(MonoLocalizations words) => widget.messages.loading ?? words.comboboxLoading;
 
   /// Tells the number of results after the user stops typing.
   void _tellState() {
@@ -156,9 +166,9 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
       if (!mounted) return;
       final words = MonoLocalizations.of(context);
       final state = _search.hasFailed
-          ? words.comboboxError
+          ? _error(words)
           : _search.isSlow
-          ? words.comboboxLoading
+          ? _loading(words)
           : _search.isPending
           ? null
           : _advice(words) ?? _count(words);
@@ -222,8 +232,12 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
       ),
       child: Row(spacing: geometry.messageGap, children: children),
     );
-    final parts = [
-      if (!_search.isSuggested && advice == null && !_search.hasFailed)
+    final hasList = _search.found.isNotEmpty;
+    // Before the server gave its answer, the number of the results is not known.
+    final isKnown = hasList || !_search.isPending || widget.heading != null;
+    final hasCount = !_search.isSuggested && advice == null && !_search.hasFailed && isKnown;
+    final rows = [
+      if (hasCount)
         Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
             geometry.listPadding + geometry.headerPaddingInline,
@@ -241,27 +255,47 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
             color: mono.color.fgStrong,
             delayed: false,
           ),
-          Expanded(child: DirectedText(words.comboboxLoading, style: text)),
+          Expanded(child: DirectedText(_loading(words), style: text)),
         ]),
       if (_search.hasFailed)
         message([
           Expanded(
-            child: DirectedText(words.comboboxError, style: text.copyWith(color: mono.color.dangerText)),
+            child: DirectedText(_error(words), style: text.copyWith(color: mono.color.dangerText)),
           ),
           // Enter in the text does the same, thus Tab does not stop here.
           ExcludeFocus(
-            child: MonoButton(size: MonoButtonSize.sm, onPressed: _search.retry, child: Text(words.comboboxRetry)),
+            child: MonoButton(
+              size: MonoButtonSize.sm,
+              onPressed: _search.retry,
+              child: Text(widget.messages.retry ?? words.comboboxRetry),
+            ),
           ),
         ]),
       if (advice != null) message([Expanded(child: DirectedText(advice, style: text))]),
-      if (_search.found.isNotEmpty) Flexible(fit: widget.fills ? FlexFit.tight : FlexFit.loose, child: _list(context)),
     ];
+    // The keyboard is above the panel of a full-screen search.
+    final covered = widget.fills ? BottomEdge.of(context) : 0.0;
     // A press on the panel is not a press out of the text.
     return TextFieldTapRegion(
-      child: Column(
-        mainAxisSize: widget.fills ? MainAxisSize.max : MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: parts,
+      child: LayoutBuilder(
+        builder: (context, space) => Column(
+          mainAxisSize: widget.fills ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // In a low window with a large text, the rows scroll, and the list keeps half of the height.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: hasList ? math.max(0, space.maxHeight - covered) / 2 : space.maxHeight,
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                padding: EdgeInsets.only(bottom: hasList ? 0 : covered),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+              ),
+            ),
+            if (hasList) Flexible(fit: widget.fills ? FlexFit.tight : FlexFit.loose, child: _list(context)),
+          ],
+        ),
       ),
     );
   }
