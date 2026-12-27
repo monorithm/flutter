@@ -388,7 +388,9 @@ testWidgets('the customer saves the name', (tester) async {
 - For a screen reader, the label of a necessary field also has the word "Required", and the label of an optional field has "(optional)". After a form with an error, the summary has the labels again. Thus `find.bySemanticsLabel` is not the first choice for a field.
 - A tab, a destination, an option, and a step also have their text: `find.text('Orders')`.
 - An icon button has its name only for a screen reader: `find.bySemanticsLabel('Close')`.
-- An amount of money has marks for the direction of the text, and you do not see them: `find.textContaining('774.00')`.
+- Some texts have marks for the direction of the text, and you do not see them. Examples are an amount of money, the value of a stat card or of a row, and a chip with a value. Look for a part of the text: `find.textContaining('774.00')`.
+- After a search in a data table, the letters that the search found have a different style: `find.text('Sam Rivera', findRichText: true)`.
+- In a data table, the checkbox and the menu of a row have the name of the row, but only for a screen reader: `find.bySemanticsLabel('Select 1042')` and `find.bySemanticsLabel('Actions for 1042')`.
 - `pumpAndSettle` does not come to an end while a spinner turns. For a component that loads, use `pump` with a time. The button of a form shows its activity in the third frame after the press.
 - A combobox with `onSearch` starts the search 200 ms after the last letter: `await tester.pump(const Duration(milliseconds: 200))`.
 
