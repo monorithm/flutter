@@ -51,18 +51,18 @@ ToastEntry? _entryOf(FocusNode? node) => node?.context?.findAncestorWidgetOfExac
 
 /// The area of the toasts. It fills the window, and a press next to a toast goes to the page.
 ///
-/// It runs the timers, keeps the toasts out of the bars and the sheets and away from the control with the focus, and gives a
-/// keyboard the way to the toasts: Tab from the last control of the page, and F6 from each place. When a toast closes, the
-/// focus and the cursor of a screen reader go back to the page.
+/// It runs the timers, keeps the toasts out of the bars, the sheets, and the controls at the bottom edge, and away from the
+/// control with the focus. It gives a keyboard the way to the toasts: Tab from the last control of the page, and F6 from each
+/// place. When a toast closes, the focus and the cursor of a screen reader go back to the page.
 class ToastHost extends StatefulWidget {
   /// Shows the toasts of [queue].
-  const ToastHost({super.key, required this.queue, required this.sheets});
+  const ToastHost({super.key, required this.queue, required this.parts});
 
   /// The toasts.
   final ToastQueue queue;
 
-  /// The bottom sheets before the first build. Thus also the first toast of the app comes in at its place.
-  final List<SheetPlace> sheets;
+  /// The parts at the bottom edge before the first build. Thus also the first toast of the app comes in at its place.
+  final List<BottomPart> parts;
 
   @override
   State<ToastHost> createState() => _ToastHostState();
@@ -91,8 +91,8 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
   /// True when the toasts are not above a sheet, because they cover the control there.
   bool _isLow = false;
 
-  /// The bottom sheets below the toasts, and the room in the last build.
-  late List<SheetPlace> _sheets = widget.sheets;
+  /// The heights of the sheet or the control below the toasts, and the room in the last build.
+  ({double below, double footer}) _heights = (below: 0, footer: 0);
   ToastRoom _room = const ToastRoom(height: 0);
   bool _watches = false;
 
@@ -126,6 +126,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     if (layer != _layer) {
       _layer?.space.removeListener(_rebuild);
       _layer = layer?..space.addListener(_rebuild);
+      _heights = _heightsOf(widget.parts);
     }
     _onFocus();
   }
@@ -156,7 +157,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     _hovered.removeWhere((entry) => entry.phase != ToastPhase.shows);
     _fingers.removeWhere((_, entry) => entry.phase != ToastPhase.shows);
     _runTimers();
-    _sheets = _layer?.sheets ?? const [];
+    _heights = _heightsOf(_layer?.parts);
     _rebuild();
   }
 
@@ -392,8 +393,8 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
 
   // The place.
 
-  /// Examines the sheets and the control with the focus after each frame while toasts show, because a sheet opens, a page
-  /// scrolls, or a layout changes. It asks for no frame.
+  /// Examines the parts at the bottom edge and the control with the focus after each frame while toasts show, because a sheet
+  /// opens, a page scrolls, or a layout changes. It asks for no frame.
   void _watch() {
     if (_watches) return;
     _watches = true;
@@ -408,8 +409,8 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
   void _updatePlace() {
     final stack = _stackKey.currentContext?.findRenderObject();
     if (stack is! RenderToastStack || !stack.hasSize) return;
-    _sheets = _layer?.sheets ?? const [];
-    final room = _roomIn(_edgesAt(MediaQuery.viewInsetsOf(context).bottom));
+    _heights = _heightsOf(_layer?.parts);
+    final room = _roomIn(_edges);
     // The toasts do not go away from a user who is at one of them.
     final (:lift, :isLow) = _scope.hasFocus ? (lift: _lift, isLow: _isLow) : _besideFocus(stack, room);
     if ((lift - _lift).abs() <= 0.5 && isLow == _isLow && room.isLike(_room)) return;
@@ -444,9 +445,8 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     return (lift: 0, isLow: !isTitle);
   }
 
-  /// The edges of the window that the toasts keep free: the bars, a side sheet, the safe area, the margin, and a keyboard with
-  /// the height [keyboard].
-  EdgeInsets _edgesAt(double keyboard) {
+  /// The edges of the window that the toasts keep free: the bars, a side sheet, the keyboard, the safe area, and the margin.
+  EdgeInsets get _edges {
     final window = MonoWindow.of(context);
     final direction = Directionality.of(context);
     final bars = (_layer?.space.value ?? EdgeInsetsDirectional.zero).resolve(direction);
@@ -457,7 +457,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
             math.max(safe.left, bars.left),
             math.max(safe.top, bars.top),
             math.max(safe.right, bars.right),
-            math.max(keyboard, safe.bottom + bars.bottom),
+            math.max(MediaQuery.viewInsetsOf(context).bottom, safe.bottom + bars.bottom),
           ),
           window.size,
           window.hinge,
@@ -472,22 +472,30 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     return window.opensSheets ? room : math.min(room, ToastGeometry(context.mono).containerWidth);
   }
 
-  /// The room in [edges], with the bottom sheets that are below the toasts.
-  ToastRoom _roomIn(EdgeInsets edges) {
+  /// The heights of [parts] above the lowest place for a toast. The keyboard moves the toasts and the parts together, thus it
+  /// does not change them.
+  ({double below, double footer}) _heightsOf(List<BottomPart>? parts) {
+    final edges = _edges;
     final size = MonoWindow.of(context).size;
     final width = _widthIn(edges);
     final left = Directionality.of(context) == TextDirection.ltr ? size.width - edges.right - width : edges.left;
-    var sheet = 0.0, footer = 0.0;
-    for (final place in _sheets) {
-      // On the other side of a fold.
-      if (place.sheet.left >= left + width || place.sheet.right <= left) continue;
-      // A toast is as far from a sheet as from the edge of the window.
-      final bottom = size.height - _edgesAt(place.keyboard).bottom + context.mono.space.x4;
-      footer = math.max(footer, bottom - place.footerTop);
-      if (place.isWhole) sheet = math.max(sheet, bottom - place.sheet.top);
+    // A toast is as far from a sheet as from the edge of the window.
+    final bottom = size.height - edges.bottom + context.mono.space.x4;
+    var below = 0.0, footer = 0.0;
+    for (final part in parts ?? const <BottomPart>[]) {
+      // Next to the toasts, for example on the other side of a fold.
+      if (part.place.left >= left + width || part.place.right <= left) continue;
+      below = math.max(below, bottom - part.place.top);
+      footer = math.max(footer, bottom - part.footerTop);
     }
-    return ToastRoom(height: math.max(0, size.height - edges.vertical), sheet: sheet, footer: footer);
+    return (below: below, footer: footer);
   }
+
+  ToastRoom _roomIn(EdgeInsets edges) => ToastRoom(
+    height: math.max(0, MonoWindow.of(context).size.height - edges.vertical),
+    below: _heights.below,
+    footer: _heights.footer,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -498,7 +506,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     }
     _watch();
     final mono = context.mono;
-    final edges = _edgesAt(MediaQuery.viewInsetsOf(context).bottom);
+    final edges = _edges;
     final room = _room = _roomIn(edges);
     final reduced = reducedMotionOf(context);
     _move.duration = mono.duration.base;

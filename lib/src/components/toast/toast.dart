@@ -5,6 +5,7 @@ import 'toast_host.dart';
 import 'toast_queue.dart';
 
 export 'toast_queue.dart' show MonoToastAction, MonoToastTone;
+export 'toast_space.dart';
 
 /// The toasts of the app. A toast confirms a result that the user cannot see on the screen.
 ///
@@ -25,13 +26,16 @@ export 'toast_queue.dart' show MonoToastAction, MonoToastTone;
 ///
 /// With no tone, a toast shows a success. For a result that did not come, give [MonoToastTone.danger].
 ///
+/// A toast can cover a control of the app at the bottom edge, for example a round button in the corner. Put a [MonoToastSpace]
+/// around this control: then the toasts show above it.
+///
 /// For a message about the page, use a banner. For a message about a section or a field, use an alert.
 final class MonoToasts {
   MonoToasts._(this._layer) {
     outsideBuild(() {
       if (!_layer.mounted) return;
-      final sheets = _layer.sheets;
-      _layer.host = (context) => ToastHost(queue: _queue, sheets: sheets);
+      final parts = _layer.parts;
+      _layer.host = (context) => ToastHost(queue: _queue, parts: parts);
     });
   }
 

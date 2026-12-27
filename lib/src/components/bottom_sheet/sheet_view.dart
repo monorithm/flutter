@@ -467,7 +467,7 @@ class _SheetViewState extends State<SheetView> {
     );
     return ToastSpace(
       end: widget.isSide ? mono.size.sheetSideWidth : 0,
-      sheet: () => mounted ? _frame?.placeFor(isDialog: widget.isDialog, keyboard: _keyboard) : null,
+      part: () => mounted ? _frame?.partFor(isDialog: widget.isDialog) : null,
       child: Listener(
         onPointerSignal: _onSignal,
         child: Actions(
