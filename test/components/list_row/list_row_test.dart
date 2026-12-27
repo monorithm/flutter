@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/card/card.dart';
+import 'package:monorithm_ui/src/base/fit_row.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
@@ -275,6 +276,25 @@ void main() {
         'Internationalising',
       ).getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 18)).map((it) => it.top).toSet();
       expect(lines, hasLength(1));
+    });
+
+    testWidgets('list-row/long: a value also leaves one third of the space for a short title', (tester) async {
+      var isTested = false;
+      for (var width = 180.0; width <= 300; width += 10) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: MonoListRow.link(title: 'Size', value: 'EUR 12,480.00', onPressed: () {}),
+          ),
+        );
+        final value = tester.getRect(amount('EUR 12,480.00'));
+        final space = tester.getSize(find.byType(FitRow)).width;
+        final free = space - value.width - tester.widget<FitRow>(find.byType(FitRow)).gap;
+        final isBelow = value.top >= box(tester, 'Size').bottom;
+        expect(isBelow, free < space / 3, reason: '$width px: $free of $space px');
+        isTested |= isBelow && free > paragraph(tester, 'Size').getMaxIntrinsicWidth(double.infinity);
+      }
+      expect(isTested, isTrue, reason: 'The title alone has space next to the value');
     });
 
     testWidgets('a value longer than the full line goes to a second line', (tester) async {

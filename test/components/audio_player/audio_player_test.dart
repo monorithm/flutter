@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/media.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/fit_row.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/playback_session.dart';
 import 'package:monorithm_ui/src/base/press_scale.dart';
@@ -792,6 +793,17 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('audio-player/waveform: in a small place, it has one third of the row or more', (tester) async {
+    final isBelow = <bool>{};
+    for (var width = 180.0; width <= 360; width += 10) {
+      await tester.pumpMono(SizedBox(width: width, child: AudioItem(FakeSound(3723))()));
+      final row = tester.getSize(find.ancestor(of: wave, matching: find.byType(FitRow)).first);
+      expect(tester.getSize(wave).width, greaterThanOrEqualTo(row.width / 3 - 0.01), reason: '$width px');
+      isBelow.add(tester.getRect(speed()).top >= tester.getRect(wave).bottom);
+    }
+    expect(isBelow, {true, false}, reason: 'The two layouts');
   });
 
   testWidgets('in a very small place, the speed goes below the time', (tester) async {

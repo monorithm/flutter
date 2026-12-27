@@ -6,8 +6,9 @@ import 'package:flutter/widgets.dart';
 /// A row with a text and an end part, for example a value or an action. The end part goes below the text when the text
 /// would get too little space.
 ///
-/// The text gets one third of the width or more, [minTextWidth] or more, and never less than its longest word. The end part
-/// has its own width, and it can wrap only when it is wider than the full row.
+/// In a row, the text gets one third of the width or more. A short text needs only its own width, thus a label stays next to
+/// its control. The text also gets [minTextWidth] or more, and never less than its longest word. The end part has its own
+/// width, and it can wrap only when it is wider than the full row.
 ///
 /// The two parts must have an intrinsic width, thus a `LayoutBuilder` is not possible in them.
 class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> {
@@ -19,6 +20,7 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
     this.gap = 0,
     this.runGap = 0,
     this.minTextWidth = 0,
+    this.textNeedsThird = false,
     this.textWraps = true,
     this.endAddsHeight = true,
     this.endBelow = false,
@@ -40,6 +42,10 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
 
   /// A limit of the contract, for example 14 times the text size.
   final double minTextWidth;
+
+  /// True: a short text also needs one third of the width. This is for a contract that tells it, and for a part with no own
+  /// width, for example a waveform.
+  final bool textNeedsThird;
 
   /// False: the text does not wrap in a row. The end part goes below it when the two do not have their own widths next to each
   /// other. An end part without a limit gets all the width next to the text.
@@ -72,6 +78,7 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
     gap: gap,
     runGap: runGap,
     minTextWidth: minTextWidth,
+    textNeedsThird: textNeedsThird,
     textWraps: textWraps,
     endAddsHeight: endAddsHeight,
     endBelow: endBelow,
@@ -86,6 +93,7 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
       ..gap = gap
       ..runGap = runGap
       ..minTextWidth = minTextWidth
+      ..textNeedsThird = textNeedsThird
       ..textWraps = textWraps
       ..endAddsHeight = endAddsHeight
       ..endBelow = endBelow
@@ -111,6 +119,7 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     required this._gap,
     required this._runGap,
     required this._minTextWidth,
+    required this._textNeedsThird,
     required this._textWraps,
     required this._endAddsHeight,
     required this._endBelow,
@@ -143,6 +152,15 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
   set minTextWidth(double value) {
     if (value == _minTextWidth) return;
     _minTextWidth = value;
+    markNeedsLayout();
+  }
+
+  /// True when a short text also needs one third of the width.
+  bool get textNeedsThird => _textNeedsThird;
+  bool _textNeedsThird;
+  set textNeedsThird(bool value) {
+    if (value == _textNeedsThird) return;
+    _textNeedsThird = value;
     markNeedsLayout();
   }
 
@@ -240,7 +258,7 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     final free = width - gap - endSize.width;
     if (!endBelow && textWraps && width.isFinite) {
       below =
-          free + error < width / 3 ||
+          (free + error < width / 3 && (textNeedsThird || free + error < text.getMaxIntrinsicWidth(double.infinity))) ||
           free + error < math.min(minTextWidth, width) ||
           free + error < text.getMinIntrinsicWidth(double.infinity);
     }
@@ -342,8 +360,9 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     if (end == null) return text;
     if (endBelow) return math.max(text, end);
     if (!textWraps) return text + gap + end;
-    // One third of the width is for the text, thus the width is also sufficient for a short text with a long end part.
-    return math.max(math.max(text, minTextWidth) + gap + end, (gap + end) * 3 / 2);
+    final own = math.max(text, minTextWidth) + gap + end;
+    // One third of the width is for the text, thus the end part with its gap has two thirds.
+    return textNeedsThird ? math.max(own, (gap + end) * 3 / 2) : own;
   }
 
   @override
