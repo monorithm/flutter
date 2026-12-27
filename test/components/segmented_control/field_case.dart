@@ -10,7 +10,7 @@ final fieldCase = FieldCase<String>(
   first: 'list',
   second: 'map',
   hasValidator: false,
-  enter: (tester, field) => tester.tap(find.descendant(of: field, matching: find.text('Map')).last),
+  enter: (tester, field) => tester.tap(find.descendant(of: field, matching: find.text('Map'))),
   other: (tester, field) async {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);

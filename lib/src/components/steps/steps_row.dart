@@ -198,6 +198,9 @@ class StepBody extends MultiChildRenderObjectWidget {
   final double gap;
 
   @override
+  MultiChildRenderObjectElement createElement() => _StepElement(this);
+
+  @override
   RenderBox createRenderObject(BuildContext context) => _RenderStep(gap, Directionality.of(context));
 
   @override
@@ -205,6 +208,17 @@ class StepBody extends MultiChildRenderObjectWidget {
     ..gap = gap
     ..direction = Directionality.of(context)
     ..markNeedsLayout();
+}
+
+/// The finders of a test skip the label that does not show, as they skip the child of an `Offstage`.
+class _StepElement extends MultiChildRenderObjectElement {
+  _StepElement(StepBody super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) {
+    final step = renderObject as _RenderStep;
+    children.where((child) => child.renderObject == step._mark || child.renderObject == step._shown).forEach(visitor);
+  }
 }
 
 class _RenderStep extends RenderBox with ContainerRenderObjectMixin<RenderBox, _Slot> {

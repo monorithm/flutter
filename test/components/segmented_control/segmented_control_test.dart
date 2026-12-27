@@ -296,6 +296,17 @@ void main() {
     expect(tester.getRect(find.byType(MessageLine)).top, before.bottom + 6);
   });
 
+  testWidgets('a test finds each option by its text, one time', (tester) async {
+    final changes = <String>[];
+    await tester.pumpMono(MonoSegmentedControl(label: 'Period', segments: periods, onChanged: changes.add));
+    for (final option in periods.reversed) {
+      expect(find.text(option.label), findsOneWidget);
+      await tester.tap(find.text(option.label));
+      await tester.pumpAndSettle();
+    }
+    expect(changes, ['year', '30d', '7d']);
+  });
+
   testWidgets('segmented-control/wrap: long labels go to a second line in the container', (tester) async {
     await tester.pumpMono(
       const SizedBox(

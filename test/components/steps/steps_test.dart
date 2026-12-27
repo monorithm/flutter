@@ -31,19 +31,11 @@ void main() {
       .at(find.byType(StepBody).evaluate().length + index);
   BoxDecoration look(WidgetTester tester, Finder box) => tester.widget<DecoratedBox>(box).decoration as BoxDecoration;
 
-  /// The box of the label that shows, or null.
+  /// The box of the label that shows, or null. The finder skips a label that only holds the space.
   RenderParagraph? label(WidgetTester tester, String name) {
-    for (final element in find.text(name).evaluate()) {
-      final box = element.renderObject! as RenderParagraph;
-      if (box.size.isEmpty) continue;
-      var shows = true;
-      element.visitAncestorElements((parent) {
-        if (parent.widget case Visibility(visible: false)) shows = false;
-        return parent.widget is! StepBody;
-      });
-      if (shows) return box;
-    }
-    return null;
+    final labels = tester.renderObjectList<RenderParagraph>(find.text(name)).toList();
+    expect(labels.length, lessThan(2), reason: name);
+    return labels.firstOrNull;
   }
 
   testWidgets('steps/role steps/state-text steps/control: a list with the number, the label, and the state', (

@@ -85,9 +85,6 @@ final class MonoSegment<T extends Object> {
 /// ```dart
 /// MonoCrossFade(id: period, child: SalesView(period))
 /// ```
-///
-/// A test finds an option with `find.bySemanticsLabel('7d')`, because the label is there two times: the hidden one holds the
-/// width of the strong text.
 class MonoSegmentedControl<T extends Object> extends StatefulWidget {
   /// Makes a control for one value.
   const MonoSegmentedControl({
