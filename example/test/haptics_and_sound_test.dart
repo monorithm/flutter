@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_gallery/main.dart';
-import 'package:monorithm_gallery/pages/moments.dart';
+import 'package:monorithm_gallery/media/gallery_sounds.dart';
+import 'package:monorithm_gallery/pages/haptics_and_sound.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 // The synthesis of the sounds is not a part of these tests, and the clock of the haptics is the clock of the test.
 // ignore: implementation_imports
@@ -147,4 +148,55 @@ void main() {
     expect(textIn(MonoMoment.success, 'Plays nothing on this device.'), isPhone ? findsNothing : findsOneWidget);
     expect(textIn(MonoMoment.send, 'Plays nothing on this device. The design has the sound send.'), findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.macOS}));
+
+  testWidgets('no haptic and no sound starts while the microphone records, and the ring stops', (tester) async {
+    // The ring on iOS reads the clock many times.
+    feedbackClock = () => tester.binding.clock.now().difference(DateTime(2000));
+    await start(tester);
+    await press(tester, MonoMoment.ring);
+    expect(player.log, ['ring']);
+    await tester.tap(find.text('The microphone records'));
+    await tester.pumpAndSettle();
+    expect(player.log, ['ring', 'ring stops']);
+    expect(find.text('Press to stop'), findsNothing);
+    haptics.clear();
+    player.log.clear();
+    await press(tester, MonoMoment.success);
+    await press(tester, MonoMoment.ring);
+    expect(find.text('Press to stop'), findsNothing);
+    expect([...haptics, ...player.log], isEmpty);
+    await tester.tap(find.text('The microphone records'));
+    await tester.pumpAndSettle();
+    haptics.clear();
+    await press(tester, MonoMoment.success);
+    expect([...haptics, ...player.log], ['HapticFeedbackType.successNotification', 'success']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('the log has the last five moments, also those of a component', (tester) async {
+    await start(tester);
+    expect(find.text('No moment'), findsOneWidget);
+    await press(tester, MonoMoment.success);
+    expect(find.textContaining('gallery success'), findsOneWidget);
+    await tester.tap(find.text('Wi-Fi'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('switch toggle'), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await press(tester, MonoMoment.error);
+    }
+    expect(find.textContaining('switch toggle'), findsNothing);
+  });
+
+  testWidgets('a device with no sound player tells it in one sentence', (tester) async {
+    const sentence = 'This device has no sound player, thus you hear no sound here.';
+    await start(tester, hasPlayer: false);
+    expect(find.text(sentence), findsOneWidget);
+    expect(find.textContaining('silent switch'), findsNothing);
+    await start(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only a phone and a tablet have a sound player', (tester) async {
+    final isPhone = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+    expect(GallerySounds.ofDevice(), isPhone ? isNotNull : isNull);
+  }, variant: TargetPlatformVariant.all());
 }
