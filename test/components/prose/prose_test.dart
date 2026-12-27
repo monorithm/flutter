@@ -245,6 +245,29 @@ void main() {
     });
   });
 
+  testWidgets('prose: the first long press selects a word of a text that comes later', (tester) async {
+    SelectedContent? selected;
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    Widget page(String text) => SelectableRegion(
+      focusNode: focus,
+      selectionControls: emptyTextSelectionControls,
+      onSelectionChanged: (content) => selected = content,
+      child: MonoProse(text),
+    );
+    await tester.pumpMono(page(''));
+    for (final (text, word) in [('One two', 'two'), ('- Three\n- Four five', 'five')]) {
+      // The text of a server comes in one frame. The app draws only the frames that a part of it asks for.
+      await tester.pumpMono(page(text), settle: false);
+      while (tester.binding.hasScheduledFrame) {
+        await tester.pump();
+      }
+      await tester.longPressAt(letters(tester, word).center);
+      await tester.pumpAndSettle();
+      expect(selected?.plainText, word);
+    }
+  });
+
   group('a hostile text', () {
     test('prose/markdown: the time of a long text grows in a linear way', () {
       int time(String text) {
