@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -292,7 +293,8 @@ class _MenuListState extends State<MenuList> {
       label: entry.label,
       value: shortcut,
       hint: entry.reason,
-      role: inSheet && !entry.isOption ? PressRole.button : PressRole.none,
+      // Only a browser has a role for the item of a menu. A phone tells that it is a button.
+      role: entry.isOption || (kIsWeb && !inSheet) ? PressRole.none : PressRole.button,
       semanticsRole: inSheet
           ? null
           : entry.isOption
