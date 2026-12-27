@@ -9,7 +9,14 @@ import 'motion.dart';
 /// semantics, and no tickers.
 class Reveal extends StatefulWidget {
   /// Shows [child] while [open] is true.
-  const Reveal({super.key, required this.open, this.keepsContent = false, this.duration, required this.child});
+  const Reveal({
+    super.key,
+    required this.open,
+    this.keepsContent = false,
+    this.duration,
+    this.onMove,
+    required this.child,
+  });
 
   /// The state.
   final bool open;
@@ -19,6 +26,10 @@ class Reveal extends StatefulWidget {
 
   /// The time of the motion. Null takes the time from the height of the content. Zero changes at once, with no fade.
   final Duration? duration;
+
+  /// Tells how much the height changes in the next layout. The call comes before this layout, thus the parent can scroll the
+  /// page in the same frame. With [Duration.zero] it comes during a build.
+  final ValueChanged<double>? onMove;
 
   /// The content.
   final Widget child;
@@ -32,8 +43,31 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
     vsync: this,
     value: widget.open ? 1 : 0,
     animationBehavior: AnimationBehavior.preserve,
-  )..addStatusListener((_) => setState(() {}));
+  );
   final GlobalKey _content = GlobalKey();
+
+  /// The part of the height in the last layout.
+  double _part = 0;
+
+  double get _height {
+    final box = _content.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.size.height : 0;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _part = _controller.value;
+    _controller
+      ..addListener(_tell)
+      ..addStatusListener((_) => setState(() {}));
+  }
+
+  void _tell() {
+    final part = context.mono.easing.easeInOut.transform(_controller.value);
+    widget.onMove?.call((part - _part) * _height);
+    _part = part;
+  }
 
   @override
   void didUpdateWidget(Reveal oldWidget) {
@@ -48,13 +82,11 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
 
   void _start() {
     final mono = context.mono;
-    final box = _content.currentContext?.findRenderObject();
-    final height = box is RenderBox && box.hasSize ? box.size.height : 0.0;
     final time = widget.duration == Duration.zero
         ? Duration.zero
         : reducedMotionOf(context)
         ? (widget.open ? mono.timing.reducedIn : mono.timing.reducedOut)
-        : widget.duration ?? travelTime(mono, height);
+        : widget.duration ?? travelTime(mono, _height);
     _controller
       ..duration = time
       ..reverseDuration = time;
