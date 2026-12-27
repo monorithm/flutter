@@ -620,6 +620,15 @@ void main() {
     expect(lines.last.left, greaterThan(0));
   });
 
+  testWidgets('list-row/direction: an alignment of the app, for example in a dialog, does not move the texts', (
+    tester,
+  ) async {
+    await tester.pumpMono(DefaultTextStyle.merge(textAlign: TextAlign.center, child: order(_long)));
+    for (final words in [_long, '#1048']) {
+      expect(paragraph(tester, words).textAlign, TextAlign.left); // ignore-rule: the side of the page
+    }
+  });
+
   testWidgets('list-row/direction: a phone number keeps its sequence from right to left', (tester) async {
     await tester.pumpMono(
       MonoListRow.link(title: 'Sam', text: '024 555 0100', onPressed: () {}),
