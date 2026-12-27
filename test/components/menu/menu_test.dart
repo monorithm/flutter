@@ -762,6 +762,25 @@ void main() {
       );
     }
 
+    testWidgets('menu/role: a row of a list hides the trigger of an open menu, with no error for a screen reader', (
+      tester,
+    ) async {
+      Widget build({required bool shows}) => ListView(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(4),
+            child: Visibility(visible: shows, maintainState: true, child: itemMenu()),
+          ),
+        ],
+      );
+      await tester.pumpMono(build(shows: true), around: _desktop);
+      await openByKey(tester);
+      expect(menu(), findsOneWidget);
+      await tester.pumpMono(build(shows: false), around: _desktop);
+      expect(tester.takeException(), isNull);
+      expect(menu(), findsNothing);
+    });
+
     testWidgets('menu/escape: Escape closes with no action, and Tab goes to the next control', (tester) async {
       await tester.pumpMono(
         page(
