@@ -306,6 +306,16 @@ void main() {
 
   // n/a icon-button/forced-colors: Flutter has no forced colors.
 
+  testWidgets('a bar can give a larger icon to its buttons', (tester) async {
+    await tester.pumpMono(
+      IconSize(
+        size: 24,
+        child: MonoIconButton(icon: const MonoIcon(MonoIcons.close), label: 'Close', onPressed: () {}),
+      ),
+    );
+    expect(tester.getSize(find.byType(MonoIcon)), const Size.square(24));
+  });
+
   final samples = <String, WidgetBuilder>{
     for (final variant in MonoIconButtonVariant.values) variant.name: (_) => search(variant: variant),
     'small with a dot': (_) => search(size: MonoButtonSize.sm, badge: 'New items'),
