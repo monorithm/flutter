@@ -430,31 +430,34 @@ class _MonoDocumentListState extends State<MonoDocumentList> {
     final mono = context.mono;
     final geometry = DocumentRowGeometry(mono);
     final line = BorderSide(color: mono.color.lineSubtle, width: geometry.rowLine);
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      role: SemanticsRole.list,
-      label: listName(context, widget.label),
-      child: Focus(
-        focusNode: _list,
-        includeSemantics: false,
-        child: ListScope(
-          out: widget.flush ? EdgeInsetsDirectional.symmetric(horizontal: geometry.rowPaddingInline) : null,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, row) in widget.children.indexed)
-                DecoratedBox(
-                  // The item moves with its row. A global key can be in the tree only one time, thus the item has a key of its own.
-                  key: row.key == null ? null : ValueKey(('item', row.key)),
-                  decoration: BoxDecoration(border: index == 0 ? null : Border(top: line)),
-                  child: Padding(
-                    padding: EdgeInsets.only(top: index == 0 ? 0 : line.width),
-                    child: ListItem(isFirst: true, child: row),
+    return ListName(
+      widget.label,
+      builder: (context, name) => Semantics(
+        container: true,
+        explicitChildNodes: true,
+        role: SemanticsRole.list,
+        label: name,
+        child: Focus(
+          focusNode: _list,
+          includeSemantics: false,
+          child: ListScope(
+            out: widget.flush ? EdgeInsetsDirectional.symmetric(horizontal: geometry.rowPaddingInline) : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, row) in widget.children.indexed)
+                  DecoratedBox(
+                    // The item moves with its row. A global key can be in the tree only one time, thus the item has a key of its own.
+                    key: row.key == null ? null : ValueKey(('item', row.key)),
+                    decoration: BoxDecoration(border: index == 0 ? null : Border(top: line)),
+                    child: Padding(
+                      padding: EdgeInsets.only(top: index == 0 ? 0 : line.width),
+                      child: ListItem(isFirst: true, child: row),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

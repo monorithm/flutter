@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'reveal.dart';
+
 /// True on a phone and on a tablet. A screen reader there stops at each part with a name, also at a group, a list, and a region.
 /// In a browser and on a computer, it tells the name of a group when the user goes into the group, and it does not stop there.
 bool get stopsAtGroups =>
@@ -12,17 +14,88 @@ bool get stopsAtGroups =>
 /// description of a group, when it is a text on the screen.
 String? shownBefore(String? text) => stopsAtGroups ? null : text;
 
-/// The name of a list that the app gives. On a phone, the result is null when a heading of the same page has the same text: a
-/// screen reader reads the heading, and it does not read the text a second time at the list.
-String? listName(BuildContext context, String name) =>
-    stopsAtGroups && _HeadingNameState._shown.containsKey(_placeOf(context, name)) ? null : name;
+/// Gives a list the name that the app gives. On a phone, the name is null while a heading of the same page shows the same text:
+/// a screen reader reads the heading, and it does not read the text a second time at the list.
+class ListName extends StatefulWidget {
+  /// Builds the list with [builder].
+  const ListName(this.name, {super.key, required this.builder});
+
+  /// The name from the app.
+  final String name;
+
+  /// Builds the list with the name for a screen reader.
+  final Widget Function(BuildContext context, String? name) builder;
+
+  @override
+  State<ListName> createState() => _ListNameState();
+}
+
+class _ListNameState extends State<ListName> {
+  bool _isShown = false;
+  bool _waits = false;
+
+  bool _look() => stopsAtGroups && _headings.has(_placeOf(context, widget.name));
+
+  @override
+  void initState() {
+    super.initState();
+    _headings.addListener(_onHeadings);
+  }
+
+  @override
+  void dispose() {
+    _headings.removeListener(_onHeadings);
+    super.dispose();
+  }
+
+  /// A heading comes and goes during a build, for example when the user opens a different tab.
+  void _onHeadings() {
+    if (_waits) return;
+    _waits = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _waits = false;
+      if (mounted && _look() != _isShown) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _isShown = _look();
+    return widget.builder(context, _isShown ? null : widget.name);
+  }
+}
 
 /// A heading with its page. Each route has a storage of its own, and the lookup makes no dependency.
 typedef _Place = (PageStorageBucket?, String);
 
 _Place _placeOf(BuildContext context, String text) => (PageStorage.maybeOf(context), text);
 
-/// A heading with its [text], thus a list of the same page does not tell the same name again (see [listName]).
+/// The headings that show on all pages, and the number of each one.
+final _Headings _headings = _Headings();
+
+class _Headings extends ChangeNotifier {
+  final Map<_Place, int> _counts = {};
+
+  bool has(_Place place) => _counts.containsKey(place);
+
+  void add(_Place place) {
+    _counts.update(place, (count) => count + 1, ifAbsent: () => 1);
+    if (_counts[place] == 1) notifyListeners();
+  }
+
+  void remove(_Place place) {
+    final count = _counts[place]! - 1;
+    if (count > 0) {
+      _counts[place] = count;
+    } else {
+      _counts.remove(place);
+      notifyListeners();
+    }
+  }
+}
+
+/// A heading with its [text], thus a list of the same page does not tell the same name again (see [ListName]). A heading in a
+/// hidden part of the page, for example in the panel of a different tab, does not count.
 class HeadingName extends StatefulWidget {
   /// Tells that [child] shows [text] as a heading.
   const HeadingName(this.text, {super.key, required this.child});
@@ -38,46 +111,36 @@ class HeadingName extends StatefulWidget {
 }
 
 class _HeadingNameState extends State<HeadingName> {
-  /// The headings on all pages, and the number of each one.
-  static final Map<_Place, int> _shown = {};
+  /// Null while the heading does not show.
+  _Place? _place;
 
-  late _Place _place;
-
-  void _add() {
-    _place = _placeOf(context, widget.text);
-    _shown.update(_place, (count) => count + 1, ifAbsent: () => 1);
+  void _set(_Place? place) {
+    final old = _place;
+    if (place == old) return;
+    _place = place;
+    if (old != null) _headings.remove(old);
+    if (place != null) _headings.add(place);
   }
 
-  void _remove() {
-    final count = _shown[_place]! - 1;
-    count > 0 ? _shown[_place] = count : _shown.remove(_place);
-  }
+  void _look() => _set(Visibility.of(context) && !ClosedPart.isAround(context) ? _placeOf(context, widget.text) : null);
 
   @override
-  void initState() {
-    super.initState();
-    _add();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _look();
   }
 
   @override
   void didUpdateWidget(HeadingName oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.text == widget.text) return;
-    _remove();
-    _add();
+    if (oldWidget.text != widget.text) _look();
   }
 
   // The list of the same frame must not find a heading that goes away.
   @override
   void deactivate() {
-    _remove();
+    _set(null);
     super.deactivate();
-  }
-
-  @override
-  void activate() {
-    super.activate();
-    _add();
   }
 
   @override
