@@ -47,7 +47,8 @@ enum MonoListRowVariant {
 /// ```
 ///
 /// Use [MonoListRow.link] for a row that opens a page, and [MonoListRow.button] for a row that opens a surface of the same
-/// screen or that starts an action. Two rows or more are in a [MonoList].
+/// screen or that starts an action. Two rows or more are in a [MonoList]. A name with its value and no action, for example a
+/// phone number, is not a row: use a `MonoKeyValueList`.
 ///
 /// The full row is one target, thus it has no place for a menu or for a second action. Put this control next to the row:
 ///
