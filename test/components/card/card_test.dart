@@ -408,14 +408,21 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('card/loading: with reduced motion, there is no shimmer', (tester) async {
-      await tester.pumpMono(
-        MonoCard(loading: true, children: parts()),
-        around: const Around(reducedMotion: true),
-        settle: false,
-      );
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.hasRunningAnimations, isFalse);
+    testWidgets('card/loading card/motion: with reduced motion, there is no shimmer', (tester) async {
+      for (final reducedMotion in [false, true]) {
+        await tester.pumpMono(
+          MonoCard(key: ValueKey(reducedMotion), loading: true, children: parts()),
+          around: Around(reducedMotion: reducedMotion),
+          settle: false,
+        );
+        var repaints = 0;
+        final shapes = find.descendant(of: find.byType(SkeletonShape), matching: find.byType(CustomPaint));
+        for (final shape in tester.widgetList<CustomPaint>(shapes)) {
+          shape.painter!.addListener(() => repaints++);
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(repaints, reducedMotion ? 0 : greaterThan(0));
+      }
       await tester.pumpWidget(const SizedBox());
     });
   });
