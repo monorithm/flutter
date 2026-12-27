@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
 import 'announcer.dart';
 import 'directed_text.dart';
+import 'field_value.dart';
 import 'message_line.dart';
 import 'text_style.dart';
 
@@ -97,6 +99,15 @@ class ChoiceRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The key Enter on a choice: only Space changes the choice, and Enter sends the form around it. Give the result to
+/// `Pressable.onKeyEvent`.
+KeyEventResult enterSendsForm(KeyEvent event, {required FormEntry field, required FormRegistry? form}) {
+  final isEnter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
+  if (!isEnter) return KeyEventResult.ignored;
+  if (event is KeyDownEvent) form?.submitFrom(field);
+  return KeyEventResult.handled;
 }
 
 /// Tells an error to the screen reader when it comes, for a control whose semantics hide its message line. An error that is
