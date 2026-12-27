@@ -155,7 +155,12 @@ class _Row extends StatelessWidget {
       weight: item.strong ? mono.fontWeight.strong : null,
       tabular: item.numeric,
     );
-    if (!item.numeric) return DirectedText(data, align: align, style: style);
+    // A text can also have a number, for example a phone number.
+    if (!item.numeric) {
+      return PlainCopy(
+        child: DirectedText(data, align: align, style: style),
+      );
+    }
     final amount = withTrueMinus(data);
     return PlainCopy(
       child: WholeNumber(

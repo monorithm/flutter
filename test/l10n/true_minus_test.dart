@@ -1,4 +1,7 @@
+import 'dart:ui' show Locale;
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/l10n/true_minus.dart';
 
 void main() {
@@ -49,9 +52,23 @@ void main() {
   test('a copy has the hyphen, which other programs can read', () {
     expect(withPlainMinus('\u22125.50 (\u22123%)'), '-5.50 (-3%)');
     expect(withPlainMinus('\u2212\u20ac5'), '-\u20ac5');
-    expect(withPlainMinus('\u20ac\u00a05,00\u2212'), '\u20ac\u00a05,00-');
+    expect(withPlainMinus('\u20ac\u00a05,00\u2212'), '\u20ac 5,00-');
     // The sign of a subtraction stays.
     expect(withPlainMinus('7 \u2212 5'), '7 \u2212 5');
     expect(withPlainMinus('10-20'), '10-20');
+  });
+
+  test('a copy has normal spaces, and a money field reads the same amount from it', () {
+    expect(withPlainMinus('1\u202f234,50\u00a0\u20ac'), '1 234,50 \u20ac');
+    expect(withPlainMinus('+49\u00a030\u00a0123456'), '+49 30 123456');
+    for (final name in ['fr', 'fr_CA', 'sv', 'nb', 'fi', 'pl', 'cs', 'uk', 'de_CH', 'nl', 'en']) {
+      final parts = name.split('_');
+      final locale = Locale(parts.first, parts.elementAtOrNull(1));
+      for (final minor in [123450, -123456789]) {
+        final copy = withPlainMinus(MonoMoney.formatMinor(minor, 'EUR', locale: locale));
+        expect(copy, isNot(contains(RegExp('[\u00a0\u202f\u2212]'))), reason: name);
+        expect(MonoMoney.parseMinor(copy, 'EUR', locale: locale), minor, reason: '$name: "$copy"');
+      }
+    }
   });
 }

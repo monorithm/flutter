@@ -53,9 +53,13 @@ final RegExp _marks = RegExp(
   unicode: true,
 );
 
-/// The text for a copy: the hyphen for the true minus sign of each number. A spreadsheet and most programs read only the hyphen as the
-/// sign of a number. The invisible marks go away, because a spreadsheet then reads a word.
+/// The spaces that do not break a line. They are between the groups of a number, and between a number and its unit.
+final RegExp _fixedSpaces = RegExp('[\u00a0\u202f]');
+
+/// The text for a copy: the hyphen for the true minus sign of each number, and a normal space for each space that does not break a
+/// line. A spreadsheet and many other programs do not read the special signs in a number. The invisible marks go away, because a
+/// spreadsheet then reads a word.
 String withPlainMinus(String text) {
-  final plain = text.replaceAll(_marks, '');
+  final plain = text.replaceAll(_marks, '').replaceAll(_fixedSpaces, ' ');
   return plain.contains('\u2212') ? plain.replaceAll(_trueMinus, '-') : plain;
 }
