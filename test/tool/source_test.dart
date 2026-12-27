@@ -76,6 +76,14 @@ final _rules = [
     good: ['emitMoment(context, MonoMoment.select);'],
   ),
   _Rule(
+    r'\bIconSize\(',
+    'A color in an IconSize. An Icon of Flutter then has the color of the text around the part. Put the DefaultTextStyle '
+        'around the IconSize.',
+    isWrong: (call) => call.arguments.any(RegExp(r'^child: DefaultTextStyle\b').hasMatch),
+    bad: ['IconSize(\n  size: size,\n  child: DefaultTextStyle.merge(style: style, child: icon),\n)'],
+    good: ['DefaultTextStyle.merge(\n  style: style,\n  child: IconSize(size: size, child: icon),\n)'],
+  ),
+  _Rule(
     r'\bEdgeInsets\.(?:only|fromLTRB)\(|\bPositioned(?:\.fill)?\(|\bBorderRadius\.(?:only|horizontal)\(|\bBorder\(',
     'A left or a right side, which is wrong in a language from right to left. Use start and end: EdgeInsetsDirectional, '
         'PositionedDirectional, BorderRadiusDirectional, or BorderDirectional.',

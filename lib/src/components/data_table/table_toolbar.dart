@@ -653,12 +653,9 @@ class TableMessage extends StatelessWidget {
         children: [
           if (icon != null)
             ExcludeSemantics(
-              child: IconSize(
-                size: mono.size.iconLg,
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(color: mono.color.fgMuted),
-                  child: icon,
-                ),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: mono.color.fgMuted),
+                child: IconSize(size: mono.size.iconLg, child: icon),
               ),
             ),
           Text(

@@ -56,12 +56,9 @@ class StateBlock extends StatelessWidget {
                 dimension: geometry.markSize,
                 child: Center(
                   child: ExcludeSemantics(
-                    child: IconSize(
-                      size: geometry.iconSize,
-                      child: DefaultTextStyle.merge(
-                        style: TextStyle(color: mono.color.fg2),
-                        child: icon,
-                      ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: mono.color.fg2),
+                      child: IconSize(size: geometry.iconSize, child: icon),
                     ),
                   ),
                 ),

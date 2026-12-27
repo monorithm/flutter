@@ -523,10 +523,10 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
         mainAxisSize: MainAxisSize.min,
         spacing: geometry.slideGap,
         children: [
-          IconSize(
-            size: geometry.slideIcon,
-            child: DefaultTextStyle.merge(
-              style: style,
+          DefaultTextStyle.merge(
+            style: style,
+            child: IconSize(
+              size: geometry.slideIcon,
               // The icon points to the end side, thus it turns.
               child: Transform.rotate(angle: math.pi, child: const MonoIcon(MonoIcons.chevronRight)),
             ),

@@ -830,12 +830,9 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                 child: isWaiting
                     ? VideoCenterSpinner(label: words.feedVideoLoading)
                     : ExcludeSemantics(
-                        child: IconSize(
-                          size: geometry.centerIcon,
-                          child: DefaultTextStyle.merge(
-                            style: TextStyle(color: mono.color.mediaFg),
-                            child: const MonoIcon(MonoIcons.playFilled),
-                          ),
+                        child: DefaultTextStyle.merge(
+                          style: TextStyle(color: mono.color.mediaFg),
+                          child: IconSize(size: geometry.centerIcon, child: const MonoIcon(MonoIcons.playFilled)),
                         ),
                       ),
               ),

@@ -397,10 +397,10 @@ class _PlayButton extends StatelessWidget {
                   children: [
                     Opacity(
                       opacity: spins ? 0 : 1,
-                      child: IconSize(
-                        size: geometry.playIcon,
-                        child: DefaultTextStyle.merge(
-                          style: TextStyle(color: isRetry ? color.dangerText : color.primaryFg),
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(color: isRetry ? color.dangerText : color.primaryFg),
+                        child: IconSize(
+                          size: geometry.playIcon,
                           child: IconSwap(
                             id: action,
                             icon: MonoIcon(switch (action) {

@@ -51,10 +51,10 @@ class VideoCenterButton extends StatelessWidget {
           scale: mono.scale.pressIcon,
           child: MediaCircle(
             fill: state.hovered || state.pressed ? mono.color.mediaShade : mono.color.mediaScrim,
-            child: IconSize(
-              size: geometry.centerIcon,
-              child: DefaultTextStyle.merge(
-                style: TextStyle(color: mono.color.mediaFg),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: mono.color.mediaFg),
+              child: IconSize(
+                size: geometry.centerIcon,
                 child: IconSwap(id: isPlaying, icon: MonoIcon(isPlaying ? MonoIcons.pause : MonoIcons.playFilled)),
               ),
             ),
