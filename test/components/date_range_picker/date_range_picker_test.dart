@@ -224,6 +224,42 @@ void main() {
       expect(form.fields, isEmpty);
     });
 
+    testWidgets('date-range-picker/value: a field in a different place gives its two days to its form', (tester) async {
+      final form = MonoFormController();
+      addTearDown(form.dispose);
+      await tester.pumpMono(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MonoDateRangePicker(
+              label: 'Period',
+              today: _today,
+              locale: _british,
+              initialValue: _october,
+              startName: 'from',
+              endName: 'to',
+              form: form,
+            ),
+            MonoForm(
+              controller: form,
+              scrolls: false,
+              onSubmit: (_) => null,
+              children: const [MonoTextField(label: 'Note', name: 'note')],
+            ),
+          ],
+        ),
+        around: _desktop,
+      );
+      expect(form.values, {'from': '2026-10-01', 'to': '2026-10-27', 'note': ''});
+      await _open(tester);
+      await _tap(tester, _preset('Today'));
+      await _tap(tester, _apply);
+      expect(form.values, {'from': '2026-10-28', 'to': '2026-10-28', 'note': ''});
+      form.reset();
+      await tester.pumpAndSettle();
+      expect(form.values, {'from': '2026-10-01', 'to': '2026-10-27', 'note': ''});
+    });
+
     testWidgets('date-range-picker/value: the range of the app shows, and null empties the field', (tester) async {
       await tester.pumpMono(_picker(value: _october));
       expect(find.text('1\u201327 Oct 2026'), findsOneWidget);
@@ -870,6 +906,19 @@ void main() {
         await tester.tap(find.byType(EditableText));
         await tester.pumpAndSettle();
         expect(told, ['B in', 'B out', 'A in', 'A out', 'B in'], reason: '$around');
+      }
+    });
+
+    testWidgets('date-range-picker/field-focus: with autofocus, the field has the focus, and the picker stays closed', (
+      tester,
+    ) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          const MonoDateRangePicker(label: 'Period', today: _today, autofocus: true),
+          around: around,
+        );
+        expect([_hasFocus(tester), _calendar], [true, findsNothing]);
       }
     });
 

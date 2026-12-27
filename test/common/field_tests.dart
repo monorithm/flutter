@@ -340,7 +340,6 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
     }
   });
 
-  if (_noForm.contains(id)) return;
   testWidgets('$id field: the focus goes into the field with the node of the app, and each change comes one time', (
     tester,
   ) async {
@@ -427,10 +426,6 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
     expect(form.values, {'note': ''});
   });
 }
-
-/// The fields that do not have the properties `form` and `autofocus` yet. Remove a field from this list together with its new
-/// properties.
-const _noForm = {'date-picker', 'date-range-picker'};
 
 /// The state of the field in [finder].
 FieldValue<dynamic, StatefulWidget> findField(WidgetTester tester, Finder finder) {

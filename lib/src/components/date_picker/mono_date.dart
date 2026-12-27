@@ -138,6 +138,14 @@ class DateLimits {
       (min != null && old.min != null && date >= old.min! && date < min!) ||
       (max != null && old.max != null && date <= old.max! && date > max!);
 
+  /// Tells the developer that no day is permitted, because the first day is after the last day. [label] is the name of the field.
+  void examine(String label) {
+    assert(
+      min == null || max == null || min! <= max!,
+      'The field "$label" permits no day: its min, $min, is after its max, $max.',
+    );
+  }
+
   /// The nearest day between the first and the last permitted day.
   MonoDate clamp(MonoDate date) => switch ((min, max)) {
     (final min?, _) when date < min => min,

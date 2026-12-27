@@ -59,6 +59,9 @@ export 'date_range.dart' show MonoDateRange, MonoDateRangePreset;
 ///   onChanged: (range) => setState(() => _period = range),
 /// )
 /// ```
+///
+/// It has no property for a day that is not available, because the design has no rule for a range across such a day. Use [min], [max],
+/// and [validator].
 class MonoDateRangePicker extends StatefulWidget {
   /// Makes a field for a range of days.
   const MonoDateRangePicker({
@@ -87,6 +90,7 @@ class MonoDateRangePicker extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
     this.onOpenChanged,
   }) : assert(
@@ -169,6 +173,9 @@ class MonoDateRangePicker extends StatefulWidget {
 
   /// The focus of the field.
   final FocusNode? focusNode;
+
+  /// True gives the focus to the field at the start. The picker stays closed.
+  final bool autofocus;
 
   /// Called when the focus comes into the field or its picker, and when it goes out of the two.
   final ValueChanged<bool>? onFocusChange;
@@ -704,6 +711,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
 
   @override
   Widget build(BuildContext context) {
+    _limits.examine(widget.label);
     final mono = context.mono;
     final words = MonoLocalizations.of(context);
     return FieldFrame(
@@ -806,6 +814,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
       child: Pressable(
         source: 'date-range-picker',
         focusNode: fieldFocusNode,
+        autofocus: widget.autofocus,
         enabled: isEnabled,
         moment: null,
         onPressed: _toggle,

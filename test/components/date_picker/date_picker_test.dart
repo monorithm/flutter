@@ -653,6 +653,27 @@ void main() {
       expect(_dayLook(tester, '16 October 2026').color, mono.color.hover);
     });
 
+    testWidgets('date-picker/limits: a first day after the last day gives a message to the developer', (tester) async {
+      const first = MonoDate(2026, 11, 1);
+      const last = MonoDate(2026, 10, 1);
+      final message = isA<AssertionError>().having(
+        (error) => '${error.message}',
+        'message',
+        allOf(contains('Delivery date'), contains('2026-11-01'), contains('2026-10-01')),
+      );
+      await tester.pumpMono(_picker(min: first, max: last));
+      expect(tester.takeException(), message);
+      // New limits of the app. One permitted day is correct.
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(_picker(min: last, max: last));
+      expect(tester.takeException(), isNull);
+      await tester.pumpMono(_picker(min: first, max: last));
+      expect(tester.takeException(), message);
+      // The field operates again with correct limits.
+      await tester.pumpMono(_picker(min: last, max: first));
+      expect([tester.takeException(), _input], [isNull, findsOneWidget]);
+    });
+
     testWidgets('date-picker/limits: with no limit, the calendar stops at the years 0000 and 9999', (tester) async {
       for (final (date, key, button) in [
         (MonoDate.last, _right, 'Next month'),
@@ -1402,6 +1423,16 @@ void main() {
           [true],
         ],
       );
+    });
+
+    testWidgets('date-picker/field-focus: with autofocus, the text has the focus, and the calendar stays closed', (
+      tester,
+    ) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(const MonoDatePicker(label: 'Delivery date', autofocus: true), around: around);
+        expect([_inputHasFocus(tester), _calendar], [true, findsNothing]);
+      }
     });
 
     testWidgets('date-picker/field-focus: the input, the button, and the calendar are one field', (tester) async {
