@@ -333,7 +333,7 @@ class _Suggestions extends StatefulWidget {
   State<_Suggestions> createState() => _SuggestionsState();
 }
 
-class _SuggestionsState extends State<_Suggestions> with WidgetsBindingObserver {
+class _SuggestionsState extends State<_Suggestions> with WidgetsBindingObserver, KeptInView {
   String? _focused;
   Set<String> _errors = const {};
 
@@ -353,7 +353,7 @@ class _SuggestionsState extends State<_Suggestions> with WidgetsBindingObserver 
   }
 
   @override
-  void didChangeMetrics() => _show();
+  void keepInView() => _show();
 
   /// Brings the suggestions above the on-screen keyboard. The text stays in view when the two are too high.
   void _show() {
