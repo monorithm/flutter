@@ -38,7 +38,7 @@ import 'page_head.dart';
 ///   child: const ProductDetails(),
 /// )
 /// ```
-class MonoPageBody extends StatelessWidget {
+class MonoPageBody extends StatefulWidget {
   /// Shows one widget that scrolls.
   const MonoPageBody({
     super.key,
@@ -102,6 +102,16 @@ class MonoPageBody extends StatelessWidget {
   /// top.
   final ScrollController? controller;
 
+  @override
+  State<MonoPageBody> createState() => _MonoPageBodyState();
+}
+
+class _MonoPageBodyState extends State<MonoPageBody> {
+  /// The scroll view and the content are the same ones in each form of the page: with and without an app bar, a head, and an
+  /// action bar. Thus a field keeps its text and its focus when the app gives a part to the page, or takes it away.
+  final GlobalKey _view = GlobalKey();
+  final GlobalKey _content = GlobalKey();
+
   static bool _didTellTwoBars = false;
 
   /// Tells the developer one time that two bars show, one above the other.
@@ -118,22 +128,25 @@ class MonoPageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final MonoPageBody(:actionBar, :child, :slivers, :maxWidth, :scrolls, :controller) = widget;
     final mono = context.mono;
     final geometry = AppShellGeometry(mono);
     final window = MonoWindow.of(context);
     final isPhone = window.layout == MonoLayout.phone;
     final scope = PageBarScope.maybeOf(context);
-    assert(this.appBar == null || !isPhone || _tellsTwoBars(scope));
+    assert(widget.appBar == null || !isPhone || _tellsTwoBars(scope));
     // The breadcrumb of the shell is the way back, and the head has the title and the actions.
-    final appBar = !isPhone && this.head != null && (scope?.hasPath ?? false) ? null : this.appBar;
+    final appBar = !isPhone && widget.head != null && (scope?.hasPath ?? false) ? null : widget.appBar;
     final all = MediaQuery.viewPaddingOf(context);
     final safe = appBar == null ? all : all.copyWith(top: 0);
     final bottom = math.max(safe.bottom, MediaQuery.viewInsetsOf(context).bottom);
     final isBelowPhoneBar = isPhone && (appBar != null || (scope?.hasPhoneBar ?? true));
-    final head = switch (this.head) {
+    final head = switch (widget.head) {
       null => null,
       final head => _HeadWithSpace(head: head, space: isPhone ? mono.space.x4 : mono.space.x6),
     };
+
+    final content = child == null ? null : KeyedSubtree(key: _content, child: child);
 
     Widget body(double side) {
       final sides = EdgeInsets.only(
@@ -148,7 +161,7 @@ class MonoPageBody extends StatelessWidget {
         return PagePadding(
           padding: sides,
           child: head == null
-              ? child
+              ? content
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -156,31 +169,31 @@ class MonoPageBody extends StatelessWidget {
                       padding: EdgeInsets.only(top: block.top),
                       child: head,
                     ),
-                    Expanded(child: child!),
+                    Expanded(child: content!),
                   ],
                 ),
         );
       }
-      final content = child == null ? null : SliverToBoxAdapter(child: child);
-      final sliver = head == null && content != null
-          ? content
-          : SliverMainAxisGroup(
-              slivers: [
-                if (head != null) SliverToBoxAdapter(child: head),
-                if (content == null) ...slivers! else content,
-              ],
-            );
+      final sliver = SliverMainAxisGroup(
+        slivers: [
+          // With a key, the content is not in the place of the head when the head goes away.
+          if (head != null) SliverToBoxAdapter(key: const ValueKey('head'), child: head),
+          if (content == null) ...slivers! else SliverToBoxAdapter(child: content),
+        ],
+      );
+      final scroll = controller ?? PrimaryScrollController.maybeOf(context);
       if (actionBar case final bar?) {
         return PageActionBarView(
           bar: bar,
           sides: sides,
-          controller: controller ?? PrimaryScrollController.maybeOf(context),
+          contentKey: _view,
+          controller: scroll,
           slivers: [SliverPagePadding(padding: sides + block, sliver: sliver)],
         );
       }
-      return CustomScrollView(
-        controller: controller,
-        primary: controller == null,
+      return PageActionBarView.scrollView(
+        key: _view,
+        controller: scroll,
         slivers: [
           SliverPagePadding(
             padding: sides + block + EdgeInsets.only(bottom: bottom),
