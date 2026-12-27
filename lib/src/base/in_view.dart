@@ -8,12 +8,19 @@ import 'motion.dart';
 /// Scrolls the page until the widget of [context] shows between the top edge and the bars at the bottom edge.
 ///
 /// The widget can be in a list with its own height in the page. Then the list scrolls, and each scroll view around it also
-/// scrolls, as far as it is necessary.
+/// scrolls, as far as it is necessary. With [onlyNearest], only the list scrolls, for example to a selected option while the
+/// user reads a different part of the page.
 ///
 /// A widget that shows already does not move, unless [alignment] is set: 0.5 brings it to the middle of the nearest scroll view.
 /// A widget that is higher than the free space shows its top edge. With [animate] false, the page goes there at once, for
 /// example in each frame in which the on-screen keyboard opens.
-Future<void> bringIntoView(BuildContext context, {double? alignment, double margin = 16, bool animate = true}) async {
+Future<void> bringIntoView(
+  BuildContext context, {
+  double? alignment,
+  double margin = 16,
+  bool animate = true,
+  bool onlyNearest = false,
+}) async {
   final box = context.findRenderObject();
   if (box is! RenderBox || !box.hasSize) return;
   var place = context;
@@ -47,6 +54,7 @@ Future<void> bringIntoView(BuildContext context, {double? alignment, double marg
     final to = (position.pixels + along).clamp(position.minScrollExtent, position.maxScrollExtent);
     final by = to - position.pixels;
     if (by.abs() >= 1) motions.add(_scrollTo(position, to, animate ? context : null));
+    if (onlyNearest) break;
     // The next scroll view shows the part of the widget that shows in this one. The space of a header that stays at the edge is
     // only in one of the two distances.
     final start = isReversed ? top + by : bottom - part.height - by;
