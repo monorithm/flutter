@@ -14,6 +14,7 @@ import 'package:monorithm_ui/src/components/action_bar/action_bar.dart';
 import 'package:monorithm_ui/src/components/app_shell/app_shell.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/list_row/list_row.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/rich_text_editor.dart';
 import 'package:monorithm_ui/src/components/tab_bar/tab_bar.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
@@ -781,6 +782,26 @@ void main() {
         tester.renderObject(find.ancestor(of: find.byType(MonoActionBar), matching: find.byType(CustomPaint)).first),
         paints..rect(rect: Rect.fromLTRB(-16, 0, 374, fill(tester).height)),
       );
+    });
+
+    testWidgets('action-bar/flush: the rows of a list with `flush` go over the margin by the 12 px that show', (
+      tester,
+    ) async {
+      final list = MonoList(
+        label: 'Orders',
+        flush: true,
+        children: [MonoListRow.link(title: 'Order 1047', onPressed: () {})],
+      );
+      await tester.pumpMono(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: page(flush: true, child: list),
+        ),
+        alignment: null,
+      );
+      final row = tester.getRect(find.byType(MonoListRow));
+      expect((row.left, row.right), (16 - 12, 374 + 12));
+      expect(tester.getTopLeft(find.text('Order 1047')).dx, 16);
     });
 
     testWidgets('action-bar/keyboard-inset: above the safe area, and above the keyboard in place of it', (

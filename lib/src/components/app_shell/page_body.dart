@@ -7,6 +7,7 @@ import '../../base/shell_scope.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../action_bar/action_bar.dart';
+import '../action_bar/action_bar_view.dart';
 import '../app_bar/app_bar.dart';
 import 'page_head.dart';
 
@@ -149,14 +150,11 @@ class MonoPageBody extends StatelessWidget {
               ],
             );
       if (actionBar case final bar?) {
-        return Padding(
-          padding: sides,
-          child: MonoActionBarView.slivers(
-            bar: bar,
-            flush: true,
-            controller: controller ?? PrimaryScrollController.maybeOf(context),
-            slivers: [SliverPadding(padding: block, sliver: sliver)],
-          ),
+        return PageActionBarView(
+          bar: bar,
+          sides: sides,
+          controller: controller ?? PrimaryScrollController.maybeOf(context),
+          slivers: [SliverPadding(padding: sides + block, sliver: sliver)],
         );
       }
       return CustomScrollView(

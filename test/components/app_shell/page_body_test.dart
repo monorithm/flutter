@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,6 +65,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getRect(content).left, 16);
       expect(tester.getRect(content).right, _phone.size.width - 16);
+    }
+  });
+
+  testWidgets('the margin at each side scrolls too, with and without an action bar', (tester) async {
+    double top() => tester.getTopLeft(content).dy;
+    for (final hasBar in [true, false]) {
+      await tester.pumpMono(page(height: 2000, hasBar: hasBar), around: _phone, alignment: null);
+      for (final x in [4.0, _phone.size.width - 4]) {
+        final before = top();
+        await tester.dragFrom(Offset(x, 400), const Offset(0, -200));
+        await tester.pumpAndSettle();
+        expect(top(), lessThan(before - 100), reason: 'A finger at $x, action bar $hasBar');
+      }
+      await tester.pumpMono(page(height: 2000, maxWidth: 560, hasBar: hasBar), around: _wide, alignment: null);
+      for (final x in [100.0, _wide.size.width - 100]) {
+        final before = top();
+        final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(Offset(x, 400));
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 50)));
+        await tester.pumpAndSettle();
+        expect(top(), before - 50, reason: 'A wheel at $x, action bar $hasBar');
+      }
+    }
+  });
+
+  testWidgets('a press on a row of a list with `flush` has its fill from edge to edge, also with an action bar', (
+    tester,
+  ) async {
+    for (final hasBar in [true, false]) {
+      await tester.pumpMono(
+        MonoPageBody(
+          actionBar: hasBar
+              ? MonoActionBar(
+                  primary: MonoButton(onPressed: () {}, child: const Text('Buy')),
+                )
+              : null,
+          child: MonoList(
+            label: 'Orders',
+            flush: true,
+            children: [MonoListRow.link(title: 'Order 1047', onPressed: () {})],
+          ),
+        ),
+        around: _phone,
+        alignment: null,
+      );
+      final row = tester.getRect(find.byType(MonoListRow));
+      expect((row.left, row.right), (0, _phone.size.width), reason: 'action bar $hasBar');
     }
   });
 
