@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/clock.dart';
 import 'package:monorithm_ui/src/base/field_surface.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
@@ -121,6 +122,11 @@ List<String> _selected(WidgetTester tester) => [
 
 Future<void> _open(WidgetTester tester) async {
   await tester.tap(_button);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
   await tester.pumpAndSettle();
 }
 
@@ -716,6 +722,80 @@ void main() {
           '14 Oct 2026',
         ],
       );
+    });
+
+    testWidgets('date-picker/value, date-picker/month: the open calendar shows the month of a new date', (
+      tester,
+    ) async {
+      final form = TestForm();
+      for (final around in [_desktop, const Around()]) {
+        Widget field({MonoDate? value, MonoDate? initialValue}) => FormScope(
+          registry: form,
+          child: _picker(value: value, initialValue: initialValue, name: 'delivery'),
+        );
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(field(value: _saved), around: around);
+        await _open(tester);
+        await tester.pumpMono(field(value: const MonoDate(2026, 12, 5)), around: around);
+        expect(
+          [find.text('December 2026'), _selected(tester)],
+          [
+            findsOneWidget,
+            ['5 December 2026'],
+          ],
+        );
+        // With no date, the month stays.
+        await tester.pumpMono(field(), around: around);
+        expect([find.text('December 2026'), _selected(tester)], [findsOneWidget, isEmpty]);
+        // A reset of the form.
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(field(initialValue: _saved), around: around);
+        await _open(tester);
+        await _tap(tester, _turnButton('Next month'));
+        await _tap(tester, _day('5 November 2026'));
+        await _open(tester);
+        expect(find.text('November 2026'), findsOneWidget);
+        form.reset();
+        await tester.pumpAndSettle();
+        expect(
+          [find.text('October 2026'), _selected(tester)],
+          [
+            findsOneWidget,
+            ['14 October 2026'],
+          ],
+        );
+      }
+      // The user types while the calendar is open.
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(_picker(initialValue: _saved), around: _desktop);
+      await _open(tester);
+      await _write(tester, '3/2/2027');
+      await tester.pumpAndSettle();
+      expect(
+        [find.text('February 2027'), _selected(tester)],
+        [
+          findsOneWidget,
+          ['3 February 2027'],
+        ],
+      );
+    });
+
+    testWidgets('date-picker/day: at midnight, the open calendar has a new current day', (tester) async {
+      deviceClock = () => DateTime(2026, 10, 28, 23, 59, 30);
+      addTearDown(() => deviceClock = DateTime.now);
+      for (final around in [_desktop, const Around()]) {
+        deviceClock = () => DateTime(2026, 10, 28, 23, 59, 30);
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          const MonoDatePicker(label: 'Delivery date', locale: _british),
+          around: around,
+        );
+        await _open(tester);
+        expect(_day('28 October 2026, today'), findsOneWidget);
+        deviceClock = () => DateTime(2026, 10, 29, 0, 0, 30);
+        await tester.pump(const Duration(minutes: 1));
+        expect([_day('28 October 2026'), _day('29 October 2026, today')], [findsOneWidget, findsOneWidget]);
+      }
     });
 
     testWidgets('date-picker/month: a swipe counts from the touch, thus 48 px turn the month', (tester) async {
