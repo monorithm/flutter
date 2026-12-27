@@ -15,6 +15,7 @@ import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/popover/popover.dart';
+import 'package:monorithm_ui/src/components/select/select.dart';
 import 'package:monorithm_ui/src/components/tabs/tabs.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
@@ -840,6 +841,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(note, findsNothing);
       expect(FocusManager.instance.primaryFocus, isNot(isA<FocusScopeNode>()), reason: 'A control has the focus');
+    });
+
+    testWidgets('popover/trigger-hidden: a select in the popover of a hidden trigger opens, and it stays open', (
+      tester,
+    ) async {
+      Widget build({required bool shows, bool showsField = true}) => page(
+        keeps: true,
+        Visibility(
+          visible: shows,
+          maintainState: true,
+          child: popover(
+            content: (_, _) => Visibility(
+              visible: showsField,
+              maintainState: true,
+              child: MonoSelect<int>(
+                label: 'Country',
+                options: [for (var i = 0; i < 3; i++) MonoSelectOption(value: i, label: 'Country $i')],
+              ),
+            ),
+          ),
+        ),
+      );
+      final list = find.text('Country 1', skipOffstage: false);
+      final field = find.byType(MonoSelect<int>, skipOffstage: false);
+      Future<void> press() async {
+        await tester.tapAt(tester.getRect(field).bottomCenter - const Offset(0, 20));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpMono(build(shows: true), around: _tablet);
+      await openByPress(tester);
+      await tester.pumpMono(build(shows: false), around: _tablet);
+      await press();
+      expect(list, findsOne);
+      for (final shows in [true, false]) {
+        await tester.pumpMono(build(shows: shows), around: _tablet);
+        expect(list, findsOne, reason: 'The trigger shows: $shows');
+      }
+      // The content of the popover hides the field itself.
+      await tester.pumpMono(build(shows: false, showsField: false), around: _tablet);
+      expect(list, findsNothing);
+      expect(find.text(_title, skipOffstage: false), findsOne);
     });
 
     testWidgets('popover/trigger-hidden: the app can open and close the popover of a hidden trigger', (tester) async {

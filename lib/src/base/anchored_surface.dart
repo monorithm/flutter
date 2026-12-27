@@ -525,11 +525,13 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    _isHidden = ClosedPart.isAround(context) || !Visibility.of(context);
+    _isHidden = isInHiddenPart(context);
     final hasTime = TickerMode.valuesOf(context).enabled;
     if (_open) {
-      // The time does not run in a page below a new page.
-      final closes = _isHidden ? !widget.staysWhenHidden || isPageLeft(context) : !hasTime;
+      // The time does not run in a page below a new page. It also does not run in the content of a surface with a hidden trigger.
+      final closes = _isHidden
+          ? !widget.staysWhenHidden || isPageLeft(context)
+          : !hasTime && context.findAncestorWidgetOfExactType<SurfaceContent>() == null;
       if (closes) {
         _closeAfterFrame();
       } else if (_isHidden) {
@@ -662,9 +664,11 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
                     offset: reducedMotionOf(context) ? 0 : PopoverGeometry(mono).openOffset,
                     beside: widget.side == SurfaceSide.end,
                     child: PopupTrigger.content(
-                      // A trigger in a bar has a limit of the text size, and its surface does not.
-                      ThemeDefaults(
-                        child: BarText.none(child: Builder(builder: widget.surface)),
+                      SurfaceContent(
+                        // A trigger in a bar has a limit of the text size, and its surface does not.
+                        child: ThemeDefaults(
+                          child: BarText.none(child: Builder(builder: widget.surface)),
+                        ),
                       ),
                     ),
                   ),
