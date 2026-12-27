@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'field_value.dart';
+
 /// Gets Back while a surface that is not a route is open, for example a popover. Back then closes only the surface, and not
 /// the page.
 ///
@@ -20,12 +22,28 @@ final class BackGuard {
   /// True when nothing opened above the surface, for example a dialog.
   bool get isTop => _route == null || !_route!.isActive || _route!.isCurrent;
 
+  static PointerDownEvent? _press;
+
+  /// True during the callbacks of a pointer down. [PressWatch] knows the press only after them.
+  static bool _isAtPress = false;
+
+  /// True when a press outside of the surface closes it. One press closes only the top surface: a second press closes the
+  /// next one.
+  bool takesPress(PointerDownEvent event) {
+    if (!isTop || identical(_press, event)) return false;
+    _press = event;
+    _isAtPress = true;
+    scheduleMicrotask(() => _isAtPress = false);
+    return true;
+  }
+
   /// Starts at the open of the surface.
   void hold(BuildContext context) {
     final navigator = Navigator.maybeOf(context, rootNavigator: true);
     if (navigator == null || _route != null) return;
     final route = _route = _BackRoute(this);
-    _outsideBuild(() {
+    PressWatch.hold();
+    _whenFree(() {
       if (_route == route && navigator.mounted) unawaited(navigator.push(route));
     });
   }
@@ -35,11 +53,17 @@ final class BackGuard {
     final route = _route;
     if (route == null) return;
     _route = null;
-    _outsideBuild(() {
+    _whenFree(() {
       if (route.isActive) route.navigator?.removeRoute(route);
+      PressWatch.release();
     });
   }
 }
+
+/// A navigator does not change during a build. It also cancels each press at a change: a press outside of a popover would
+/// then close the popover, and the pressed control would do nothing. Thus the change waits for the end of the press.
+void _whenFree(VoidCallback work) =>
+    BackGuard._isAtPress ? scheduleMicrotask(() => afterPress(work)) : _outsideBuild(() => afterPress(work));
 
 /// A navigator does not change during a build.
 void _outsideBuild(VoidCallback work) {
@@ -73,7 +97,7 @@ class OutsidePress extends SingleChildRenderObjectWidget {
   final Object group;
 
   /// Called for a press at a different place.
-  final VoidCallback? onOutside;
+  final ValueChanged<PointerDownEvent>? onOutside;
 
   /// True: the press does nothing at its place.
   final bool consumes;
@@ -93,7 +117,7 @@ class OutsidePress extends SingleChildRenderObjectWidget {
     ..onTapOutside = _callback
     ..consumeOutsideTaps = consumes;
 
-  TapRegionCallback? get _callback => onOutside == null ? null : (_) => onOutside!();
+  TapRegionCallback? get _callback => onOutside;
 }
 
 class _BackRoute extends OverlayRoute<void> {
@@ -104,11 +128,22 @@ class _BackRoute extends OverlayRoute<void> {
   @override
   Iterable<OverlayEntry> createOverlayEntries() => [OverlayEntry(builder: (context) => const SizedBox.shrink())];
 
+  /// A new page covers the surface: it closes.
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    if (nextRoute is! PageRoute) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (guard._route == this) guard.onBack();
+    });
+  }
+
   @override
   bool didPop(void result) {
     final pops = super.didPop(result);
     if (guard._route == this) {
       guard._route = null;
+      PressWatch.release();
       guard.onBack();
     }
     return pops;

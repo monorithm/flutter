@@ -18,6 +18,9 @@ abstract interface class TipOwner {
   /// The user hides the tip with a press or with Escape. It comes again only when the pointer or the focus comes again.
   void dismissTip();
 
+  /// A press starts at [position] of the window. A press on the control hides its tip.
+  void pressAt(Offset position);
+
   /// The pointer comes onto the tip, or it goes out of the tip.
   void pointerOnTip({required bool isOn});
 }
@@ -130,7 +133,12 @@ class TipLayerState extends State<TipLayer> {
   }
 
   void _onPointer(PointerEvent event) {
-    if (event is PointerDownEvent) _pressed.add(event.pointer);
+    if (event is PointerDownEvent) {
+      _pressed.add(event.pointer);
+      for (final owner in _visited.toList()) {
+        owner.pressAt(event.position);
+      }
+    }
     if (event is PointerUpEvent || event is PointerCancelEvent) _pressed.remove(event.pointer);
   }
 

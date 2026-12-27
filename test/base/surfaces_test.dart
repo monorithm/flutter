@@ -1,10 +1,15 @@
+import 'dart:ui';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/app/mono_page_route.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
+import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/modal_surface.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/feedback/moments.dart';
 import 'package:monorithm_ui/src/theme/mono_theme.dart';
 
 import '../common/common_tests.dart';
@@ -212,5 +217,519 @@ void main() {
 
     backTests('modal', page: page, open: (tester) => tester.tap(find.text('Open')), surface: dialog);
     changeTests('modal', page: page, open: (tester) => tester.tap(find.text('Open')), content: dialog);
+  });
+
+  group('anchored, more:', () {
+    late MonoOverlayController controller;
+    setUp(() => controller = MonoOverlayController());
+    tearDown(() => controller.dispose());
+
+    Widget surfaceOf(
+      MonoOverlayController controller, {
+      Key key = const Key('surface'),
+      double height = 100,
+      double width = 160,
+      Widget? content,
+      Widget? trigger,
+      SurfaceSide side = SurfaceSide.below,
+      SurfaceAlign align = SurfaceAlign.start,
+    }) => AnchoredSurface(
+      controller: controller,
+      source: 'popover',
+      side: side,
+      align: align,
+      surface: (context) => ColoredBox(
+        key: key,
+        color: context.mono.color.raised,
+        child: SizedBox(width: width, height: height, child: content ?? _button('Inside', () {})),
+      ),
+      child: trigger ?? _button('Trigger', controller.toggle),
+    );
+    Finder surface() => find.byKey(const Key('surface'));
+
+    Future<void> open(WidgetTester tester) async {
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(surface(), findsOneWidget);
+    }
+
+    testWidgets('it stays above the on-screen keyboard and out of the safe areas', (tester) async {
+      const around = Around(padding: EdgeInsets.only(top: 50, bottom: 34));
+      await tester.pumpMono(surfaceOf(controller, height: 300), alignment: const Alignment(0, 0.1), around: around);
+      await open(tester);
+      final trigger = find.byType(AnchoredSurface);
+      expect(tester.getRect(surface()).top, greaterThan(tester.getRect(trigger).bottom));
+      await tester.pumpMono(
+        surfaceOf(controller, height: 300),
+        alignment: const Alignment(0, 0.1),
+        around: around.copyWith(keyboard: 336),
+      );
+      expect(tester.getRect(surface()).bottom, lessThanOrEqualTo(tester.getRect(trigger).top));
+      expect(tester.getRect(surface()).top, greaterThanOrEqualTo(58));
+    });
+
+    testWidgets('a parent that removes its bars from the values of the window changes nothing', (tester) async {
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(viewPadding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
+            child: Align(alignment: const Alignment(0, 0.2), child: surfaceOf(controller, height: 800)),
+          ),
+        ),
+        alignment: null,
+        around: const Around(padding: EdgeInsets.only(top: 50), keyboard: 300),
+      );
+      await open(tester);
+      final rect = tester.getRect(surface());
+      expect(rect.top, greaterThanOrEqualTo(58));
+      expect(rect.bottom, lessThanOrEqualTo(844 - 300 - 8));
+    });
+
+    testWidgets('with little space on the two sides, it covers its trigger and has the free height', (tester) async {
+      await tester.pumpMono(
+        surfaceOf(controller, height: 400),
+        around: const Around(size: Windows.landscape, keyboard: 200),
+        alignment: const Alignment(0, -0.55),
+      );
+      await open(tester);
+      final rect = tester.getRect(surface());
+      expect(rect.top, 8);
+      expect(rect.bottom, 390 - 200 - 8);
+    });
+
+    testWidgets('it stays on its side of a hinge', (tester) async {
+      tester.view.displayFeatures = const [
+        DisplayFeature(
+          bounds: Rect.fromLTWH(380, 0, 20, 1194),
+          type: DisplayFeatureType.hinge,
+          state: DisplayFeatureState.unknown,
+        ),
+      ];
+      addTearDown(tester.view.resetDisplayFeatures);
+      await tester.pumpMono(
+        Padding(padding: const EdgeInsets.only(left: 300, top: 40), child: surfaceOf(controller)),
+        alignment: Alignment.topLeft,
+        around: const Around(size: Windows.tablet),
+      );
+      await open(tester);
+      expect(tester.getRect(surface()).right, 380 - 8);
+      expect(
+        besideHinge(EdgeInsets.zero, const Size(800, 600), const Rect.fromLTWH(0, 300, 800, 0), Rect.zero),
+        const EdgeInsets.only(bottom: 300),
+      );
+    });
+
+    testWidgets('it grows from the corner at its trigger', (tester) async {
+      for (final (alignment, direction, side) in [
+        (Alignment.topCenter, TextDirection.ltr, SurfaceSide.below),
+        (Alignment.bottomCenter, TextDirection.ltr, SurfaceSide.below),
+        (Alignment.topCenter, TextDirection.rtl, SurfaceSide.below),
+        (Alignment.centerLeft, TextDirection.ltr, SurfaceSide.end),
+      ]) {
+        await tester.pumpMono(
+          surfaceOf(controller, side: side),
+          alignment: alignment,
+          around: Around(direction: direction),
+        );
+        controller.open();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1));
+        final start = tester.getRect(surface());
+        await tester.pumpAndSettle();
+        final end = tester.getRect(surface());
+        expect(start.width, lessThan(end.width));
+        final trigger = tester.getRect(find.byType(AnchoredSurface));
+        if (side == SurfaceSide.end) {
+          expect(start.left, closeTo(end.left, 0.01));
+        } else if (direction == TextDirection.ltr) {
+          expect(start.left, closeTo(end.left, 0.01));
+        } else {
+          expect(start.right, closeTo(end.right, 0.01));
+        }
+        if (side == SurfaceSide.end || end.top > trigger.top) {
+          expect(start.top, closeTo(end.top, 0.01));
+        } else {
+          expect(start.bottom, closeTo(end.bottom, 0.01));
+        }
+        controller.close();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('with reduced motion, it does not move', (tester) async {
+      await tester.pumpMono(surfaceOf(controller), around: const Around(reducedMotion: true));
+      await expectNoMovement(tester, surface(), change: () async => controller.open());
+      await expectNoMovement(tester, surface(), change: () async => controller.close());
+    });
+
+    testWidgets('it follows its trigger at a scroll, in the same frame', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        ListView(
+          controller: scroll,
+          children: [
+            const SizedBox(height: 300),
+            Align(alignment: Alignment.centerLeft, child: surfaceOf(controller)),
+            const SizedBox(height: 1500),
+          ],
+        ),
+        alignment: null,
+      );
+      await open(tester);
+      for (final offset in [50.0, 150.0]) {
+        scroll.jumpTo(offset);
+        await tester.pump();
+        expect(tester.getRect(surface()).top, tester.getRect(find.byType(AnchoredSurface)).bottom + 4);
+      }
+    });
+
+    testWidgets('one press outside closes one surface of two', (tester) async {
+      final inner = MonoOverlayController();
+      addTearDown(inner.dispose);
+      await tester.pumpMono(
+        surfaceOf(
+          controller,
+          width: 240,
+          height: 300,
+          content: Align(
+            alignment: Alignment.topLeft,
+            child: surfaceOf(inner, key: const Key('inner'), trigger: _button('Next', inner.toggle)),
+          ),
+        ),
+      );
+      await open(tester);
+      inner.open();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('inner')), findsOneWidget);
+      // In the inner surface, nothing closes.
+      await tester.tapAt(tester.getRect(find.byKey(const Key('inner'))).bottomRight - const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect((controller.isOpen, inner.isOpen), (true, true));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect((controller.isOpen, inner.isOpen), (true, false));
+      inner.open();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect((controller.isOpen, inner.isOpen), (true, false));
+      inner.open();
+      await tester.pumpAndSettle();
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect((controller.isOpen, inner.isOpen), (true, false));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isFalse);
+    });
+
+    testWidgets('it closes when a new page covers its trigger, also in a second navigator', (tester) async {
+      for (final isNested in [false, true]) {
+        final root = GlobalKey<NavigatorState>();
+        final nested = GlobalKey<NavigatorState>();
+        final page = Center(child: surfaceOf(controller));
+        await tester.pumpMono(
+          KeyedSubtree(
+            key: UniqueKey(),
+            child: isNested
+                ? Navigator(
+                    key: nested,
+                    onGenerateRoute: (settings) => MonoPageRoute<void>(settings: settings, builder: (_) => page),
+                  )
+                : page,
+          ),
+          alignment: null,
+          navigatorKey: root,
+        );
+        await open(tester);
+        (isNested ? nested : root).currentState!.push(MonoPageRoute<void>(builder: (_) => const Text('Next page')));
+        await tester.pumpAndSettle();
+        expect(controller.isOpen, isFalse, reason: 'nested: $isNested');
+        expect(surface(), findsNothing);
+        expect(find.text('Next page'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        (isNested ? nested : root).currentState!.pop();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('it closes when a parent hides its trigger', (tester) async {
+      Widget page(int index) => IndexedStack(
+        index: index,
+        children: [
+          Center(child: surfaceOf(controller)),
+          const Text('Two'),
+        ],
+      );
+      await tester.pumpMono(page(0), alignment: null);
+      await open(tester);
+      await tester.pumpMono(page(1), alignment: null);
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isFalse);
+      expect(surface(), findsNothing);
+    });
+
+    testWidgets('it stays open when its trigger moves to a different place of the tree', (tester) async {
+      final key = GlobalKey();
+      Widget page({required bool isFirst}) {
+        final content = KeyedSubtree(key: key, child: surfaceOf(controller));
+        return Column(children: isFirst ? [content, const Text('B')] : [const Text('B'), Center(child: content)]);
+      }
+
+      await tester.pumpMono(page(isFirst: true));
+      await open(tester);
+      await tester.pumpMono(page(isFirst: false));
+      expect(tester.takeException(), isNull);
+      expect(surface(), findsOneWidget);
+      expect(tester.getRect(surface()).top, tester.getRect(find.byType(AnchoredSurface)).bottom + 4);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+    });
+
+    testWidgets('after a press with a finger, the focus goes to the trigger and not to a field', (tester) async {
+      final other = FocusNode();
+      final trigger = FocusNode();
+      addTearDown(other.dispose);
+      addTearDown(trigger.dispose);
+      await tester.pumpMono(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _button('Other', () {}, node: other),
+            surfaceOf(controller, trigger: _button('Trigger', controller.toggle, node: trigger)),
+          ],
+        ),
+      );
+      other.requestFocus();
+      await tester.pump();
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+      expect(other.hasFocus, isFalse);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(trigger.hasFocus, isTrue);
+    });
+
+    testWidgets('a press on a different control closes it, and that control operates and keeps the focus', (
+      tester,
+    ) async {
+      var presses = 0;
+      final other = FocusNode();
+      addTearDown(other.dispose);
+      await tester.pumpMono(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _button('Other', () => presses++, node: other),
+            surfaceOf(controller),
+          ],
+        ),
+      );
+      await open(tester);
+      await tester.click(find.text('Other'));
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+      expect(presses, 1);
+      expect(other.hasFocus, isTrue);
+    });
+
+    testWidgets('a surface that opens at the start of a press does not end the press', (tester) async {
+      final events = <String>[];
+      await tester.pumpMono(
+        surfaceOf(
+          controller,
+          trigger: Listener(
+            onPointerDown: (_) => controller.open(),
+            onPointerUp: (_) => events.add('up'),
+            onPointerCancel: (_) => events.add('cancel'),
+            child: const SizedBox.square(
+              dimension: 44,
+              child: ColoredBox(color: Color.from(alpha: 1, red: 1, green: 0, blue: 0)),
+            ),
+          ),
+        ),
+      );
+      final press = await tester.startGesture(tester.getCenter(find.byType(AnchoredSurface)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(surface(), findsOneWidget);
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(events, ['up']);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+    });
+
+    testWidgets('the part of the page around a trigger that goes away gets the focus', (tester) async {
+      Widget page({required bool hasRow}) => FocusHome(
+        child: SizedBox.expand(child: Center(child: hasRow ? surfaceOf(controller) : const Text('Empty'))),
+      );
+      await tester.pumpMono(page(hasRow: true), alignment: null);
+      await open(tester);
+      final inside = FocusManager.instance.primaryFocus;
+      await tester.pumpMono(page(hasRow: false), alignment: null);
+      expect(surface(), findsNothing);
+      expect(FocusManager.instance.primaryFocus, isNot(inside));
+      expect(FocusManager.instance.primaryFocus!.debugLabel, 'focus home');
+      expect(tester.takeException(), isNull);
+      // The guard of Back went away with it.
+      expect(await tester.binding.handlePopRoute(), isFalse);
+    });
+
+    testWidgets('a controller that is open at the start, and a new controller during a build', (tester) async {
+      controller.open();
+      await tester.pumpMono(surfaceOf(controller));
+      expect(surface(), findsOneWidget);
+      final next = MonoOverlayController();
+      addTearDown(next.dispose);
+      await tester.pumpMono(surfaceOf(next));
+      expect(surface(), findsNothing);
+      final third = MonoOverlayController(isOpen: true);
+      addTearDown(third.dispose);
+      await tester.pumpMono(surfaceOf(third));
+      expect(tester.takeException(), isNull);
+      expect(surface(), findsOneWidget);
+    });
+
+    testWidgets('it opens again during its exit, and it goes away in the middle of a motion', (tester) async {
+      await tester.pumpMono(surfaceOf(controller));
+      await open(tester);
+      controller.close();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      await open(tester);
+      controller.close();
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pumpMono(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('anchored in a modal:', () {
+    final controller = MonoOverlayController();
+    tearDownAll(controller.dispose);
+    Future<List<MonoMomentEvent>> open(WidgetTester tester, {bool dismissible = true}) async {
+      final moments = await tester.pumpMono(
+        Builder(
+          builder: (context) => _button(
+            'Open',
+            () => showModalSurface<void>(
+              context: context,
+              source: 'dialog',
+              dismissible: dismissible,
+              motion: const ModalMotion(
+                enter: Duration(milliseconds: 200),
+                exit: Duration(milliseconds: 100),
+                enterCurve: Curves.easeOut,
+                exitCurve: Curves.easeIn,
+              ),
+              builder: (context, animation) => Center(
+                child: ColoredBox(
+                  key: const Key('dialog'),
+                  color: context.mono.color.surface,
+                  child: SizedBox(
+                    width: 200,
+                    height: 200,
+                    child: Center(
+                      child: AnchoredSurface(
+                        controller: controller,
+                        source: 'popover',
+                        surface: (context) => ColoredBox(
+                          key: const Key('surface'),
+                          color: context.mono.color.raised,
+                          child: SizedBox(width: 100, height: 100, child: _button('Inside', () {})),
+                        ),
+                        child: _button('Trigger', controller.toggle),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      return moments;
+    }
+
+    Finder dialog() => find.byKey(const Key('dialog'));
+    Finder surface() => find.byKey(const Key('surface'));
+
+    fingerAndMouse('it is above the dialog, and the press on the scrim closes only the surface', (tester, press) async {
+      await open(tester);
+      await press(find.text('Trigger'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inside').hitTestable(), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+      expect(dialog(), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(dialog(), findsNothing);
+    });
+
+    testWidgets('Escape and Back close the surface first, then the dialog', (tester) async {
+      for (final byKey in [true, false]) {
+        await open(tester);
+        Future<void> back() async {
+          byKey ? await tester.sendKeyEvent(LogicalKeyboardKey.escape) : await tester.systemBack();
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.text('Trigger'));
+        await tester.pumpAndSettle();
+        await back();
+        expect(surface(), findsNothing);
+        expect(dialog(), findsOneWidget);
+        await back();
+        expect(dialog(), findsNothing);
+      }
+    });
+
+    testWidgets('the surface closes together with the dialog', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+      final navigator = Navigator.of(tester.element(dialog()));
+      navigator.popUntil((route) => route.isFirst);
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+      expect(dialog(), findsNothing);
+      expect(controller.isOpen, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a dialog that needs an answer stays after a press on the scrim, with no sound', (tester) async {
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final moments = await open(tester, dismissible: false);
+      calls.clear();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(dialog(), findsOneWidget);
+      expect(calls.where((call) => call.startsWith('SystemSound')), isEmpty);
+      expect(moments.where((event) => event.moment == MonoMoment.close), isEmpty);
+    });
+
+    testWidgets('two quick presses on the scrim close one dialog, and not the page', (tester) async {
+      await open(tester);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(dialog(), findsNothing);
+      expect(find.text('Open'), findsOneWidget);
+    });
   });
 }
