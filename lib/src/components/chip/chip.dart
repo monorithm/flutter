@@ -144,7 +144,8 @@ class _MonoChipState extends State<MonoChip> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final clears = ChipSet.maybeOf(context)?.clears;
-    if (_clears != null && clears != null && clears != _clears) _own = false;
+    // The state of a disabled chip does not change.
+    if (_clears != null && clears != null && clears != _clears && widget.enabled) _own = false;
     _clears = clears;
   }
 
@@ -169,7 +170,7 @@ class _MonoChipState extends State<MonoChip> {
           accepts: inSet ? (_) => false : null,
           child: ChipButton(
             text: widget.label,
-            name: joinSpoken(context, [widget.label, widget.count])!,
+            name: joinSpoken(context, [widget.label, widget.count]) ?? widget.label,
             count: widget.count,
             isOn: isOn,
             startIcon: isOn ? MonoIcons.check : null,
@@ -224,7 +225,7 @@ class MonoChipGroup extends StatefulWidget {
   final String? clearLabel;
 
   /// Called after a press on the action. A filter that keeps its own state goes off by itself. Set each other filter to off,
-  /// and each menu chip to no value.
+  /// and each menu chip to no value. A disabled chip keeps its state.
   final VoidCallback? onClear;
 
   /// The chips.
@@ -242,17 +243,15 @@ class _MonoChipGroupState extends State<MonoChipGroup> {
     final mono = context.mono;
     final geometry = ChipGeometry(mono);
     // An input chip already has the space for its target above and below its look.
-    final inputs = widget.children.any((child) => child is MonoChip && child._kind == _Kind.input);
-    final inTarget = inputs ? math.max(0, mono.size.targetMin - geometry.inputHeight) : 0;
+    final inTarget = math.max(0, mono.size.targetMin - geometry.inputHeight);
     return FocusAfter(
       child: FocusHome(
         label: widget.label,
         child: ChipSet(
           clears: _clears,
-          child: Wrap(
-            spacing: geometry.setGap,
-            runSpacing: math.max(0, geometry.setGap - inTarget),
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: ChipLines(
+            gap: geometry.setGap,
+            inputGap: math.max(0, geometry.setGap - inTarget),
             children: [
               ...widget.children,
               if (widget.clearLabel case final label?)

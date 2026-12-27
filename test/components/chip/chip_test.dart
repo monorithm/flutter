@@ -1,9 +1,13 @@
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show Tristate;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/components/tooltip/tooltip.dart';
+import 'package:monorithm_ui/src/components/chip/chip_set.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -546,6 +550,109 @@ void main() {
       expect(tester.semanticsOf(find.byType(MonoChip)).label, 'Paid, 26');
     }
   });
+
+  testWidgets('chip/input-target: the target of a very short label is as wide as a finger needs', (tester) async {
+    for (final label in ['I', '1', '']) {
+      await tester.pumpMono(MonoChip.input(label: label, removeLabel: 'Remove', onRemove: () {}));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(Pressable)), const Size.square(44), reason: '"$label"');
+      expect(tester.getSize(find.byType(MonoChip)).width, 44);
+    }
+  });
+
+  testWidgets('chip/clear chip/disabled: Clear filters does not change a disabled chip', (tester) async {
+    await tester.pumpMono(
+      const MonoChipGroup(
+        label: 'Filters',
+        clearLabel: 'Clear',
+        children: [
+          MonoChip(label: 'On sale', initialPressed: true, enabled: false),
+          MonoChip(label: 'New', initialPressed: true),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(tester.semanticsOf(find.byType(MonoChip).first).flagsCollection.isSelected, Tristate.isTrue);
+    expect(tester.semanticsOf(find.byType(MonoChip).last).flagsCollection.isSelected, Tristate.isFalse);
+  });
+
+  testWidgets('chip/gap: input chips in a different widget have the same gap between the lines', (tester) async {
+    final moved = GlobalKey();
+    Future<double> gap({required bool wraps, bool input = true}) async {
+      final chips = [
+        for (final label in ['Dark green', 'Dark blue'])
+          input ? MonoChip.input(label: label, onRemove: () {}) : MonoChip(label: label),
+      ];
+      await tester.pumpMono(
+        SizedBox(
+          width: 120,
+          child: MonoChipGroup(
+            label: 'Tags',
+            children: [for (final chip in chips) wraps ? MonoTooltip(label: 'A color', child: chip) : chip],
+          ),
+        ),
+        settle: false,
+      );
+      // The first frame has the correct gap.
+      return tester.getTopLeft(find.byType(MonoChip).last).dy - tester.getBottomLeft(find.byType(MonoChip).first).dy;
+    }
+
+    final plain = await gap(wraps: false);
+    expect(await gap(wraps: true), plain);
+    expect(await gap(wraps: true, input: false), 8);
+    expect(await gap(wraps: true), plain);
+
+    // A chip that moves to a different set takes its gap with it.
+    Widget sets({required bool first}) => Column(
+      children: [
+        for (final isHere in [first, !first])
+          MonoChipGroup(
+            label: 'Tags',
+            children: [
+              if (isHere) MonoChip.input(key: moved, label: 'Blue', onRemove: () {}) else const MonoChip(label: 'A'),
+            ],
+          ),
+      ],
+    );
+    List<double> gaps() => [
+      for (final element in find.byType(ChipLines).evaluate()) (element.renderObject! as RenderChipLines).runSpacing,
+    ];
+    await tester.pumpMono(sets(first: true));
+    expect(gaps(), [plain, 8]);
+    await tester.pumpMono(sets(first: false));
+    expect(gaps(), [8, plain]);
+  });
+
+  for (final (id, input) in [('chip/set-focus', false), ('chip/input-focus', true)]) {
+    testWidgets('$id: in a lazy list, a scroll after a key does not bring the list back to a chip', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        ListView.builder(
+          controller: scroll,
+          itemCount: 200,
+          itemExtent: 60,
+          itemBuilder: (context, index) => Align(
+            alignment: Alignment.centerLeft,
+            child: input ? MonoChip.input(label: 'Tag $index', onRemove: () {}) : MonoChip(label: 'Filter $index'),
+          ),
+        ),
+        alignment: null,
+        around: const Around(size: Windows.desktop, density: MonoDensity.pointer),
+      );
+      await tester.tab();
+      final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(const Offset(600, 400));
+      for (var i = 0; i < 13; i++) {
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 100)));
+        await tester.pumpAndSettle();
+      }
+      expect(scroll.offset, 1300);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+      expect(scroll.offset, 1300 + 0.8 * Windows.desktop.height);
+    });
+  }
 
   testWidgets('chip/no-direct-feedback: the chip calls no service of the platform', (tester) async {
     final calls = <String>[];
