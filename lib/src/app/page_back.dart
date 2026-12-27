@@ -47,12 +47,11 @@ class _PageBackAreaState extends State<PageBackArea> {
   static final _BackObserver _observer = _BackObserver();
 
   late final SidewaysDragRecognizer _swipe = SidewaysDragRecognizer(debugOwner: this)
+    ..onStart = _onStart
     ..onUpdate = _onUpdate
     ..onEnd = _onEnd
     ..onCancel = _onCancel;
-  Offset _down = Offset.zero;
   bool _drags = false;
-  bool _scrolls = false;
 
   @override
   void initState() {
@@ -79,28 +78,18 @@ class _PageBackAreaState extends State<PageBackArea> {
   }
 
   void _onDown(PointerDownEvent event) {
-    if (_observer.pageForBack() != this) return;
-    _down = event.position;
-    _scrolls = false;
-    _swipe.addPointer(event);
+    if (_observer.pageForBack() == this) _swipe.addPointer(event);
   }
 
-  /// Starts the motion of the page. A recognizer with no competitor starts at the first pixel, thus this function asks for
-  /// the distance and the direction again.
-  bool _starts(DragUpdateDetails details) {
-    final slop = dragSettings.touchSlop!;
-    final moved = details.globalPosition - _down;
-    if (moved.distance < slop || _scrolls) return false;
-    _scrolls = moved.dy.abs() >= moved.dx.abs();
+  void _onStart(DragStartDetails details) {
     // The page can be different from the page at the pointer down.
-    if (_scrolls || !widget.target.followsFinger) return false;
+    if (!widget.target.followsFinger) return;
     _drags = true;
     widget.target.route.handleStartBackGesture(progress: 1);
-    return (moved - details.delta).distance >= slop;
   }
 
   void _onUpdate(DragUpdateDetails details) {
-    if (!_drags && !_starts(details)) return;
+    if (!_drags) return;
     final route = widget.target.route;
     route.handleUpdateBackGestureProgress(progress: route.animation!.value - _part(details.primaryDelta!));
   }
@@ -110,8 +99,9 @@ class _PageBackAreaState extends State<PageBackArea> {
     _drags = false;
     final velocity = details.primaryVelocity ?? 0;
     final part = _part(velocity);
+    // The system can take the finger away. Then the user did not release it.
     widget.target.endBackGesture(
-      pops: velocity.abs() >= _fling ? part > 0 : widget.target.route.animation!.value < 0.5,
+      pops: !_swipe.isCancelled && (velocity.abs() >= _fling ? part > 0 : widget.target.route.animation!.value < 0.5),
       velocity: -part,
     );
   }

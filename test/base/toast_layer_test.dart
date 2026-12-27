@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/app/mono_page_route.dart';
-import 'package:monorithm_ui/src/app/tip_layer.dart';
 import 'package:monorithm_ui/src/app/toast_layer.dart';
+import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
 
 import '../common/common_tests.dart';
 
@@ -15,12 +17,22 @@ void main() {
       alignment: null,
       navigatorKey: navigatorKey,
     );
-    navigatorKey.currentState!.push(RawDialogRoute<void>(pageBuilder: (_, _, _) => const Text('dialog')));
+    navigatorKey.currentState!.push(
+      RawDialogRoute<void>(
+        pageBuilder: (_, _, _) => Column(
+          children: [
+            const Text('dialog'),
+            MonoIconButton(icon: const MonoIcon(MonoIcons.close), label: 'tip', onPressed: () {}),
+          ],
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     final context = tester.element(find.text('dialog'));
     ToastLayer.maybeOf(context)!.host = (_) => const Align(alignment: Alignment.bottomRight, child: Text('toast'));
-    TipLayer.maybeOf(context)!.show(context, const Positioned(left: 0, top: 0, child: Text('tip')));
-    await tester.pump();
+    await tester.hover(find.byType(MonoIconButton));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     final texts = find.byType(Text).evaluate().map((element) => (element.widget as Text).data);
     expect(texts.toList(), ['dialog', 'toast', 'tip']);
     navigatorKey.currentState!.pop();
