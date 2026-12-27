@@ -252,4 +252,94 @@ void main() {
     await tester.pumpMono(bar(without: 2));
     expect(focused(), 1);
   });
+
+  testWidgets('after a new sequence, Tab goes to the first item on the screen', (tester) async {
+    Widget row(List<int> items) => RovingGroup(
+      child: Row(
+        children: [
+          for (final item in items)
+            RovingItem(
+              key: ValueKey(item),
+              builder: (context, node, tabStop) => Pressable(
+                source: 'tabs',
+                focusNode: node,
+                skipTraversal: !tabStop,
+                onPressed: () {},
+                builder: (context, state) => Text(state.focused ? '[$item]' : '$item'),
+              ),
+            ),
+        ],
+      ),
+    );
+    await tester.pumpMono(row([0, 1, 2]));
+    await tester.pumpMono(row([2, 1, 0]));
+    await tester.tab();
+    expect(focused(), 2);
+  });
+
+  testWidgets('a control with autofocus in the place of an item gets the focus', (tester) async {
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    Widget page({required bool edits}) => Column(
+      children: [
+        RovingGroup(
+          child: Row(
+            children: [
+              for (var i = 0; i < 2; i++)
+                if (i == 0 || !edits)
+                  RovingItem(
+                    key: ValueKey(i),
+                    builder: (context, node, tabStop) => Pressable(
+                      source: 'tabs',
+                      focusNode: node,
+                      skipTraversal: !tabStop,
+                      onPressed: () {},
+                      builder: (context, state) => Text(state.focused ? '[$i]' : '$i'),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        if (edits) Focus(focusNode: field, autofocus: true, child: const Text('field')),
+      ],
+    );
+    await tester.pumpMono(page(edits: false));
+    await tester.tab();
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(focused(), 1);
+    await tester.pumpMono(page(edits: true));
+    expect(field.hasFocus, isTrue);
+  });
+
+  testWidgets('a group with no available item is one Tab stop', (tester) async {
+    Widget row({int? selected}) => Row(
+      children: [
+        RovingGroup(
+          child: Row(
+            children: [
+              for (var i = 0; i < 3; i++)
+                RovingItem(
+                  enabled: false,
+                  selected: i == selected,
+                  builder: (context, node, tabStop) => Focus(
+                    focusNode: node,
+                    skipTraversal: !tabStop,
+                    child: Builder(builder: (context) => Text(Focus.of(context).hasPrimaryFocus ? '[$i]' : '$i')),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Pressable(source: 'button', onPressed: () {}, builder: (context, state) => Text(state.focused ? '[8]' : '8')),
+      ],
+    );
+    for (final selected in [null, 1]) {
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(row(selected: selected));
+      await tester.tab();
+      expect(focused(), selected ?? 0);
+      await tester.tab();
+      expect(focused(), 8);
+    }
+  });
 }

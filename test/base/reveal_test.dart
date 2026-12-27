@@ -210,6 +210,30 @@ void main() {
     expect(await covered(100), 0);
     expect(await covered(0, keyboard: 600), 200);
   });
+
+  testWidgets('the content has the same width with and with no reduced motion', (tester) async {
+    double width() => tester.getSize(find.byKey(const ValueKey('content'))).width;
+    for (final alignment in [CrossAxisAlignment.stretch, CrossAxisAlignment.start]) {
+      final widths = <double>[];
+      for (final reduced in [true, false]) {
+        await tester.pumpMono(
+          Column(
+            crossAxisAlignment: alignment,
+            children: const [
+              Reveal(
+                open: true,
+                child: SizedBox(key: ValueKey('content'), height: 20, child: Text('short')),
+              ),
+            ],
+          ),
+          around: Around(reducedMotion: reduced),
+        );
+        widths.add(width());
+      }
+      expect(widths.toSet(), hasLength(1), reason: '$alignment');
+      expect(widths.first == 390, alignment == CrossAxisAlignment.stretch);
+    }
+  });
 }
 
 class _Clock extends StatefulWidget {

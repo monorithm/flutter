@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -69,8 +71,15 @@ class RovingGroupState extends State<RovingGroup> {
   List<_RovingItemState> _order = const [];
   _RovingItemState? _current;
   _RovingItemState? _last;
-  int? _lost;
+
+  /// The items before the one that went away with the focus. Flutter removes the items of a frame in no fixed order, thus
+  /// some of them can also go away after it.
+  List<_RovingItemState>? _lost;
   bool _refreshes = false;
+  bool _looks = false;
+
+  /// True while the group goes away with all its items.
+  bool _leaves = false;
   int _version = 0;
 
   void _add(_RovingItemState item) {
@@ -82,7 +91,7 @@ class RovingGroupState extends State<RovingGroup> {
     _items.remove(item);
     if (_last == item) _last = null;
     if (_current == item) _current = null;
-    if (hadFocus) _lost = _order.take(math.max(0, _order.indexOf(item))).where(_items.contains).length;
+    if (hadFocus) _lost = _order.take(math.max(0, _order.indexOf(item))).toList();
     _refresh();
   }
 
@@ -92,16 +101,54 @@ class RovingGroupState extends State<RovingGroup> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshes = false;
       if (!mounted) return;
-      setState(() {
-        _order = _ordered;
-        _version++;
-      });
-      if (_lost case final place?) {
+      _setOrder(_ordered);
+      if (_lost case final before?) {
         _lost = null;
-        final selected = widget.returnsToSelected ? _order.where(_isSelected).firstOrNull : null;
-        (selected ?? _nearest(_order, place))?._node.requestFocus();
+        final place = before.where(_items.contains).length;
+        // A control with autofocus in the place of the item gets the focus first.
+        scheduleMicrotask(() {
+          final focused = FocusManager.instance.primaryFocus;
+          if (!mounted || focused != null && focused is! FocusScopeNode) return;
+          final selected = widget.returnsToSelected ? _order.where(_isSelected).firstOrNull : null;
+          (selected ?? _nearest(_order, place))?._node.requestFocus();
+        });
       }
     });
+  }
+
+  void _setOrder(List<_RovingItemState> order) => setState(() {
+    _order = order;
+    _version++;
+  });
+
+  /// Looks after this frame if the items have a new sequence.
+  void _lookAtOrder() {
+    if (_looks || _refreshes) return;
+    _looks = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _looks = false;
+      if (!mounted || _refreshes) return;
+      final order = _ordered;
+      if (!listEquals(_order, order)) _setOrder(order);
+    });
+  }
+
+  @override
+  void didUpdateWidget(RovingGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _lookAtOrder();
+  }
+
+  @override
+  void deactivate() {
+    _leaves = true;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _leaves = false;
   }
 
   void _focusChanged(_RovingItemState item, bool focused) {
@@ -138,7 +185,10 @@ class RovingGroupState extends State<RovingGroup> {
     final items = _order.where(_items.contains);
     return items.where(_isSelected).firstOrNull ??
         items.where((item) => widget.remembersLast && item == _last && _canVisit(item)).firstOrNull ??
-        items.where(_canVisit).firstOrNull;
+        items.where(_canVisit).firstOrNull ??
+        // With no item that is available, the group is also one Tab stop.
+        items.where((item) => item.widget.selected).firstOrNull ??
+        items.firstOrNull;
   }
 
   /// Moves the focus from [leaving] to the nearest item out of it. False: there is no such item.
@@ -290,13 +340,24 @@ class _RovingItemState extends State<RovingItem> {
       (oldWidget.focusNode ?? _own)?.removeListener(_onFocus);
       _node.addListener(_onFocus);
     }
-    if (oldWidget.selected != widget.selected || oldWidget.enabled != widget.enabled) _group?._refresh();
+    oldWidget.selected != widget.selected || oldWidget.enabled != widget.enabled
+        ? _group?._refresh()
+        : _group?._lookAtOrder();
   }
 
   @override
   void deactivate() {
     _hadFocus = _node.hasFocus;
+    // Else Flutter gives the focus to the item that had it before, and a control with autofocus in this place does not get it.
+    if (_hadFocus && !(_group?._leaves ?? true)) FocusManager.instance.primaryFocus?.unfocus();
     super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    // A global key moved the item.
+    if (_hadFocus && !(_group?._leaves ?? true)) _node.requestFocus();
   }
 
   @override

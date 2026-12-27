@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
@@ -135,20 +136,55 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
       visible: !closed,
       maintainState: true,
       child: reducedMotionOf(context)
-          ? FadeTransition(opacity: _controller, child: content)
+          ? FadeTransition(
+              opacity: _controller,
+              child: _PartOfHeight(part: 1, child: content),
+            )
           : ClipRect(
               // At the end, the focus ring of a control at the edge shows fully.
               clipBehavior: _controller.isCompleted ? Clip.none : Clip.hardEdge,
               child: AnimatedBuilder(
                 animation: _controller,
-                builder: (context, child) => Align(
-                  alignment: AlignmentDirectional.topStart,
-                  heightFactor: context.mono.easing.easeInOut.transform(_controller.value),
-                  child: child,
-                ),
+                builder: (context, child) =>
+                    _PartOfHeight(part: context.mono.easing.easeInOut.transform(_controller.value), child: child),
                 child: content,
               ),
             ),
     );
+  }
+}
+
+/// Shows the top part of the content. The content has the width that it also has without this widget: a column that stretches
+/// its children also stretches it.
+class _PartOfHeight extends Align {
+  const _PartOfHeight({required double part, super.child})
+    : super(alignment: AlignmentDirectional.topStart, heightFactor: part);
+
+  @override
+  RenderPositionedBox createRenderObject(BuildContext context) => _RenderPartOfHeight(
+    alignment: alignment,
+    heightFactor: heightFactor,
+    textDirection: Directionality.maybeOf(context),
+  );
+}
+
+class _RenderPartOfHeight extends RenderPositionedBox {
+  _RenderPartOfHeight({super.alignment, super.heightFactor, super.textDirection});
+
+  BoxConstraints _inner(BoxConstraints outer) => outer.copyWith(minHeight: 0);
+
+  Size _sizeFor(BoxConstraints outer, Size content) => outer.constrain(
+    Size(outer.hasBoundedWidth ? outer.maxWidth : content.width, content.height * (heightFactor ?? 1)),
+  );
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _sizeFor(constraints, child?.getDryLayout(_inner(constraints)) ?? Size.zero);
+
+  @override
+  void performLayout() {
+    child?.layout(_inner(constraints), parentUsesSize: true);
+    size = _sizeFor(constraints, child?.size ?? Size.zero);
+    if (child != null) alignChild();
   }
 }

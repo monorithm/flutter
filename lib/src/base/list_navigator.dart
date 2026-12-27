@@ -104,6 +104,8 @@ class ListNavigator extends ChangeNotifier {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
+    final typed = _typed;
+    _typed = '';
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
         move(1);
@@ -119,6 +121,8 @@ class ListNavigator extends ChangeNotifier {
         last();
       case _:
         final character = event.character;
+        // Only a key that moves ends the typed text.
+        _typed = typed;
         // Enter, Escape, and Tab also have a character. Space selects the item, but not in the middle of a text.
         if (!typeahead || character == null || _isControl(character) || character.trim().isEmpty && _typed.isEmpty) {
           return KeyEventResult.ignored;
