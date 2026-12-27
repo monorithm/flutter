@@ -151,6 +151,90 @@ void main() {
       expect(bar, findsOneWidget);
     });
 
+    for (final isOwn in [false, true]) {
+      testWidgets(
+        'the bar with Back shows for a page that the breadcrumb does not name, ${isOwn ? 'own bar' : 'MonoAppBar'}',
+        (tester) async {
+          Widget shop({String? order, required bool isNamed}) {
+            final header = MonoAppBar.header(
+              child: MonoBreadcrumb(
+                items: [
+                  MonoBreadcrumbItem(label: 'Sample shop', onPressed: () {}),
+                  const MonoBreadcrumbItem(label: 'Orders'),
+                  if (order != null && isNamed) MonoBreadcrumbItem(label: order),
+                ],
+              ),
+            );
+            MonoPage<void> page(String title, {String? backTo}) => MonoPage(
+              key: ValueKey(title),
+              child: MonoPageBody(
+                appBar: MonoAppBar.detail(title: title, backTo: backTo, onBack: () {}),
+                head: MonoPageHead(title: title, text: 'Paid'),
+                child: Text('Page of $title'),
+              ),
+            );
+            return MonoAppShell.router(
+              label: 'Main',
+              groups: _groups,
+              currentIndex: 0,
+              onSelected: (_) {},
+              detail: order != null,
+              header: isOwn ? _OwnBar(header) : header,
+              child: Navigator(
+                pages: [
+                  page('Orders'),
+                  if (order != null) page(order, backTo: 'Orders'),
+                ],
+                onDidRemovePage: (_) {},
+              ),
+            );
+          }
+
+          Finder barOf(String title) => find.descendant(
+            of: find.ancestor(
+              of: find.text('Page of $title', skipOffstage: false),
+              matching: find.byType(MonoPageBody, skipOffstage: false),
+            ),
+            matching: find.byType(MonoAppBar, skipOffstage: false),
+            skipOffstage: false,
+          );
+          Future<void> show({String? order, required bool isNamed}) => tester.pumpMono(
+            shop(order: order, isNamed: isNamed),
+            around: _wide,
+            alignment: null,
+          );
+
+          await show(isNamed: false);
+          await tester.pumpAndSettle();
+          expect(barOf('Orders'), findsNothing);
+          await show(order: 'Order 1042', isNamed: false);
+          await tester.pumpAndSettle();
+          expect(barOf('Order 1042').hitTestable(), findsOneWidget);
+          expect(find.backButton().hitTestable(), findsOneWidget);
+          await show(isNamed: false);
+          await tester.pumpAndSettle();
+
+          // The breadcrumb has a level for the page. No bar comes or goes while the pages move.
+          await show(order: 'Order 1042', isNamed: true);
+          await tester.pump();
+          for (var step = 0; step < 40; step++) {
+            expect(barOf('Order 1042'), findsNothing, reason: 'in, step $step');
+            expect(barOf('Orders'), findsNothing, reason: 'in, step $step');
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await show(isNamed: true);
+          await tester.pump();
+          for (var step = 0; step < 40; step++) {
+            expect(barOf('Order 1042'), findsNothing, reason: 'out, step $step');
+            expect(barOf('Orders'), findsNothing, reason: 'out, step $step');
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await tester.pumpAndSettle();
+          expect(find.text('Page of Orders').hitTestable(), findsOneWidget);
+        },
+      );
+    }
+
     testWidgets('a detail page that openDetail opens keeps its bar, because the header does not know the page', (
       tester,
     ) async {

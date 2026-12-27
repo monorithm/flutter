@@ -8,20 +8,20 @@ import 'package:flutter/widgets.dart';
 class BarFacts extends ChangeNotifier {
   Object? _bar;
   bool _hasMainHeading = false;
-  bool _hasPath = false;
+  String? _pathEnd;
   bool _isDisposed = false;
 
   /// True when the bar has the main heading of the screen.
   bool get hasMainHeading => _hasMainHeading;
 
-  /// True when the bar has a breadcrumb: the way back from a detail page.
-  bool get hasPath => _hasPath;
+  /// The last level of the breadcrumb of the bar: the page that the bar names. Null for a bar with no breadcrumb.
+  String? get pathEnd => _pathEnd;
 
-  void _set(Object? bar, {required bool hasMainHeading, required bool hasPath}) {
+  void _set(Object? bar, {required bool hasMainHeading, required String? pathEnd}) {
     _bar = bar;
-    if (hasMainHeading == _hasMainHeading && hasPath == _hasPath) return;
+    if (hasMainHeading == _hasMainHeading && pathEnd == _pathEnd) return;
     _hasMainHeading = hasMainHeading;
-    _hasPath = hasPath;
+    _pathEnd = pathEnd;
     // The page is built after the bar, in the layout of the same frame. A page that was built before it changes in the next one.
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -37,7 +37,7 @@ class BarFacts extends ChangeNotifier {
     if (_bar != bar) return;
     _bar = null;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!_isDisposed && _bar == null) _set(null, hasMainHeading: false, hasPath: false);
+      if (!_isDisposed && _bar == null) _set(null, hasMainHeading: false, pathEnd: null);
     });
   }
 
@@ -63,13 +63,13 @@ class BarPlace extends InheritedWidget {
 /// Tells the shell around an app bar what the bar shows.
 class BarTeller extends StatefulWidget {
   /// Makes a part that tells it for [child].
-  const BarTeller({super.key, required this.hasMainHeading, required this.hasPath, required this.child});
+  const BarTeller({super.key, required this.hasMainHeading, required this.pathEnd, required this.child});
 
   /// True when the bar has the main heading of the screen.
   final bool hasMainHeading;
 
-  /// True when the bar has a breadcrumb.
-  final bool hasPath;
+  /// The last level of the breadcrumb of the bar, or null.
+  final String? pathEnd;
 
   /// The bar.
   final Widget child;
@@ -81,7 +81,7 @@ class BarTeller extends StatefulWidget {
 class _BarTellerState extends State<BarTeller> {
   BarFacts? _facts;
 
-  void _tell() => _facts?._set(this, hasMainHeading: widget.hasMainHeading, hasPath: widget.hasPath);
+  void _tell() => _facts?._set(this, hasMainHeading: widget.hasMainHeading, pathEnd: widget.pathEnd);
 
   @override
   void didChangeDependencies() {
