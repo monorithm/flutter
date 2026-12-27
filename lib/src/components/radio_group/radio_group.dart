@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../base/choice_group.dart';
@@ -311,11 +313,23 @@ class _Option extends StatelessWidget {
     );
   }
 
-  Widget _row(BuildContext context, PressState state) => _content(
-    context,
-    gap: RadioGroupGeometry(context.mono).optionGap,
-    mark: _Ring(isSelected: isSelected, invalid: hasError, enabled: isEnabled, ring: state.ring),
-  );
+  Widget _row(BuildContext context, PressState state) {
+    final mono = context.mono;
+    // An option with only a label is as high as the target. An option with a description has the same space above and below its
+    // texts, thus it does not touch the next one. A larger text and higher lines also keep this space, thus the line has the
+    // usual text size and the usual height.
+    final style = textStyleOf(context, MonoTextSize.body);
+    final space = math.max<double>(0, (mono.size.targetMin - style.fontSize! * style.height!) / 2);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: space),
+      child: _content(
+        context,
+        gap: RadioGroupGeometry(mono).optionGap,
+        minHeight: mono.size.targetMin - 2 * space,
+        mark: _Ring(isSelected: isSelected, invalid: hasError, enabled: isEnabled, ring: state.ring),
+      ),
+    );
+  }
 
   Widget _card(BuildContext context, PressState state, String? detail) {
     final mono = context.mono;

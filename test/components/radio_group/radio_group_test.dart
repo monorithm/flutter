@@ -414,6 +414,64 @@ void main() {
     }
   });
 
+  testWidgets('radio-group/target: each row of the list has the same space above and below its texts', (tester) async {
+    const options = [
+      MonoRadioGroupOption(value: 1, label: 'My team', description: 'Only the members can open it'),
+      MonoRadioGroupOption(value: 2, label: 'Only me'),
+      MonoRadioGroupOption(
+        value: 3,
+        label: 'Each person with the link',
+        description: 'Also a person without an account',
+      ),
+      MonoRadioGroupOption(value: 4, label: 'No person', description: 'The page is closed'),
+    ];
+    for (final (density, space) in [(MonoDensity.touch, 11.0), (MonoDensity.pointer, 2.0)]) {
+      for (final direction in TextDirection.values) {
+        for (final (size, textSize, lineHeight) in [
+          (Windows.narrow, 1.0, null),
+          (const Size(390, 844), 1.0, null),
+          (const Size(1280, 800), 1.0, null),
+          (const Size(390, 844), 2.0, null),
+          (const Size(390, 844), 1.0, 1.5),
+          (const Size(390, 844), 1.3, 2.5),
+        ]) {
+          tester.useLineHeight(lineHeight);
+          await tester.pumpMono(
+            const MonoRadioGroup(label: 'Access', options: options),
+            around: Around(size: size, density: density, direction: direction, textSize: textSize),
+          );
+          final reason = '$density $direction $size $textSize $lineHeight';
+          double top(String words) => tester.getRect(find.text(words)).top;
+          double bottom(String words) => tester.getRect(find.text(words)).bottom;
+          final gaps = <double>[
+            for (final (index, it) in options.indexed) ...[
+              top(it.label) - tester.getRect(option(it.label)).top,
+              tester.getRect(option(it.label)).bottom - bottom(it.description ?? it.label),
+              if (index > 0) (top(it.label) - bottom(options[index - 1].description ?? options[index - 1].label)) / 2,
+            ],
+          ];
+          expect(gaps, everyElement(closeTo(gaps.first, 0.01)), reason: reason);
+          expect(gaps.first, closeTo(space, 0.01), reason: reason);
+          for (final it in options) {
+            expect(
+              tester.getCenter(ring(it.label)).dy,
+              closeTo(lettersOf(tester, it.label).first.center.dy, 1),
+              reason: '${it.label}: $reason',
+            );
+          }
+        }
+      }
+      // A text that is smaller than usual does not make the target smaller.
+      tester.useLineHeight(null);
+      await tester.pumpMono(
+        const MonoRadioGroup(label: 'Access', options: options),
+        around: Around(density: density, textSize: 0.8),
+      );
+      final height = tester.getSize(option('Only me')).height;
+      expect(height, density == MonoDensity.touch ? 44 : 24);
+    }
+  });
+
   testWidgets('radio-group/motion: the dot grows with a spring, faster for a key, and at once with reduced motion', (
     tester,
   ) async {
