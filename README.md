@@ -234,6 +234,28 @@ The names of the parameters are the same in all components:
 | `actions` | The buttons at the end side of a header |
 | `variant`, `size`, and `tone` | The look. No component has a parameter for a color |
 
+## Use it together with Material
+
+An app can use widgets of Material and components of this package on the same page, for example when it changes to the design step by step. `MonoRoot` goes into the `builder` of the `MaterialApp`, as in [Start an app](#start-an-app). Then two widgets keep the page free:
+
+```dart
+MonoSideSheetSpace(
+  child: Scaffold(
+    body: body,
+    floatingActionButton: MonoToastSpace(
+      child: FloatingActionButton(onPressed: onAdd, child: const Icon(Icons.add)),
+    ),
+  ),
+)
+```
+
+- **Sheets:** on a computer, `showMonoSheet` opens the sheet at the end side of the window. `MonoSideSheetSpace` makes the page smaller while the sheet is open. A page of a `MonoPageRoute` does this without the widget.
+- **Toasts:** `MonoToastSpace` keeps the toasts above a control at the bottom edge.
+- **Pages:** `MonoPageRoute` gives a page the motion of the design. For named routes, make it in `onGenerateRoute` with `MonoPageRoute<void>(settings: settings, builder: ...)`.
+- **Widgets of Material on a page of this package:** the page has no `Material`. Put a `Material` with `type: MaterialType.transparency` around a widget that needs one, for example a `TextFormField`.
+- **Forms:** `MonoFormField.raw` puts a field of Material, or of a different package, into a `MonoForm`.
+- **Fonts:** the components use the fonts of the design, and not the font of the `ThemeData`. To use Inter in all widgets, [add the fonts](#add-the-fonts) and give `fontFamily: 'Inter'` to the `ThemeData`.
+
 ## Ask before the user leaves a form
 
 `MonoFormController.isChanged` is true while a form has unsaved changes. This widget then asks a question before the page closes, for each way back: the button in the app bar, the back gesture, and the back button of the device:
