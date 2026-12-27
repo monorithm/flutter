@@ -156,6 +156,16 @@ void main() {
     await tester.tab();
     final ring = find.ancestor(of: find.text('A short text'), matching: find.byType(FocusRing)).first;
     expect(tester.widget<FocusRing>(ring).show, isTrue, reason: 'A panel with no control gets the focus');
+    expect(
+      find.semantics
+          .byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue)
+          .evaluate()
+          .single
+          .getSemanticsData()
+          .role,
+      SemanticsRole.tabPanel,
+      reason: 'A screen reader knows it',
+    );
     await tester.tab();
     expect(find.text('[after]'), findsOneWidget);
     await tester.tab(times: 2, back: true);
