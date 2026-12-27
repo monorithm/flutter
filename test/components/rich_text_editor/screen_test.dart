@@ -396,6 +396,27 @@ void main() {
       expect(box(tester).hint, startsWith('Not valid, Write more, '));
     });
 
+    testWidgets('rich-text-editor/name: the name of an optional text has the word optional', (tester) async {
+      await open(
+        tester,
+        child: const MonoRichTextEditor(label: 'Text', optional: true, help: 'Help'),
+      );
+      expect(box(tester).label, 'Text (optional)');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.pumpMono(const SizedBox());
+      await open(
+        tester,
+        child: const MonoRichTextEditor(
+          label: 'Text',
+          semanticLabel: 'Text of the article',
+          optional: true,
+          optionalLabel: '(you can add it later)',
+        ),
+      );
+      expect(box(tester).label, 'Text of the article (you can add it later)');
+    });
+
     testWidgets('rich-text-editor/limit: a screen reader hears one time that the text is too long', (tester) async {
       int said() => tester.spoken().where((text) => text.endsWith('over the limit')).length;
       Future<void> wait() async {

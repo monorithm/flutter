@@ -29,6 +29,8 @@ Future<String?> showEditorScreen({
   required String text,
   required String label,
   String? semanticLabel,
+  bool optional = false,
+  String? optionalLabel,
   String? help,
   String? error,
   String? textError,
@@ -59,6 +61,8 @@ Future<String?> showEditorScreen({
           text: text,
           label: label,
           semanticLabel: semanticLabel,
+          optional: optional,
+          optionalLabel: optionalLabel,
           help: help,
           error: error,
           textError: textError,
@@ -79,6 +83,8 @@ class _Screen extends StatefulWidget {
     required this.text,
     required this.label,
     required this.semanticLabel,
+    required this.optional,
+    required this.optionalLabel,
     required this.help,
     required this.error,
     required this.textError,
@@ -92,9 +98,9 @@ class _Screen extends StatefulWidget {
 
   final String text;
   final String label;
-  final String? semanticLabel, help, error, textError, placeholder;
+  final String? semanticLabel, optionalLabel, help, error, textError, placeholder;
   final int? limit;
-  final bool isRequired;
+  final bool optional, isRequired;
   final MonoRichTextEditorMessages? messages;
   final MonoRichTextClipboard? clipboard;
   final FocusNode focusNode;
@@ -190,7 +196,15 @@ class _ScreenState extends State<_Screen> {
     final error =
         widget.error ?? (_hasChange ? null : widget.textError) ?? (_over > 0 ? texts.overLimit(context, _over) : null);
     final name = widget.semanticLabel ?? widget.label;
-    final spoken = spokenField(context, label: name, isRequired: widget.isRequired, error: error, help: widget.help);
+    final spoken = spokenField(
+      context,
+      label: name,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
+      isRequired: widget.isRequired,
+      error: error,
+      help: widget.help,
+    );
     // The text and the controls stay out of the safe areas at the sides, for example of a camera. The fills go to the edge.
     final sides = EdgeInsets.symmetric(horizontal: geometry.screenTextPaddingInline)
         .add(safe.copyWith(top: 0, bottom: 0));
