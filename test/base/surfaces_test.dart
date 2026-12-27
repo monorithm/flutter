@@ -451,6 +451,40 @@ void main() {
       expect(find.byType(AnchoredSurface, skipOffstage: false), findsNothing, reason: 'The list removes the row again');
     });
 
+    testWidgets(
+      'a screen reader finds the surface one time in each frame, while the page hides and shows its trigger',
+      (tester) async {
+        final controller = MonoOverlayController();
+        addTearDown(controller.dispose);
+        Widget page({required bool shows}) => Offstage(
+          offstage: !shows,
+          child: AnchoredSurface(
+            controller: controller,
+            source: 'popover',
+            staysWhenHidden: true,
+            surface: (context) => _button('Inside', () {}),
+            child: _button('Trigger', controller.toggle),
+          ),
+        );
+        await tester.pumpMono(page(shows: true));
+        controller.open();
+        await tester.pumpAndSettle();
+        await tester.pumpMono(page(shows: false));
+        // The user starts the screen reader while the surface is open.
+        final reader = tester.ensureSemantics();
+        await tester.pump();
+        for (final shows in [false, true, false, true, false]) {
+          await tester.pumpMono(page(shows: shows), settle: false);
+          expect(tester.spoken(), unorderedEquals([if (shows) 'Trigger', 'Inside']));
+        }
+        controller.close();
+        await tester.pump();
+        expect(tester.spoken(), isEmpty, reason: 'The surface is in its exit');
+        reader.dispose();
+      },
+      semanticsEnabled: false,
+    );
+
     testWidgets('a trigger with a size of zero in a motion does not move the surface', (tester) async {
       Widget page(double scale) => Transform.scale(scale: scale, child: surfaceOf(controller));
       await tester.pumpMono(page(1));
