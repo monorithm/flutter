@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../base/motion.dart';
 import '../theme/mono_theme.dart';
 import 'open_surfaces.dart';
+import 'page_shown.dart';
 
 /// Scrolls the main list of a page to its start when the user presses the status bar of an iPhone.
 ///
@@ -36,7 +37,7 @@ class _StatusBarTapState extends State<StatusBarTap> with WidgetsBindingObserver
   void handleStatusBarTap() {
     final scroll = PrimaryScrollController.maybeOf(context);
     if (scroll == null || !scroll.hasClients || scroll.positions.length > 1) return;
-    if (OpenSurfaces.any || ModalRoute.isCurrentOf(context) == false || !Visibility.of(context)) return;
+    if (OpenSurfaces.any || !isPageShown(context)) return;
     if (reducedMotionOf(context)) {
       scroll.jumpTo(0);
     } else {

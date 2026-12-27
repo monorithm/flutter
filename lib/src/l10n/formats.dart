@@ -414,10 +414,14 @@ class MonoFormatsScope extends StatelessWidget {
   Widget build(BuildContext context) => _FormatsScope(formats: formats, child: child);
 }
 
-class _FormatsScope extends InheritedWidget {
+/// It is an [InheritedTheme], thus a surface that its widgets open has the same formats.
+class _FormatsScope extends InheritedTheme {
   const _FormatsScope({required this.formats, required super.child});
 
   final MonoFormats formats;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) => _FormatsScope(formats: formats, child: child);
 
   @override
   bool updateShouldNotify(_FormatsScope oldWidget) => formats != oldWidget.formats;

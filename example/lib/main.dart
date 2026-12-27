@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
@@ -51,9 +50,6 @@ class _GalleryAppState extends State<GalleryApp> {
         final found => PageScreen(found.first),
       },
     ),
-    builder: (context, navigator) => AnnotatedRegion(
-      value: context.mono.brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: GallerySettingsScope(settings: _settings, child: navigator!),
-    ),
+    builder: (context, navigator) => GallerySettingsScope(settings: _settings, child: navigator!),
   );
 }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../base/drag.dart';
+import 'page_shown.dart';
 
 /// A page that a back gesture can move.
 abstract interface class PageBackTarget {
@@ -21,8 +22,9 @@ abstract interface class PageBackTarget {
 
 /// Gives the back gestures to a page: the swipe from the start edge on iOS, and the back gesture of the system on Android.
 ///
-/// When navigators are one in the other, only the page of the inner one moves. A page with a question before it closes does
-/// not follow the gesture, and the page around it also does not: the system then sends a normal Back.
+/// When navigators are one in the other, only the page of the inner one moves. When they are next to each other, the swipe
+/// moves the page at the finger. A page with a question before it closes does not follow the gesture, and the page around it
+/// also does not: the system then sends a normal Back.
 class PageBackArea extends StatefulWidget {
   /// Adds the gestures to [child].
   const PageBackArea({super.key, required this.target, required this.child});
@@ -71,6 +73,16 @@ class _PageBackAreaState extends State<PageBackArea> {
     super.dispose();
   }
 
+  /// What this page does with a back gesture.
+  _BackAnswer _answer() {
+    final route = widget.target.route;
+    if (!mounted || !isPageShown(context)) return _BackAnswer.asksPageAround;
+    // A page with a question, or with an open part that Back closes.
+    if (route.popDisposition == RoutePopDisposition.doNotPop || route.willHandlePopInternally) return _BackAnswer.stays;
+    if (route.isFirst) return _BackAnswer.asksPageAround;
+    return widget.target.followsFinger ? _BackAnswer.moves : _BackAnswer.stays;
+  }
+
   double _part(double pixels) {
     final width = context.size?.width ?? 0;
     if (width <= 0) return 0;
@@ -78,7 +90,21 @@ class _PageBackAreaState extends State<PageBackArea> {
   }
 
   void _onDown(PointerDownEvent event) {
-    if (_observer.pageForBack() == this) _swipe.addPointer(event);
+    if (_observer.pageForBack(at: event.position) == this) _swipe.addPointer(event);
+  }
+
+  /// The width of the area for the swipe at the start edge.
+  double get _edgeWidth {
+    final padding = MediaQuery.paddingOf(context);
+    return math.max(_edge, Directionality.of(context) == TextDirection.ltr ? padding.left : padding.right);
+  }
+
+  /// True when [place] of the window is in the area for the swipe.
+  bool _hasAtEdge(Offset place) {
+    final box = context.findRenderObject()! as RenderBox;
+    final local = box.globalToLocal(place);
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    return box.size.contains(local) && (isLtr ? local.dx : box.size.width - local.dx) <= _edgeWidth;
   }
 
   void _onStart(DragStartDetails details) {
@@ -116,8 +142,6 @@ class _PageBackAreaState extends State<PageBackArea> {
   Widget build(BuildContext context) {
     // The browser of an iPhone has its own swipe.
     if (defaultTargetPlatform != TargetPlatform.iOS || kIsWeb) return widget.child;
-    final padding = MediaQuery.paddingOf(context);
-    final start = Directionality.of(context) == TextDirection.ltr ? padding.left : padding.right;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -126,12 +150,24 @@ class _PageBackAreaState extends State<PageBackArea> {
           start: 0,
           top: 0,
           bottom: 0,
-          width: math.max(_edge, start),
+          width: _edgeWidth,
           child: Listener(behavior: HitTestBehavior.translucent, onPointerDown: _onDown),
         ),
       ],
     );
   }
+}
+
+/// What a page does with a back gesture.
+enum _BackAnswer {
+  /// It follows the gesture.
+  moves,
+
+  /// It does not move, and the pages around it also do not.
+  stays,
+
+  /// It is the first page of its navigator, or the user does not see it.
+  asksPageAround,
 }
 
 /// Finds the page for a back gesture, and gives it the back gesture of Android.
@@ -149,35 +185,18 @@ class _BackObserver with WidgetsBindingObserver {
     if (_pages.isEmpty) WidgetsBinding.instance.removeObserver(this);
   }
 
-  /// The page that a back gesture moves, or null when Back does something different.
-  _PageBackAreaState? pageForBack() {
-    final shown = [
-      for (final page in _pages)
-        if (_shows(page)) page,
-    ]..sort((a, b) => (b.context as Element).depth.compareTo((a.context as Element).depth));
-    for (final page in shown) {
-      final route = page.widget.target.route;
-      // A page with a question, or with an open part that Back closes.
-      if (route.popDisposition == RoutePopDisposition.doNotPop || route.willHandlePopInternally) return null;
-      // The first page of an inner navigator: the page around it gets the gesture.
-      if (route.isFirst) continue;
-      return page.widget.target.followsFinger ? page : null;
+  /// The page that a back gesture moves, or null when Back does something different. The innermost page decides.
+  ///
+  /// [at] is the place of the finger: only the pages with their start edge at this place count. The gesture of Android has no
+  /// place in the window, thus each page counts.
+  _PageBackAreaState? pageForBack({Offset? at}) {
+    final pages = [..._pages]..sort((a, b) => (b.context as Element).depth.compareTo((a.context as Element).depth));
+    for (final page in pages) {
+      final answer = page._answer();
+      if (answer == _BackAnswer.asksPageAround || (at != null && !page._hasAtEdge(at))) continue;
+      return answer == _BackAnswer.moves ? page : null;
     }
     return null;
-  }
-
-  /// True for a page that the user sees with nothing above it.
-  static bool _shows(_PageBackAreaState page) {
-    if (!page.mounted || !page.widget.target.route.isCurrent) return false;
-    if (!Visibility.of(page.context) || !TickerMode.valuesOf(page.context).enabled) return false;
-    for (
-      NavigatorState? navigator = page.widget.target.route.navigator;
-      navigator != null;
-      navigator = navigator.context.findAncestorStateOfType<NavigatorState>()
-    ) {
-      if (ModalRoute.isCurrentOf(navigator.context) == false) return false;
-    }
-    return true;
   }
 
   @override

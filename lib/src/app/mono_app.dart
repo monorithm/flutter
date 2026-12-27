@@ -3,13 +3,15 @@ import 'package:flutter/widgets.dart';
 
 import '../base/announcer.dart';
 import '../base/last_input.dart';
-import '../base/text_style.dart';
 import '../feedback/moments.dart';
+import '../l10n/scripts.dart';
 import '../theme/mono_theme.dart';
+import '../theme/theme_defaults.dart';
 import '../tokens/tokens.g.dart';
 import 'mono_page_route.dart';
 import 'scroll_behavior.dart';
 import 'shared_photo.dart';
+import 'status_bar_style.dart';
 import 'tip_layer.dart';
 import 'toast_layer.dart';
 
@@ -27,6 +29,7 @@ class MonoApp extends StatelessWidget {
     this.routes = const {},
     this.initialRoute,
     this.onGenerateRoute,
+    this.onGenerateInitialRoutes,
     this.onUnknownRoute,
     this.navigatorObservers = const [],
     this.builder,
@@ -36,6 +39,8 @@ class MonoApp extends StatelessWidget {
     this.localizationsDelegates,
     this.supportedLocales = const [Locale('en', 'US')],
     this.localeListResolutionCallback,
+    this.localeResolutionCallback,
+    this.color,
     this.restorationScopeId,
     this.debugShowCheckedModeBanner = true,
     this.brightness,
@@ -56,6 +61,8 @@ class MonoApp extends StatelessWidget {
     this.localizationsDelegates,
     this.supportedLocales = const [Locale('en', 'US')],
     this.localeListResolutionCallback,
+    this.localeResolutionCallback,
+    this.color,
     this.restorationScopeId,
     this.debugShowCheckedModeBanner = true,
     this.brightness,
@@ -68,6 +75,7 @@ class MonoApp extends StatelessWidget {
        routes = const {},
        initialRoute = null,
        onGenerateRoute = null,
+       onGenerateInitialRoutes = null,
        onUnknownRoute = null,
        navigatorObservers = const [];
 
@@ -85,6 +93,9 @@ class MonoApp extends StatelessWidget {
 
   /// Makes a page for a name that is not in [routes].
   final RouteFactory? onGenerateRoute;
+
+  /// Makes the first pages from [initialRoute], for example a list and its detail for a deep link.
+  final InitialRouteListFactory? onGenerateInitialRoutes;
 
   /// Makes a page for a name that nothing knows.
   final RouteFactory? onUnknownRoute;
@@ -115,6 +126,12 @@ class MonoApp extends StatelessWidget {
 
   /// Selects a language from those of the system.
   final LocaleListResolutionCallback? localeListResolutionCallback;
+
+  /// Selects a language from the first language of the system. [localeListResolutionCallback] comes before it.
+  final LocaleResolutionCallback? localeResolutionCallback;
+
+  /// The color of the app in the task list of the system. Null: the accent color of the theme.
+  final Color? color;
 
   /// See [WidgetsApp.restorationScopeId].
   final String? restorationScopeId;
@@ -156,8 +173,9 @@ class MonoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The color of the app in the task list of the system.
-    final color = MonoColor.dark.accent;
+    final theme =
+        brightness ?? MediaQuery.maybePlatformBrightnessOf(context) ?? PlatformDispatcher.instance.platformBrightness;
+    final color = this.color ?? MonoTokens(brightness: theme).color.accent;
     if (routerConfig case final routerConfig?) {
       return WidgetsApp.router(
         routerConfig: routerConfig,
@@ -169,6 +187,7 @@ class MonoApp extends StatelessWidget {
         localizationsDelegates: [...?localizationsDelegates, const _DirectionDelegate()],
         supportedLocales: supportedLocales,
         localeListResolutionCallback: localeListResolutionCallback,
+        localeResolutionCallback: localeResolutionCallback,
         restorationScopeId: restorationScopeId,
         debugShowCheckedModeBanner: debugShowCheckedModeBanner,
       );
@@ -179,6 +198,7 @@ class MonoApp extends StatelessWidget {
       routes: routes,
       initialRoute: initialRoute,
       onGenerateRoute: onGenerateRoute,
+      onGenerateInitialRoutes: onGenerateInitialRoutes,
       onUnknownRoute: onUnknownRoute,
       navigatorObservers: navigatorObservers,
       pageRouteBuilder: _route,
@@ -190,6 +210,7 @@ class MonoApp extends StatelessWidget {
       localizationsDelegates: [...?localizationsDelegates, const _DirectionDelegate()],
       supportedLocales: supportedLocales,
       localeListResolutionCallback: localeListResolutionCallback,
+      localeResolutionCallback: localeResolutionCallback,
       restorationScopeId: restorationScopeId,
       debugShowCheckedModeBanner: debugShowCheckedModeBanner,
     );
@@ -205,16 +226,9 @@ class _DirectionDelegate extends LocalizationsDelegate<WidgetsLocalizations> {
   bool isSupported(Locale locale) => true;
 
   @override
-  Future<WidgetsLocalizations> load(Locale locale) =>
-      SynchronousFuture(_isRtl(locale) ? const _RtlLocalizations() : const DefaultWidgetsLocalizations());
-
-  static bool _isRtl(Locale locale) => switch (locale.scriptCode) {
-    'Arab' || 'Hebr' || 'Thaa' || 'Nkoo' || 'Adlm' => true,
-    null => const {
-      'ar', 'ckb', 'dv', 'fa', 'he', 'iw', 'ps', 'sd', 'syr', 'ug', 'ur', 'yi', //
-    }.contains(locale.languageCode),
-    _ => false,
-  };
+  Future<WidgetsLocalizations> load(Locale locale) => SynchronousFuture(
+    localeDirection(locale) == TextDirection.rtl ? const _RtlLocalizations() : const DefaultWidgetsLocalizations(),
+  );
 
   @override
   bool shouldReload(_DirectionDelegate old) => false;
@@ -276,6 +290,10 @@ class _MonoRootState extends State<MonoRoot> {
     super.dispose();
   }
 
+  /// The app, with the motion of the shared photos if no app of a different library around it has it.
+  Widget _photos(BuildContext context) =>
+      HeroControllerScope.maybeOf(context) == null ? SharedPhotoScope(child: widget.child) : widget.child;
+
   @override
   Widget build(BuildContext context) => MonoTheme(
     brightness: widget.brightness,
@@ -286,13 +304,16 @@ class _MonoRootState extends State<MonoRoot> {
       onMoment: widget.onMoment,
       child: ScrollConfiguration(
         behavior: const MonoScrollBehavior(),
-        child: Builder(
-          builder: (context) => DefaultTextStyle(
-            style: textStyleOf(context, MonoTextSize.body),
-            child: ColoredBox(
-              color: context.mono.color.bg,
-              child: AnnouncerHost(
-                child: TipLayer(child: ToastLayer(child: widget.child)),
+        child: ThemeDefaults(
+          child: Builder(
+            builder: (context) => PageStatusBar(
+              // A page with no app bar has the correct signs in the status bar.
+              theme: context.mono.brightness,
+              child: ColoredBox(
+                color: context.mono.color.bg,
+                child: AnnouncerHost(
+                  child: TipLayer(child: ToastLayer(child: _photos(context))),
+                ),
               ),
             ),
           ),

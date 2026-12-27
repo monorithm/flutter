@@ -1,4 +1,4 @@
-import 'dart:ui' show Locale;
+import 'dart:ui' show Locale, TextDirection;
 
 import 'scripts.g.dart';
 
@@ -9,6 +9,21 @@ export 'scripts.g.dart' show ScriptInfo;
 /// First, the subtag of the script decides (sr-Latn), then the language with the region (sr-ME), then the language (sr).
 /// A region decides only if the locale has no subtag of a script. A language in no list has the values of Latin.
 ScriptInfo scriptOf(Locale locale) => _cache[locale] ??= _find(locale);
+
+/// The direction of the layout for a user of [locale]: from right to left for Arabic, Hebrew, and the other scripts of that
+/// direction. For the direction of one text, use `directionOf`.
+TextDirection localeDirection(Locale locale) {
+  final script = scriptOf(locale);
+  // The design has no values for some of these scripts, thus the locale or the language tells them.
+  final code = script.code.isEmpty ? locale.scriptCode ?? '' : script.code;
+  final isRtl = code.isEmpty ? _rtlLanguages.contains(_key(locale.languageCode)) : _rtlScripts.contains(_key(code));
+  return isRtl ? TextDirection.rtl : TextDirection.ltr;
+}
+
+const Set<String> _rtlScripts = {'adlm', 'arab', 'aran', 'hebr', 'mand', 'nkoo', 'rohg', 'samr', 'syrc', 'thaa'};
+
+/// The languages of [ScriptTable.other] that usually use one of [_rtlScripts].
+const Set<String> _rtlLanguages = {'aii', 'arc', 'dv', 'mid', 'nqo', 'rhg', 'sam', 'smp', 'syr'};
 
 /// The line height of a text in [script]: [lineHeight] times the scale of the script, then up to the next multiple of
 /// [ScriptTable.lineHeightStep]. The scale 1 changes nothing.
