@@ -223,10 +223,13 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   /// The text of the user, until the field writes a date.
   String _text = '';
 
+  /// The edit of the text did not end.
+  bool _isTyping = false;
+
   /// The text is not a permitted date, thus the error of the app is not about it.
   bool _isWrong = false;
 
-  /// The last date of the user. The app can give the same date back.
+  /// The last date that the user gave to the app, also with a text. The app can take it or keep its own date.
   MonoDate? _last;
 
   /// True: the date comes from the user, and not from the app.
@@ -284,6 +287,8 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       _takeDateOfApp();
       _show(widget.value);
     } else {
+      // A disabled field shows no error, thus it shows the date of the app and not a wrong text.
+      if (!widget.enabled && _isWrong && _date != null) _takeDateOfApp();
       _followLimits(oldWidget);
     }
     if (!widget.enabled && _surface.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _surface.close());
@@ -333,11 +338,15 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   /// New limits can permit the text of the user, or refuse it. A date at rest stays: the form then examines it.
   void _followLimits(MonoDatePicker old) {
     if (_text.trim().isNotEmpty) {
-      if (_read(_text) == _date || !widget.enabled) return;
+      // The app knows the date of the text already, and it can keep its own date.
+      if (_read(_text) == _last || !widget.enabled) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _text.trim().isEmpty || !widget.enabled) return;
         _setWrong();
+        _last = _read(_text);
         _entry.currentState?.readAgain();
+        // At rest, the field writes the date in the place of the text.
+        if (!_isTyping && !_isWrong) _text = '';
       });
       return;
     }
@@ -362,16 +371,17 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   /// The text of the user changed.
   void _onText(String text) {
     _text = text;
+    _isTyping = true;
+    _last = _read(text);
     _isOfUser = true;
     _isPassed = false;
     _setWrong();
   }
 
-  /// The end of the edit. A text that is not a date stays, but not when the app keeps its own date.
+  /// The end of the edit. A text that is not a permitted date stays, because the user must correct it.
   void _onLeave() {
-    if (_isWrong && _date == null) return;
-    _text = '';
-    _setWrong();
+    _isTyping = false;
+    if (!_isWrong) _text = '';
   }
 
   void _onChanged(MonoDate? date) {
@@ -381,7 +391,8 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   }
 
   String? _validate(MonoDate? date) {
-    if (date != null && (_isOfUser || _isPassed) && !_limits.permits(date)) return _wrongText(context, date);
+    final isOfUser = _isOfUser && date == _last;
+    if (date != null && (isOfUser || _isPassed) && !_limits.permits(date)) return _wrongText(context, date);
     return widget.validator?.call(date);
   }
 
@@ -438,8 +449,9 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
 
   /// The picker of the system gave a date that is not permitted. It stays as a typed text, and the error tells the correction.
   void _refuse(MonoDate date) {
-    _onText(_texts.date(date));
-    _entry.currentState?.choose(null);
+    final text = _texts.date(date);
+    _onText(text);
+    _entry.currentState?.readAgain(text);
     // The app gives its answer in this frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => _entry.currentState?.check());
   }
@@ -622,6 +634,9 @@ class _DateFormat extends EntryFormat<MonoDate?> {
   @override
   MonoDate? read(String text, MonoDate? from) => _field._read(text);
 
+  @override
+  bool get keepsWrongText => true;
+
   // A text that was wrong stays until the field reads it again.
   @override
   bool isWrong(String text, MonoDate? value) =>
@@ -631,7 +646,7 @@ class _DateFormat extends EntryFormat<MonoDate?> {
   String wrongText(BuildContext context) => _field._wrongText(context, _texts.parse(_field._text));
 
   @override
-  bool readsAgain(EntryFormat<MonoDate?> old) => true;
+  bool readsAgain(EntryFormat<MonoDate?> old) => _field._read(_field._text) != _field._last;
 
   @override
   TextEditingValue edit(String before, TextEditingValue now) {
