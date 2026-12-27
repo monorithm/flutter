@@ -76,7 +76,8 @@ class ClosedPart extends StatelessWidget {
   Widget build(BuildContext context) => _ClosedScope(isClosed: onOpen != null || isAround(context), child: child);
 }
 
-/// The content of an open surface above the page, for example of a popover. The page can hide the trigger, and the content shows.
+/// The content of an open surface above the page, for example of a popover. The page can hide the trigger, and the content shows:
+/// it is visible, and its time runs.
 class SurfaceContent extends StatelessWidget {
   /// Goes around the content.
   const SurfaceContent({super.key, required this.child});
@@ -85,24 +86,46 @@ class SurfaceContent extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _ClosedScope(isClosed: false, child: child);
+  Widget build(BuildContext context) => _ClosedScope(
+    isClosed: false,
+    child: _Visible(child: _Time(child: child)),
+  );
 }
 
-/// True when a part of the page hides the widget of [context], also from the start of the motion of a part that closes. For a
-/// widget in the content of a surface, only the parts in this content count.
-bool isInHiddenPart(BuildContext context) {
-  if (ClosedPart.isAround(context)) return true;
-  if (Visibility.of(context)) return false;
-  var isHidden = true;
-  context.visitAncestorElements((element) {
-    // The page hides the trigger of the surface around the widget.
-    if (element.widget is SurfaceContent && !Visibility.of(element)) isHidden = false;
-    return isHidden &&
-        element.widget is! SurfaceContent &&
-        !(element.widget is Visibility && !(element.widget as Visibility).visible);
-  });
-  return isHidden;
+/// The content is visible, also when a `Visibility` around the trigger hides it.
+class _Visible extends Visibility {
+  const _Visible({required super.child});
+
+  @override
+  StatelessElement createElement() => _VisibleElement(this);
 }
+
+class _VisibleElement extends StatelessElement {
+  _VisibleElement(super.widget);
+
+  /// `Visibility.of` looks for the next `Visibility` around this one, and it finds none.
+  @override
+  InheritedElement? getElementForInheritedWidgetOfExactType<T extends InheritedWidget>() => null;
+}
+
+/// The time of the content runs, also when a `TickerMode` around the trigger stops it.
+class _Time extends TickerMode {
+  const _Time({required super.child}) : super(enabled: true);
+
+  @override
+  StatefulElement createElement() => _TimeElement(this);
+}
+
+class _TimeElement extends StatefulElement {
+  _TimeElement(super.widget);
+
+  /// A `TickerMode` looks for the next one around it, and it finds none.
+  @override
+  T? dependOnInheritedWidgetOfExactType<T extends InheritedWidget>({Object? aspect}) => null;
+}
+
+/// True when a part of the page hides the widget of [context], also from the start of the motion of a part that closes.
+bool isInHiddenPart(BuildContext context) => ClosedPart.isAround(context) || !Visibility.of(context);
 
 class _ClosedScope extends InheritedWidget {
   const _ClosedScope({required this.isClosed, required super.child});

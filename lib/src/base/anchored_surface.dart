@@ -528,11 +528,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
     _isHidden = isInHiddenPart(context);
     final hasTime = TickerMode.valuesOf(context).enabled;
     if (_open) {
-      // The time does not run in a page below a new page. It also does not run in the content of a surface with a hidden trigger.
-      final closes = _isHidden
-          ? !widget.staysWhenHidden || isPageLeft(context)
-          : !hasTime && context.findAncestorWidgetOfExactType<SurfaceContent>() == null;
-      if (closes) {
+      // The time does not run in a page below a new page.
+      if (_isHidden ? !widget.staysWhenHidden || isPageLeft(context) : !hasTime) {
         _closeAfterFrame();
       } else if (_isHidden) {
         _keepFocus();
