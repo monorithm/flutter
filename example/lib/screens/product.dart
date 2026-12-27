@@ -199,7 +199,13 @@ class _Options extends StatelessWidget {
             ),
           ],
         ),
-        _Quantity(options),
+        MonoStepper(
+          label: 'Quantity',
+          value: options.count,
+          min: 1,
+          max: 9,
+          onChanged: (value) => options.count = value.round(),
+        ),
         MonoListRow.button(
           variant: MonoListRowVariant.outline,
           start: const MonoIcon(MonoIcons.truck),
@@ -210,39 +216,4 @@ class _Options extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The number of pieces. The stepper of the package takes its place when it is there.
-class _Quantity extends StatelessWidget {
-  const _Quantity(this.options);
-
-  final ProductOptions options;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      const Expanded(child: MonoText('Quantity', strong: true)),
-      MonoIconButton(
-        variant: MonoIconButtonVariant.outline,
-        label: 'Decrease the quantity',
-        icon: const MonoIcon(MonoIcons.minus),
-        disabledReason: 'One piece is the minimum.',
-        onPressed: options.count > 1 ? () => options.count -= 1 : null,
-      ),
-      SizedBox(
-        width: 48,
-        child: Semantics(
-          liveRegion: true,
-          child: MonoText('${options.count}', strong: true, tabular: true, align: TextAlign.center),
-        ),
-      ),
-      MonoIconButton(
-        variant: MonoIconButtonVariant.outline,
-        label: 'Increase the quantity',
-        icon: const MonoIcon(MonoIcons.plus),
-        disabledReason: 'Nine pieces are the maximum.',
-        onPressed: options.count < 9 ? () => options.count += 1 : null,
-      ),
-    ],
-  );
 }
