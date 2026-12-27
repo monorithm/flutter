@@ -447,6 +447,38 @@ void main() {
     });
   }
 
+  testWidgets('app-shell/keep: a destination keeps its detail page and its focus when its label changes', (
+    tester,
+  ) async {
+    Widget show(List<String> labels) => MonoAppShell(
+      label: 'Main',
+      groups: [
+        MonoDestinationGroup(
+          destinations: [
+            for (final (index, label) in labels.indexed)
+              MonoDestination(id: '$index', label: label, icon: const MonoIcon(MonoIcons.box)),
+          ],
+        ),
+      ],
+      currentIndex: 1,
+      onSelected: (_) {},
+      builder: (context, index) => MonoButton(
+        onPressed: () => MonoAppShell.openDetail<void>(context, (context) => Text('detail $index')),
+        child: Text('open $index'),
+      ),
+    );
+
+    await tester.pumpMono(show(['Overview', 'Messages', 'Team']), around: _wide, alignment: null);
+    await tester.tap(find.text('open 1'));
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(find.text('Messages').last)).requestFocus();
+    await tester.pumpAndSettle();
+    expect(_focused(tester), 'Messages');
+    await tester.pumpMono(show(['Overview', 'Inbox', 'Team']), around: _wide, alignment: null);
+    expect(find.text('detail 1').hitTestable(), findsOneWidget);
+    expect(_focused(tester), 'Inbox');
+  });
+
   testWidgets('two destinations with the same label give a clear error', (tester) async {
     await tester.pumpMono(
       MonoAppShell(
@@ -462,6 +494,6 @@ void main() {
       around: _wide,
       alignment: null,
     );
-    expect('${tester.takeException()}', contains('label'));
+    expect('${tester.takeException()}', contains('id "Overview"'));
   });
 }

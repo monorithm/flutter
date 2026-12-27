@@ -114,7 +114,8 @@ class MonoAppShell extends StatefulWidget {
   /// The name of the navigation for a screen reader, for example Main.
   final String label;
 
-  /// The destinations in groups. Each destination has a different label. The tab bar shows the destinations with
+  /// The destinations in groups. Each destination has a different [MonoDestination.id], which keeps its pages, its scroll
+  /// position, and its focus. With no id, the label is the id. The tab bar shows the destinations with
   /// [MonoDestination.inTabBar], three to five. Give each other destination a link on one of these screens.
   final List<MonoDestinationGroup> groups;
 
@@ -205,7 +206,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
     secondary: _tabOrder,
     requestFocusCallback: showFocused,
   );
-  late final ShellFocus _focus = ShellFocus(layout: () => _layout, current: () => _labelAt(widget.currentIndex));
+  late final ShellFocus _focus = ShellFocus(layout: () => _layout, current: () => _idAt(widget.currentIndex));
   late bool _own = widget.initialCollapsed;
   MonoLayout _layout = MonoLayout.phone;
   double? _tabBarHeight;
@@ -215,9 +216,9 @@ class _MonoAppShellState extends State<MonoAppShell> {
   List<MonoDestination> get _destinations => [for (final group in widget.groups) ...group.destinations];
 
   /// The pages of the current destination, or null with a router.
-  DestinationPagesState? get _current => _pages[_labelAt(widget.currentIndex)]?.currentState;
+  DestinationPagesState? get _current => _pages[_idAt(widget.currentIndex)]?.currentState;
 
-  String? _labelAt(int index) => index < 0 ? null : _destinations.elementAtOrNull(index)?.label;
+  String? _idAt(int index) => index < 0 ? null : _destinations.elementAtOrNull(index)?.id;
 
   @override
   void initState() {
@@ -228,9 +229,9 @@ class _MonoAppShellState extends State<MonoAppShell> {
   @override
   void didUpdateWidget(MonoAppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final labels = {for (final destination in _destinations) destination.label};
-    _focus.keepOnly(labels);
-    _pages.removeWhere((label, _) => widget.builder == null || !labels.contains(label));
+    final ids = {for (final destination in _destinations) destination.id};
+    _focus.keepOnly(ids);
+    _pages.removeWhere((id, _) => widget.builder == null || !ids.contains(id));
   }
 
   @override
@@ -281,23 +282,9 @@ class _MonoAppShellState extends State<MonoAppShell> {
     if (free != _tabBarHeight) setState(() => _tabBarHeight = free);
   });
 
-  /// Finds a label that two destinations have.
-  bool _hasDifferentLabels() {
-    final labels = <String>{};
-    for (final destination in _destinations) {
-      if (!labels.add(destination.label)) {
-        throw FlutterError(
-          'Two destinations of a MonoAppShell have the label "${destination.label}". '
-          'Give each destination a different label, also in different groups.',
-        );
-      }
-    }
-    return true;
-  }
-
   @override
   Widget build(BuildContext context) {
-    assert(_hasDifferentLabels());
+    assert(hasDifferentIds('MonoAppShell', _destinations));
     final mono = context.mono;
     final geometry = AppShellGeometry(mono);
     final data = MediaQuery.of(context);
@@ -448,9 +435,9 @@ class _MonoAppShellState extends State<MonoAppShell> {
             )
           : DestinationStack(
               index: widget.currentIndex,
-              names: [for (final destination in _destinations) destination.label],
+              names: [for (final destination in _destinations) destination.id],
               builder: (context, index) => DestinationPages(
-                key: _pages[_labelAt(index)!] ??= GlobalKey(),
+                key: _pages[_idAt(index)!] ??= GlobalKey(),
                 isCurrent: index == widget.currentIndex,
                 onDetail: _onDetail,
                 builder: (context) => builder(context, index),
