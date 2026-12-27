@@ -1890,8 +1890,20 @@ void main() {
     expect(find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.error), findsNothing);
   });
 
-  testWidgets('date-picker/role: a screen reader gets a text with one line', (tester) async {
-    await tester.pumpMono(const MonoDatePicker(label: 'Day'));
-    expect(tester.semanticsOf(find.byType(EditableText)).flagsCollection.isMultiline, isFalse);
-  });
+  testWidgets(
+    'date-picker/format: in a narrow field, a long date goes on the next line, also with the normal text size',
+    (tester) async {
+      final heights = <double>[];
+      for (final width in [400.0, 160.0]) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: const MonoDatePicker(label: 'Day', initialValue: MonoDate(2026, 10, 27)),
+          ),
+        );
+        heights.add(tester.getSize(find.byType(EditableText)).height);
+      }
+      expect(heights.last, heights.first * 2);
+    },
+  );
 }
