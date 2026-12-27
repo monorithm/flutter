@@ -129,16 +129,23 @@ class AvatarFace extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final label = Center(
-      child: DirectedText(
-        text,
-        maxLines: 1,
-        textScaler: fixedScalerOf(context, fontSize: math.min(textSize, textLimit), maxSize: textLimit),
-        style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fg2, weight: mono.fontWeight.strong)
-            .copyWith(
-              fontSize: math.min(textSize, textLimit),
-              height: 1,
-              letterSpacing: AvatarGeometry(mono).initialsTracking,
-            ),
+      child: ConstrainedBox(
+        // The width of the circle at the top edge and at the bottom edge of the text. A longer text becomes smaller.
+        constraints: BoxConstraints(maxWidth: math.sqrt(side * side - textLimit * textLimit)),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: DirectedText(
+            text,
+            maxLines: 1,
+            textScaler: fixedScalerOf(context, fontSize: math.min(textSize, textLimit), maxSize: textLimit),
+            style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fg2, weight: mono.fontWeight.strong)
+                .copyWith(
+                  fontSize: math.min(textSize, textLimit),
+                  height: 1,
+                  letterSpacing: AvatarGeometry(mono).initialsTracking,
+                ),
+          ),
+        ),
       ),
     );
     return SizedBox.square(
