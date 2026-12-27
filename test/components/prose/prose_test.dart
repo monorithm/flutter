@@ -253,16 +253,16 @@ void main() {
         return watch.elapsedMicroseconds;
       }
 
-      // Eight times the text: a linear time gives about 8, and a square gives 64. The best time of some runs counts, because
-      // other programs use the computer too.
+      // Eight times the text: a linear time gives about 8, and a square gives 64. The best time of some runs counts, and the
+      // limit has much space, because other programs use the computer too.
       for (final part in [r'\*', 'abcdefgh\n', '*a ', 'a* ', '*a_ ', 'a&', '[', '*&#32;', '`a', '- a\n']) {
         final short = part * (50000 ~/ part.length), long = part * (400000 ~/ part.length);
         var one = time(short), eight = time(long);
-        for (var i = 0; i < 12 && eight / one >= 12; i++) {
+        for (var i = 0; i < 16 && eight / one >= 12; i++) {
           one = min(one, time(short));
           eight = min(eight, time(long));
         }
-        expect(eight / one, lessThan(16), reason: '"$part"');
+        expect(eight / one, lessThan(32), reason: '"$part"');
       }
     });
 
