@@ -604,6 +604,28 @@ void main() {
     }
   });
 
+  testWidgets('feed-video/layout: from 768 px, also on a tablet, the picture is one column', (tester) async {
+    for (final (size, isColumn) in [
+      (const Size(767, 1024), false),
+      (const Size(768, 1024), true),
+      (Windows.tablet, true),
+    ]) {
+      final posts = _Posts();
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(
+        feed(posts, build: (i) => posts('Post $i', actions: actions)),
+        around: Around(size: size),
+        alignment: null,
+      );
+      await tester.look();
+      final picture = tester.getRect(pictureOf('Post 0'));
+      final share = tester.getRect(find.bySemanticsLabel('Share').first);
+      expect(share.left >= picture.right, isColumn, reason: 'the actions are next to the picture: $size');
+      expect(picture.width == size.width, !isColumn, reason: 'the picture goes from edge to edge: $size');
+      expect(picture.center.dx, closeTo(size.width / 2, 0.6), reason: '$size');
+    }
+  });
+
   testWidgets('feed-video/layout: in a wide window, the video and its heading stay out of the status bar', (
     tester,
   ) async {

@@ -153,6 +153,23 @@ void main() {
       expect(find.byType(Table), findsOneWidget);
       expect(find.text('Trips by month', findRichText: true), findsOneWidget);
     });
+
+    testWidgets('chart/both: the table is next to the plot, and below it in a small width or with a larger text', (
+      tester,
+    ) async {
+      for (final (width, textSize, isNext) in [(1000.0, 1.0, true), (560.0, 1.0, false), (1000.0, 2.0, false)]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpChart(
+          trips(initialView: MonoChartView.both),
+          around: _desktop.copyWith(textSize: textSize),
+          width: width,
+        );
+        final plot = tester.getRect(plotFinder).deflate(tester.plot.margin);
+        final table = tester.getRect(find.byType(Table));
+        expect(table.left >= plot.right, isNext, reason: 'next to the plot: $width px, $textSize');
+        expect(table.top >= plot.bottom, !isNext, reason: 'below the plot: $width px, $textSize');
+      }
+    });
   });
 
   group('chart/summary:', () {

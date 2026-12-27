@@ -633,6 +633,48 @@ void main() {
       expect(tester.heard.any((text) => text.startsWith('Videos, ')), isTrue);
     });
 
+    testWidgets('2 px between two parts, 1 px for a very small part, and round corners only at the end', (
+      tester,
+    ) async {
+      /// The boxes of the parts, from the baseline.
+      Future<List<RRect>> partsOf(List<double> values) async {
+        await tester.pumpChart(
+          stacks(
+            count: 1,
+            series: [
+              for (final (index, value) in values.indexed) MonoChartSeries(label: 'Part $index', values: [value]),
+            ],
+          ),
+          around: _desktop,
+        );
+        final color = tester.plot.look.mono.color;
+        final boxes = <Color, RRect>{};
+        expect(
+          plotFinder,
+          paints..everything((method, arguments) {
+            for (final part in [color.chartC1, color.chartC2, color.chartC3]) {
+              if (method != #drawRRect || !_hasColor(arguments.last, part)) continue;
+              final paint = arguments.last as Paint;
+              // The outline of a part with a pattern has its line in the center.
+              final outline = paint.style == PaintingStyle.stroke ? paint.strokeWidth / 2 : 0.0;
+              boxes[part] = (arguments.first as RRect).inflate(outline);
+            }
+            return true;
+          }),
+        );
+        return boxes.values.toList();
+      }
+
+      final [first, second, last] = await partsOf([50, 30, 50]);
+      expect(first.top - second.bottom, closeTo(2, 0.01));
+      expect(second.top - last.bottom, closeTo(2, 0.01));
+      expect([first.tlRadiusX, second.tlRadiusX, second.trRadiusX], everyElement(lessThan(1)));
+      expect([last.tlRadiusX, last.trRadiusX], everyElement(greaterThan(1)));
+      expect([first.blRadiusX, second.blRadiusX, last.blRadiusX], everyElement(lessThan(1)));
+      final [_, small, _] = await partsOf([50, 0.001, 50]);
+      expect(small.height, closeTo(1, 0.01));
+    });
+
     testWidgets('chart/stacked-total: the value label tells the total', (tester) async {
       await tester.pumpChart(stacks(series: refunds), around: _desktop);
       final mouse = await tester.hover(plotFinder);

@@ -426,6 +426,11 @@ void main() {
       );
       EditableText entry() => tester.widget(_input);
       expect([entry().locale, entry().textDirection], [const Locale('ar'), TextDirection.rtl]);
+      // A screen reader reads the name with the voice of its language, and the label with the voice of the page.
+      final field = tester.semanticsOf(_input);
+      expect([field.value, field.locale], [arabic, const Locale('ar')]);
+      expect(field.label, 'Category');
+      expect((field.attributedLabel.attributes.single as LocaleStringAttribute).locale, const Locale('en'));
       // The box keeps the layout of the page.
       expect(tester.getRect(find.byType(MonoIcon).first).left - tester.getRect(_box).left, 11);
       await open(tester);
