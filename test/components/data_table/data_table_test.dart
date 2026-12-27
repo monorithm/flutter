@@ -1190,6 +1190,24 @@ void main() {
     expect(topOf('N-3') - topOf('N-2'), 73);
   });
 
+  testWidgets(
+    'data-table: the cells build one time, also when the box finds that it scrolls and when it gets the focus',
+    (tester) async {
+      Iterable<Element> textsIn(List<Element> built) => built.where((element) => element.widget is Text);
+      await tester.pumpMono(
+        _inPage(_table(rows: [for (var i = 1; i < 26; i++) _order(i)])),
+        around: const Around(size: Size(1000, 900)),
+        settle: false,
+      );
+      for (var frame = 0; frame < 4; frame++) {
+        expect(textsIn(await tester.buildsAfter(() {})), isEmpty, reason: 'frame $frame');
+      }
+      final node = tester.widget<TableBox>(find.byType(TableBox)).focusNode;
+      expect(textsIn(await tester.buildsAfter(node.requestFocus)), isEmpty);
+      expect(node.hasPrimaryFocus, isTrue);
+    },
+  );
+
   testWidgets('data-table/list: a scroll of the page does not draw the items again', (tester) async {
     await tester.pumpMono(
       _inPage(_table(rows: [for (var i = 1; i < 26; i++) _order(i)])),

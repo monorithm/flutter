@@ -76,6 +76,23 @@ class _TableBoxState extends State<TableBox> with FocusRingState {
   bool _scrolls = false;
   bool _hasFocus = false;
 
+  /// The rows, and the scroll position that they follow. They stay the same widgets when only the focus or [_scrolls] changes, thus
+  /// Flutter does not build all cells again.
+  (ViewportOffset, List<Widget>)? _rows;
+
+  List<Widget> _rowsFor(ViewportOffset horizontal) {
+    if (_rows case (final last, final rows) when last == horizontal) return rows;
+    final rows = widget.rows(horizontal);
+    _rows = (horizontal, rows);
+    return rows;
+  }
+
+  @override
+  void didUpdateWidget(TableBox oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _rows = null;
+  }
+
   Iterable<ScrollPosition> get _positions => [
     for (final controller in [widget.controller.vertical, widget.controller.horizontal])
       if (controller.hasClients && controller.position.hasContentDimensions) controller.position,
@@ -174,7 +191,7 @@ class _TableBoxState extends State<TableBox> with FocusRingState {
                   revealGap: widget.revealGap,
                   label: widget.caption,
                   focused: _hasFocus,
-                  rows: widget.rows(horizontal),
+                  rows: _rowsFor(horizontal),
                 ),
               ),
             ),
