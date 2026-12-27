@@ -2,12 +2,14 @@
 
 import 'gallery.dart';
 import 'pages/button.dart' as button_page;
+import 'pages/icon_button.dart' as icon_button_page;
 import 'pages/icons.dart' as icons_page;
 import 'pages/tokens.dart' as tokens_page;
 
 /// The pages of the gallery.
 final List<GalleryPage> pages = [
   button_page.page,
+  icon_button_page.page,
   icons_page.page,
   tokens_page.page,
 ];
