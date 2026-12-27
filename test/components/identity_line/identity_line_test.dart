@@ -114,42 +114,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('identity-line/verified: the sign is on the line of the last word, at its end side', (tester) async {
-    for (final (name, isLtr) in [('The Sample shop for bags and baskets', true), (_arabicName, false)]) {
-      for (final layout in TextDirection.values) {
-        for (var width = 120.0; width <= 400; width += 10) {
-          await tester.pumpMono(
-            SizedBox(
-              width: width,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: MonoIdentityLine(name: name, handle: '@sampleshop', verified: true),
-              ),
-            ),
-            around: Around(direction: layout),
-          );
-          final text = paragraph(tester, name);
-          final origin = text.localToGlobal(Offset.zero);
-          final last = text
-              .getBoxesForSelection(TextSelection(baseOffset: name.length - 1, extentOffset: name.length))
-              .last
-              .toRect()
-              .shift(origin);
-          final sign = tester.getRect(find.byType(MonoIcon));
-          final reason = '$width px, $layout, $name';
-          expect(sign.center.dy, inInclusiveRange(last.top, last.bottom), reason: reason);
-          expect(
-            isLtr ? sign.left - last.right : last.left - sign.right,
-            moreOrLessEquals(8, epsilon: 0.1),
-            reason: reason,
-          );
-          expect(sign.size, const Size.square(14), reason: reason);
+  for (final options in [false, true]) {
+    testWidgets(
+      'identity-line/verified: the sign is on the line of the last word, at its end side${options ? ', with the text options' : ''}',
+      (tester) async {
+        if (options) tester.useTextOptions();
+        for (final (name, isLtr) in [('The Sample shop for bags and baskets', true), (_arabicName, false)]) {
+          for (final layout in TextDirection.values) {
+            for (var width = 120.0; width <= 400; width += 5) {
+              await tester.pumpMono(
+                SizedBox(
+                  width: width,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: MonoIdentityLine(name: name, handle: '@sampleshop', verified: true),
+                  ),
+                ),
+                around: Around(direction: layout),
+              );
+              final text = paragraph(tester, name);
+              final origin = text.localToGlobal(Offset.zero);
+              final last = text
+                  .getBoxesForSelection(TextSelection(baseOffset: name.length - 1, extentOffset: name.length))
+                  .last
+                  .toRect()
+                  .shift(origin);
+              final sign = tester.getRect(find.byType(MonoIcon));
+              final reason = '$width px, $layout, $name';
+              expect(sign.center.dy, inInclusiveRange(last.top, last.bottom), reason: reason);
+              expect(
+                isLtr ? sign.left - last.right : last.left - sign.right,
+                moreOrLessEquals(8, epsilon: 0.1),
+                reason: reason,
+              );
+              expect(sign.size, const Size.square(14), reason: reason);
+              final box = tester.getRect(line()).inflate(0.1);
+              expect(sign.left >= box.left && sign.right <= box.right, isTrue, reason: '$reason: $sign $box');
+              // The place for the sign makes no empty line.
+              final height = (text.parent! as RenderBox).size.height;
+              expect(height - (last.center.dy - origin.dy), lessThan(last.height + 6), reason: reason);
+            }
+          }
         }
-      }
-    }
-    final mono = tester.monoAt(line());
-    expect(tester.widget<MonoIcon>(find.byType(MonoIcon)).color, mono.color.accent);
-  });
+        final mono = tester.monoAt(line());
+        expect(tester.widget<MonoIcon>(find.byType(MonoIcon)).color, mono.color.accent);
+      },
+    );
+  }
 
   testWidgets('identity-line/verified: the sign has the size of the name, also for a large text', (tester) async {
     await tester.pumpMono(const MonoIdentityLine(name: 'Alex Kim', verified: true), around: const Around(textSize: 2));

@@ -750,7 +750,7 @@ class _TimeLayout {
     final longest = MonoFormats.of(context).clock(duration ?? Duration.zero);
     Size sizeOf(String text) {
       final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
+        text: TextSpan(text: text, style: shownStyleOf(context, style)),
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: 1,

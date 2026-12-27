@@ -144,6 +144,7 @@ class _RenderMiddleCut extends RenderProxyBox {
     return found;
   }
 
+  /// The style of the paragraph, which has the options of the user already.
   TextSpan _span(String text) => TextSpan(text: text, style: _styleOf(_paragraph.text));
 
   static TextStyle? _styleOf(InlineSpan span) {

@@ -8,7 +8,7 @@ import '../tokens/tokens.g.dart';
 
 /// The text style [size] for the density and for the script of the language.
 ///
-/// [Text] applies the text size and the option for bold text of the user. RichText and TextPainter do not.
+/// [Text] applies the text size and the other options of the user. RichText and TextPainter do not: see [shownStyleOf].
 ///
 /// - [weight] is only `fontWeight.regular`, `strong`, or `bold`.
 /// - [tabular] gives each digit the same width, for a number that changes or that is in a column.

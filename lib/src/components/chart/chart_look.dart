@@ -7,8 +7,8 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 
-/// The values of the theme and of the user that the drawing needs. TextPainter does not read the text size and the bold
-/// text of the user, thus this class gives them.
+/// The values of the theme and of the user that the drawing needs. TextPainter does not read the text size and the other text
+/// options of the user, thus this class gives them.
 @immutable
 class ChartLook {
   const ChartLook._({
@@ -27,17 +27,9 @@ class ChartLook {
   /// The look at [context].
   factory ChartLook.of(BuildContext context) {
     final mono = context.mono;
-    final isBold = MediaQuery.boldTextOf(context);
-    TextStyle style(MonoTextSize size, Color color, {bool strong = false, bool tabular = false}) => textStyleOf(
+    TextStyle style(MonoTextSize size, Color color, {bool strong = false, bool tabular = false}) => shownStyleOf(
       context,
-      size,
-      color: color,
-      weight: isBold
-          ? mono.fontWeight.bold
-          : strong
-          ? mono.fontWeight.strong
-          : null,
-      tabular: tabular,
+      textStyleOf(context, size, color: color, weight: strong ? mono.fontWeight.strong : null, tabular: tabular),
     );
     return ChartLook._(
       mono: mono,

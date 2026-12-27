@@ -289,9 +289,8 @@ class _IfItFits extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style;
     final line = TextPainter(
-      text: TextSpan(text: text, style: MediaQuery.boldTextOf(context) ? style.merge(_bold) : style),
+      text: TextSpan(text: text, style: shownStyleOf(context, DefaultTextStyle.of(context).style)),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
@@ -305,6 +304,4 @@ class _IfItFits extends StatelessWidget {
           : OverflowBox(minWidth: 0, minHeight: 0, maxWidth: double.infinity, maxHeight: double.infinity, child: other),
     );
   }
-
-  static const TextStyle _bold = TextStyle(fontWeight: FontWeight.bold);
 }

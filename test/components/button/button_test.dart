@@ -354,6 +354,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('button/loading: with the text options of the user, the activity has one line, or it does not show', (
+    tester,
+  ) async {
+    tester.useTextOptions();
+    var shows = 0;
+    for (var length = 1; length <= 16; length++) {
+      await tester.pumpMono(MonoButton(onPressed: () {}, loading: true, child: Text('n' * length)), settle: false);
+      expect(tester.takeException(), isNull);
+      if (find.text('Loading').evaluate().isEmpty) continue;
+      shows++;
+      final text = tester.renderObject<RenderParagraph>(find.text('Loading'));
+      expect(
+        text.size.width,
+        greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity) - 0.01),
+        reason: '$length',
+      );
+    }
+    expect(shows, inExclusiveRange(0, 16));
+  });
+
   testWidgets('button/type: a submit button with no form and no action tells the developer', (tester) async {
     await tester.pumpMono(const MonoButton.submit(child: Text('Save')), settle: false);
     expect('${tester.takeException()}', contains('needs a MonoForm'));

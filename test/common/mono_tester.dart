@@ -202,6 +202,16 @@ extension MonoTester on WidgetTester {
     await pump();
   }
 
+  /// The user wants bold text, higher lines, and more space between the letters and the words. [Text] applies these options.
+  void useTextOptions() {
+    platformDispatcher
+      ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(boldText: true)
+      ..lineHeightScaleFactorOverrideTestValue = 2
+      ..letterSpacingOverrideTestValue = 2
+      ..wordSpacingOverrideTestValue = 4;
+    addTearDown(platformDispatcher.clearAllTestValues);
+  }
+
   /// Sends the Back of the system, for example the back button of an Android phone.
   Future<void> systemBack() async {
     await binding.handlePopRoute();

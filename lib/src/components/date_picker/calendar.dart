@@ -255,10 +255,9 @@ class _CalendarState extends State<Calendar> with FocusRingState {
   _Names _fit(BuildContext context, double width) {
     final mono = context.mono;
     final texts = widget.texts;
-    // The painter does not know the option for bold text.
     final [title, weekday, number] = [
       for (final style in [_titleStyle(context), _weekdayStyle(context), _dayStyle(context, isSelected: true)])
-        partStyleOf(context, style),
+        shownStyleOf(context, style),
     ];
     final scaler = MediaQuery.textScalerOf(context);
     final key = (texts, width, title, weekday, number, scaler);
@@ -526,15 +525,17 @@ class _CalendarState extends State<Calendar> with FocusRingState {
                       ? Border.all(color: mono.color.fgMuted, width: DatePickerGeometry(mono).dayLine)
                       : null,
                 ),
-                child: SizedBox.expand(
-                  child: Center(
-                    child: Text(
-                      texts.number(texts.dayOfMonth(day)),
-                      style: style,
-                      textScaler: names.numberScaler,
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                    ),
+                // A line that is higher than the day stays in its middle.
+                child: OverflowBox(
+                  minWidth: 0,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: Text(
+                    texts.number(texts.dayOfMonth(day)),
+                    style: style,
+                    textScaler: names.numberScaler,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
                   ),
                 ),
               ),

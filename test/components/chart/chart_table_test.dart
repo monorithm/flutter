@@ -74,6 +74,19 @@ void main() {
     expect(button.bottom, greaterThan(text.bottom));
   });
 
+  testWidgets('chart/table: with the option for bold text, the word projected is bold too', (tester) async {
+    tester.useTextOptions();
+    await tester.pumpChart(trips(count: 3, projectedFrom: 2, initialView: MonoChartView.table));
+    final text = tester.widget<RichText>(find.textContaining('March 2026', findRichText: true));
+    final weights = <FontWeight?>{};
+    text.text.visitChildren((span) {
+      weights.add(span.style?.fontWeight);
+      return true;
+    });
+    expect(weights, contains(FontWeight.bold));
+    expect(weights.difference({FontWeight.bold, null}), isEmpty);
+  });
+
   testWidgets('chart/stacked-total: the total is the last column', (tester) async {
     await tester.pumpChart(stacks(series: refunds, initialView: MonoChartView.table));
     final cells = _cells(tester);

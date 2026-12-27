@@ -334,18 +334,23 @@ void main() {
       }
     });
 
-    testWidgets('stepper/value: the buttons do not move at a step', (tester) async {
-      await tester.pumpMono(const MonoStepper(label: 'Nights', min: 1, max: 14, format: _nights));
-      final before = tester.getRect(minus);
-      for (var i = 0; i < 13; i++) {
-        await tester.tap(plus);
-        await tester.pump();
-        expect(tester.getRect(minus), before);
-      }
-      expect(find.text('14 nights'), findsOneWidget);
-      // The ring of a button covers no digit.
-      expect(tester.getRect(find.text('14 nights')).left - before.right, greaterThanOrEqualTo(4));
-    });
+    for (final options in [false, true]) {
+      testWidgets('stepper/value: the buttons do not move at a step${options ? ', with the text options' : ''}', (
+        tester,
+      ) async {
+        if (options) tester.useTextOptions();
+        await tester.pumpMono(const MonoStepper(label: 'Nights', min: 1, max: 14, format: _nights));
+        final before = tester.getRect(minus);
+        for (var i = 0; i < 13; i++) {
+          await tester.tap(plus);
+          await tester.pump();
+          expect(tester.getRect(minus), before);
+        }
+        expect(find.text('14 nights'), findsOneWidget);
+        // The ring of a button covers no digit.
+        expect(tester.getRect(find.text('14 nights')).left - before.right, greaterThanOrEqualTo(4));
+      });
+    }
 
     testWidgets('stepper/name stepper/value: a long number puts the label above the control, and no word breaks', (
       tester,

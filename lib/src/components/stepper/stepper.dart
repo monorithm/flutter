@@ -404,7 +404,7 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
     for (final number in numbers.where((number) => number.isFinite)) {
       final text = _write(context, number);
       final painter = TextPainter(
-        text: TextSpan(text: text, style: partStyleOf(context, style)),
+        text: TextSpan(text: text, style: shownStyleOf(context, style)),
         textDirection: directionOf(text, TextDirection.ltr),
         textScaler: MediaQuery.textScalerOf(context),
         locale: widget.locale ?? Localizations.maybeLocaleOf(context),

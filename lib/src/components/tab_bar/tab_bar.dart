@@ -134,19 +134,30 @@ class MonoTabBar extends StatelessWidget {
   /// destination: a label wraps between two words, and not inside a word. No label is smaller than its size at 100 %.
   static TextScaler _scaler(BuildContext context, List<String> labels, double width) {
     final scaler = barScalerOf(context);
-    final style = textStyleOf(context, MonoTextSize.tabLabel, weight: context.mono.fontWeight.strong);
+    final style = shownStyleOf(
+      context,
+      textStyleOf(context, MonoTextSize.tabLabel, weight: context.mono.fontWeight.strong),
+    );
     final size = style.fontSize!;
-    if (scaler.scale(size) <= size || !width.isFinite) return scaler;
-    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: scaler);
-    var widest = 0.0;
-    for (final label in labels) {
-      painter
-        ..text = TextSpan(text: label, style: style)
-        ..layout();
-      widest = math.max(widest, painter.minIntrinsicWidth);
+    final growth = scaler.scale(size) / size - 1;
+    if (growth <= 0 || !width.isFinite) return scaler;
+    final painter = TextPainter(textDirection: Directionality.of(context));
+    double widestOf(TextScaler scaler) {
+      painter.textScaler = scaler;
+      var widest = 0.0;
+      for (final label in labels) {
+        painter
+          ..text = TextSpan(text: label, style: style)
+          ..layout();
+        widest = math.max(widest, painter.minIntrinsicWidth);
+      }
+      return widest;
     }
+
+    final (small, large) = (widestOf(TextScaler.noScaling), widestOf(scaler));
     painter.dispose();
-    if (widest <= width) return scaler;
-    return TextScaler.linear(math.max(1, scaler.scale(size) / size * width / widest));
+    if (large <= width) return scaler;
+    // The space between the letters does not grow with the text. Thus the width is a straight line between the two sizes.
+    return TextScaler.linear(1 + growth * math.max(0, width - small) / (large - small));
   }
 }

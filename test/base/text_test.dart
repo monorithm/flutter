@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/count.dart';
@@ -112,6 +113,32 @@ void main() {
     expect(bar.scale(12), moreOrLessEquals(12 * 1.3));
     expect(fixed.scale(12), moreOrLessEquals(18));
     expect(small.scale(12), 12, reason: 'A limit never makes a text smaller than its normal size');
+  });
+
+  testWidgets('text-style/options: the shown style is the style that Text makes from the options of the user', (
+    tester,
+  ) async {
+    const text = 'Two bags and one basket';
+    Future<TextStyle> shown() async {
+      late TextStyle style;
+      await tester.pumpMono(
+        Builder(
+          builder: (context) {
+            final plain = textStyleOf(context, MonoTextSize.body);
+            style = shownStyleOf(context, plain);
+            return Text(text, style: plain);
+          },
+        ),
+      );
+      expect(tester.renderObject<RenderParagraph>(find.text(text)).text.style, style);
+      return style;
+    }
+
+    final plain = await shown();
+    tester.useTextOptions();
+    final style = await shown();
+    expect((style.height, style.letterSpacing, style.wordSpacing, style.fontWeight), (2, 2, 4, FontWeight.bold));
+    expect(style.fontSize, plain.fontSize);
   });
 
   testWidgets('directed-text: the text has its own direction and starts at the start side of the layout', (

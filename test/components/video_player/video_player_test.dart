@@ -856,34 +856,40 @@ void main() {
     }
   });
 
-  testWidgets('video-player/size: the time and the length show in a small player', (tester) async {
-    for (final width in [288.0, 358.0]) {
-      for (final textSize in [1.0, 1.3, 2.0, 3.0]) {
-        final item = _Player(FakeVideo(5400));
-        await tester.pumpMono(
-          item(label: '$width $textSize', width: width, hasCaptions: true),
-          around: Around(textSize: textSize),
-        );
-        item.video.playTo(3700);
-        await tester.next();
-        final text = find.textContaining('1:01:40');
-        expect(tester.takeException(), isNull);
-        expect(tester.widget<Text>(text).data, contains('1:30:00'));
-        final rect = tester.getRect(text);
-        final paragraph = tester.renderObject<RenderParagraph>(
-          find.descendant(of: text, matching: find.byType(RichText)),
-        );
-        // Nothing cuts the text.
-        expect(
-          paragraph.getMaxIntrinsicWidth(double.infinity),
-          lessThanOrEqualTo(tester.getSize(text).width + 0.5),
-          reason: '$width $textSize',
-        );
-        expect(tester.getRect(player).expandToInclude(rect), tester.getRect(player), reason: '$width $textSize');
-        expect(rect.overlaps(tester.getRect(mute)), isFalse, reason: '$width $textSize');
-      }
-    }
-  });
+  for (final options in [false, true]) {
+    testWidgets(
+      'video-player/size: the time and the length show in a small player${options ? ', with the text options' : ''}',
+      (tester) async {
+        if (options) tester.useTextOptions();
+        for (final width in [288.0, 358.0]) {
+          for (final textSize in [1.0, 1.3, 2.0, 3.0]) {
+            final item = _Player(FakeVideo(5400));
+            await tester.pumpMono(
+              item(label: '$width $textSize', width: width, hasCaptions: true),
+              around: Around(textSize: textSize),
+            );
+            item.video.playTo(3700);
+            await tester.next();
+            final text = find.textContaining('1:01:40');
+            expect(tester.takeException(), isNull);
+            expect(tester.widget<Text>(text).data, contains('1:30:00'));
+            final rect = tester.getRect(text);
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.descendant(of: text, matching: find.byType(RichText)),
+            );
+            // Nothing cuts the text.
+            expect(
+              paragraph.getMaxIntrinsicWidth(double.infinity),
+              lessThanOrEqualTo(tester.getSize(text).width + 0.5),
+              reason: '$width $textSize',
+            );
+            expect(tester.getRect(player).expandToInclude(rect), tester.getRect(player), reason: '$width $textSize');
+            expect(rect.overlaps(tester.getRect(mute)), isFalse, reason: '$width $textSize');
+          }
+        }
+      },
+    );
+  }
 
   // n/a video-player/forced-colors: the platforms of Flutter have no forced colors.
 
