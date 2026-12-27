@@ -60,6 +60,7 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
   const MonoOptionGroup({
     super.key,
     required this.label,
+    this.labelHidden = false,
     required this.options,
     this.help,
     this.error,
@@ -81,6 +82,10 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
 
   /// The name of the group, for example "Size".
   final String label;
+
+  /// True: the title of the page or of the sheet shows the name of the group. [label] stays the name for a screen reader. The
+  /// word optional is also hidden, thus put it into that title.
+  final bool labelHidden;
 
   /// The options, each one with a different value.
   final List<MonoOptionGroupOption<T>> options;
@@ -192,6 +197,7 @@ class _MonoOptionGroupState<T extends Object> extends State<MonoOptionGroup<T>>
     final error = shownError;
     return ChoiceGroup(
       label: widget.label,
+      labelHidden: widget.labelHidden,
       optional: widget.optional,
       optionalLabel: widget.optionalLabel,
       isRequired: widget.isRequired,
