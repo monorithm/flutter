@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../base/playback_session.dart';
+import '../../feedback/feedback_output.dart';
 import 'recorder_device.dart';
 
 /// The clock of the recorder. A test gives its own.
@@ -167,11 +168,17 @@ class RecorderSession<T extends Object> extends ChangeNotifier {
   void _end() {
     final take = _take;
     _take = null;
+    _permitSounds();
     take?.limit?.cancel();
     if (take == null || take.isTaken) return;
     // Before the answer of the user, the start itself cancels.
     if (take.startedAt != null) unawaited(_run(_device!.cancel).then((_) {}, onError: (_) {}));
   }
+
+  /// The app makes no sound while the microphone is on, because the sound would be in the recording. The haptics stay: the
+  /// finger must feel the place where a release cancels.
+  void _stopSounds() => FeedbackQuiet.instance.hold(this);
+  void _permitSounds() => FeedbackQuiet.instance.release(this);
 
   static MonoAudioRecorderProblem _problemOf(Object error) =>
       error is MonoAudioRecorderException ? error.problem : MonoAudioRecorderProblem.failed;
@@ -200,6 +207,7 @@ class RecorderSession<T extends Object> extends ChangeNotifier {
       await _run(() async {
         // The user cancelled during the end of the last recording.
         if (!isNow() && !_isAsked(take)) return;
+        if (isNow()) _stopSounds();
         await device.start();
         if (!isNow()) await device.cancel();
       });
@@ -241,7 +249,9 @@ class RecorderSession<T extends Object> extends ChangeNotifier {
     final content = take.content = _run(_device!.stop);
     // The user can wait with the answer, thus a failure shows immediately.
     content.then<void>(
-      (_) {},
+      (_) {
+        if (identical(_take, take)) _permitSounds();
+      },
       onError: (Object error) {
         if (identical(_take, take)) _onFailure(_problemOf(error));
       },
@@ -298,6 +308,7 @@ class RecorderSession<T extends Object> extends ChangeNotifier {
       // The question for the microphone took the finger. The answer of the user gives the next text.
       _asked = take;
       _take = null;
+      _permitSounds();
       return _show();
     }
     _grip = RecorderGrip.controls;
