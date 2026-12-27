@@ -99,7 +99,9 @@ class SheetScrollPosition extends ScrollPositionWithSingleContext implements She
   }
 
   @override
-  void letGo(double velocity) => goBallistic(velocity);
+  void letGo(double velocity) {
+    if (activity is _SheetScroll) goBallistic(velocity);
+  }
 
   /// The content also stops at its top after a fling, and it does not move the sheet.
   @override

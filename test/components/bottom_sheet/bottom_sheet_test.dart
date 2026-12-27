@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -11,6 +12,8 @@ import 'package:monorithm_ui/src/components/bottom_sheet/sheet_frame.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/components/text_field/text_field.dart';
+import 'package:monorithm_ui/src/feedback/moments.dart';
 import 'package:monorithm_ui/src/theme/mono_theme.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
@@ -28,15 +31,7 @@ import 'sheet_tester.dart';
 // n/a bottom-sheet/xr: an XR headset is not a target of this package yet.
 // n/a bottom-sheet/xr-close: an XR headset is not a target of this package yet.
 
-const double half = 422, full = 828;
-const Around pointer = Around(density: MonoDensity.pointer, size: Windows.desktop);
 const Around tabletSide = Around(size: Size(1194, 834));
-
-final Finder close = find.byType(MonoIconButton);
-final Finder sheet = find.byType(SheetFrame);
-
-bool focusIsAt(Finder finder) =>
-    FocusScope.of(finder.evaluate().first).focusedChild == Focus.of(finder.evaluate().first);
 
 String? get focused => FocusManager.instance.primaryFocus?.debugLabel;
 
@@ -105,16 +100,14 @@ class _Spaced extends StatelessWidget {
       const Padding(padding: EdgeInsets.only(top: 8, bottom: 800), child: Rows(count: 3));
 }
 
-final Widget _save = MonoButton(block: true, onPressed: () {}, child: const Text('Save'));
-
 final Map<String, WidgetBuilder> samples = {
-  'modal': (context) => OpenSheet(SheetOpener(count: 24, footer: _save, child: const _Spaced())),
+  'modal': (context) => OpenSheet(SheetOpener(count: 24, footer: save, child: const _Spaced())),
   'long title': (context) => const OpenSheet(
     SheetOpener(title: 'The options of a product with a very long name in this shop', count: 24, child: Rows(count: 3)),
   ),
   'persistent': (context) => SizedBox(
     height: 600,
-    child: results(footer: _save, content: const _Spaced()),
+    child: results(footer: save, content: const _Spaced()),
   ),
 };
 
@@ -234,7 +227,7 @@ void main() {
     testWidgets('bottom-sheet/keyboard, bottom-sheet/focus-trap: Tab stays in the sheet, and Escape closes it', (
       tester,
     ) async {
-      await tester.openSheet(SheetOpener(footer: _save));
+      await tester.openSheet(SheetOpener(footer: save));
       final order = <String>[];
       for (var i = 0; i < 4; i++) {
         await tester.tab();
@@ -268,6 +261,34 @@ void main() {
       expect(node.hasPrimaryFocus, isTrue);
     });
 
+    testWidgets('bottom-sheet/focus-open: a control with autofocus gets the focus, and not the title', (tester) async {
+      bool hasFocus(Finder finder) => tester.widget<EditableText>(finder).focusNode.hasPrimaryFocus;
+      await tester.openSheet(const SheetOpener(child: MonoTextField(label: 'Search', autofocus: true)));
+      expect(hasFocus(find.byType(EditableText)), isTrue);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      await tester.openSheet(
+        SheetOpener(
+          footer: MonoButton(autofocus: true, onPressed: () {}, child: const Text('Save')),
+        ),
+      );
+      expect(Focus.of(tester.element(find.text('Save'))).hasPrimaryFocus, isTrue);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(focusIsAt(find.text('Open')), isTrue);
+    });
+
+    testWidgets('bottom-sheet/focus-open: the title of a sheet below a new page does not take the focus', (
+      tester,
+    ) async {
+      await tester.pumpMono(const SheetOpener());
+      final navigator = Navigator.of(tester.element(find.text('Open')));
+      await tester.tap(find.text('Open'));
+      unawaited(navigator.push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Text('Page'))));
+      await tester.pumpAndSettle();
+      expect(focused, isNot('sheet title'));
+    });
+
     testWidgets('bottom-sheet/focus-view: a control below the view brings the sheet up, then the content scrolls', (
       tester,
     ) async {
@@ -279,7 +300,7 @@ void main() {
       });
       await tester.openSheet(
         SheetOpener(
-          footer: _save,
+          footer: save,
           child: Column(
             children: [
               for (final node in nodes)
@@ -415,7 +436,7 @@ void main() {
     });
 
     testWidgets('bottom-sheet/lines: the lines show only while a part of the content is out of view', (tester) async {
-      await tester.openSheet(SheetOpener(footer: _save));
+      await tester.openSheet(SheetOpener(footer: save));
       RenderSheetFrame frame() => tester.renderObject(sheet);
       final line = tester.element(sheet).mono.color.lineSubtle;
       bool isLine(Symbol method, List<dynamic> values) =>
@@ -430,7 +451,7 @@ void main() {
       );
       await tester.systemBack();
       await tester.pumpAndSettle();
-      await tester.openSheet(SheetOpener(footer: _save, child: const Rows(count: 2)));
+      await tester.openSheet(SheetOpener(footer: save, child: const Rows(count: 2)));
       expect(frame(), isNot(paints..something(isLine)));
     });
 
@@ -539,6 +560,34 @@ void main() {
       expect(tester.sheetX, headerHeight + 150);
     });
 
+    testWidgets('bottom-sheet/short-content: the app gets the name of the one snap point, and Full again', (
+      tester,
+    ) async {
+      final rows = ValueNotifier(40);
+      addTearDown(rows.dispose);
+      final snaps = <MonoSheetSnap>[];
+      await tester.openSheet(
+        SheetOpener(
+          onSnapChanged: snaps.add,
+          child: ValueListenableBuilder(
+            valueListenable: rows,
+            builder: (_, count, _) => Rows(count: count),
+          ),
+        ),
+      );
+      await tester.tap(handle);
+      await tester.pumpAndSettle();
+      expect(snaps, [MonoSheetSnap.full]);
+      rows.value = 3;
+      await tester.pumpAndSettle();
+      expect((tester.sheetX, tester.engine.snap), (headerHeight + 150, MonoSheetSnap.half));
+      expect(snaps, [MonoSheetSnap.full, MonoSheetSnap.half]);
+      rows.value = 40;
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, full);
+      expect(snaps, [MonoSheetSnap.full, MonoSheetSnap.half, MonoSheetSnap.full]);
+    });
+
     testWidgets('bottom-sheet/persistent-snaps: Peek, Half, Full, and no close', (tester) async {
       final snaps = <MonoSheetSnap>[];
       final moments = await tester.pumpMono(results(onSnapChanged: snaps.add, initialSnap: MonoSheetSnap.peek));
@@ -567,11 +616,29 @@ void main() {
     });
 
     testWidgets('a persistent sheet follows the app', (tester) async {
-      await tester.pumpMono(results(snap: MonoSheetSnap.peek));
+      final snaps = <MonoSheetSnap>[];
+      await tester.pumpMono(results(snap: MonoSheetSnap.peek, onSnapChanged: snaps.add));
       expect(tester.sheetX, 140);
-      await tester.pumpMono(results(snap: MonoSheetSnap.full));
+      await tester.pumpMono(results(snap: MonoSheetSnap.full, onSnapChanged: snaps.add));
       await tester.pumpAndSettle();
       expect(tester.sheetX, full);
+      expect(snaps, isEmpty, reason: 'The app knows its own change');
+      // With reduced motion, the moment snap comes at once, but not during the build of the app.
+      final heard = ValueNotifier(0);
+      addTearDown(heard.dispose);
+      Widget page(MonoSheetSnap snap) => MonoFeedback(
+        onMoment: (_) => heard.value++,
+        child: Column(
+          children: [
+            ValueListenableBuilder(valueListenable: heard, builder: (_, count, _) => Text('$count')),
+            Expanded(child: results(snap: snap)),
+          ],
+        ),
+      );
+      await tester.pumpMono(page(MonoSheetSnap.half), around: const Around(reducedMotion: true));
+      await tester.pumpMono(page(MonoSheetSnap.full), around: const Around(reducedMotion: true));
+      expect(tester.takeException(), isNull);
+      expect(heard.value, 1);
     });
   });
 
@@ -616,6 +683,64 @@ void main() {
         expect(sheet, findsNothing, reason: name);
         expect(namesOf(moments).where((name) => name == 'close'), hasLength(1), reason: name);
         expect(results, [null], reason: name);
+      }
+    });
+
+    testWidgets('bottom-sheet/close-ways: a quick second press comes on the sheet and does not close it', (
+      tester,
+    ) async {
+      await tester.pumpMono(const SheetOpener(), alignment: const Alignment(0, 0.95));
+      final place = tester.getCenter(find.text('Open'));
+      await tester.tapAt(place);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.sheetX, greaterThan(844 - place.dy));
+      await tester.tapAt(place);
+      await tester.pumpAndSettle();
+      expect(sheet, findsOneWidget);
+    });
+
+    testWidgets('bottom-sheet/close-ways: each way first goes back one own step of the content, then it closes', (
+      tester,
+    ) async {
+      final ways = <String, Future<void> Function()>{
+        'scrim': () => tester.tapAt(const Offset(195, 100)),
+        'close button': () => tester.tap(close),
+        'Back': tester.systemBack,
+        'Escape': () => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+        'drag': () => tester.dragBy(const Offset(195, 844 - half + 10), [8, 250]),
+      };
+      for (final MapEntry(key: name, value: act) in ways.entries) {
+        var steps = 0;
+        final moments = await tester.openSheet(
+          SheetOpener(
+            child: Column(
+              children: [
+                Builder(
+                  builder: (context) => MonoButton(
+                    onPressed: () {
+                      steps++;
+                      ModalRoute.of(context)!.addLocalHistoryEntry(LocalHistoryEntry(onRemove: () => steps--));
+                    },
+                    child: const Text('Next step'),
+                  ),
+                ),
+                const Rows(),
+              ],
+            ),
+          ),
+        );
+        await tester.tap(find.text('Next step'));
+        await tester.pumpAndSettle();
+        expect(steps, 1);
+        await act();
+        await tester.pumpAndSettle();
+        expect((steps, tester.sheetX), (0, half), reason: name);
+        expect(namesOf(moments), isNot(contains('close')), reason: name);
+        await act();
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing, reason: name);
+        expect(find.text('Open').hitTestable(), findsOneWidget, reason: name);
       }
     });
 
@@ -800,7 +925,7 @@ void main() {
     const safe = EdgeInsets.only(top: 47, bottom: 34);
 
     testWidgets('bottom-sheet/footer, bottom-sheet/keyboard-order: the footer stays at the edge', (tester) async {
-      final opener = SheetOpener(footer: _save);
+      final opener = SheetOpener(footer: save);
       await tester.openSheet(opener, around: const Around(padding: safe));
       double bottom() => tester.getBottomLeft(find.widgetWithText(MonoButton, 'Save')).dy;
       expect(bottom(), 844 - 34 - 8);
@@ -985,7 +1110,7 @@ void main() {
         addTearDown(nodes[1].dispose);
         final page = Row(
           children: [
-            SheetOpener(focusNode: nodes[0], footer: _save),
+            SheetOpener(focusNode: nodes[0], footer: save),
             MonoButton(focusNode: nodes[1], onPressed: () {}, child: const Text('Page')),
           ],
         );
@@ -1080,7 +1205,7 @@ void main() {
     testWidgets('bottom-sheet/surfaces: the content and the actions are the same in the two containers', (
       tester,
     ) async {
-      final opener = SheetOpener(count: 24, footer: _save);
+      final opener = SheetOpener(count: 24, footer: save);
       await tester.openSheet(opener);
       final phone = tester.spoken()..remove('Resize the sheet');
       await tester.systemBack();

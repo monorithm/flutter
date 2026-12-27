@@ -38,7 +38,10 @@ export 'side_space.dart' show MonoSideSheetSpace;
 /// - [headerBuilder] gives a part below the title that does not scroll, for example a search field. [footerBuilder] gives an
 ///   input or one primary button at the bottom edge of the screen, above the keyboard.
 /// - [initialSnap] is the snap point at the open. Use [MonoSheetSnap.full] if the user must see all the content.
-/// - The focus goes to the title, or to [initialFocusNode]. A focus in a text field opens the keyboard.
+/// - [onSnapChanged] gets each new snap point, also when the content becomes short: then the sheet has only one, with the name
+///   [MonoSheetSnap.half].
+/// - The focus goes to [initialFocusNode], else to a control in the sheet with `autofocus`, else to the title. A focus in a
+///   text field opens the keyboard.
 /// - A drag down, a press on the scrim, the close button, Back, and Escape close the sheet. Put a `PopScope` in the content to
 ///   keep the sheet open, for example to ask about a change that is not saved.
 /// - Use the context of a builder for `Navigator.pop`, not the context of the page.
@@ -159,7 +162,7 @@ class MonoPersistentSheet extends StatefulWidget {
   /// The snap point of a controlled sheet. Null: the sheet keeps its own snap point.
   final MonoSheetSnap? snap;
 
-  /// Gets each new snap point.
+  /// Gets each new snap point, also when the content becomes short: then the sheet has only one, [MonoSheetSnap.half].
   final ValueChanged<MonoSheetSnap>? onSnapChanged;
 
   /// The name of the handle.

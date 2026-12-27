@@ -73,6 +73,13 @@ double bandOf(double raw, {required double upper, double? lower}) {
   return math.max(0, raw);
 }
 
+/// The place of the finger for a sheet at the place [x]: the opposite of [bandOf].
+double rawOf(double x, {required double upper, double? lower}) {
+  if (x > upper) return upper + (x - upper) / sheetBand;
+  if (lower != null && x < lower) return lower - (lower - x) / sheetBand;
+  return x;
+}
+
 /// The place that a release at [x] with [velocity] goes to. 0 closes the sheet.
 double releaseTarget({
   required double x,

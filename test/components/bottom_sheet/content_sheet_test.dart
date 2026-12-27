@@ -131,6 +131,55 @@ void main() {
     }
   });
 
+  testWidgets('content sheet: with dismissible false, only the app closes it', (tester) async {
+    final log = <String>[];
+    late BuildContext inside;
+    await tester.pumpMono(
+      Builder(
+        builder: (context) => MonoButton(
+          onPressed: () => showContentSheet<void>(
+            context: context,
+            source: 'dialog',
+            label: 'Question',
+            dismissible: false,
+            builder: (context) => SheetParts(
+              content: PopScope(
+                onPopInvokedWithResult: (didPop, _) => log.add('pop $didPop'),
+                child: Builder(
+                  builder: (context) {
+                    inside = context;
+                    return const SizedBox(height: 200, child: Text('Question'));
+                  },
+                ),
+              ),
+            ),
+          ),
+          child: const Text('Open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.systemBack();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.tapAt(const Offset(195, 60));
+    await tester.fling(find.text('Question'), const Offset(0, 120), 1500);
+    await tester.pumpAndSettle();
+    expect(find.text('Question'), findsOneWidget);
+    expect(tester.sheetX, 212);
+    expect(log, ['pop false'], reason: 'Back tells the app that the user wants to close');
+    // An own step of the content still goes back.
+    var steps = 1;
+    ModalRoute.of(inside)!.addLocalHistoryEntry(LocalHistoryEntry(onRemove: () => steps--));
+    await tester.systemBack();
+    await tester.pumpAndSettle();
+    expect(steps, 0);
+    expect(find.text('Question'), findsOneWidget);
+    Navigator.pop(inside);
+    await tester.pumpAndSettle();
+    expect(find.text('Question'), findsNothing);
+  });
+
   testWidgets('content sheet: a content that is higher than the screen scrolls to its top first', (tester) async {
     await tester.pumpMono(_menu(height: 2000));
     await tester.tap(find.text('Open'));
@@ -287,6 +336,82 @@ void main() {
       await tester.pumpMono(const Text('Nothing'));
       expect(find.text('Two'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('controlled sheet', () {
+    late MonoOverlayController controller;
+    setUp(() => controller = MonoOverlayController());
+    tearDown(() => controller.dispose());
+
+    Widget page({bool dismissible = true, bool hasHeader = false, Widget? content}) => ControlledSheet(
+      controller: controller,
+      source: 'popover',
+      label: 'Question',
+      dismissible: dismissible,
+      builder: (context) => SheetParts(
+        header: hasHeader ? const SheetHeader(title: 'Title') : null,
+        content: content ?? const SizedBox(height: 200, child: Text('Question')),
+      ),
+      child: const Text('Trigger'),
+    );
+
+    testWidgets('a change of dismissible comes to the open sheet', (tester) async {
+      await tester.pumpMono(page());
+      controller.open();
+      await tester.pumpAndSettle();
+      // For example, a dialog sends its data now.
+      await tester.pumpMono(page(dismissible: false));
+      await tester.tapAt(const Offset(195, 60));
+      await tester.systemBack();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.fling(find.text('Question'), const Offset(0, 120), 1500);
+      await tester.pumpAndSettle();
+      expect(find.text('Question'), findsOneWidget);
+      await tester.pumpMono(page());
+      await tester.tapAt(const Offset(195, 60));
+      await tester.pumpAndSettle();
+      expect(find.text('Question'), findsNothing);
+      expect(controller.isOpen, isFalse);
+    });
+
+    testWidgets('the controller closes a sheet with own steps of the content', (tester) async {
+      var steps = 2;
+      late BuildContext inside;
+      await tester.pumpMono(
+        page(
+          content: Builder(
+            builder: (context) {
+              inside = context;
+              return const SizedBox(height: 200, child: Text('Question'));
+            },
+          ),
+        ),
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        ModalRoute.of(inside)!.addLocalHistoryEntry(LocalHistoryEntry(onRemove: () => steps--));
+      }
+      controller.close();
+      await tester.pumpAndSettle();
+      expect(find.text('Question'), findsNothing);
+      expect(steps, 0);
+    });
+
+    testWidgets('a header that goes away during a drag does not stop the sheet', (tester) async {
+      await tester.pumpMono(page(hasHeader: true));
+      controller.open();
+      await tester.pumpAndSettle();
+      final finger = await tester.dragBy(tester.getCenter(find.text('Title')), [8, 20], ends: false);
+      await tester.pumpMono(page());
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(tester.engine.isDragged, isFalse);
+      expect(tester.sheetX, tester.engine.rest);
+      await tester.fling(find.text('Question'), const Offset(0, 120), 1500);
+      await tester.pumpAndSettle();
+      expect(find.text('Question'), findsNothing);
     });
   });
 

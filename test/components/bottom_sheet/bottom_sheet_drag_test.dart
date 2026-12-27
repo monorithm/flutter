@@ -7,8 +7,6 @@ import 'package:monorithm_ui/src/components/bottom_sheet/sheet_frame.dart';
 import '../../common/common_tests.dart';
 import 'sheet_tester.dart';
 
-// A phone of 390 x 844 px with no safe area: Half is at 422 px, and Full is at 828 px.
-const double half = 422, full = 828;
 const Offset onHandle = Offset(195, 844 - half + 10);
 const Offset onContent = Offset(100, 844 - half + 200);
 
@@ -98,6 +96,84 @@ void main() {
       await finger.moveBy(const Offset(0, 73.5));
       expect(tester.sheetX, half - 20);
       await finger.up();
+    });
+
+    testWidgets('bottom-sheet/tracking: a new snap point of the app wins, and the sheet does not go up and down', (
+      tester,
+    ) async {
+      Widget results(MonoSheetSnap snap) =>
+          MonoPersistentSheet(title: 'Results', snap: snap, content: const Rows(), child: const SizedBox());
+      await tester.pumpMono(results(MonoSheetSnap.half));
+      final finger = await tester.dragBy(onHandle, [-8, -50], ends: false, pause: false);
+      expect(tester.sheetX, half + 50);
+      await tester.pumpMono(results(MonoSheetSnap.peek), settle: false);
+      var before = tester.sheetX;
+      for (var i = 0; i < 6; i++) {
+        await finger.moveBy(const Offset(0, -5));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.sheetX, lessThan(before));
+        before = tester.sheetX;
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, 140);
+    });
+
+    testWidgets('bottom-sheet/tracking: a finger whose drag ended does not move the sheet of a new finger', (
+      tester,
+    ) async {
+      await tester.openSheet(const SheetOpener());
+      final first = await tester.dragBy(onHandle, [-8, -50], ends: false, pause: false);
+      tester.engine.goTo(MonoSheetSnap.half);
+      await tester.pumpAndSettle();
+      final second = await tester.dragBy(onContent, [-8, -30], ends: false, pause: false);
+      expect(tester.sheetX, half + 30);
+      await first.moveBy(const Offset(0, -90));
+      expect(tester.sheetX, half + 30);
+      await first.up();
+      await second.moveBy(const Offset(0, -10));
+      expect(tester.sheetX, half + 40);
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, anyOf(half, full));
+    });
+
+    testWidgets('bottom-sheet/tracking: a new height of the content does not move the sheet away from the finger', (
+      tester,
+    ) async {
+      final rows = ValueNotifier(12);
+      addTearDown(rows.dispose);
+      await tester.openSheet(
+        SheetOpener(
+          initialSnap: MonoSheetSnap.full,
+          child: ValueListenableBuilder(
+            valueListenable: rows,
+            builder: (_, count, _) => Rows(count: count),
+          ),
+        ),
+      );
+      final low = tester.sheetX;
+      final place = Offset(195, 844 - low + 10);
+      // Past Full, the finger is farther than the sheet.
+      final finger = await tester.dragBy(place, [-8, -60], ends: false, pause: false);
+      expect(tester.sheetX, low + 20);
+      rows.value = 40;
+      await tester.pump();
+      await finger.moveBy(const Offset(0, -3));
+      expect(tester.sheetX, low + 23);
+      await finger.cancel();
+      rows.value = 12;
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, low);
+      // The finger is down, and it did not move yet.
+      final second = await tester.startGesture(place);
+      rows.value = 13;
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, low + 50);
+      await second.moveBy(const Offset(0, 8));
+      await second.moveBy(const Offset(0, 10));
+      expect(tester.sheetX, low + 40);
+      await second.up();
     });
 
     testWidgets('a second finger changes nothing', (tester) async {
@@ -234,6 +310,72 @@ void main() {
       expect(tester.sheetX, anyOf(half, full));
     });
 
+    testWidgets('bottom-sheet/catch: a touch past Full, or below Peek, keeps the sheet where it is', (tester) async {
+      Future<void> examine(Offset finger, double distance, Matcher isPast) async {
+        await tester.dragBy(finger, [distance.sign * 8, distance]);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 30));
+        final caught = tester.sheetX;
+        expect(caught, isPast);
+        final second = await tester.startGesture(Offset(100, 844 - caught + 40));
+        expect(tester.engine.isBusy, isFalse);
+        await second.moveBy(const Offset(0, 8));
+        expect(tester.sheetX, closeTo(caught, 0.001));
+        await second.moveBy(const Offset(0, 3));
+        expect(tester.sheetX, closeTo(caught - 1, 0.001), reason: 'bottom-sheet/rubber-band: one third');
+        await second.up();
+        await tester.pumpAndSettle();
+      }
+
+      await tester.openSheet(const SheetOpener(initialSnap: MonoSheetSnap.full));
+      await examine(const Offset(195, 26), -30, greaterThan(full + 4));
+      expect(tester.sheetX, full);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpMono(
+        const MonoPersistentSheet(
+          title: 'Results',
+          initialSnap: MonoSheetSnap.peek,
+          content: Rows(),
+          child: SizedBox(),
+        ),
+      );
+      await examine(const Offset(195, 844 - 130), 90, lessThan(130));
+      expect(tester.sheetX, 140);
+    });
+
+    testWidgets('bottom-sheet/moment-open-close: with reduced motion, a touch in the exit gives one moment close', (
+      tester,
+    ) async {
+      final moments = await tester.openSheet(const SheetOpener(), around: const Around(reducedMotion: true));
+      await tester.dragBy(onHandle, [8, 250]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final finger = await tester.startGesture(const Offset(195, 844 - 60));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(namesOf(moments).where((name) => name == 'close'), hasLength(1));
+      expect(find.byType(SheetFrame), findsNothing);
+    });
+
+    testWidgets('bottom-sheet/catch: with reduced motion, a drag in the exit stops the fade, and the sheet stays', (
+      tester,
+    ) async {
+      await tester.openSheet(const SheetOpener(), around: const Around(reducedMotion: true));
+      await tester.dragBy(onHandle, [8, 250]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.sheetOpacity, lessThan(1));
+      final finger = await tester.startGesture(const Offset(195, 844 - 60));
+      await finger.moveBy(const Offset(0, -8));
+      await finger.moveBy(const Offset(0, -240));
+      expect((tester.sheetOpacity, tester.sheetX), (1, half - 10));
+      await tester.pump(const Duration(milliseconds: 200));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, half);
+      expect(tester.engine.isClosing, isFalse);
+    });
+
     testWidgets('bottom-sheet/release-reduced: with reduced motion, the sheet goes to its snap point immediately', (
       tester,
     ) async {
@@ -303,6 +445,21 @@ void main() {
       expect((scrolled(tester), tester.sheetX), (0, full - 20));
       expect(namesOf(moments), ['dragStart']);
       await finger.up();
+    });
+
+    testWidgets('bottom-sheet/handoff: the app moves the sheet during a scroll, and the content takes a press later', (
+      tester,
+    ) async {
+      final rows = <int>[];
+      await tester.openSheet(SheetOpener(child: Rows(onPressed: rows.add)));
+      await toFull(tester);
+      final finger = await tester.dragBy(onContent, [-8, -100], ends: false);
+      expect(scrolled(tester), 100);
+      tester.engine.goTo(MonoSheetSnap.half);
+      await tester.pumpAndSettle();
+      await finger.up();
+      await tester.tap(find.text('Row 4'));
+      expect(rows, [4]);
     });
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
