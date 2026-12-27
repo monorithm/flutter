@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/semantics.dart' show SemanticsValidationResult;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -24,6 +25,7 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import 'code_boxes.dart';
+import 'code_row.dart';
 
 /// Gets a one-time code in a row of boxes, with one digit in each box.
 ///
@@ -85,7 +87,8 @@ class MonoCodeEntry extends StatefulWidget {
   /// Examines the full code. The component calls it one time for each code, and it does not call it again before the
   /// result. The digits can change during that time: the new code then goes to the app after a result that is not true.
   ///
-  /// The function must return the result: true, false, or null for no result.
+  /// The function must return the result: true, false, or null for no result. After false and after null, the entry shows the
+  /// [error] that the app has at that time.
   ///
   /// ```dart
   /// onComplete: (code) async {
@@ -100,7 +103,14 @@ class MonoCodeEntry extends StatefulWidget {
   /// The time until the user can get a new code, for example "Send a new code in 0:42".
   final String? timer;
 
-  /// Tells how to correct the code. It goes away when the user changes a digit.
+  /// Tells how to correct the code. A text of one line is best.
+  ///
+  /// It goes away when the user changes a digit. It comes back after the next result of [onComplete] that is not true, or
+  /// when its text changes. Set it to null at the start of each check. If you do not, the error of an old check can come back.
+  ///
+  /// With no [onComplete], for example when the app examines the code at a button, the code entry cannot know that the same
+  /// text is a new error. Then set it to null in [onChanged]. In a `MonoForm`, `onSubmit` can return the error, and it shows
+  /// each time.
   final String? error;
 
   /// Examines the code when the form sends its data. The code is empty while a box is empty. A text is the error.
@@ -171,6 +181,9 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
 
   /// The moment for the refused code came with the result.
   bool _isRefused = false;
+
+  /// The last text that the system gave.
+  TextEditingValue? _system;
 
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'MonoCodeEntry'));
 
@@ -254,14 +267,18 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
 
   void _show(CodeBoxes boxes) {
     _boxes = boxes;
+    _system = null;
     _controller.show(boxes.text);
   }
 
   void _moveTo(int position) => setState(() => _show(_boxes.at(position)));
 
   TextEditingValue _onEdit(TextEditingValue next) {
-    final boxes = isEnabled ? _boxes.edit(next) : null;
+    // Flutter writes the text of the boxes again after each change.
+    if (next == _boxes.text) return next;
+    final boxes = isEnabled ? _boxes.edit(next, last: _system) : null;
     if (boxes != null) _enter(boxes);
+    _system = next;
     return _boxes.text;
   }
 
@@ -311,12 +328,14 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
     final isOld = _typed != code;
     setState(() {
       _examined = null;
-      if (isCorrect == false && !isOld) _isCorrected = false;
+      // With no result, the error of the app tells the cause, for example no connection.
+      if (isCorrect != true && !isOld) _isCorrected = false;
     });
     if (isEnabled && isCorrect != null && (isCorrect || !isOld)) {
       _isRefused = !isCorrect;
       emitMoment(context, isCorrect ? MonoMoment.success : MonoMoment.error, source: _source);
     }
+    tellError();
     if (isCorrect == true || !isOld) return;
     _isOldResult = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _isOldResult = false);
@@ -447,16 +466,10 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
                 ),
               ),
             ),
-            KeyboardBar(
-              focusNode: _node,
-              onDone: _node.unfocus,
-              child: LayoutBuilder(builder: (context, space) => _row(context, space.maxWidth, error)),
-            ),
-            // The line keeps its height, thus an error moves nothing.
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: MediaQuery.textScalerOf(context).scale(muted.fontSize!) * muted.height!,
-              ),
+            KeyboardBar(focusNode: _node, onDone: _node.unfocus, child: _row(context, error)),
+            _MessageSpace(
+              textSize: MediaQuery.textScalerOf(context).scale(muted.fontSize!),
+              lineHeight: muted.height!,
               child: message == null ? null : _message(context, message, muted, isError: error != null),
             ),
             if (widget.timer case final timer?)
@@ -487,23 +500,10 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
   /// With reduced motion, the border and the ring change at once.
   Duration _time(BuildContext context) => reducedMotionOf(context) ? Duration.zero : context.mono.duration.fast;
 
-  /// The boxes. On a narrow screen, the boxes get narrower, then the gaps. A box is smaller than a target only when the
-  /// code has too many digits for the screen.
-  Widget _row(BuildContext context, double space, String? error) {
+  Widget _row(BuildContext context, String? error) {
     final mono = context.mono;
     final geometry = CodeEntryGeometry(mono);
-    final count = widget.length;
-    var gap = geometry.boxGap;
-    var width = math.min(geometry.boxWidth, (space - (count - 1) * gap) / count);
-    if (width < mono.size.targetMin) {
-      width = mono.size.targetMin;
-      gap = (space - count * width) / (count - 1);
-      if (gap < mono.space.x1) {
-        gap = mono.space.x1;
-        width = math.max(0, (space - (count - 1) * gap) / count);
-      }
-    }
-    final digits = CodeBoxes.digitsOf(value, count);
+    final digits = CodeBoxes.digitsOf(value, widget.length);
     final style = textStyleOf(context, MonoTextSize.title2, tabular: true, weight: mono.fontWeight.strong);
     return Directionality(
       // Digits go from left to right in each script.
@@ -511,33 +511,23 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
       child: Opacity(
         opacity: isEnabled ? 1 : mono.opacity.disabled,
         child: SelectionContainer.disabled(
-          child: Stack(
-            children: [
-              // The text of the system is below the box with the focus, thus its menu opens at that box.
-              PositionedDirectional(
-                start: _boxes.position * (width + gap),
-                top: 0,
-                bottom: 0,
-                width: width,
-                child: IgnorePointer(
-                  child: ExcludeSemantics(child: Center(child: _entry(context, style))),
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: gap,
-                children: [
-                  for (final (index, digit) in digits.indexed) _box(context, index, digit, width, style, error: error),
-                ],
-              ),
-            ],
+          child: CodeRow(
+            position: _boxes.position,
+            boxWidth: geometry.boxWidth,
+            minBoxWidth: mono.size.targetMin,
+            gap: geometry.boxGap,
+            minGap: mono.space.x1,
+            entry: IgnorePointer(
+              child: ExcludeSemantics(child: Center(child: _entry(context, style))),
+            ),
+            boxes: [for (final (index, digit) in digits.indexed) _box(context, index, digit, style, error: error)],
           ),
         ),
       ),
     );
   }
 
-  Widget _box(BuildContext context, int index, String digit, double width, TextStyle style, {required String? error}) {
+  Widget _box(BuildContext context, int index, String digit, TextStyle style, {required String? error}) {
     final mono = context.mono;
     final geometry = CodeEntryGeometry(mono);
     final words = MonoLocalizations.of(context);
@@ -596,10 +586,8 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
               ],
             ),
             child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: width, maxWidth: width, minHeight: geometry.boxHeight),
+              constraints: BoxConstraints(minHeight: geometry.boxHeight),
               child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
                 // An empty box has the height of a digit, and a large digit does not touch the border.
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -654,4 +642,64 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
       ),
     );
   }
+}
+
+/// Keeps the height of the message, thus an error that comes or goes away moves nothing below it.
+///
+/// It has space for an error of a usual length. On a narrow screen and with a large text, this is two lines. After a longer
+/// message, it keeps the space of that one.
+class _MessageSpace extends SingleChildRenderObjectWidget {
+  const _MessageSpace({required this.textSize, required this.lineHeight, super.child});
+
+  final double textSize, lineHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMessageSpace(textSize, lineHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMessageSpace renderObject) =>
+      renderObject.take(textSize, lineHeight);
+}
+
+class _RenderMessageSpace extends RenderProxyBox {
+  _RenderMessageSpace(this._textSize, this._lineHeight);
+
+  /// An error of approximately 40 characters has this number of text sizes as its width.
+  static const double _usual = 20;
+
+  double _textSize, _lineHeight;
+  double _held = 0, _width = 0;
+
+  void take(double textSize, double lineHeight) {
+    if (textSize == _textSize && lineHeight == _lineHeight) return;
+    _textSize = textSize;
+    _lineHeight = lineHeight;
+    _held = 0;
+    markNeedsLayout();
+  }
+
+  double _heightIn(double width, double own) {
+    final lines = width < _usual * _textSize ? 2 : 1;
+    return [lines * _textSize * _lineHeight, own, if (width == _width) _held].reduce(math.max);
+  }
+
+  @override
+  void performLayout() {
+    final own = (child?..layout(constraints.loosen(), parentUsesSize: true))?.size ?? Size.zero;
+    _held = _heightIn(constraints.maxWidth, own.height);
+    _width = constraints.maxWidth;
+    size = constraints.constrain(Size(own.width, _held));
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final own = child?.getDryLayout(constraints.loosen()) ?? Size.zero;
+    return constraints.constrain(Size(own.width, _heightIn(constraints.maxWidth, own.height)));
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => computeMaxIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _heightIn(width, super.computeMaxIntrinsicHeight(width));
 }

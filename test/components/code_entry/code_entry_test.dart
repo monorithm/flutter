@@ -11,6 +11,7 @@ import 'package:monorithm_ui/src/base/directed_text.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/text_selection.dart';
+import 'package:monorithm_ui/src/components/card/card_grid.dart';
 import 'package:monorithm_ui/src/components/code_entry/code_entry.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/theme/mono_theme.dart';
@@ -91,6 +92,41 @@ void main() {
       await tester.type('7');
       expect((digits(tester), current(tester)), ('923457', 5));
       expect(changes, ['1', '12', '92', '923', '9234', '92345', '923456', '923457']);
+    });
+
+    testWidgets('code-entry/next-box: quick digits go into the next boxes before the system has the new text', (
+      tester,
+    ) async {
+      final codes = <String>[];
+      await tester.pumpMono(
+        MonoCodeEntry(
+          initialValue: '123456',
+          onComplete: (code) {
+            codes.add(code);
+            return null;
+          },
+        ),
+      );
+      Future<void> send(List<(String, int)> texts) async {
+        for (final (text, caret) in texts) {
+          tester.testTextInput.updateEditingValue(
+            TextEditingValue(
+              text: '\u200b$text',
+              selection: TextSelection.collapsed(offset: caret),
+            ),
+          );
+        }
+        await tester.pump();
+      }
+
+      await focus(tester);
+      await send([('923456', 2), ('9823456', 3)]);
+      expect((digits(tester), current(tester)), ('983456', 2));
+      // The last box, with a press on the same key two times.
+      await focus(tester, 5);
+      await send([('983457', 7), ('9834577', 8)]);
+      expect((digits(tester), current(tester)), ('983457', 5));
+      expect(codes.last, '983457');
     });
 
     testWidgets('code-entry/digits: digits of the locale become Latin digits, and letters change nothing', (
@@ -416,6 +452,36 @@ void main() {
       expect(moments, isEmpty);
     });
 
+    testWidgets('code-entry/result code-entry/error-text: with no result, the error of the app shows each time', (
+      tester,
+    ) async {
+      const offline = 'No connection. Type the code again';
+      String? error;
+      final moments = await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) => MonoCodeEntry(
+            error: error,
+            onComplete: (code) async {
+              setState(() => error = offline);
+              return null;
+            },
+          ),
+        ),
+      );
+      await focus(tester);
+      await tester.type('12345');
+      for (final digit in ['6', '7', '8']) {
+        expect(find.text(offline), findsNothing);
+        moments.clear();
+        await tester.type(digit);
+        await tester.pumpAndSettle();
+        expect(find.text(offline), findsOneWidget);
+        expect(moments, [moment(MonoMoment.error, 'code-entry')]);
+        await tester.backspace();
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('code-entry/disabled-focus: the box keeps the focus and the keyboard during the check', (tester) async {
       final check = Completer<bool?>();
       var enabled = true;
@@ -578,6 +644,30 @@ void main() {
       expect(((painted(tester, 0).border! as Border).top.color, opacity()), (color.danger, 1));
     });
 
+    testWidgets('code-entry/motion: an error of two lines moves nothing below the boxes', (tester) async {
+      Widget page(String? error) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: MonoCodeEntry(error: error, help: 'See your email', timer: 'Send a new code in 0:42'),
+      );
+      for (final (width, textSize) in [(320.0, 1.0), (360.0, 1.0), (390.0, 1.3), (390.0, 2.0), (320.0, 2.0)]) {
+        final around = Around(size: Size(width, 900), textSize: textSize);
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(page(null), around: around, alignment: Alignment.topLeft);
+        double timer() => tester.getTopLeft(find.textContaining('0:42')).dy;
+        final before = timer();
+        await tester.pumpMono(page(_wrong), around: around, alignment: Alignment.topLeft);
+        expect(find.text(_wrong), findsOneWidget);
+        expect(timer(), before, reason: '$width px, $textSize');
+        // A longer error needs more space one time. Then the space stays.
+        await tester.pumpMono(page('$_long. $_long.'), around: around, alignment: Alignment.topLeft);
+        final after = timer();
+        for (final error in [null, _wrong, null]) {
+          await tester.pumpMono(page(error), around: around, alignment: Alignment.topLeft);
+          expect(timer(), after, reason: '$width px, $textSize');
+        }
+      }
+    });
+
     testWidgets('code-entry/error-name code-entry/error-read: each box tells the error, and the text is live', (
       tester,
     ) async {
@@ -666,6 +756,28 @@ void main() {
   });
 
   group('code-entry: the form', () {
+    testWidgets('code-entry/form code-entry/error-text: the same error from the form shows after each send', (
+      tester,
+    ) async {
+      final form = TestForm();
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: const MonoCodeEntry(name: 'code'),
+        ),
+      );
+      await focus(tester);
+      await tester.type('12345');
+      for (final digit in ['6', '7']) {
+        await tester.type(digit);
+        await tester.pump();
+        expect(find.text(_wrong), findsNothing);
+        form.serverErrors = {'code': _wrong};
+        await tester.pump();
+        expect(find.text(_wrong), findsOneWidget);
+      }
+    });
+
     testWidgets('code-entry/form code-entry/reset: the form gets the full code, and a reset brings the first digits', (
       tester,
     ) async {
@@ -777,6 +889,25 @@ void main() {
         expect(tester.getTopRight(box(5)).dx, lessThanOrEqualTo(tester.getTopLeft(box(0)).dx + width + 0.01));
       }
       await tester.pumpMono(const SizedBox(width: 288, child: MonoCodeEntry(length: 8)));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the code entry has a natural size, and all its boxes have the same size', (tester) async {
+      await tester.pumpMono(const IntrinsicWidth(child: MonoCodeEntry(initialValue: '12')));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(MonoCodeEntry)).width, 6 * 48 + 5 * 8);
+      await tester.pumpMono(
+        const SingleChildScrollView(child: MonoCardGrid(children: [MonoCodeEntry(), Text('Help')])),
+        around: const Around(size: Windows.desktop),
+      );
+      expect(tester.takeException(), isNull);
+      // Boxes that are narrower than a digit make the digit smaller, and not the box lower.
+      await tester.pumpMono(
+        const SizedBox(width: 200, child: MonoCodeEntry(length: 8, initialValue: '1234')),
+        around: const Around(textSize: 3),
+      );
+      final sizes = {for (var i = 0; i < 8; i++) tester.getSize(box(i))};
+      expect(sizes, hasLength(1));
       expect(tester.takeException(), isNull);
     });
 
