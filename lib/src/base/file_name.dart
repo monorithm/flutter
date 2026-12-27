@@ -11,8 +11,9 @@ final RegExp _extension = RegExp(r'^(.+)(\.[^.\s]{1,8})$', dotAll: true);
 /// The extension of a file name with no dot, in capital letters: "PDF". A name with no extension gives an empty text.
 String fileType(String name) => (_extension.firstMatch(name)?.group(2) ?? '.').substring(1).toUpperCase();
 
-/// The images that each platform can show. An SVG file can hold a script, thus it is not here.
-const Set<String> _images = {'JPG', 'JPEG', 'PNG', 'WEBP', 'GIF', 'AVIF'};
+/// The types of the images. The app decides how its viewer shows them, for example a HEIC photo on a system that cannot read it.
+/// An SVG file can hold a script, thus it is not here.
+const Set<String> _images = {'JPG', 'JPEG', 'PNG', 'WEBP', 'GIF', 'AVIF', 'HEIC', 'HEIF'};
 
 /// Tells if the viewer opens a file of [type], for example "PDF". It opens PDF files and images.
 bool isViewable(String type) => type == 'PDF' || _images.contains(type);
