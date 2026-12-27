@@ -23,6 +23,7 @@ import 'pages/combobox.dart' as combobox_page;
 import 'pages/command_menu.dart' as command_menu_page;
 import 'pages/comments.dart' as comments_page;
 import 'pages/composer.dart' as composer_page;
+import 'pages/data_table.dart' as data_table_page;
 import 'pages/date_picker.dart' as date_picker_page;
 import 'pages/date_range_picker.dart' as date_range_picker_page;
 import 'pages/deadline_notice.dart' as deadline_notice_page;
@@ -45,6 +46,7 @@ import 'pages/list_row.dart' as list_row_page;
 import 'pages/menu.dart' as menu_page;
 import 'pages/meter.dart' as meter_page;
 import 'pages/motion.dart' as motion_page;
+import 'pages/multi_combobox.dart' as multi_combobox_page;
 import 'pages/navigation_rail.dart' as navigation_rail_page;
 import 'pages/notification_list.dart' as notification_list_page;
 import 'pages/option_group.dart' as option_group_page;
@@ -101,6 +103,7 @@ final List<GalleryPage> pages = [
   command_menu_page.page,
   comments_page.page,
   composer_page.page,
+  data_table_page.page,
   date_picker_page.page,
   date_range_picker_page.page,
   deadline_notice_page.page,
@@ -123,6 +126,7 @@ final List<GalleryPage> pages = [
   menu_page.page,
   meter_page.page,
   motion_page.page,
+  multi_combobox_page.page,
   navigation_rail_page.page,
   notification_list_page.page,
   option_group_page.page,
