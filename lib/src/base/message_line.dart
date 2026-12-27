@@ -73,7 +73,7 @@ class MessageLine extends StatelessWidget {
     }
     return FadeInOnce(
       key: ValueKey(kind),
-      child: _StatusText(
+      child: StatusText(
         text: text,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,21 +96,25 @@ class MessageLine extends StatelessWidget {
 /// A text that a screen reader tells when it comes or changes.
 ///
 /// After a send with errors, the summary of the form tells the number of the errors, and the fields tell nothing at that time.
-class _StatusText extends StatefulWidget {
-  const _StatusText({required this.text, required this.child});
+class StatusText extends StatefulWidget {
+  /// Makes the text. A screen reader reads [text] in place of [child].
+  const StatusText({super.key, required this.text, required this.child});
 
+  /// The text for a screen reader.
   final String text;
+
+  /// The look of the text.
   final Widget child;
 
   @override
-  State<_StatusText> createState() => _StatusTextState();
+  State<StatusText> createState() => _StatusTextState();
 }
 
-class _StatusTextState extends State<_StatusText> {
+class _StatusTextState extends State<StatusText> {
   // It stays the same for one text. A text that becomes live later would speak then.
   late bool _isLive;
 
-  void _look() => _isLive = !(FormScope.read(context)?.isQuiet ?? false);
+  void _look() => _isLive = !isFormQuiet(context);
 
   @override
   void initState() {
@@ -119,7 +123,7 @@ class _StatusTextState extends State<_StatusText> {
   }
 
   @override
-  void didUpdateWidget(_StatusText oldWidget) {
+  void didUpdateWidget(StatusText oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.text != widget.text) _look();
   }
