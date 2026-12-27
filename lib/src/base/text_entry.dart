@@ -165,6 +165,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
   late final _EntryAutofill _autofill = _EntryAutofill(this);
   final ValueNotifier<bool> _showsHandles = ValueNotifier(false);
   late final EntrySelectionControls _controls = EntrySelectionControls(
+    directionOf: () => editableTextKey.currentState?.renderEditable.textDirection,
     showsHandles: _showsHandles,
     onSpokenCopy: _onSpokenCopy,
   );
