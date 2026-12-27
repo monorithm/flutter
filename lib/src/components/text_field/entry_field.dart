@@ -874,6 +874,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       context,
       label: joinSpoken(context, [widget.label, widget.prefix, widget.suffix])!,
       isRequired: widget.isRequired,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
       enabled: isEnabled,
       error: error,
       help: help,
