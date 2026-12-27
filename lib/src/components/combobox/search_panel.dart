@@ -253,7 +253,8 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     if (active == 0) return position.jumpTo(position.minScrollExtent);
     final row = _rows[active]?.currentContext;
     if (row != null) {
-      unawaited(bringIntoView(row, margin: ComboboxGeometry(context.mono).listPadding, animate: false));
+      final margin = ComboboxGeometry(context.mono).listPadding;
+      unawaited(bringIntoView(row, margin: margin, animate: false, onlyNearest: true));
       return;
     }
     // The list builds only the rows near its view. The next frame shows the rows at the estimated place.
