@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
@@ -168,7 +170,12 @@ class NotificationFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final geometry = NotificationListGeometry(context.mono);
+    final mono = context.mono;
+    final geometry = NotificationListGeometry(mono);
+    // The geometry has the place of the dot for a line with the usual height. In a higher line, the dot goes down with the
+    // center of the line.
+    final line = lineHeightOf(context, textStyleOf(context, MonoTextSize.body));
+    final dotTop = geometry.dotTop + (line - mono.metrics(MonoTextSize.body).lineHeight) / 2;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: geometry.itemPaddingInline, vertical: geometry.itemPaddingBlock),
       child: Row(
@@ -180,7 +187,7 @@ class NotificationFrame extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: geometry.textsGap, children: texts),
           ),
           Padding(
-            padding: EdgeInsets.only(top: geometry.dotTop),
+            padding: EdgeInsets.only(top: math.max(0, dotTop)),
             child: SizedBox.square(dimension: geometry.dotSize, child: dot),
           ),
         ],

@@ -225,6 +225,62 @@ void main() {
     expect(dot('The report is ready'), findsNothing);
   });
 
+  testWidgets('notification-list/unread: the dot stays at the first line of the title in each text size', (
+    tester,
+  ) async {
+    const title = 'New comment on the plan for the next quarter, on the page about the budget';
+    Future<(double, double)> places(Around around) async {
+      await tester.pumpMono(
+        SingleChildScrollView(
+          child: Sample(
+            start: groups([item(1, unread: true, title: title, text: 'Can you change it?')]),
+          ),
+        ),
+        around: around,
+      );
+      final reason = '$around';
+      expect(tester.takeException(), isNull, reason: reason);
+      final frame = find.byType(NotificationFrame);
+      final mono = tester.monoAt(frame);
+      final dot = find.descendant(
+        of: frame,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == mono.color.accent,
+        ),
+      );
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(title), matching: find.byType(RichText)),
+      );
+      final letters = text.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 3)).first.toRect();
+      final rect = tester.getRect(dot);
+      expect(rect.size, const Size(8, 8), reason: reason);
+      return (
+        rect.top - tester.getRect(frame).top - 10,
+        rect.center.dy - letters.shift(text.localToGlobal(Offset.zero)).center.dy,
+      );
+    }
+
+    for (final density in MonoDensity.values) {
+      for (final direction in TextDirection.values) {
+        final (top, _) = await places(Around(density: density, direction: direction));
+        expect(top, 6, reason: 'The place of the design with the usual text size');
+        for (final textSize in [0.85, 1.0, 1.3, 1.6, 2.0]) {
+          final (_, distance) = await places(Around(density: density, direction: direction, textSize: textSize));
+          // The design puts the dot 1 px above the center for touch, and Flutter rounds the height of a line.
+          expect(distance, closeTo(0, 1.5), reason: '${density.name}, ${direction.name}, text $textSize');
+        }
+      }
+    }
+    tester.useTextOptions();
+    for (final textSize in [1.0, 2.0]) {
+      final (_, distance) = await places(Around(textSize: textSize));
+      expect(distance, closeTo(0, 1.1), reason: 'Higher lines, text $textSize');
+    }
+  });
+
   fingerAndMouse('notification-list/open-item: tells the app which one, and the app marks it as read', (
     tester,
     press,
