@@ -291,7 +291,7 @@ class _Box extends StatelessWidget {
       _ => (color.accentSoft, color.accentText),
     };
     final hasClose = onClose != null;
-    // The target of a small button is higher than its look. The space around it becomes smaller, thus the look has the
+    // The target of a small button is higher than its look. The space below it becomes smaller, thus the look has the
     // correct place, and the texts get this space again.
     final inset = math.max<double>(0, (mono.size.targetMin - mono.size.controlSm) / 2);
     final (block, start, end) = isBanner
@@ -299,7 +299,15 @@ class _Box extends StatelessWidget {
         : (geometry.inlinePaddingBlock, geometry.inlinePaddingInline, geometry.inlinePaddingInline);
     final title = textStyleOf(context, MonoTextSize.body, color: color.fgStrong, weight: mono.fontWeight.strong);
     final line = lineHeightOf(context, title);
+    // The close button shows only its icon, and the icon is at the center of the first line of the title. Its target also uses
+    // the padding above the title. The box of an action next to the text keeps the full padding, and the close button is then
+    // in line with the action.
     final action = alert.action;
+    final actionBelow = alert.actionBelow ?? (isBanner && MonoWindow.of(context).opensSheets);
+    final firstLine = block + line / 2;
+    final actionLine = math.max(firstLine, block + mono.size.controlSm / 2);
+    final closeLine = action == null || actionBelow ? firstLine : actionLine;
+    final closeHeight = math.max(mono.size.targetMin, mono.size.controlSm);
     final closeSpace = hasClose ? geometry.iconGap - geometry.actionsGap : 0.0;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -307,7 +315,7 @@ class _Box extends StatelessWidget {
         borderRadius: BorderRadius.circular(isBanner ? geometry.bannerRadius : mono.radius.lg),
       ),
       child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(start, block - inset, hasClose ? end - inset : end, block - inset),
+        padding: EdgeInsetsDirectional.fromSTEB(start, 0, hasClose ? end - inset : end, block - inset),
         // The close button is above an action below the text. Its place in the focus order and for a screen reader is the last
         // one in each layout.
         child: FocusTraversalGroup(
@@ -316,7 +324,7 @@ class _Box extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: EdgeInsetsDirectional.only(top: inset, end: geometry.iconGap),
+                padding: EdgeInsetsDirectional.only(top: block, end: geometry.iconGap),
                 child: SizedBox(
                   height: math.max(line, mono.size.icon),
                   child: Center(
@@ -330,37 +338,44 @@ class _Box extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: FitRow(
-                  gap: geometry.iconGap - closeSpace,
-                  runGap: math.max(0, geometry.iconGap - 2 * inset),
-                  minTextWidth: MediaQuery.textScalerOf(context).scale(geometry.textMinWidth / 7) * 7 + closeSpace,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  endBelow: alert.actionBelow ?? (isBanner && MonoWindow.of(context).opensSheets),
-                  text: Padding(
-                    padding: EdgeInsetsDirectional.only(top: inset, bottom: inset, end: closeSpace),
-                    child: _texts(context, geometry, title),
-                  ),
-                  end: action == null
-                      ? null
-                      // When only the action goes away, the alert gets the focus.
-                      : _Place(
-                          1,
-                          child: FocusAfter(
-                            accepts: (_) => false,
-                            child: MonoButton(
-                              size: MonoButtonSize.sm,
-                              variant: isBanner ? MonoButtonVariant.secondary : MonoButtonVariant.outline,
-                              onPressed: action.onPressed,
-                              disabledReason: action.disabledReason,
-                              child: Text(action.label),
+                child: Padding(
+                  padding: EdgeInsets.only(top: block - inset),
+                  child: FitRow(
+                    gap: geometry.iconGap - closeSpace,
+                    runGap: math.max(0, geometry.iconGap - 2 * inset),
+                    minTextWidth: MediaQuery.textScalerOf(context).scale(geometry.textMinWidth / 7) * 7 + closeSpace,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    endCenter: inset + line / 2,
+                    endBelow: actionBelow,
+                    text: Padding(
+                      padding: EdgeInsetsDirectional.only(top: inset, bottom: inset, end: closeSpace),
+                      child: _texts(context, geometry, title),
+                    ),
+                    end: action == null
+                        ? null
+                        // When only the action goes away, the alert gets the focus.
+                        : _Place(
+                            1,
+                            child: FocusAfter(
+                              accepts: (_) => false,
+                              child: MonoButton(
+                                size: MonoButtonSize.sm,
+                                variant: isBanner ? MonoButtonVariant.secondary : MonoButtonVariant.outline,
+                                onPressed: action.onPressed,
+                                disabledReason: action.disabledReason,
+                                child: Text(action.label),
+                              ),
                             ),
                           ),
-                        ),
+                  ),
                 ),
               ),
               if (onClose case final onClose?)
                 Padding(
-                  padding: EdgeInsetsDirectional.only(start: math.max(0, geometry.actionsGap - inset)),
+                  padding: EdgeInsetsDirectional.only(
+                    start: math.max(0, geometry.actionsGap - inset),
+                    top: math.max(0, closeLine - closeHeight / 2),
+                  ),
                   child: _Place(
                     2,
                     child: _Close(
