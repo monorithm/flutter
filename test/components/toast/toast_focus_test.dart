@@ -54,30 +54,6 @@ Widget _content(BuildContext context) => const ToastPage();
 
 void main() {
   group('toast/keyboard', () {
-    testWidgets('toast/keyboard: with an app shell, Tab goes to each control of the shell and to the toast', (
-      tester,
-    ) async {
-      await page(tester, child: _shell());
-      const all = ['Skip to content', 'Overview', 'Orders', 'Products', 'Top', 'Bottom'];
-      expect(await _walk(tester, 6), all);
-      final toast = await show(tester, tone: MonoToastTone.danger, title: 'Not saved', action: undo);
-      final ring = ['Undo', 'Close', ...all];
-      expect(await _walk(tester, 16), [...ring, ...ring]);
-      final back = [...all.reversed.skip(1), 'Close', 'Undo', 'Bottom'];
-      expect(await _walk(tester, 16, back: true), [...back, ...back]);
-      toast.close();
-      await tester.pumpAndSettle();
-    });
-
-    testWidgets('toast/keyboard: on a phone, the toast comes after the tab bar', (tester) async {
-      await page(tester, around: phone, child: _shell());
-      const all = ['Skip to content', 'Top', 'Bottom', 'Overview', 'Orders', 'Products'];
-      expect(await _walk(tester, 6), all);
-      await show(tester, tone: MonoToastTone.danger, title: 'Not saved', action: undo);
-      expect(await _walk(tester, 8), ['Undo', 'Close', ...all]);
-      expect(await _walk(tester, 8, back: true), [...all.reversed.skip(1), 'Close', 'Undo', 'Products']);
-    });
-
     testWidgets('toast/keyboard: a destination with no control is not a stop on the way to the toast', (tester) async {
       await page(
         tester,

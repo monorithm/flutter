@@ -23,7 +23,8 @@ enum MonoToastTone {
 @immutable
 final class MonoToastAction {
   /// Makes the action. A null [onPressed] disables it.
-  const MonoToastAction({required this.label, required this.onPressed, this.disabledReason});
+  const MonoToastAction({required this.label, required this.onPressed, this.disabledReason})
+    : assert(label != '', 'The label is not empty: it is the verb on the button, and its name for a screen reader');
 
   /// A verb, for example Undo or Retry.
   final String label;
@@ -43,7 +44,7 @@ final class MonoToastAction {
 @immutable
 final class ToastContent {
   /// Makes the content.
-  const ToastContent({required this.tone, required this.title, this.text, this.action, this.onDismiss});
+  const ToastContent({required this.tone, required this.title, this.text, this.action});
 
   /// The tone.
   final MonoToastTone tone;
@@ -56,9 +57,6 @@ final class ToastContent {
 
   /// The action.
   final MonoToastAction? action;
-
-  /// The user closed the toast.
-  final VoidCallback? onDismiss;
 
   /// True: the toast has no timer, and it has a close button.
   bool get stays => tone == MonoToastTone.loading || tone == MonoToastTone.danger || action != null;
@@ -90,10 +88,15 @@ enum ToastPhase {
 
 /// One toast of a [ToastQueue].
 final class ToastEntry {
-  ToastEntry._(this._content, this.cause);
+  ToastEntry._(this._content);
 
   ToastContent _content;
   ToastPhase _phase = ToastPhase.waits;
+  Object? _cause;
+  int _repeats = 0;
+
+  /// The parts of the app that have the toast, the newest last.
+  final List<ToastHandle> _handles = [];
 
   /// What it shows.
   ToastContent get content => _content;
@@ -101,11 +104,31 @@ final class ToastEntry {
   /// Where it is.
   ToastPhase get phase => _phase;
 
-  /// The place that gets the focus when the toast closes with the focus. The queue does not read it.
-  final Object? cause;
+  /// The place that gets the focus when the toast closes with the focus, from the newest call that shows the toast. The queue
+  /// does not read it.
+  Object? get cause => _cause;
+
+  /// How many times the app showed the same toast again.
+  int get repeats => _repeats;
 
   /// True after the first build of the toast. Before it, no person saw the toast.
   bool isBuilt = false;
+}
+
+/// One call that shows a toast. Two calls for the same toast have the same [entry].
+final class ToastHandle {
+  ToastHandle._(this._cause, this._onDismiss);
+
+  final Object? _cause;
+  VoidCallback? _onDismiss;
+  late ToastEntry _entry;
+
+  /// The toast.
+  ToastEntry get entry => _entry;
+
+  /// False after [ToastQueue.release], and after the toast closed.
+  bool get isOpen =>
+      _entry._handles.contains(this) && (_entry._phase == ToastPhase.waits || _entry._phase == ToastPhase.shows);
 }
 
 /// The toasts of an app, and the ones that wait: a maximum of three show at the same time, in the sequence in which they
@@ -127,37 +150,67 @@ final class ToastQueue extends ChangeNotifier {
   /// Called before a toast goes out. With `byUser`, the user closes it: with a button of the toast, or with Escape.
   void Function(ToastEntry entry, {required bool byUser})? onLeave;
 
-  /// Called before a toast on the screen gets a different content.
+  /// Called before a toast on the screen gets its next content, and when the app shows the same toast again. The time of the
+  /// toast then starts again.
   void Function(ToastEntry entry, ToastContent next)? onChange;
 
-  /// Shows a toast, or puts it in the queue. A toast that is the same as one on the screen or in the queue does not come
-  /// again. Two loading toasts can be the same, because each one has its task.
-  ToastEntry add(ToastContent content, {Object? cause}) {
-    if (content.tone != MonoToastTone.loading) {
-      for (final entry in [..._shown, ..._waiting]) {
-        if (entry._content.isSame(content)) return entry;
-      }
-    }
-    final entry = ToastEntry._(content, cause);
-    _waiting.add(entry);
-    if (_shown.length >= limit) {
-      final oldest = _shown.where((entry) => !entry._content.stays).firstOrNull;
-      if (oldest != null) _leave(oldest);
-    }
-    _pump();
-    _changed();
-    return entry;
+  /// Shows a toast, or puts it in the queue. [onDismiss] tells that the user closed it.
+  ///
+  /// A toast that is the same as one on the screen or in the queue does not come again: the two handles have one toast. Two
+  /// loading toasts can be the same, because each one has its task.
+  ToastHandle add(ToastContent content, {VoidCallback? onDismiss, Object? cause}) {
+    final handle = ToastHandle._(cause, onDismiss);
+    _put(handle, content);
+    return handle;
   }
 
-  /// Changes a toast in its position. A toast that the user closed does not come back.
-  void update(ToastEntry entry, ToastContent content) {
-    if (entry._phase == ToastPhase.leaves || entry._phase == ToastPhase.gone) return;
+  void _put(ToastHandle handle, ToastContent content) {
+    var entry = content.tone == MonoToastTone.loading
+        ? null
+        : [..._shown, ..._waiting].where((entry) => entry._content.isSame(content)).firstOrNull;
+    if (entry != null) {
+      entry._repeats++;
+      if (entry._phase == ToastPhase.shows) onChange?.call(entry, content);
+    } else {
+      entry = ToastEntry._(content);
+      _waiting.add(entry);
+      if (_shown.length >= limit) {
+        final oldest = _shown.where((entry) => !entry._content.stays).firstOrNull;
+        if (oldest != null) _leave(oldest);
+      }
+      _pump();
+    }
+    entry._cause = handle._cause;
+    entry._handles.add(handle);
+    handle._entry = entry;
+    _changed();
+  }
+
+  /// Changes the toast of [handle] in its position. When a different open handle has the same toast, that toast stays as it is,
+  /// and [handle] gets a toast of its own. A toast that closed does not come back.
+  void update(ToastHandle handle, ToastContent content, {VoidCallback? onDismiss}) {
+    if (!handle.isOpen) return;
+    handle._onDismiss = onDismiss;
+    final entry = handle._entry;
+    if (entry._handles.length > 1 && !entry._content.isSame(content)) {
+      entry._handles.remove(handle);
+      _put(handle, content);
+      return;
+    }
     if (entry._phase == ToastPhase.shows) onChange?.call(entry, content);
     entry._content = content;
     _changed();
   }
 
-  /// Closes a toast, or removes it from the queue. [byUser] is true for the action of the toast.
+  /// Closes [handle]. The toast closes when no other open handle has it.
+  void release(ToastHandle handle) {
+    if (!handle.isOpen) return;
+    final entry = handle._entry;
+    entry._handles.remove(handle);
+    if (entry._handles.isEmpty) close(entry);
+  }
+
+  /// Closes a toast for all its handles, or removes it from the queue. [byUser] is true for the action of the toast.
   void close(ToastEntry entry, {bool byUser = false}) {
     if (_waiting.remove(entry)) {
       entry._phase = ToastPhase.gone;
@@ -173,8 +226,12 @@ final class ToastQueue extends ChangeNotifier {
   /// The user closes a toast with its close button or with Escape.
   void dismiss(ToastEntry entry) {
     if (entry._phase != ToastPhase.shows) return;
+    // A set: a function that two handles have gets one message.
+    final messages = {for (final handle in entry._handles) ?handle._onDismiss};
     close(entry, byUser: true);
-    entry._content.onDismiss?.call();
+    for (final tell in messages) {
+      tell();
+    }
   }
 
   /// Closes all the toasts and empties the queue.
