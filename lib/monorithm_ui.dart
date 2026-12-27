@@ -12,6 +12,7 @@ export 'src/app/mono_app.dart';
 export 'src/app/mono_page_route.dart' show MonoPage, MonoPageMotion, MonoPageRoute;
 export 'src/app/mono_window.dart';
 export 'src/base/anchored_surface.dart' show MonoOverlayController;
+export 'src/base/cross_fade.dart' show MonoCrossFade;
 export 'src/base/destination.dart';
 export 'src/base/tone.dart';
 export 'src/components/accordion/accordion.dart';
