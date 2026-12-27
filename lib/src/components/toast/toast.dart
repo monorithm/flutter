@@ -9,8 +9,8 @@ export 'toast_queue.dart' show MonoToastAction, MonoToastTone;
 /// The toasts of the app. A toast confirms a result that the user cannot see on the screen.
 ///
 /// The toasts are above each page and each dialog, at the bottom edge of the window. A maximum of three show at the same
-/// time, and the others wait. A toast closes after 5 s. A toast with an action, a danger toast, and a loading toast stay
-/// until the user closes them.
+/// time, and the others wait. A toast closes after 5 s, or after 20 s with a screen reader. A toast with an action, a danger
+/// toast, and a loading toast stay until the user closes them.
 ///
 /// Get the toasts before an `await`. They stay correct when the page goes away.
 ///
@@ -56,8 +56,8 @@ final class MonoToasts {
   /// stays in its place, and its 5 s start again. Two actions are the same when they have the same label and the same function.
   /// Thus the Undo of a second product is a second toast.
   ///
-  /// Each call gives an object of its own, also for the same toast. Thus one part of the app does not close or change the
-  /// message of a different part, for example "No connection".
+  /// Each call gives an object of its own, also for the same toast, and each [onDismiss] gets its message. Thus one part of the
+  /// app does not close or change the message of a different part, for example "No connection".
   MonoToast show({
     required MonoToastTone tone,
     required String title,
