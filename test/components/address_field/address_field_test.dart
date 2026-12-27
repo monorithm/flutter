@@ -33,6 +33,7 @@ MonoAddressField _field({
   bool enabled = true,
   String? disabledReason,
   String? name,
+  bool autofocus = false,
   ValueChanged<bool>? onFocusChange,
 }) => MonoAddressField(
   key: key,
@@ -49,11 +50,13 @@ MonoAddressField _field({
   enabled: enabled,
   disabledReason: disabledReason,
   name: name,
+  autofocus: autofocus,
   onFocusChange: onFocusChange,
 );
 
 Finder _suggestion(String text) => find.widgetWithText(FocusRing, text);
 final Finder _alert = find.byType(MonoAlert);
+final Finder _country = find.byKey(const ValueKey('country')).first;
 
 void main() {
   sizeTests('address-field', {
@@ -82,6 +85,58 @@ void main() {
   contrastTests('address-field', {
     'with suggestions': (_) => _field(initialValue: south),
     'disabled': (_) => _field(initialValue: south, enabled: false, disabledReason: 'The invoice has this address.'),
+  });
+
+  group('autofocus:', () {
+    // A list with more than 12 countries is a combobox. A shorter one is a select.
+    final many = [
+      for (final country in ['GH', 'DE', 'FR', 'IT', 'ES', 'PT', 'NL', 'BE', 'AT', 'CH', 'PL', 'CZ', 'DK'])
+        MonoAddressFieldFormat(country: country, parts: formats.first.parts, lines: formats.first.lines),
+    ];
+    bool isInCountry(WidgetTester tester) {
+      final focus = primaryFocus!.context!;
+      return tester.any(find.ancestor(of: find.byElementPredicate((it) => it == focus), matching: _country));
+    }
+
+    for (final (name, around) in [
+      ('phone', const Around(size: Windows.phone)),
+      ('computer', const Around(size: Windows.desktop, density: MonoDensity.pointer)),
+    ]) {
+      for (final (kind, own) in [('short', formats), ('long', many)]) {
+        testWidgets('on a $name, the country has the focus at the start, and its $kind list stays closed', (
+          tester,
+        ) async {
+          final changes = <bool>[];
+          await tester.pumpMono(
+            _field(own: own, onFocusChange: changes.add),
+            around: around,
+          );
+          expect(isInCountry(tester), isFalse);
+          expect(changes, isEmpty);
+
+          await tester.pumpMono(
+            _field(key: const ValueKey('autofocus'), own: own, autofocus: true, onFocusChange: changes.add),
+            around: around,
+          );
+          expect(isInCountry(tester), isTrue);
+          expect(changes, [true]);
+          expect(find.text('Germany'), findsNothing);
+          if (name == 'phone') expect(tester.testTextInput.isVisible, isFalse);
+        });
+      }
+    }
+
+    testWidgets('a later list of countries does not take the focus back', (tester) async {
+      Future<void> show(List<MonoAddressFieldFormat> own) =>
+          tester.pumpMono(_field(own: own, autofocus: true), around: tall);
+      await show(formats);
+      expect(isInCountry(tester), isTrue);
+      primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      await show(many);
+      expect(tester.any(find.descendant(of: _country, matching: find.byType(MonoCombobox<String>))), isTrue);
+      expect(isInCountry(tester), isFalse);
+    });
   });
 
   group('address-field/country', () {

@@ -44,6 +44,7 @@ class AddressChoice extends StatefulWidget {
     this.enabled = true,
     this.disabledReason,
     required this.name,
+    this.autofocus = false,
   });
 
   /// The label.
@@ -91,6 +92,9 @@ class AddressChoice extends StatefulWidget {
   /// The key of the part.
   final String name;
 
+  /// True gives the focus to the field at the start.
+  final bool autofocus;
+
   @override
   State<AddressChoice> createState() => _AddressChoiceState();
 }
@@ -99,6 +103,15 @@ class _AddressChoiceState extends State<AddressChoice> {
   // The options can change while the list is open. The type of the control stays until the focus goes out.
   bool _isInside = false;
   late bool _isLong = widget.options.length > _shortList;
+
+  /// True only in the first build. A control of the other type does not take the focus back.
+  late bool _takesFocus = widget.autofocus;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takesFocus = false);
+  }
 
   void _onFocus(bool focused) {
     _isInside = focused;
@@ -138,6 +151,7 @@ class _AddressChoiceState extends State<AddressChoice> {
         enabled: widget.enabled,
         disabledReason: widget.disabledReason,
         name: widget.name,
+        autofocus: _takesFocus,
       );
     }
     return MonoSelect<String>(
@@ -158,6 +172,7 @@ class _AddressChoiceState extends State<AddressChoice> {
       enabled: widget.enabled,
       disabledReason: widget.disabledReason,
       name: widget.name,
+      autofocus: _takesFocus,
     );
   }
 }
