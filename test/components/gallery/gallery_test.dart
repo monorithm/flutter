@@ -47,7 +47,8 @@ void main() {
     await tester.pumpMono(gallery(photos(6), initialIndex: 1), around: const Around(size: Size(390, 844)));
     Finder row() =>
         find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.role == SemanticsRole.list);
-    expect(tester.semanticsOf(row()).flagsCollection.isFocused, ui.Tristate.isFalse);
+    // A row with no text is no stop on a phone.
+    expect(tester.semanticsOf(row()).flagsCollection.isFocused, ui.Tristate.none);
     await tester.tab();
     await tester.pumpAndSettle();
     expect(tester.semanticsOf(row()).flagsCollection.isFocused, ui.Tristate.isTrue);

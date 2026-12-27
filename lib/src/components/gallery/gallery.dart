@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
+import '../../base/group_name.dart';
 import '../../base/last_input.dart';
 import '../../base/media_button.dart';
 import '../../base/over_margin.dart';
@@ -249,8 +250,9 @@ class _MonoGalleryState extends State<MonoGallery> with FocusRingState {
         container: true,
         explicitChildNodes: true,
         role: SemanticsRole.list,
-        focusable: hasMore,
-        focused: hasMore ? isFocused : null,
+        // On a phone, a row with no text is no stop. It gets the focus only from a keyboard.
+        focusable: hasMore && (isFocused || !stopsAtGroups),
+        focused: hasMore && (isFocused || !stopsAtGroups) ? isFocused : null,
         // A photo with no text of its own has its position in its name. The list with the focus also tells it.
         value: hasMore && (isFocused || model.photos[index].alt != null) ? model.positionOf(context, index) : null,
         onScrollLeft: hasMore ? () => swipe(index + (isRtl ? -1 : 1)) : null,
