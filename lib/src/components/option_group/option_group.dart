@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../../base/choice_group.dart';
 import '../../base/choice_row.dart';
 import '../../base/dashed_border.dart';
-import '../../base/directed_text.dart';
 import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
 import '../../base/held_size.dart';
@@ -13,6 +12,7 @@ import '../../base/roving.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
+import '../../l10n/direction.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
@@ -71,6 +71,7 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.focusNode,
     this.onFocusChange,
   });
 
@@ -117,6 +118,9 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
   /// The name of the value in the data of the form. The form does not send an option that is not available.
   final String? name;
 
+  /// The focus of the group. `requestFocus()` goes to the selected option, else to the first one.
+  final FocusNode? focusNode;
+
   /// Tells when the focus goes into the group and out of it.
   final ValueChanged<bool>? onFocusChange;
 
@@ -126,8 +130,10 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
 
 class _MonoOptionGroupState<T extends Object> extends State<MonoOptionGroup<T>>
     with FieldValue<T?, MonoOptionGroup<T>> {
+  FocusNode? _ownNode;
+
   @override
-  final FocusNode fieldFocusNode = FocusNode(debugLabel: 'option-group');
+  FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'option-group'));
 
   @override
   FieldConfig<T?> configOf(MonoOptionGroup<T> widget) => FieldConfig(
@@ -144,14 +150,20 @@ class _MonoOptionGroupState<T extends Object> extends State<MonoOptionGroup<T>>
   );
 
   @override
-  Object? get formValue => widget.options.any((option) => option.value == value && option.enabled) ? value : null;
+  Object? get formValue => _available(value);
+
+  // The check gets the same value as the form.
+  @override
+  String? errorOf(T? value) => super.errorOf(_available(value));
+
+  T? _available(T? value) => widget.options.any((option) => option.value == value && option.enabled) ? value : null;
 
   @override
   void takeFocus() => ChoiceGroup.focusTabStop(fieldFocusNode);
 
   @override
   void dispose() {
-    fieldFocusNode.dispose();
+    _ownNode?.dispose();
     super.dispose();
   }
 
@@ -258,9 +270,11 @@ class _Option extends StatelessWidget {
         : state.hovered
         ? mono.color.lineStrong
         : mono.color.line;
-    Widget text(FontWeight weight) => DirectedText(
+    Widget text(FontWeight weight) => Text(
       option.label,
-      align: TextAlign.center,
+      // A text with no letter, for example 5+, keeps its sequence.
+      textDirection: directionOf(option.label, TextDirection.ltr),
+      textAlign: TextAlign.center,
       style: textStyleOf(
         context,
         MonoTextSize.body,
