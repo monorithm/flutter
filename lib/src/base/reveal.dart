@@ -5,16 +5,20 @@ import 'motion.dart';
 
 /// A height that opens and closes. With reduced motion, the height changes at once and the content fades.
 ///
-/// The closed content is not in the tree, unless [keepsContent] is true. Then it has no focus and no semantics.
+/// The closed content is not in the tree, unless [keepsContent] is true. Then it keeps its state, but it has no focus, no
+/// semantics, and no tickers.
 class Reveal extends StatefulWidget {
   /// Shows [child] while [open] is true.
-  const Reveal({super.key, required this.open, this.keepsContent = false, required this.child});
+  const Reveal({super.key, required this.open, this.keepsContent = false, this.duration, required this.child});
 
   /// The state.
   final bool open;
 
   /// True keeps the state of the content while it is closed.
   final bool keepsContent;
+
+  /// The time of the motion. Null takes the time from the height of the content. Zero changes at once, with no fade.
+  final Duration? duration;
 
   /// The content.
   final Widget child;
@@ -35,11 +39,22 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   void didUpdateWidget(Reveal oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.open == widget.open) return;
+    if (_content.currentContext != null) return _start();
+    // The time comes from the height, and the content gets its height in this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _start();
+    });
+  }
+
+  void _start() {
     final mono = context.mono;
-    final height = (_content.currentContext?.findRenderObject() as RenderBox?)?.size.height ?? 0;
-    final time = reducedMotionOf(context)
+    final box = _content.currentContext?.findRenderObject();
+    final height = box is RenderBox && box.hasSize ? box.size.height : 0.0;
+    final time = widget.duration == Duration.zero
+        ? Duration.zero
+        : reducedMotionOf(context)
         ? (widget.open ? mono.timing.reducedIn : mono.timing.reducedOut)
-        : travelTime(mono, height);
+        : widget.duration ?? travelTime(mono, height);
     _controller
       ..duration = time
       ..reverseDuration = time;
@@ -54,28 +69,37 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final closed = _controller.isDismissed;
+    final open = widget.open;
+    final closed = !open && _controller.isDismissed;
     if (closed && !widget.keepsContent) return const SizedBox.shrink();
-    final motion = CurvedAnimation(parent: _controller, curve: context.mono.easing.easeInOut);
-    final content = KeyedSubtree(key: _content, child: widget.child);
-    return ExcludeFocus(
-      excluding: !widget.open,
+    final content = ExcludeFocus(
+      excluding: !open,
       child: ExcludeSemantics(
-        excluding: !widget.open,
-        child: reducedMotionOf(context)
-            ? Offstage(
-                offstage: closed,
-                child: FadeTransition(opacity: _controller, child: content),
-              )
-            : ClipRect(
-                child: AnimatedBuilder(
-                  animation: motion,
-                  builder: (context, child) =>
-                      Align(alignment: AlignmentDirectional.topStart, heightFactor: motion.value, child: child),
-                  child: content,
-                ),
-              ),
+        excluding: !open,
+        child: IgnorePointer(
+          ignoring: !open,
+          child: KeyedSubtree(key: _content, child: widget.child),
+        ),
       ),
+    );
+    return Visibility(
+      visible: !closed,
+      maintainState: true,
+      child: reducedMotionOf(context)
+          ? FadeTransition(opacity: _controller, child: content)
+          : ClipRect(
+              // At the end, the focus ring of a control at the edge shows fully.
+              clipBehavior: _controller.isCompleted ? Clip.none : Clip.hardEdge,
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, child) => Align(
+                  alignment: AlignmentDirectional.topStart,
+                  heightFactor: context.mono.easing.easeInOut.transform(_controller.value),
+                  child: child,
+                ),
+                child: content,
+              ),
+            ),
     );
   }
 }

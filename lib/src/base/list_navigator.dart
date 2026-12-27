@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,8 +24,10 @@ class ListNavigator extends ChangeNotifier {
   bool Function(int index) _canVisit = _all;
   String Function(int index)? _labelOf;
   int? _active;
+  Object Function(int index)? _idOf;
+  Object? _activeId;
   String _typed = '';
-  DateTime _typedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _pause;
 
   static bool _all(int index) => true;
 
@@ -31,17 +36,38 @@ class ListNavigator extends ChangeNotifier {
 
   set active(int? index) {
     final next = index == null || index < 0 || index >= _count || !_canVisit(index) ? null : index;
+    _activeId = next == null ? null : _idOf?.call(next);
     if (_active == next) return;
     _active = next;
     notifyListeners();
   }
 
-  /// Gives the items of the list. The active item stays if it is still there.
-  void setItems(int count, {bool Function(int index)? canVisit, String Function(int index)? labelOf}) {
+  /// Gives the items of the list. Call it in `build` or before it: it does not call the listeners.
+  ///
+  /// The active item stays if it is still there. With [idOf], for example the value of an option, it also stays when it has a
+  /// new place in the list. With no [idOf], the place stays.
+  void setItems(
+    int count, {
+    bool Function(int index)? canVisit,
+    String Function(int index)? labelOf,
+    Object Function(int index)? idOf,
+  }) {
     _count = count;
     _canVisit = canVisit ?? _all;
     _labelOf = labelOf;
+    _idOf = idOf;
+    final id = _activeId;
+    if (_active != null && id != null && idOf != null) {
+      _active = [for (var i = 0; i < count; i++) i].where((index) => idOf(index) == id).firstOrNull;
+    }
     if (_active case final active? when active >= count || !_canVisit(active)) _active = null;
+    _activeId = _active == null ? null : idOf?.call(_active!);
+  }
+
+  @override
+  void dispose() {
+    _pause?.cancel();
+    super.dispose();
   }
 
   /// Moves to the first item that can be active.
@@ -93,7 +119,8 @@ class ListNavigator extends ChangeNotifier {
         last();
       case _:
         final character = event.character;
-        if (!typeahead || character == null || character.trim().isEmpty && _typed.isEmpty) {
+        // Enter, Escape, and Tab also have a character. Space selects the item, but not in the middle of a text.
+        if (!typeahead || character == null || _isControl(character) || character.trim().isEmpty && _typed.isEmpty) {
           return KeyEventResult.ignored;
         }
         return type(character) ? KeyEventResult.handled : KeyEventResult.ignored;
@@ -101,22 +128,25 @@ class ListNavigator extends ChangeNotifier {
     return KeyEventResult.handled;
   }
 
+  static bool _isControl(String character) =>
+      character.runes.every((rune) => rune < 0x20 || rune >= 0x7f && rune < 0xa0 || rune >= 0xf700 && rune < 0xf900);
+
   /// Adds a typed character, and moves to the next item that starts with the typed text. A pause of one second starts a new
   /// text. The same character again goes to the next item with this start.
   bool type(String character) {
     final labelOf = _labelOf;
     if (labelOf == null || _count == 0) return false;
-    final now = DateTime.now();
-    if (now.difference(_typedAt) > const Duration(seconds: 1)) _typed = '';
-    _typedAt = now;
+    _pause?.cancel();
+    _pause = Timer(const Duration(seconds: 1), () => _typed = '');
     _typed += character;
     final folded = foldText(_typed);
+    if (folded.isEmpty) return false;
     final repeats = folded.characters.toSet().length == 1;
     final query = repeats ? folded.characters.first : folded;
-    final from = (_active ?? -1) + (repeats || _typed.characters.length == 1 ? 1 : 0);
+    final from = math.max(0, (_active ?? -1) + (repeats ? 1 : 0));
     for (var i = 0; i < _count; i++) {
       final index = (from + i) % _count;
-      if (index >= 0 && _canVisit(index) && foldText(labelOf(index)).startsWith(query)) {
+      if (_canVisit(index) && foldText(labelOf(index)).startsWith(query)) {
         active = index;
         return true;
       }

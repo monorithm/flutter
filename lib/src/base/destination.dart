@@ -11,6 +11,7 @@ class MonoDestination {
     this.hasDot = false,
     this.dotLabel,
     this.isPrimary = false,
+    this.inTabBar = true,
     this.enabled = true,
     this.disabledReason,
   });
@@ -32,6 +33,10 @@ class MonoDestination {
 
   /// True for the one main action in the bar, for example Create.
   final bool isPrimary;
+
+  /// False: the tab bar does not show the destination, because it has space for five at most. The navigation rail and the
+  /// sidebar show it.
+  final bool inTabBar;
 
   /// False disables the destination. It stays in the focus order.
   final bool enabled;
