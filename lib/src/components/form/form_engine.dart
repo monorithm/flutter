@@ -129,6 +129,10 @@ class FormEngine extends FormRegistry {
   /// change of the user. A value that the app gives after it does not end the change: it is often the answer to the user, for
   /// example the same text in capital letters.
   final Map<FormEntry, Object?> _kept = {};
+
+  /// The same values for the fields that went away, by name. The next field with the name gets its value, for example after the
+  /// app put the field into a different layout. A send and a reset empty it.
+  final Map<String, Object?> _left = {};
   bool _isChanged = false;
 
   /// The number of the sends and of the resets. The check of a field that the user left does nothing after one of them.
@@ -182,6 +186,9 @@ class FormEngine extends FormRegistry {
     _failure = _action = null;
     _problems = const [];
     _round++;
+    // The next form of the controller has no change.
+    _kept.clear();
+    _left.clear();
     // The tree changes now, and the fields of the form go away with it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _lookForChange();
@@ -204,15 +211,35 @@ class FormEngine extends FormRegistry {
   // The fields.
 
   @override
-  void add(FormEntry field) => _fields.add(field);
+  void add(FormEntry field) {
+    _fields.add(field);
+    if (_left.isNotEmpty) _afterFrame(_lookForChange);
+  }
 
   @override
   void remove(FormEntry field) {
     _fields.remove(field);
     if (_focused == field) _focused = null;
     if (!_kept.containsKey(field)) return;
-    _kept.remove(field);
-    if (_isChanged) _afterFrame(_lookForChange);
+    final first = _kept.remove(field);
+    if (field.name case final name?) _left[name] = first;
+    _afterFrame(_lookForChange);
+  }
+
+  /// Gives the first value of a field that went away to the field with the same name.
+  void _passOn() {
+    if (_left.isEmpty) return;
+    var isNew = false;
+    for (final field in _fields) {
+      if (!_left.containsKey(field.name)) continue;
+      _kept[field] = _left[field.name];
+      isNew = true;
+    }
+    if (!isNew) return;
+    for (final field in _kept.keys) {
+      _left.remove(field.name);
+    }
+    _watch();
   }
 
   /// True while the user has a change that the form did not send.
@@ -222,6 +249,7 @@ class FormEngine extends FormRegistry {
       _kept.entries.any((it) => it.key.name != null && it.key.isEnabled && !_isSame(it.key.formValue, it.value));
 
   void _lookForChange() {
+    _passOn();
     if (_hasChange == _isChanged) return;
     _isChanged = !_isChanged;
     _tell();
@@ -229,6 +257,7 @@ class FormEngine extends FormRegistry {
 
   @override
   void willChange(FormEntry field) {
+    _passOn();
     if (!_kept.containsKey(field)) _kept[field] = field.formValue;
     if (_now?.values != null) _now!.changed.add(field);
   }
@@ -246,6 +275,7 @@ class FormEngine extends FormRegistry {
   @override
   void forgetChange(FormEntry field) {
     _kept.remove(field);
+    _left.remove(field.name);
     _lookForChange();
   }
 
@@ -532,9 +562,19 @@ class FormEngine extends FormRegistry {
   void _complete(_Send send, {required bool isStopped}) {
     if (!isStopped && !send.isDropped) {
       // The app has the values of now, or the ones from before a change during the send. It does not have a disabled field.
-      for (final MapEntry(key: field, :value) in send.values!.entries) {
-        if (!_kept.containsKey(field)) continue;
-        send.changed.contains(field) ? _kept[field] = value : _kept.remove(field);
+      _passOn();
+      final left = {..._left};
+      _left.clear();
+      for (final MapEntry(key: sent, :value) in send.values!.entries) {
+        // The field can be away now, or a different field with the same name can have its place.
+        final name = sent.name;
+        final field = _fields.contains(sent) || name == null ? sent : _fieldOf(name);
+        final isNew = send.changed.contains(sent) || send.changed.contains(field);
+        if (_kept.containsKey(field)) {
+          isNew ? _kept[field!] = value : _kept.remove(field);
+        } else if (isNew && left.containsKey(name)) {
+          _left[name!] = value;
+        }
       }
     }
     _isChanged = _hasChange;
@@ -581,6 +621,7 @@ class FormEngine extends FormRegistry {
     }
     _setProblems(const []);
     _kept.clear();
+    _left.clear();
     _lookForChange();
     _afterFrame(_endQuiet);
   }
