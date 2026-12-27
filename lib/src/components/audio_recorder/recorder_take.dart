@@ -1,14 +1,21 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+
 import '../../base/playback_session.dart';
 import '../../feedback/feedback_output.dart';
 import 'recorder_device.dart';
 
-/// The clock of the recorder. A test gives its own.
-Duration Function() recorderClock = _realTime;
-
 final Stopwatch _watch = Stopwatch()..start();
-Duration _realTime() => _watch.elapsed;
+
+/// The time of the recorder. In a widget test, it is the time that `tester.pump` moves.
+Duration recorderClock() {
+  final clock = GestureBinding.instance.samplingClock;
+  // The clock of a device can go back. A stopwatch cannot.
+  return clock.runtimeType == SamplingClock
+      ? _watch.elapsed
+      : Duration(microseconds: clock.now().microsecondsSinceEpoch);
+}
 
 /// What ends a recording.
 enum RecorderGrip {

@@ -33,7 +33,6 @@ void main() {
   setUp(() {
     app = RecorderApp();
     navigator = GlobalKey();
-    useTestClock();
   });
 
   /// A recording of one second in [page].
