@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show HitTestTarget;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// A text that the user can write in, for shared code: the arrow keys then move the caret, a sheet goes up, and Escape can be
@@ -22,6 +23,12 @@ abstract interface class WrittenText {
   /// True while the keys are for an input method, because it composes a word of the text with the focus. On Android, a keyboard
   /// composes each word, also a Latin one, thus the keys are for the app.
   static bool get isForMethod => defaultTargetPlatform != TargetPlatform.android && (focused?.isComposing ?? false);
+
+  /// The result of a text for [event] when no part of the text uses the key. An Escape for the input method removes only its word:
+  /// a sheet or a dialog around the text does not get it, because the user then loses the full text.
+  static KeyEventResult pass(KeyEvent event) => event.logicalKey == LogicalKeyboardKey.escape && isForMethod
+      ? KeyEventResult.skipRemainingHandlers
+      : KeyEventResult.ignored;
 
   /// True when [path], the result of a hit test, has a text.
   static bool isIn(Iterable<HitTestTarget> path) =>
