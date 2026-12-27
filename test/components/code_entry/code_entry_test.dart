@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/directed_text.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/base/finger_menu.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/text_selection.dart';
 import 'package:monorithm_ui/src/components/card/card_grid.dart';
@@ -257,6 +258,35 @@ void main() {
       await tester.pump();
       expect((digits(tester), current(tester)), ('654321', 5));
     });
+
+    testWidgets(
+      'code-entry/paste in a browser, a long press opens the menu, and a right click leaves it to the browser',
+      (tester) async {
+        browserOwnsMenu = true;
+        addTearDown(() => browserOwnsMenu = false);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async => switch (call.method) {
+            'Clipboard.getData' => {'text': '123456'},
+            'Clipboard.hasStrings' => {'value': true},
+            _ => null,
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.pumpMono(const MonoCodeEntry());
+        await tester.tap(box(0), buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(find.byType(TextMenu), findsNothing);
+        await tester.longPress(box(3));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Paste'));
+        await tester.pumpAndSettle();
+        expect(digits(tester), '123456');
+        expect(find.byType(TextMenu), findsNothing);
+      },
+    );
 
     testWidgets('code-entry/paste code-entry/no-paste-block: a paste fills the boxes from the first box', (
       tester,
