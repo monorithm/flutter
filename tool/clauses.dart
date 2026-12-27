@@ -1,51 +1,101 @@
-// Finds the rules of a contract that no test names.
+// Finds the rules of a contract with no test and with no reason.
 //
 //   dart run tool/clauses.dart            each component that is in lib/src/components
 //   dart run tool/clauses.dart button     one component
 //
-// Each MUST and each NEVER rule has a test whose name starts with the id of the rule, for example 'button/press ...'. One
-// test can name two rules. A rule that does not apply to Flutter has a line in a test file of the component:
+// Each MUST and each NEVER rule has a test whose name has the id of the rule, for example 'button/press: ...'. One test can
+// name two rules, and it can be in each folder of test/. An id in a comment does not count. A rule that does not apply to
+// Flutter has a line with a reason in a test file of the component:
 //
 //   // n/a button/forced-colors: Flutter has no forced colors.
 //
-// The exit code is 1 when a rule is missing.
+// Such a line with a rule that the contract does not have is an error too, because the design removed or renamed the rule.
+//
+// The exit code is 1 when there is an error.
 import 'dart:convert';
 import 'dart:io';
+
+/// The rules that a test file has in the names of its tests, and the rules of its n/a lines by the number of the line.
+typedef RulesInFile = ({Set<String> tests, Map<int, String> reasons});
+
+/// A comment, a text, a word, or a different sign. Thus a `//` in a text does not start a comment.
+final _token = RegExp(
+  r'//.*|/\*[\s\S]*?\*/'
+  r"|r?'''[\s\S]*?'''|r'[^'\n]*'|'(?:\\.|[^'\\\n])*'"
+  r'|r?"""[\s\S]*?"""|r"[^"\n]*"|"(?:\\.|[^"\\\n])*"'
+  r'|\w+|\S',
+);
+final _reason = RegExp(r'^// n/a ([a-z0-9-]+/[a-z0-9-]+): \S');
+final _id = RegExp(r'[a-z0-9-]+/[a-z0-9-]+');
+
+/// Reads the rules in the [text] of a test file.
+RulesInFile rulesIn(String text) {
+  final tests = <String>{};
+  final reasons = <int, String>{};
+  var previous = '';
+  var isName = false;
+  for (final match in _token.allMatches(text)) {
+    final token = match[0]!;
+    if (token.startsWith('//') || token.startsWith('/*')) {
+      final rule = _reason.firstMatch(token)?[1];
+      if (rule != null) reasons['\n'.allMatches(text.substring(0, match.start)).length + 1] = rule;
+      continue;
+    }
+    // The name of a test is the first text after a parenthesis. A long name has more than one text.
+    final isText = token.endsWith("'") || token.endsWith('"');
+    isName = isText && (isName || previous == '(');
+    if (isName) tests.addAll([for (final id in _id.allMatches(token)) id[0]!]);
+    previous = token;
+  }
+  return (tests: tests, reasons: reasons);
+}
+
+/// The errors of one [component], for example `icon_button`. [clauses] has the rules of its contract, and [files] has the
+/// rules in each test file by its path.
+List<String> problemsOf(String component, List<Map<String, dynamic>> clauses, Map<String, RulesInFile> files) {
+  final own = {
+    for (final MapEntry(:key, :value) in files.entries)
+      if (key.startsWith('test/components/$component/')) key: value.reasons,
+  };
+  final done = {for (final file in files.values) ...file.tests, for (final reasons in own.values) ...reasons.values};
+  final rules = {for (final clause in clauses) clause['id'] as String};
+  return [
+    for (final {'id': String id, 'level': String level, 'text': String text} in clauses)
+      if ((level == 'MUST' || level == 'NEVER') && !done.contains(id)) '$id has no test and no reason: $text',
+    for (final MapEntry(key: path, value: reasons) in own.entries)
+      for (final MapEntry(key: line, value: rule) in reasons.entries)
+        if (!rules.contains(rule)) '$path:$line: the contract has no rule $rule, thus remove this n/a line',
+  ];
+}
 
 void main(List<String> arguments) {
   final design = Directory('design/ir').listSync().whereType<Directory>().map((folder) => folder.path).toList()
     ..sort((a, b) => _version(a).compareTo(_version(b)));
-  final contracts = '${design.last}/contracts';
   final names = arguments.isNotEmpty
       ? arguments.map((name) => name.replaceAll('-', '_')).toList()
       : [
           for (final folder in Directory('lib/src/components').listSync().whereType<Directory>())
             folder.uri.pathSegments.reversed.skip(1).first,
         ];
-  var missing = 0;
+  final files = {
+    for (final file in Directory('test').listSync(recursive: true).whereType<File>())
+      if (file.path.endsWith('.dart')) file.path: rulesIn(file.readAsStringSync()),
+  };
   for (final name in names..sort()) {
-    final id = name.replaceAll('_', '-');
-    final file = File('$contracts/$id.json');
-    if (!file.existsSync()) continue;
-    final folder = Directory('test/components/$name');
-    final tests = folder.existsSync()
-        ? [
-            for (final entry in folder.listSync(recursive: true).whereType<File>())
-              if (entry.path.endsWith('.dart')) entry.readAsStringSync(),
-          ].join('\n')
-        : '';
-    final contract = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    final open = <String>[];
-    for (final clause in (contract['clauses'] as List).cast<Map<String, dynamic>>()) {
-      if (clause['level'] != 'MUST' && clause['level'] != 'NEVER') continue;
-      final rule = clause['id'] as String;
-      if (!RegExp('${RegExp.escape(rule)}(?![a-z0-9-])').hasMatch(tests)) open.add('  $rule  ${clause['text']}');
+    final file = File('${design.last}/contracts/${name.replaceAll('_', '-')}.json');
+    final problems = file.existsSync()
+        ? problemsOf(
+            name,
+            ((jsonDecode(file.readAsStringSync()) as Map<String, dynamic>)['clauses'] as List).cast(),
+            files,
+          )
+        : ['the design has no contract with this name'];
+    stdout.writeln('$name: ${problems.isEmpty ? 'each rule has a test or a reason' : 'errors: ${problems.length}'}');
+    for (final problem in problems) {
+      stdout.writeln('  $problem');
     }
-    missing += open.length;
-    stdout.writeln('$name: ${open.isEmpty ? 'each rule has a test' : '${open.length} rules have no test'}');
-    open.forEach(stdout.writeln);
+    if (problems.isNotEmpty) exitCode = 1;
   }
-  if (missing > 0) exitCode = 1;
 }
 
 int _version(String path) {

@@ -11,10 +11,6 @@ import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
 
-// n/a steps/tv: The package is for phones, tablets, and computers.
-// n/a steps/car: The package is for phones, tablets, and computers.
-// n/a steps/watch: The package is for phones, tablets, and computers.
-// n/a steps/xr: The package is for phones, tablets, and computers.
 // n/a steps/forced-colors: Flutter has no forced colors.
 
 const _wide = Around(size: Size(1000, 800));

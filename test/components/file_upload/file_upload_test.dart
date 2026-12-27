@@ -1510,8 +1510,7 @@ void main() {
     'disabled': (_) => _App().field(files: all.sublist(3), enabled: false),
   };
   sizeTests('file-upload', samples);
-  // file-upload/target
-  targetTests('file-upload', samples);
+  targetTests('file-upload/target file-upload', samples);
   contrastTests('file-upload', samples);
   endTests(
     'file-upload',

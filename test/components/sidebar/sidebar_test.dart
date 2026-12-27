@@ -21,10 +21,6 @@ import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
 
-// n/a sidebar/tv: The package is for phones, tablets, and computers.
-// n/a sidebar/car: The package is for phones, tablets, and computers.
-// n/a sidebar/watch: The package is for phones, tablets, and computers.
-// n/a sidebar/xr: The package is for phones, tablets, and computers.
 // n/a sidebar/forced-colors: Flutter has no forced colors.
 
 const _computer = Around(size: Size(1200, 800), density: MonoDensity.pointer);
