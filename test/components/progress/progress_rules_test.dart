@@ -34,7 +34,7 @@ void main() {
   }
 
   testWidgets('a bar in a Row with no Expanded shows, as a meter does', (tester) async {
-    await tester.pumpMono(const Row(children: [MonoProgressBar(label: 'Uploading', value: 40)]));
+    await tester.pumpMono(const Row(children: [MonoProgressBar(label: 'Uploading', value: 0.4)]));
     final error = tester.takeException();
     expect(error, isNull);
   });

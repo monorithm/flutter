@@ -67,7 +67,7 @@ void main() {
 
   group('bar', () {
     testWidgets('progress/role progress/name: a progress bar with its name and its values', (tester) async {
-      await tester.pumpMono(const MonoProgressBar(label: 'Uploading 3 photos', value: 64));
+      await tester.pumpMono(const MonoProgressBar(label: 'Uploading 3 photos', value: 0.64));
       final data = tester.semanticsOf(bar());
       expect(data.role, SemanticsRole.progressBar);
       expect((data.label, data.value), ('Uploading 3 photos', '64%'));
@@ -95,18 +95,31 @@ void main() {
     });
 
     testWidgets('progress/done: 100 % shows only at the maximum', (tester) async {
-      for (final (value, text) in [(99.99, '99%'), (29.0, '29%'), (57.0, '57%'), (100.0, '100%'), (120.0, '100%')]) {
+      for (final (value, text) in [(0.9999, '99%'), (0.29, '29%'), (0.57, '57%'), (1.0, '100%'), (-0.2, '0%')]) {
         await tester.pumpMono(MonoProgressBar(label: 'Uploading', value: value));
         expect(find.text(text), findsOneWidget, reason: '$value');
+        await tester.pumpMono(MonoProgressBar(label: 'Uploading', value: value * 100, max: 100));
+        expect(find.text(text), findsOneWidget, reason: '$value of 100');
       }
       await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 5, min: 10, max: 10));
       expect(find.text('0%'), findsOneWidget);
     });
 
+    testWidgets('a value above the maximum tells the app to give the maximum', (tester) async {
+      final tells = throwsA(
+        isA<AssertionError>().having((error) => error.message, 'message', contains('Give max, for example max: 100')),
+      );
+      expect(() => MonoProgressBar(label: 'Uploading', value: 40), tells);
+      expect(() => MonoProgressBar(label: 'Uploading', value: 120, max: 100), tells);
+      // The sum of small parts can be a little more than 1.
+      await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 1 + 1e-9));
+      expect(find.text('100%'), findsOneWidget);
+    });
+
     testWidgets('progress/bar progress/label progress/density: the sizes and the colors', (tester) async {
       for (final density in MonoDensity.values) {
         await tester.pumpMono(
-          const MonoProgressBar(label: 'Uploading 3 photos', value: 64),
+          const MonoProgressBar(label: 'Uploading 3 photos', value: 0.64),
           around: Around(density: density),
         );
         final mono = tester.monoAt(bar());
@@ -127,11 +140,11 @@ void main() {
     });
 
     testWidgets('progress/value-sign progress/direction: the fill grows from the start side', (tester) async {
-      await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 64));
+      await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 0.64));
       expect(fill(tester).$1, 0);
       expect(fill(tester).$2, closeTo(0.64, 0.001));
       await tester.pumpMono(
-        const MonoProgressBar(label: 'Uploading', value: 64),
+        const MonoProgressBar(label: 'Uploading', value: 0.64),
         around: const Around(direction: TextDirection.rtl, locale: Locale('ar', 'EG')),
       );
       expect(fill(tester).$1, closeTo(0.36, 0.001));
@@ -143,13 +156,13 @@ void main() {
     testWidgets('progress/bar-motion: a larger value moves with the spring, and a smaller one jumps', (tester) async {
       Future<void> show(double value) =>
           tester.pumpMono(MonoProgressBar(label: 'Uploading', value: value), settle: false);
-      await show(20);
-      await show(80);
+      await show(0.2);
+      await show(0.8);
       await tester.pump(const Duration(milliseconds: 60));
       expect(fill(tester).$2, inExclusiveRange(0.21, 0.8));
       await tester.pumpAndSettle();
       expect(fill(tester).$2, closeTo(0.8, 0.001));
-      await show(10);
+      await show(0.1);
       expect(fill(tester).$2, closeTo(0.1, 0.001));
       expect(tester.hasRunningAnimations, isFalse);
     });
@@ -174,8 +187,8 @@ void main() {
 
     testWidgets('progress/motion: with reduced motion, the bar jumps, and a bar with no value pulses', (tester) async {
       const around = Around(reducedMotion: true);
-      await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 20), around: around);
-      await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 80), around: around, settle: false);
+      await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 0.2), around: around);
+      await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 0.8), around: around, settle: false);
       expect(fill(tester).$2, closeTo(0.8, 0.001));
       await tester.pumpMono(const MonoProgressBar(label: 'Uploading'), around: around, settle: false);
       expect(fill(tester), (0, 1));
@@ -190,9 +203,13 @@ void main() {
     testWidgets('progress/announce-once: the task one time, then the result one time', (tester) async {
       Future<void> show(double value) =>
           tester.pumpMono(MonoProgressBar(label: 'Uploading', value: value, resultLabel: 'Uploaded'), settle: false);
-      expect(await listen(tester, () => show(10)), ['Uploading']);
-      expect(await listen(tester, () => show(60)), isEmpty);
-      expect(await listen(tester, () => show(100)), ['Uploaded']);
+      expect(await listen(tester, () => show(0.1)), ['Uploading']);
+      expect(await listen(tester, () => show(0.6)), isEmpty);
+      // The sum of ten times 0.1 is a little less than 1.
+      final sum = List.filled(10, 0.1).fold(0.0, (sum, part) => sum + part);
+      expect(sum, lessThan(1));
+      expect(await listen(tester, () => show(sum)), ['Uploaded']);
+      expect(find.text('100%'), findsOneWidget);
     });
   });
 
@@ -501,7 +518,7 @@ void main() {
   final samples = <String, WidgetBuilder>{
     'bar': (context) => const MonoProgressBar(
       label: 'Uploading three photos of the new product to the shop',
-      value: 64,
+      value: 0.64,
       valueText: '96 of 240 KB',
     ),
     'indeterminate': (context) => const MonoProgressBar(label: 'Preparing the export of all orders of the last year'),

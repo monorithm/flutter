@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
@@ -23,7 +25,7 @@ export 'spinner.dart';
 /// three targets.
 ///
 /// ```dart
-/// MonoProgressBar(label: 'Uploading 3 photos', value: 64, resultLabel: 'Uploaded')
+/// MonoProgressBar(label: 'Uploading 3 photos', value: 0.64, resultLabel: 'Uploaded')
 /// ```
 class MonoProgressBar extends StatefulWidget {
   /// Makes a bar.
@@ -32,29 +34,34 @@ class MonoProgressBar extends StatefulWidget {
     required this.label,
     this.value,
     this.min = 0,
-    this.max = 100,
+    this.max = 1,
     this.valueText,
     this.resultLabel,
-  });
+  }) : assert(
+         // The sum of small parts can be a little more than the maximum.
+         value == null || value == double.infinity || !(value > max + 1e-6),
+         'value is more than max. Give max, for example max: 100',
+       );
 
   /// The task, for example "Uploading 3 photos". A screen reader tells it one time when the bar shows.
   final String label;
 
-  /// The amount that is done, from [min] to [max]. Null: the amount is not known.
+  /// The amount that is done, from [min] to [max], for example 0.64 for 64 %. Null: the amount is not known.
   ///
-  /// Give [max] only when the system confirms the end of the task.
+  /// Give the maximum only when the system confirms the end of the task.
   final double? value;
 
   /// The minimum.
   final double min;
 
-  /// The maximum.
+  /// The maximum. The default is 1, as in the indicators of Flutter. Give it for a value with a different maximum, for example 100
+  /// for a percentage, or the size of a file.
   final double max;
 
   /// The value in words for a screen reader, when it is not a percentage, for example "96 of 240 KB".
   final String? valueText;
 
-  /// The result, for example "Uploaded". A screen reader tells it one time when the value is [max].
+  /// The result, for example "Uploaded". A screen reader tells it one time when the value is the maximum.
   final String? resultLabel;
 
   @override
@@ -68,7 +75,10 @@ class _MonoProgressBarState extends State<MonoProgressBar> {
   double? get _part {
     final value = widget.value;
     if (value == null || !value.isFinite) return null;
-    return widget.max > widget.min ? ((value - widget.min) / (widget.max - widget.min)).clamp(0, 1) : 0;
+    if (widget.max <= widget.min) return 0;
+    final part = (value - widget.min) / (widget.max - widget.min);
+    // Ten times 0.1 is a little less than 1.
+    return part > 1 - 1e-11 ? 1 : math.max(0, part);
   }
 
   @override
