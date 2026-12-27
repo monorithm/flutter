@@ -60,7 +60,7 @@ final page = GalleryPage(
               label: 'Phone number',
               locale: Locale('en', 'US'),
               initialValue: '+12025550143',
-              error: 'An account with this number exists. Use a different number.',
+              error: 'An account with this number exists. Use a different number',
             ),
             MonoPhoneField(
               label: 'Phone number',

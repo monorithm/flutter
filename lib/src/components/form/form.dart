@@ -56,6 +56,13 @@ export 'form_validators.dart' show MonoValidators;
 /// on-screen keyboard. In a scroll view, for example in a `MonoPageBody` or in `showMonoSheet`, the form does not scroll by
 /// itself, and its actions are at the end of the fields. See [scrolls].
 ///
+/// These keys send the form too:
+///
+/// - Enter of a hardware keyboard, in a field with one line and on a choice, for example a checkbox. In a text with more lines,
+///   Enter makes a new line.
+/// - The keys Go, Search, and Send of an on-screen keyboard. The key Next goes to the next text, and the key Done, the usual one,
+///   only closes the keyboard. See `MonoTextField.type` and `MonoTextField.textInputAction`.
+///
 /// To ask a question before the user leaves the form with unsaved changes, see [MonoFormController.isChanged].
 class MonoForm extends StatefulWidget {
   /// Makes a form.
@@ -96,7 +103,7 @@ class MonoForm extends StatefulWidget {
   /// The empty name is an error of the full form. It shows only in the summary, until the check does not give it any more:
   ///
   /// ```dart
-  /// validator: (data) => {'': data['email'] == '' && data['phone'] == '' ? 'Enter an email or a phone number.' : null},
+  /// validator: (data) => {'': data['email'] == '' && data['phone'] == '' ? 'Enter an email or a phone number' : null},
   /// ```
   final MonoFormErrors? Function(MonoFormData data)? validator;
 

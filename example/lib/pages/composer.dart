@@ -40,7 +40,7 @@ class _PageState extends State<_Page> {
   /// The app refuses a text with a link, and it tells the cause.
   Future<void> _refuse(String text) async {
     if (!text.contains('://')) return;
-    setState(() => _error = 'A comment cannot have a link. Remove the link.');
+    setState(() => _error = 'A comment cannot have a link. Remove the link');
     throw Exception('Refused');
   }
 

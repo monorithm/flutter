@@ -110,6 +110,6 @@ class _RoomsState extends State<_Rooms> {
     min: 1,
     max: 5,
     help: '2 rooms or less for one guest.',
-    error: _rooms > 2 ? 'Only 2 rooms are available.' : null,
+    error: _rooms > 2 ? 'Only 2 rooms are available' : null,
   );
 }

@@ -103,7 +103,7 @@ class MonoAddressField extends StatefulWidget {
   /// The locale that gives the country at the start. The default is the locale of the app.
   final Locale? locale;
 
-  /// The errors of the app by the key of the part, for example `{'city': 'We do not deliver to this city.'}`. The other keys are
+  /// The errors of the app by the key of the part, for example `{'city': 'We do not deliver to this city'}`. The other keys are
   /// `country` and `location`. The error of the field itself comes first.
   final Map<String, String> errors;
 
