@@ -443,21 +443,19 @@ class RenderSheetFrame extends RenderBox
     return size.height - height - (_footerStays ? _keyboard : 0) + math.max(0, low - _x);
   }
 
-  /// The place of a bottom sheet at its snap point, for the toasts. Null for a side sheet, and while the sheet goes out.
+  /// The part of a bottom sheet that the toasts do not cover, at its snap point: a drag and a motion do not change it. Null for
+  /// a side sheet, and while the sheet goes out.
   ///
-  /// At Peek, the sheet shows only its header and one row, thus no toast covers it. [isDialog] is true for a dialog, and
-  /// [keyboard] is the height of the on-screen keyboard in the window.
-  SheetPlace? placeFor({required bool isDialog, required double keyboard}) {
+  /// It is the full sheet when all the content shows, for example in a short menu, in each dialog, and at Peek, which has space
+  /// for only one row. When the content scrolls, it is the footer: the user can scroll a row out of a toast.
+  BottomPart? partFor({required bool isDialog}) {
     if (_isSide || !attached || !hasSize || engine.points.isEmpty || engine.isLeaving) return null;
     final window = getTransformTo(null);
     Rect from(double height) =>
         MatrixUtils.transformRect(window, Rect.fromLTRB(_left, size.height - height, _left + _width, size.height));
-    return SheetPlace(
-      sheet: from(engine.rest),
-      footerTop: from(_heightOf(SheetPart.footer) + (_footerStays ? _keyboard : 0)).top,
-      keyboard: keyboard,
-      isWhole: isDialog || !_isCut || engine.snap == MonoSheetSnap.peek,
-    );
+    final footer = from(_heightOf(SheetPart.footer) + (_footerStays ? _keyboard : 0));
+    final isWhole = isDialog || !_isCut || engine.snap == MonoSheetSnap.peek;
+    return BottomPart(isWhole ? from(engine.rest) : footer, footerTop: footer.top);
   }
 
   /// The part of the content that shows.

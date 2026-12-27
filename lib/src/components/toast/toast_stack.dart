@@ -3,36 +3,33 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-/// The room for the toasts, and the part of it at the bottom edge that a sheet uses. Each height starts at the bottom edge.
+/// The room for the toasts, and the part of it that a sheet or a control uses. Each height starts at the lowest place for a toast.
 @immutable
 final class ToastRoom {
   /// Makes the room.
-  const ToastRoom({required this.height, this.sheet = 0, this.footer = 0});
+  const ToastRoom({required this.height, this.below = 0, this.footer = 0});
 
-  /// The height from the lowest place for a toast to the highest one.
+  /// The height of the full room.
   final double height;
 
-  /// The height of a sheet that shows all its content, or 0.
-  final double sheet;
+  /// The height of the sheet or the control below the toasts.
+  final double below;
 
-  /// The height of the footer of a sheet, or 0.
+  /// The height of its part that no toast covers: the footer of a sheet, or the full control.
   final double footer;
 
   /// The same room when a toast above the sheet covers the control with the focus.
-  ToastRoom get low => ToastRoom(height: height, footer: footer);
+  ToastRoom get low => ToastRoom(height: height, below: footer, footer: footer);
 
   /// The place of the lowest toast. [toasts] is the height of all the toasts.
   ///
-  /// The toasts are above the sheet. With too little space there, they are at the top of the room, where a sheet has its title
-  /// and not its actions. They never cover the footer.
-  double floorFor(double toasts) {
-    if (sheet <= 0) return footer;
-    return sheet + toasts <= height ? sheet : math.max(footer, height - toasts);
-  }
+  /// With too little space above a sheet, the toasts are at the top of the room, where the sheet has its title and not its
+  /// actions.
+  double floorFor(double toasts) => below + toasts <= height ? below : math.max(footer, height - toasts);
 
   /// True when no toast moves by a pixel between the two rooms.
   bool isLike(ToastRoom other) =>
-      (height - other.height).abs() < 0.5 && (sheet - other.sheet).abs() < 0.5 && (footer - other.footer).abs() < 0.5;
+      (height - other.height).abs() < 0.5 && (below - other.below).abs() < 0.5 && (footer - other.footer).abs() < 0.5;
 }
 
 /// The toasts above each other, the last one at the bottom. A toast that goes out keeps its place, and the others close up.

@@ -72,15 +72,14 @@ Future<void> _open(
 
 void main() {
   test('the place of the toasts above a sheet, above its footer, and at the top', () {
-    const room = ToastRoom(height: 800, sheet: 300, footer: 60);
+    const room = ToastRoom(height: 800, below: 300, footer: 60);
     expect(room.floorFor(100), 300);
     expect(room.floorFor(500), 300);
     expect(room.floorFor(501), 299, reason: 'At the top of the window');
     expect(room.floorFor(790), 60, reason: 'Never on the footer');
     expect(room.low.floorFor(100), 60);
-    expect(const ToastRoom(height: 800, footer: 60).floorFor(100), 60, reason: 'The content of the sheet scrolls');
     expect(const ToastRoom(height: 800).floorFor(100), 0);
-    expect(room.isLike(const ToastRoom(height: 800.2, sheet: 299.8, footer: 60)), isTrue);
+    expect(room.isLike(const ToastRoom(height: 800.2, below: 299.8, footer: 60)), isTrue);
     expect(room.isLike(room.low), isFalse);
   });
 
