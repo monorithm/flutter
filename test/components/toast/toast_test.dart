@@ -771,9 +771,45 @@ void main() {
     expect(dismissals, 1);
   });
 
-  testWidgets('toast/focus-return: with no cause, the focus goes to the start of the page, else to the first control', (
-    tester,
-  ) async {
+  testWidgets('a toast from a page that closes in the same callback, with the focus in a field', (tester) async {
+    await tester.pumpWidget(
+      MonoApp(
+        home: Builder(
+          builder: (context) => Center(
+            child: MonoButton(
+              onPressed: () => Navigator.of(context).push(
+                MonoPageRoute<void>(
+                  builder: (context) => Column(
+                    children: [
+                      const MonoTextField(label: 'Name', autofocus: true),
+                      MonoButton(
+                        onPressed: () {
+                          MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Saved');
+                          Navigator.of(context).popUntil((route) => route.isFirst);
+                        },
+                        child: const Text('Save'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Saved'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
+
+  testWidgets('toast/focus-return: with no cause, the focus goes to the start of the page', (tester) async {
     for (final hasHome in [true, false]) {
       final home = GlobalKey();
       Widget child({required bool hasTop}) {
@@ -792,11 +828,9 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.byType(ToastItem), findsNothing);
-      if (hasHome) {
-        expect(FocusManager.instance.primaryFocus, FocusHome.maybeOf(tester.element(find.text('Bottom'))));
-      } else {
-        expect(hasFocus(tester, button('Bottom')), isTrue);
-      }
+      final nearest = FocusHome.maybeOf(tester.element(find.text('Bottom')));
+      expect(nearest, isNotNull, reason: 'Each page has a home, and a part of it can have its own one');
+      expect(FocusManager.instance.primaryFocus, nearest);
     }
   });
 
