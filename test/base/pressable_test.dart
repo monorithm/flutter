@@ -1,4 +1,4 @@
-import 'dart:ui' show PointerDeviceKind, SemanticsAction;
+import 'dart:ui' show CheckedState, PointerDeviceKind, SemanticsAction, Tristate;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -248,6 +248,93 @@ void main() {
         tester.semanticsOf(find.byType(Pressable)).hasAction(SemanticsAction.focus),
         platform == TargetPlatform.android,
       );
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a control that gets a different focus node keeps the focus and tells no change', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpMono(control());
+    await tester.tab();
+    expect((state.focused, state.ring), (true, true));
+    await tester.pumpMono(control(node: node));
+    await tester.pumpAndSettle();
+    expect(node.hasPrimaryFocus, isTrue);
+    expect((state.focused, state.ring), (true, true));
+    await tester.pumpMono(control());
+    await tester.pumpAndSettle();
+    expect(node.hasFocus, isFalse);
+    expect((state.focused, state.ring), (true, true));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(presses, 1);
+  });
+
+  testWidgets('a control that gets a node with no focus shows no ring', (tester) async {
+    final node = FocusNode(canRequestFocus: false);
+    addTearDown(node.dispose);
+    final changes = <bool>[];
+    Widget page(FocusNode? node) => Pressable(
+      source: 'button',
+      focusNode: node,
+      canRequestFocus: node == null,
+      onFocusChange: changes.add,
+      onPressed: () {},
+      builder: (_, value) {
+        state = value;
+        return const SizedBox.square(dimension: 20);
+      },
+    );
+    await tester.pumpMono(page(null));
+    await tester.tab();
+    expect(changes, [true]);
+    await tester.pumpMono(page(node));
+    await tester.pumpAndSettle();
+    expect((state.focused, state.ring), (false, false));
+    expect(changes, [true, false]);
+  });
+
+  testWidgets('a finger that leaves the control in the first 100 ms and stays there shows no pressed look', (
+    tester,
+  ) async {
+    await tester.pumpMono(control());
+    final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('look'))));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(state.pressed, isTrue);
+    await finger.moveBy(const Offset(0, 200));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(state.pressed, isFalse);
+    await finger.moveBy(const Offset(0, -200));
+    await tester.pump();
+    expect(state.pressed, isTrue);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(presses, 1);
+  });
+
+  testWidgets('an option of a group is also selected for iOS and macOS, which do not read its check', (tester) async {
+    for (final (platform, isOn, isSelected) in [
+      (TargetPlatform.iOS, true, Tristate.isTrue),
+      (TargetPlatform.iOS, false, Tristate.isFalse),
+      (TargetPlatform.macOS, true, Tristate.isTrue),
+      (TargetPlatform.android, true, Tristate.none),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      for (final inGroup in [true, null]) {
+        await tester.pumpMono(
+          Pressable(
+            source: 'button',
+            label: 'Large',
+            inGroup: inGroup,
+            checked: isOn,
+            onPressed: () {},
+            builder: (_, _) => const SizedBox.square(dimension: 20),
+          ),
+        );
+        final flags = tester.semanticsOf(find.byType(Pressable)).flagsCollection;
+        expect(flags.isSelected, inGroup == null ? Tristate.none : isSelected, reason: '$platform $isOn $inGroup');
+        expect(flags.isChecked, isOn ? CheckedState.isTrue : CheckedState.isFalse);
+      }
       debugDefaultTargetPlatformOverride = null;
     }
   });

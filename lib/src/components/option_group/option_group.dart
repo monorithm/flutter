@@ -252,7 +252,6 @@ class _Option extends StatelessWidget {
       label: option.label,
       hint: option.enabled ? null : option.disabledReason,
       checked: isSelected,
-      selected: selectsLikeApple(isSelected: isSelected),
       inGroup: true,
       builder: _box,
     ),

@@ -280,7 +280,6 @@ class _Option extends StatelessWidget {
         value: detail,
         hint: option.enabled ? description : disabledReason ?? description,
         checked: isSelected,
-        selected: selectsLikeApple(isSelected: isSelected),
         inGroup: true,
         builder: (context, state) => isCard ? _card(context, state, detail) : _row(context, state),
       ),
