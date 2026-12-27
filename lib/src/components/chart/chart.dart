@@ -634,8 +634,10 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
     final mono = context.mono;
     final isLoading = widget.state == MonoChartState.loading, isError = widget.state == MonoChartState.error;
     final line = lineHeightOf(context, textStyleOf(context, MonoTextSize.micro));
-    // The height of the plot with its two rows of axis texts.
-    final usual = geometry.plotHeight + 2 * line + geometry.axisGap + math.max(geometry.axisGap, line / 2);
+    // The space above the plot as in its layout: the highest label goes over the plot by one half, below the title of the axis.
+    final hasTitle = (widget.valueLabel ?? widget.unit ?? '').isNotEmpty;
+    final above = hasTitle ? 1.5 * line + geometry.axisGap : math.max(line / 2 - geometry.framePadding, 0.0);
+    final usual = above + geometry.plotHeight + geometry.axisGap + line;
     final kept = isLoading ? _keptHeight : 0.0;
     final action =
         widget.action ??

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/components/chart/chart_layout.dart';
+import 'package:monorithm_ui/src/components/chart/chart_look.dart';
 import 'package:monorithm_ui/src/components/chart/chart_model.dart';
 import 'package:monorithm_ui/src/components/chart/chart_painter.dart';
 import 'package:monorithm_ui/src/components/chart/chart_plot.dart';
@@ -220,6 +221,42 @@ void main() {
       },
     );
   }
+
+  testWidgets('chart/text-space: there is a space between the title of the value axis and its highest label', (
+    tester,
+  ) async {
+    for (final options in [false, true]) {
+      if (options) tester.useTextOptions();
+      for (final MapEntry(key: name, value: chart) in _full.entries) {
+        for (final density in MonoDensity.values) {
+          for (final width in [320.0, 390.0, 1280.0]) {
+            for (final textSize in [1.0, 2.0, 3.0]) {
+              await tester.pumpMono(const SizedBox());
+              await tester.pumpChart(
+                chart,
+                around: Around(size: Size(width, 844), density: density, textSize: textSize),
+              );
+              final layout = tester.plot;
+              Rect lettersOf(PlacedText it) => it.text
+                  .getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: it.text.plainText.length))
+                  .map((box) => box.toRect())
+                  .reduce((a, b) => a.expandToInclude(b))
+                  .shift(it.rect.topLeft);
+              final title = layout.axisTitle!;
+              final highest = layout.ticks.reduce((a, b) => a.rect.top < b.rect.top ? a : b);
+              final reason = '$name, $density, $width px, $textSize, options $options';
+              final lines = highest.rect.top - title.rect.bottom;
+              expect(lettersOf(highest).top - lettersOf(title).bottom, greaterThanOrEqualTo(4), reason: reason);
+              // The label of the projected values has its own line between the two.
+              expect(lines, greaterThanOrEqualTo(4 - 0.01), reason: reason);
+              if (layout.projected == null) expect(lines, lessThanOrEqualTo(8 + 0.01), reason: reason);
+              expect(layout.plot.height, moreOrLessEquals(300, epsilon: 0.01), reason: reason);
+            }
+          }
+        }
+      }
+    }
+  });
 
   testWidgets('chart/text-space: the goal and the last value have different places for many shapes', (tester) async {
     for (final textSize in [1.0, 2.0]) {
