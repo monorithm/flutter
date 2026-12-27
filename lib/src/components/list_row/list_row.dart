@@ -255,10 +255,15 @@ class _Look extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: geometry.textGap,
       children: [
-        DirectedText(row.title, style: textStyleOf(context, MonoTextSize.body, color: context.mono.color.fg)),
+        DirectedText(
+          row.title,
+          align: TextAlign.start,
+          style: textStyleOf(context, MonoTextSize.body, color: context.mono.color.fg),
+        ),
         if (text != null && text.isNotEmpty)
           DirectedText(
             text,
+            align: TextAlign.start,
             style: textStyleOf(context, MonoTextSize.caption, color: muted, code: row.code),
           ),
       ],
@@ -280,6 +285,7 @@ class _Look extends StatelessWidget {
             child: WholeNumber(
               child: DirectedText(
                 isolate(keptTogether(value)),
+                align: TextAlign.start,
                 style: textStyleOf(
                   context,
                   MonoTextSize.body,
