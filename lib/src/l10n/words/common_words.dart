@@ -19,6 +19,13 @@ mixin CommonWords {
   /// A control that hides its content.
   String get commonClosed => 'Closed';
 
+  /// What a press on a control does: it opens a menu. A screen reader reads it after the name and the state, if the control has
+  /// no description of its own.
+  String get commonOpensMenu => 'Opens a menu';
+
+  /// What a press on a control does: it opens a dialog, for example a popover or the list of the notifications.
+  String get commonOpensDialog => 'Opens a dialog';
+
   /// An action or a setting that is on.
   String get commonOn => 'On';
 

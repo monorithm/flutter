@@ -123,16 +123,16 @@ void main() {
   }
 
   group('at the trigger', () {
-    testWidgets('menu/role menu/name: a button that tells the state, and a menu with its name and its items', (
+    testWidgets('menu/role menu/name: a button that tells what it opens, and a menu with its name and its items', (
       tester,
     ) async {
       await tester.pumpMono(page(itemMenu()), around: _desktop);
       expect(
         tester.getSemantics(trigger()),
-        isSemantics(label: 'Item actions', isButton: true, isExpanded: false, value: 'Closed'),
+        isSemantics(label: 'Item actions', isButton: true, isExpanded: false, value: 'Closed', hint: 'Opens a menu'),
       );
       await openByPress(tester);
-      expect(tester.getSemantics(trigger()), isSemantics(isExpanded: true, value: 'Open'));
+      expect(tester.getSemantics(trigger()), isSemantics(isExpanded: true, value: 'Open', hint: 'Opens a menu'));
       final list = tester.semanticsOf(menu());
       expect(list.role, SemanticsRole.menu);
       expect(list.label, 'Item actions');
@@ -233,6 +233,39 @@ void main() {
         isSemantics(label: 'Size', isExpanded: true),
       );
       expect(tester.getRect(surface()).top - tester.getRect(find.byType(MonoChip)).bottom, 4);
+    });
+
+    testWidgets('menu/trigger-element menu/disabled-trigger: a trigger with a description of its own keeps it', (
+      tester,
+    ) async {
+      final controls = <String, Widget Function(VoidCallback? onPressed)>{
+        'a button': (onPressed) =>
+            MonoButton(onPressed: onPressed, disabledReason: 'Sign in first', child: const Text('Actions')),
+        'an icon button': (onPressed) => MonoIconButton(
+          label: 'Actions',
+          icon: const MonoIcon(MonoIcons.more),
+          disabledReason: 'Sign in first',
+          onPressed: onPressed,
+        ),
+        'an avatar': (onPressed) =>
+            MonoAvatarButton(name: 'Actions', disabledReason: 'Sign in first', onPressed: onPressed),
+        'a chip': (onPressed) =>
+            MonoChip.menu(label: 'Actions', expanded: false, disabledReason: 'Sign in first', onPressed: onPressed),
+      };
+      for (final MapEntry(key: name, value: control) in controls.entries) {
+        for (final enabled in [true, false]) {
+          await tester.pumpMono(
+            MonoMenu(
+              label: 'Actions',
+              items: items(),
+              builder: (context, menu) => control(enabled ? menu.toggle : null),
+            ),
+            around: _desktop,
+          );
+          final node = tester.semanticsOf(find.byType(Pressable));
+          expect((node.value, node.hint), ('Closed', enabled ? 'Opens a menu' : 'Sign in first'), reason: name);
+        }
+      }
     });
 
     testWidgets('menu/position menu/direction: 4 px below the trigger at its start edge, else above it', (
