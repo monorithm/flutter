@@ -9,8 +9,9 @@ import 'field_value.dart';
 /// the page.
 ///
 /// A route with [HoldsBack] keeps the guard in itself. The app can then close the route from the surface, with a result.
-/// Above each other route, the guard is a route with no look and no focus. A `LocalHistoryEntry` is not sufficient there: a
-/// `PopScope` of the page gets Back before it, and a surface in a second navigator does not get Back.
+/// Above each other route, for example a `PageRouteBuilder`, the guard is a route with no look and no focus. It gives a pop of
+/// the app to the page below it. A `LocalHistoryEntry` is not sufficient there: a `PopScope` of the page gets Back before it, and
+/// a surface in a second navigator does not get Back.
 final class BackGuard {
   /// Calls [onBack] for Back while the guard holds.
   BackGuard(this.onBack);
@@ -209,10 +210,38 @@ class OutsidePress extends SingleChildRenderObjectWidget {
   TapRegionCallback? get _callback => onOutside;
 }
 
-class _BackRoute extends OverlayRoute<void> {
-  _BackRoute(this.guard) : super(requestFocus: false);
+/// Knows if an app looks at a [_BackRoute] for `Navigator.popUntil`. It calls pop one time for each route, thus the pop of the
+/// guard is then not for the page.
+class _Search {
+  bool isOn = false;
+
+  void start() {
+    if (isOn) return;
+    isOn = true;
+    scheduleMicrotask(() => isOn = false);
+  }
+}
+
+/// Tells when an app reads the name of a [_BackRoute].
+class _BackSettings extends RouteSettings {
+  const _BackSettings(this.search);
+
+  final _Search search;
+
+  @override
+  String? get name {
+    search.start();
+    return null;
+  }
+}
+
+class _BackRoute extends OverlayRoute<Object?> {
+  _BackRoute(BackGuard guard) : this._(guard, _Search());
+
+  _BackRoute._(this.guard, this._search) : super(requestFocus: false, settings: _BackSettings(_search));
 
   final BackGuard guard;
+  final _Search _search;
   Route<Object?>? _below;
 
   /// The number of the fingers that are down.
@@ -254,13 +283,38 @@ class _BackRoute extends OverlayRoute<void> {
     });
   }
 
+  /// Back closes only the surface.
   @override
-  bool didPop(void result) {
+  RoutePopDisposition get popDisposition => RoutePopDisposition.doNotPop;
+
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) {
+    if (!didPop && guard._route == this) guard.onBack();
+    super.onPopInvokedWithResult(didPop, result);
+  }
+
+  /// `ModalRoute.withName` reads this first.
+  @override
+  bool get willHandlePopInternally {
+    _search.start();
+    return super.willHandlePopInternally;
+  }
+
+  /// A pop of the app is for its page: the page gets the result, and the surface goes with it.
+  @override
+  bool didPop(Object? result) {
     final pops = super.didPop(result);
     if (guard._route == this) {
       guard._route = null;
       PressWatch.release();
       guard.onBack();
+      final (navigator, below) = (this.navigator, _below);
+      // A navigator does not permit a pop during a pop. In a loop of `popUntil`, the page is not the current one after it.
+      if (!_search.isOn && below != null && !below.isFirst) {
+        scheduleMicrotask(() {
+          if (navigator!.mounted && below.isCurrent) navigator.pop(result);
+        });
+      }
     }
     return pops;
   }

@@ -4,6 +4,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../base/dismiss.dart';
 import '../base/kept_focus.dart';
 import '../base/motion.dart';
 import '../components/bottom_sheet/side_space.dart';
@@ -39,7 +40,7 @@ enum MonoPageMotion {
 /// - With reduced motion, the pages only fade.
 ///
 /// The density of the theme tells if the device is a computer.
-class MonoPageRoute<T> extends PageRoute<T> with MonoPageTransition<T> {
+class MonoPageRoute<T> extends PageRoute<T> with HoldsBack<T>, MonoPageTransition<T> {
   /// Makes the route of a page.
   MonoPageRoute({
     required this.builder,
@@ -95,7 +96,7 @@ class MonoPage<T> extends Page<T> {
   Route<T> createRoute(BuildContext context) => _PageBasedRoute<T>(this);
 }
 
-class _PageBasedRoute<T> extends PageRoute<T> with MonoPageTransition<T> {
+class _PageBasedRoute<T> extends PageRoute<T> with HoldsBack<T>, MonoPageTransition<T> {
   _PageBasedRoute(MonoPage<T> page) : super(settings: page);
 
   MonoPage<T> get _page => settings as MonoPage<T>;

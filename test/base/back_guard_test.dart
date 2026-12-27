@@ -274,4 +274,156 @@ void main() {
     await first.up();
     await tester.pumpAndSettle();
   });
+
+  // Each of the two pages has an open surface next to its trigger.
+  for (final (kind, routeOf) in <(String, Route<Object?> Function(WidgetBuilder builder))>[
+    (
+      'a MonoPageRoute',
+      (builder) => MonoPageRoute(
+        settings: const RouteSettings(name: 'second'),
+        builder: builder,
+      ),
+    ),
+    (
+      'a PageRouteBuilder',
+      (builder) => PageRouteBuilder(
+        settings: const RouteSettings(name: 'second'),
+        pageBuilder: (context, _, _) => builder(context),
+      ),
+    ),
+  ]) {
+    group('with an open surface on $kind,', () {
+      late BuildContext first;
+      late BuildContext second;
+      late List<Object?> results;
+
+      Future<void> open(WidgetTester tester, Finder trigger) async {
+        results = [];
+        await tester.pumpMono(
+          Builder(
+            builder: (context) {
+              first = context;
+              return const Text('First');
+            },
+          ),
+          around: _tablet,
+        );
+        final route = routeOf((context) {
+          second = context;
+          return Column(
+            children: [
+              const Text('Second'),
+              MonoPopover(
+                title: 'Share the list',
+                contentBuilder: (context, close) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Inside'),
+                    _button('Send', () => Navigator.pop(context, 'sent')),
+                    _button('Leave', () => Navigator.pop(context)),
+                  ],
+                ),
+                builder: (context, controller) => _button('More', controller.toggle),
+              ),
+              const MonoSelect<int>(
+                label: 'Size',
+                options: [
+                  MonoSelectOption(value: 1, label: 'Small'),
+                  MonoSelectOption(value: 2, label: 'Large'),
+                ],
+                initialValue: 1,
+              ),
+            ],
+          );
+        });
+        unawaited(Navigator.of(first).push(route).then(results.add));
+        await tester.pumpAndSettle();
+        await tester.tap(trigger);
+        await tester.pumpAndSettle();
+      }
+
+      final popover = find.text('More');
+      final select = find.text('Small');
+
+      testWidgets('a pop of the app from the surface closes the page with its result', (tester) async {
+        for (final (action, result) in [('Send', 'sent'), ('Leave', null)]) {
+          await open(tester, popover);
+          await tester.tap(find.text(action));
+          await tester.pumpAndSettle();
+          expect(results, [result]);
+          expect(find.text('Second'), findsNothing);
+          expect(_inside, findsNothing);
+          expect(find.text('First'), findsOneWidget);
+        }
+      });
+
+      testWidgets('a pop at the end of a task closes the page with its result', (tester) async {
+        await open(tester, select);
+        expect(find.text('Large'), findsOneWidget);
+        Navigator.pop(second, 'saved');
+        await tester.pumpAndSettle();
+        expect(results, ['saved']);
+        expect(find.text('Large'), findsNothing);
+        expect(find.text('First'), findsOneWidget);
+      });
+
+      testWidgets('Back and Escape close only the surface', (tester) async {
+        for (final (trigger, inside) in [(popover, _inside), (select, find.text('Large'))]) {
+          for (final back in [tester.systemBack, () => tester.sendKeyEvent(LogicalKeyboardKey.escape)]) {
+            await open(tester, trigger);
+            expect(inside, findsOneWidget);
+            await back();
+            await tester.pumpAndSettle();
+            expect(inside, findsNothing);
+            expect(find.text('Second'), findsOneWidget);
+            expect(results, isEmpty);
+            await tester.systemBack();
+            await tester.pumpAndSettle();
+            expect(results, [null]);
+          }
+        }
+      });
+
+      testWidgets('popUntil goes to the page of its name, and not to the page below it', (tester) async {
+        for (final isSecond in [
+          ModalRoute.withName('second'),
+          (Route<Object?> route) => route.settings.name == 'second',
+        ]) {
+          await open(tester, popover);
+          Navigator.popUntil(second, isSecond);
+          await tester.pumpAndSettle();
+          expect(find.text('Second'), findsOneWidget);
+          expect(results, isEmpty);
+        }
+        Navigator.popUntil(second, (route) => route.isFirst);
+        await tester.pumpAndSettle();
+        expect(results, [null]);
+        expect(find.text('First'), findsOneWidget);
+      });
+    });
+  }
+
+  testWidgets('Back on the first page of the app closes only the surface', (tester) async {
+    late BuildContext page;
+    await tester.pumpMono(
+      Builder(
+        builder: (context) {
+          page = context;
+          return MonoPopover(
+            title: 'Share the list',
+            contentBuilder: (context, close) => const Text('Inside'),
+            builder: (context, controller) => _button('More', controller.toggle),
+          );
+        },
+      ),
+      around: _tablet,
+    );
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(ModalRoute.of(page)!.isFirst, isTrue);
+    await tester.systemBack();
+    await tester.pumpAndSettle();
+    expect(_inside, findsNothing);
+    expect(find.text('More'), findsOneWidget);
+  });
 }
