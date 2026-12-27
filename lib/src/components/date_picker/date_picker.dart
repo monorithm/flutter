@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/clock.dart';
+import '../../base/directed_part.dart';
 import '../../base/field_surface.dart';
 import '../../base/last_input.dart';
 import '../../feedback/feedback.g.dart';
@@ -598,7 +599,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   void _leaveCalendar({required bool forward}) =>
       forward ? leaveByTab(_surface, _buttonNode, forward: true) : _surface.close();
 
-  Widget _calendar(BuildContext context) => Directionality(
+  Widget _calendar(BuildContext context) => DirectedPart(
     textDirection: widget.locale == null ? Directionality.of(context) : localeDirection(_texts.locale),
     // The calendar can be open at midnight.
     child: NowBuilder(

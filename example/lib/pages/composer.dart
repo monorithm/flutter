@@ -157,18 +157,24 @@ class _PageState extends State<_Page> {
       GallerySection(
         title: 'Right to left',
         children: [
-          Directionality(
+          // The part has its own node, thus a screen reader also reads its controls from right to left.
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
             textDirection: TextDirection.rtl,
-            child: Column(
-              spacing: 16,
-              children: [
-                MonoComposer(label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627', onSend: (_) {}),
-                MonoComposer(
-                  label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627',
-                  initialValue: 'Is this bag available in blue?',
-                  onSend: (_) {},
-                ),
-              ],
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                spacing: 16,
+                children: [
+                  MonoComposer(label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627', onSend: (_) {}),
+                  MonoComposer(
+                    label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627',
+                    initialValue: 'Is this bag available in blue?',
+                    onSend: (_) {},
+                  ),
+                ],
+              ),
             ),
           ),
         ],

@@ -718,6 +718,23 @@ void main() {
       );
     });
 
+    testWidgets('date-range-picker/direction: a screen reader reads the months from right to left', (tester) async {
+      await tester.pumpMono(
+        _picker(initialValue: _october, locale: const Locale('ar', 'EG')),
+        around: _desktop,
+      );
+      await _open(tester);
+      final nodes = tester.semantics.simulatedAccessibilityTraversal().toList();
+      final previous = nodes.indexWhere((node) => node.label == 'Previous month');
+      final next = nodes.indexWhere((node) => node.label == 'Next month');
+      final months = [
+        for (final (index, node) in nodes.indexed)
+          if (node.headingLevel == 3) index,
+      ];
+      expect(months, hasLength(2));
+      expect([previous < months.first, next > previous], [true, true]);
+    });
+
     testWidgets('date-range-picker/motion: the picker grows and fades in 150 ms, or it only fades', (tester) async {
       for (final reduced in [false, true]) {
         await tester.pumpMono(const SizedBox());
