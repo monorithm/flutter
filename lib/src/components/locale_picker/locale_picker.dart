@@ -191,12 +191,14 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   @override
   void didChangeDependencies() {
     _word = MonoLocalizations.of(context).localePickerLanguage;
+    _readLanguages();
     super.didChangeDependencies();
     _setSource();
   }
 
   @override
   void didUpdateWidget(MonoLocalePicker oldWidget) {
+    _readLanguages();
     super.didUpdateWidget(oldWidget);
     _setSource();
   }
@@ -264,10 +266,14 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
 
   // The languages.
 
-  void _setSource() {
+  /// The form reads the value when the field goes into it. Thus the languages are ready before this.
+  void _readLanguages() {
     assert(widget.languages.isNotEmpty, 'A locale picker has one language or more.');
-    final words = MonoLocalizations.of(context);
     _languages = {for (final locale in widget.languages) languageOf(locale)}.toList();
+  }
+
+  void _setSource() {
+    final words = MonoLocalizations.of(context);
     final system = _systemLanguage;
     final options = [for (final language in _languages) _optionOf(language, words, isSystem: language == system)];
     final isFirst = _search.found.isEmpty && _search.query.isEmpty;
