@@ -3,6 +3,7 @@
 import 'gallery.dart';
 import 'pages/accordion.dart' as accordion_page;
 import 'pages/action_bar.dart' as action_bar_page;
+import 'pages/address_field.dart' as address_field_page;
 import 'pages/alert.dart' as alert_page;
 import 'pages/app_bar.dart' as app_bar_page;
 import 'pages/app_shell.dart' as app_shell_page;
@@ -43,6 +44,7 @@ import 'pages/identity_line.dart' as identity_line_page;
 import 'pages/image_frame.dart' as image_frame_page;
 import 'pages/key_value_list.dart' as key_value_list_page;
 import 'pages/list_row.dart' as list_row_page;
+import 'pages/locale_picker.dart' as locale_picker_page;
 import 'pages/menu.dart' as menu_page;
 import 'pages/meter.dart' as meter_page;
 import 'pages/moments.dart' as moments_page;
@@ -84,6 +86,7 @@ import 'pages/video_player.dart' as video_player_page;
 final List<GalleryPage> pages = [
   accordion_page.page,
   action_bar_page.page,
+  address_field_page.page,
   alert_page.page,
   app_bar_page.page,
   app_shell_page.page,
@@ -124,6 +127,7 @@ final List<GalleryPage> pages = [
   image_frame_page.page,
   key_value_list_page.page,
   list_row_page.page,
+  locale_picker_page.page,
   menu_page.page,
   meter_page.page,
   moments_page.page,
