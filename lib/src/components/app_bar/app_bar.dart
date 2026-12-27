@@ -170,7 +170,15 @@ class MonoAppBar extends StatelessWidget {
         if (end.isNotEmpty)
           LayoutId(
             id: BarPart.end,
-            child: Row(mainAxisSize: MainAxisSize.min, spacing: gap, children: end),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: gap,
+              children: [
+                ...end.take(end.length - 1),
+                // In a page, the icon of an icon button is in line with the content, and also the edge of a wider control.
+                BarEndAction(iconWidth: mono.size.controlMd, space: margin == null ? 0 : aroundIcon, child: end.last),
+              ],
+            ),
           ),
       ],
     );
