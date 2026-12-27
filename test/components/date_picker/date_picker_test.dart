@@ -1853,4 +1853,45 @@ void main() {
       }
     });
   });
+
+  testWidgets('date-picker/value: a change of the app from a date to null also empties a wrong text at rest', (
+    tester,
+  ) async {
+    MonoDate? day = const MonoDate(2026, 10, 27);
+    late StateSetter set;
+    await tester.pumpMono(
+      StatefulBuilder(
+        builder: (context, setState) {
+          set = setState;
+          return Column(
+            children: [
+              MonoDatePicker(
+                label: 'Day',
+                value: day,
+                // The app keeps its last correct date.
+                onChanged: (date) => setState(() => day = date ?? day),
+              ),
+              const MonoTextField(label: 'Other'),
+            ],
+          );
+        },
+      ),
+    );
+    final text = find.descendant(of: find.byType(MonoDatePicker), matching: find.byType(EditableText));
+    String shown() => tester.widget<EditableText>(text).controller.text;
+    await tester.enterText(text, '31/02/2026');
+    await tester.pumpAndSettle();
+    await tester.showKeyboard(find.byType(EditableText).last);
+    await tester.pumpAndSettle();
+    expect(shown(), '31/02/2026');
+    set(() => day = null);
+    await tester.pumpAndSettle();
+    expect(shown(), '');
+    expect(find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.error), findsNothing);
+  });
+
+  testWidgets('date-picker/role: a screen reader gets a text with one line', (tester) async {
+    await tester.pumpMono(const MonoDatePicker(label: 'Day'));
+    expect(tester.semanticsOf(find.byType(EditableText)).flagsCollection.isMultiline, isFalse);
+  });
 }
