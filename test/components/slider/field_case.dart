@@ -20,7 +20,6 @@ final fieldCase = FieldCase<double>(
   'slider',
   first: 50,
   second: 100,
-  hasError: false,
   hasValidator: false,
   enter: _pressEnd,
   other: _endKey,
@@ -35,6 +34,7 @@ final fieldCase = FieldCase<double>(
     autofocus: props.autofocus,
     onFocusChange: props.onFocusChange,
     enabled: props.enabled,
+    error: props.error,
   ),
 );
 
@@ -44,7 +44,6 @@ final rangeCase = FieldCase<MonoSliderValues>(
   first: (start: 20, end: 50),
   second: (start: 20, end: 100),
   formValue: (value) => [value.start, value.end],
-  hasError: false,
   hasValidator: false,
   enter: _pressEnd,
   other: (tester, field) async {
@@ -62,5 +61,6 @@ final rangeCase = FieldCase<MonoSliderValues>(
     autofocus: props.autofocus,
     onFocusChange: props.onFocusChange,
     enabled: props.enabled,
+    error: props.error,
   ),
 );

@@ -101,7 +101,7 @@ final class FieldCase<T extends Object> {
   /// The value that a form gets for a value. Null: the value itself.
   final Object? Function(T value)? formValue;
 
-  /// False for a field that shows no error, for example a segmented control.
+  /// False for a field that shows no error.
   final bool hasError;
 
   /// False for a field that a user cannot fill incorrectly, for example a switch.
