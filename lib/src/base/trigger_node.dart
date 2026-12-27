@@ -29,6 +29,7 @@ class _RenderTriggerNode extends RenderBox {
   final RenderObject trigger;
   SemanticsNode? _parent;
   int? _nextFrame;
+  bool _wasHidden = false;
 
   /// The page can hide the trigger, or show it again, in each frame.
   void _watch() => _nextFrame = SchedulerBinding.instance.scheduleFrameCallback((_) {
@@ -63,8 +64,22 @@ class _RenderTriggerNode extends RenderBox {
   /// This comes after the layout, thus the answer is that of this frame. Two parents of one surface are an error in Flutter.
   @override
   void assembleSemanticsNode(SemanticsNode node, SemanticsConfiguration config, Iterable<SemanticsNode> children) {
+    var takesSurface = _isHidden;
+    // A row of a list can have the surface in its own node. Flutter then reads the new parent before the row, and only a debug
+    // build examines this. It gets the new parent in the next frame. With no such wait in the app, the cursor of a screen reader
+    // stays in the surface.
+    assert(() {
+      final wasHidden = _wasHidden;
+      _wasHidden = takesSurface;
+      if (!takesSurface || wasHidden) return true;
+      takesSurface = false;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (attached) markNeedsSemanticsUpdate();
+      });
+      return true;
+    }());
     super.assembleSemanticsNode(node, config, [
-      if (_isHidden)
+      if (takesSurface)
         (_parent ??= SemanticsNode())
           ..rect = semanticBounds
           ..updateWith(config: SemanticsConfiguration()..traversalParentIdentifier = portal),

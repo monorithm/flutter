@@ -787,6 +787,28 @@ void main() {
       });
     }
 
+    testWidgets(
+      'popover/trigger-hidden popover/role: a screen reader finds the popover when a row of a list hides its trigger',
+      (tester) async {
+        Widget build({required bool shows}) => ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(4),
+              child: Visibility(visible: shows, maintainState: true, child: popover()),
+            ),
+            const Text('Below'),
+          ],
+        );
+        await tester.pumpMono(build(shows: true), around: _tablet);
+        await openByPress(tester);
+        for (final shows in [false, true, false]) {
+          await tester.pumpMono(build(shows: shows), around: _tablet);
+          expect(tester.takeException(), isNull);
+          expect(tester.spoken(), containsAllInOrder(shows ? [_title, 'Done', 'Below'] : ['Below', _title, 'Done']));
+        }
+      },
+    );
+
     testWidgets('popover/trigger-hidden: a tab that goes away keeps the popover with its text and its focus', (
       tester,
     ) async {
