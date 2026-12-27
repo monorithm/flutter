@@ -9,6 +9,9 @@ import 'package:monorithm_ui/src/app/destination_stack.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/reveal.dart';
+import 'package:monorithm_ui/src/base/tone.dart';
+import 'package:monorithm_ui/src/components/accordion/accordion.dart';
+import 'package:monorithm_ui/src/components/alert/alert.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_route.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -883,6 +886,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(note, findsNothing);
       expect(FocusManager.instance.primaryFocus, isNot(isA<FocusScopeNode>()), reason: 'A control has the focus');
+    });
+
+    testWidgets('popover/trigger-hidden: the content of a hidden trigger has its motion, and a new alert shows', (
+      tester,
+    ) async {
+      final failed = ValueNotifier(false);
+      addTearDown(failed.dispose);
+      Widget build({required bool shows}) => page(
+        keeps: true,
+        Visibility(
+          visible: shows,
+          maintainState: true,
+          child: popover(
+            content: (_, _) => ValueListenableBuilder(
+              valueListenable: failed,
+              builder: (context, hasFailed, _) => Column(
+                children: [
+                  const MonoAccordion(
+                    sections: [MonoAccordionSection(value: 1, title: 'Delivery', content: Text('Two days'))],
+                  ),
+                  if (hasFailed) const MonoAlert(tone: MonoTone.danger, title: 'Not saved', text: 'Try again.'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpMono(build(shows: true), around: _tablet);
+      await openByPress(tester);
+      await tester.pumpMono(build(shows: false), around: _tablet);
+      await tester.tap(find.text('Delivery', skipOffstage: false));
+      await tester.pumpAndSettle();
+      expect(find.text('Two days', skipOffstage: false).hitTestable(), findsOne);
+      tester.takeAnnouncements();
+      failed.value = true;
+      await tester.pumpAndSettle();
+      final alert = find.text('Not saved', skipOffstage: false);
+      final fades = tester.widgetList<FadeTransition>(
+        find.ancestor(of: alert, matching: find.byType(FadeTransition, skipOffstage: false)),
+      );
+      expect(alert, findsOne);
+      expect(fades.map((fade) => fade.opacity.value), everyElement(1));
+      expect(tester.takeAnnouncements().map((one) => one.message), contains('Not saved, Try again.'));
     });
 
     testWidgets('popover/trigger-hidden: a select in the popover of a hidden trigger opens, and it stays open', (
