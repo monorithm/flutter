@@ -27,7 +27,17 @@ import 'side_space.dart';
 @immutable
 final class SheetParts {
   /// Makes the parts.
-  const SheetParts({this.header, required this.content, this.footer, this.scrolls = true, this.padding});
+  const SheetParts({
+    this.description,
+    this.header,
+    required this.content,
+    this.footer,
+    this.scrolls = true,
+    this.padding,
+  });
+
+  /// One line about the sheet for a screen reader, which reads it after the name.
+  final String? description;
 
   /// The part below the handle. It stays when the content scrolls, and a drag on it moves the sheet. `SheetHeader` shows a
   /// title and a close button.
@@ -110,6 +120,7 @@ SheetRoute<T> _contentRoute<T>(
       route: route,
       role: role,
       label: label(),
+      description: parts.description,
       child: SheetView(
         engine: route.engine,
         source: source,
@@ -134,6 +145,7 @@ class SheetSemantics extends StatelessWidget {
     required this.route,
     this.role = SemanticsRole.dialog,
     required this.label,
+    this.description,
     required this.child,
   });
 
@@ -146,6 +158,9 @@ class SheetSemantics extends StatelessWidget {
   /// The name of the sheet.
   final String label;
 
+  /// One line about the sheet, after the name.
+  final String? description;
+
   /// The sheet.
   final Widget child;
 
@@ -156,6 +171,7 @@ class SheetSemantics extends StatelessWidget {
     explicitChildNodes: true,
     role: route.isSide ? null : role,
     label: label,
+    hint: description,
     onDismiss: route.isDismissible() ? () => unawaited(Navigator.maybePop(context)) : null,
     child: child,
   );

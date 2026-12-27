@@ -88,7 +88,7 @@ class MonoPopover extends StatefulWidget {
   /// True: the content draws its own title. [title] stays the name for a screen reader.
   final bool titleHidden;
 
-  /// One line of help below the title.
+  /// One line of help below the title. With [titleHidden], only a screen reader gets it.
   final String? description;
 
   /// Builds the controls of the task. Call `close` when the task is complete. An action that also opens a dialog calls `close`
@@ -98,7 +98,8 @@ class MonoPopover extends StatefulWidget {
   /// The width.
   final MonoPopoverSize size;
 
-  /// True: no padding. The content draws its rows to the edges of the popover or of the sheet.
+  /// True: the content has no padding, and it draws its rows to the edges of the popover or of the sheet. The title and the
+  /// description keep their padding.
   final bool flush;
 
   /// The edge of the trigger that the popover aligns with. The popover always stays in the window.
@@ -160,6 +161,7 @@ class _MonoPopoverState extends State<MonoPopover> {
   Widget _buildSurface(BuildContext context) {
     final mono = context.mono;
     final geometry = PopoverGeometry(mono);
+    final space = EdgeInsets.all(geometry.surfacePadding);
     final description = _description(context);
     return Semantics(
       container: true,
@@ -182,32 +184,35 @@ class _MonoPopoverState extends State<MonoPopover> {
             onLeave: _host.currentState!.leaveByTab,
             child: SingleChildScrollView(
               primary: false,
-              padding: widget.flush ? EdgeInsets.zero : EdgeInsets.all(geometry.surfacePadding),
+              padding: widget.flush ? EdgeInsets.zero : space,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: widget.flush ? 0 : geometry.surfaceGap,
+                spacing: geometry.surfaceGap,
                 children: [
                   if (!widget.titleHidden)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: geometry.headerGap,
-                      children: [
-                        Semantics(
-                          header: true,
-                          headingLevel: 2,
-                          child: DirectedText(
-                            widget.title,
-                            style: textStyleOf(
-                              context,
-                              MonoTextSize.body,
-                              weight: mono.fontWeight.strong,
-                              color: mono.color.fgStrong,
+                    Padding(
+                      padding: widget.flush ? space.copyWith(bottom: 0) : EdgeInsets.zero,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: geometry.headerGap,
+                        children: [
+                          Semantics(
+                            header: true,
+                            headingLevel: 2,
+                            child: DirectedText(
+                              widget.title,
+                              style: textStyleOf(
+                                context,
+                                MonoTextSize.body,
+                                weight: mono.fontWeight.strong,
+                                color: mono.color.fgStrong,
+                              ),
                             ),
                           ),
-                        ),
-                        ?description,
-                      ],
+                          ?description,
+                        ],
+                      ),
                     ),
                   _content(context),
                 ],
@@ -223,6 +228,7 @@ class _MonoPopoverState extends State<MonoPopover> {
     final description = widget.titleHidden ? null : _description(context);
     final side = context.mono.space.x4;
     return SheetParts(
+      description: widget.description,
       header: SheetHeader(
         title: widget.titleHidden ? '' : widget.title,
         titleNode: _title,
