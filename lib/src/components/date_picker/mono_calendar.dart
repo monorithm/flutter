@@ -9,19 +9,20 @@ typedef MonoCalendarDay = ({int year, int month, int day});
 /// The calendar of a date picker: its years, its months, and their names. The value of the field stays a [MonoDate], which is
 /// Gregorian.
 ///
-/// The package has the Gregorian, the Buddhist, and the Persian calendar. An app can give a different one:
+/// The package has the Gregorian, the Buddhist, and the Persian calendar. An app can give a different one. In this example, the
+/// functions with "Hebrew" in their name are from a package of the app:
 ///
 /// ```dart
 /// class HebrewCalendar extends MonoCalendar {
 ///   const HebrewCalendar();
 ///   @override
-///   MonoCalendarDay dayOf(MonoDate date) => ...;
+///   MonoCalendarDay dayOf(MonoDate date) => toHebrewDay(date);
 ///   @override
-///   MonoDate? startOf(int year, int month) => ...;
+///   MonoDate? startOf(int year, int month) => startOfHebrewMonth(year, month);
 ///   @override
-///   int monthsIn(int year) => isLeapYear(year) ? 13 : 12;
+///   int monthsIn(int year) => isHebrewLeapYear(year) ? 13 : 12;
 ///   @override
-///   String? monthName(int year, int month, Locale locale) => ...;
+///   String? monthName(int year, int month, Locale locale) => nameOfHebrewMonth(year, month, locale);
 ///   @override
 ///   bool get hasMonthNumbers => false;
 /// }
