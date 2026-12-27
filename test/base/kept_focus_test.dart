@@ -109,7 +109,7 @@ void main() {
     expect(focused(), isNull);
     expect(find.text('b'), findsNothing);
     expect(FocusManager.instance.primaryFocus!.debugLabel, 'focus home');
-    expect(tester.semantics.find(find.byType(FocusHome)).label, 'Filters');
+    expect(tester.semantics.find(find.byType(FocusHome).last).label, 'Filters');
     await tester.tab();
     expect(focused(), '[a]', reason: 'The home is not a Tab stop');
   });

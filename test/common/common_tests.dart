@@ -83,6 +83,8 @@ void contrastTests(String component, Map<String, WidgetBuilder> samples) {
         await tester.pumpMono(
           Builder(builder: build),
           around: Around(brightness: brightness),
+          // At the center, a sample with an odd height starts at half a pixel, and its colors mix with the page.
+          alignment: Alignment.topCenter,
           settle: false,
         );
         await tester.pump(const Duration(seconds: 1));
