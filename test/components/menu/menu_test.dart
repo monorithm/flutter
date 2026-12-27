@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -135,6 +136,8 @@ void main() {
       for (final label in ['Edit', 'Duplicate', 'Share link', 'Delete item']) {
         expect(tester.semanticsOf(item(label)).role, SemanticsRole.menuItem);
         expect(tester.semanticsOf(item(label)).label, label);
+        // VoiceOver knows no menu item.
+        expect(tester.semanticsOf(item(label)).flagsCollection.isButton, isTrue);
       }
     });
 
@@ -789,6 +792,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(values, isEmpty);
       expect(menu(), findsNothing);
+    });
+
+    testWidgets('on iOS, a screen reader also gets the value that applies', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await tester.pumpMono(filter('m', (_) {}), around: _desktop);
+      await tester.click(find.byType(MonoChip));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(item('Medium')), isSemantics(isChecked: true, isSelected: true));
+      expect(tester.getSemantics(item('Small')), isSemantics(isChecked: false, isSelected: false));
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('the sheet tells the value with the selected state', (tester) async {
