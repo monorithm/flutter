@@ -29,7 +29,8 @@ enum MonoMeterVariant {
 /// ```
 ///
 /// With no goal, or with a goal that is not more than [min], it shows the label and the value with no bar. A value that is not
-/// a number shows only the label. The variant [MonoMeterVariant.bar] then shows nothing.
+/// a number shows only the label, with [noValueText] when the app gives it. The variant [MonoMeterVariant.bar] then shows
+/// nothing.
 ///
 /// It takes the full width of its parent. In a [Row], put it in an [Expanded]: with no limit of the width, it is only as wide as
 /// three targets.
@@ -44,6 +45,7 @@ class MonoMeter extends StatelessWidget {
     this.variant = MonoMeterVariant.full,
     this.valueText,
     this.formatValue,
+    this.noValueText,
     this.locale,
   });
 
@@ -70,6 +72,9 @@ class MonoMeter extends StatelessWidget {
   /// The text of one number, for example with its unit. The default is the number format of the language.
   final String Function(double value)? formatValue;
 
+  /// The text at the place of the value when [value] is not a number, for example "No data".
+  final String? noValueText;
+
   /// The locale of the numbers. The default is the locale of the app.
   final Locale? locale;
 
@@ -93,7 +98,7 @@ class MonoMeter extends StatelessWidget {
     if (goal == null && variant == MonoMeterVariant.bar) return const SizedBox.shrink();
 
     final shown = !measured
-        ? null
+        ? noValueText
         : goal == null
         ? text(value)
         : (valueText ?? words.meterValue)(text(value), text(goal));
@@ -117,6 +122,7 @@ class MonoMeter extends StatelessWidget {
                   FitRow(
                     gap: geometry.valueGap,
                     crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textWraps: false,
                     text: Text(label, style: textStyleOf(context, MonoTextSize.small)),
                     end: shown == null
                         ? null

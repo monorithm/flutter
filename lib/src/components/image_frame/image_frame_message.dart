@@ -23,9 +23,15 @@ bool _fits(BuildContext context, Size frame, String text, List<double> parts, {S
   final geometry = ImageFrameGeometry(context.mono);
   if (frame.width < geometry.compactBelowWidth) return false;
   final width = frame.width - 2 * geometry.messagePadding;
+  // The text spacing of the user, as Text applies it.
+  final spacing = TextStyle(
+    height: MediaQuery.maybeLineHeightScaleFactorOverrideOf(context),
+    letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+    wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+  );
   double height(String text, TextStyle style, double width) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
+      text: TextSpan(text: text, style: partStyleOf(context, style).merge(spacing)),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       locale: Localizations.maybeLocaleOf(context),

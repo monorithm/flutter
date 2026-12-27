@@ -115,7 +115,7 @@ void main() {
       photo.load();
       await tester.pumpAndSettle();
       expect(find.byType(Text), findsNothing);
-      expect(states, [ImageState.failed, ImageState.loaded]);
+      expect(states, [ImageState.failed, ImageState.loading, ImageState.loaded]);
       expect(tester.takeException(), isNull);
     });
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
@@ -116,7 +118,15 @@ class _Status extends StatelessWidget {
       // The limits are 4 rem and 6 rem: they grow with the text size of the user.
       final rem = 16 * textFactorOf(context);
       if (box.maxWidth <= 6 * rem) return const SizedBox.shrink();
-      final isLow = box.maxHeight <= 4 * rem;
+      final style = textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted);
+      final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+      final space = box.maxHeight - 2 * mono.space.x1;
+      // The lines that the region has space for. A screen reader gets the full text.
+      final lines = switch (box.maxHeight) {
+        double.infinity => null,
+        final height when height <= 4 * rem => 1,
+        _ => math.max(1, space ~/ line),
+      };
       return Center(
         child: DecoratedBox(
           // On a shape, the muted text has a contrast of less than 4.5 in the light theme.
@@ -126,9 +136,9 @@ class _Status extends StatelessWidget {
             child: Text(
               text,
               textAlign: TextAlign.center,
-              maxLines: isLow ? 1 : null,
-              overflow: isLow ? TextOverflow.ellipsis : null,
-              style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted),
+              maxLines: lines,
+              overflow: lines == null ? null : TextOverflow.ellipsis,
+              style: style,
             ),
           ),
         ),
