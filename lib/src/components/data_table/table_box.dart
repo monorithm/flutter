@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/scroll_behavior.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import 'table_grid.dart';
@@ -151,6 +152,19 @@ class _TableBoxState extends State<TableBox> with FocusRingState {
     return KeyEventResult.handled;
   }
 
+  /// On a computer, the scrollbar also shows at rest: the box can end between two rows, and nothing else tells that more rows
+  /// follow.
+  Widget _withBar(Widget rows) {
+    final behavior = ScrollConfiguration.of(context);
+    return switch (behavior.getPlatform(context)) {
+      TargetPlatform.linux || TargetPlatform.macOS || TargetPlatform.windows => ScrollConfiguration(
+        behavior: behavior.copyWith(scrollbars: false),
+        child: ThinScrollbar(controller: widget.controller.vertical, always: true, child: rows),
+      ),
+      _ => rows,
+    };
+  }
+
   @override
   Widget build(BuildContext context) => FocusTraversalGroup(
     policy: OrderedTraversalPolicy(),
@@ -173,29 +187,33 @@ class _TableBoxState extends State<TableBox> with FocusRingState {
             onNotification: _onMetrics,
             child: NotificationListener<OverscrollNotification>(
               onNotification: _onOverscroll,
-              child: TwoDimensionalScrollable(
-                verticalDetails: ScrollableDetails.vertical(
-                  controller: widget.controller.vertical,
-                  physics: const ClampingScrollPhysics(),
-                ),
-                horizontalDetails: ScrollableDetails(
-                  direction: Directionality.of(context) == TextDirection.ltr ? AxisDirection.right : AxisDirection.left,
-                  controller: widget.controller.horizontal,
-                  physics: const ClampingScrollPhysics(),
-                ),
-                viewportBuilder: (context, vertical, horizontal) => Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  role: SemanticsRole.table,
-                  label: widget.caption,
-                  focused: _hasFocus,
-                  child: TableGrid(
-                    vertical: vertical,
-                    horizontal: horizontal,
-                    columns: widget.columns,
-                    maxHeight: widget.maxHeight,
-                    revealGap: widget.revealGap,
-                    rows: _rowsFor(horizontal),
+              child: _withBar(
+                TwoDimensionalScrollable(
+                  verticalDetails: ScrollableDetails.vertical(
+                    controller: widget.controller.vertical,
+                    physics: const ClampingScrollPhysics(),
+                  ),
+                  horizontalDetails: ScrollableDetails(
+                    direction: Directionality.of(context) == TextDirection.ltr
+                        ? AxisDirection.right
+                        : AxisDirection.left,
+                    controller: widget.controller.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                  ),
+                  viewportBuilder: (context, vertical, horizontal) => Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    role: SemanticsRole.table,
+                    label: widget.caption,
+                    focused: _hasFocus,
+                    child: TableGrid(
+                      vertical: vertical,
+                      horizontal: horizontal,
+                      columns: widget.columns,
+                      maxHeight: widget.maxHeight,
+                      revealGap: widget.revealGap,
+                      rows: _rowsFor(horizontal),
+                    ),
                   ),
                 ),
               ),

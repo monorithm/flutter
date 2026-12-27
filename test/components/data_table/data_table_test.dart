@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show CheckedState, SemanticsRole;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -900,6 +901,26 @@ void main() {
       expect(tester.getTopLeft(find.byType(BulkBar)).dy, inInclusiveRange(-1, 2));
       expect(_iconButton('Clear selection').hitTestable(), findsOneWidget);
     });
+
+    testWidgets('data-table/header on a computer, a scrollbar tells that more rows follow, and a phone has none', (
+      tester,
+    ) async {
+      final isComputer = defaultTargetPlatform == TargetPlatform.macOS;
+      for (final (count, shows) in [(25, isComputer), (4, false)]) {
+        await tester.pumpMono(_table(rows: _orders.take(count).toList()), around: _computer);
+        // The scrollbar does not go away after some time.
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        final color = tester.element(_box).mono.color.lineStrong.toARGB32();
+        bool isThumb(Symbol method, List<dynamic> arguments) =>
+            method == #drawRRect &&
+            (arguments[0] as RRect).width == 6 &&
+            (arguments[1] as Paint).color.toARGB32() == color;
+        final thumb = paints..something(isThumb);
+        expect(_box, shows ? thumb : isNot(thumb), reason: '$count rows');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.iOS}));
 
     testWidgets('data-table/bulk an action with the focus that goes into the menu gives the focus to the menu', (
       tester,
