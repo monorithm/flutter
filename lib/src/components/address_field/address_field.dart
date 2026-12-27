@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../base/field_group.dart';
+import '../../base/field_value.dart';
 import '../../base/form_width.dart';
 import '../../base/text_style.dart';
 import '../../base/tone.dart';
@@ -166,20 +167,24 @@ class _MonoAddressFieldState extends AddressState {
         container: true,
         explicitChildNodes: true,
         label: widget.label,
-        child: FieldGroup(
-          form: parts,
-          onFocusChange: widget.onFocusChange,
-          builder: (context, tell) {
-            tellGroup = tell;
-            return Align(
-              alignment: AlignmentDirectional.topStart,
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: formWidthOf(context)),
-                child: LayoutBuilder(builder: _rows),
-              ),
-            );
-          },
+        // With no form, a part with no change does not keep the row of the address in a lazy list.
+        child: NotificationListener<FormKeepAlive>(
+          onNotification: (_) => parts.form == null,
+          child: FieldGroup(
+            form: parts,
+            onFocusChange: widget.onFocusChange,
+            builder: (context, tell) {
+              tellGroup = tell;
+              return Align(
+                alignment: AlignmentDirectional.topStart,
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: formWidthOf(context)),
+                  child: LayoutBuilder(builder: _rows),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
