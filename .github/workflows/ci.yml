@@ -1,10 +1,12 @@
-# CI: the checks of monorithm_ui on each pull request and each push to main.
-#   check     the IR of the design matches its manifest, and the drift check of the generated tokens
-#   format    dart format makes no change (the check does not include the generated file)
-#   analyze   flutter analyze
-#   test      flutter test
-#   build     the package archive, with a dry run of pub publish (no upload)
-# Each action has a full commit SHA and a comment with its version.
+# CI: the checks of monorithm_ui on each pull request and each push to main. The jobs run at the same time:
+#   static    the IR of the design matches its manifest, the generated files and the export files match their source,
+#             dart format makes no change (the check does not include the generated files), and the analysis of the
+#             package and of the example app has no result
+#   test      the tests, in shards
+#   archive   the package archive, with a dry run of pub publish (no upload)
+#   result    the required check: it fails if a different job fails, stops, or does not run
+# To change the number of the shards, change the list of the matrix. The total comes from the list.
+# Each action has a full commit SHA and a comment with its version. The version of Flutter is in .github/actions/setup.
 name: CI
 
 on:
@@ -16,10 +18,10 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Analyze, test, and build
+  static:
+    name: Generated files, format, and analysis
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Check out the repository and the design
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,26 +29,81 @@ jobs:
           persist-credentials: false
           submodules: true
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.9
+      - name: Set up
+        uses: ./.github/actions/setup
 
-      - name: Install the dependencies
-        run: flutter pub get
-
-      - name: Check the design and the generated tokens
+      - name: Check the design and the generated files
         run: dart run tool/emit.dart --check
 
-      - name: Check the format
-        run: dart format --output=none --set-exit-if-changed $(git ls-files '*.dart' | grep -v '\.g\.dart$')
+      - name: Check the export files
+        run: dart run tool/exports.dart --check
 
-      - name: Analyze
-        run: flutter analyze
+      - name: Check the format
+        run: git ls-files '*.dart' ':!*.g.dart' | xargs dart format --output=none --set-exit-if-changed
+
+      - name: Analyze the package and the example app
+        run: flutter analyze --no-pub
+
+      - name: Test the example app
+        run: flutter test --no-pub
+        working-directory: example
+
+  test:
+    name: Tests ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Check out the repository and the design
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Test
-        run: flutter test
+        # Each shard has its own files. With --total-shards, each shard would compile all files.
+        run: >
+          git ls-files 'test/*_test.dart'
+          | awk 'NR % ${{ strategy.job-total }} == ${{ strategy.job-index }}'
+          | xargs flutter test --no-pub
+
+  archive:
+    name: Package archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository and the design
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Build the package archive
         run: flutter pub publish --dry-run
+
+  # The rules of the branch main ask for a check with this name. A job that does not run counts as a success for these
+  # rules, thus this job always runs and examines the result of each job.
+  result:
+    name: Analyze, test, and build
+    if: always()
+    needs: [static, test, archive]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Examine the result of each job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "The results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

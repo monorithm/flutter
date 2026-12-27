@@ -1,0 +1,66 @@
+# Release: the next version of monorithm_ui, from the commits of main after the last release (tool/release.dart). A
+# person starts this workflow. The branch main does not change: only the tag v<version> points to the release commit.
+# The job examines the release commit before it pushes the tag. If a run stops after the push of the tag, start the
+# workflow again: the last step makes the GitHub release that is missing.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Show only the version and the notes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # the tag and the GitHub release
+    steps:
+      # The version comes from the commits and the tags, thus the job reads the full history.
+      - name: Check out the repository and the design
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: true
+
+      - name: Set up
+        uses: ./.github/actions/setup
+
+      - name: Show the version and the notes
+        shell: bash
+        run: dart tool/release.dart --dry-run | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Make the release commit and the tag
+        id: release
+        if: ${{ !inputs.dry_run }}
+        run: dart tool/release.dart --local
+
+      - name: Examine the release commit
+        if: steps.release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git checkout --quiet "$TAG"
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub
+
+      - name: Push the tag and make the GitHub release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          dart tool/release.dart --push
