@@ -18,6 +18,11 @@ class BarText extends StatelessWidget {
   /// The content.
   final Widget child;
 
+  /// The full text size of the user, also in a bar. Use it for a text that is drawn from a bar but is not a part of it, for
+  /// example the name tip of a control.
+  static TextScaler fullScalerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FullText>()?.scaler ?? MediaQuery.textScalerOf(context);
+
   @override
   Widget build(BuildContext context) {
     final full = context.dependOnInheritedWidgetOfExactType<_FullText>()?.scaler;
