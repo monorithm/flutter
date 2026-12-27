@@ -5,6 +5,18 @@ import '../theme/mono_theme.dart';
 import 'open_surfaces.dart';
 import 'page_shown.dart';
 
+/// Scrolls the main list of the page around [context] to its start.
+void scrollPageToTop(BuildContext context) {
+  final scroll = PrimaryScrollController.maybeOf(context);
+  if (scroll == null || !scroll.hasClients || scroll.positions.length > 1) return;
+  if (reducedMotionOf(context)) {
+    scroll.jumpTo(0);
+  } else {
+    final mono = context.mono;
+    scroll.animateTo(0, duration: travelTime(mono, scroll.offset), curve: mono.easing.easeOut);
+  }
+}
+
 /// Scrolls the main list of a page to its start when the user presses the status bar of an iPhone.
 ///
 /// The main list is the one of the [PrimaryScrollController], for example a vertical list with no controller of its own.
@@ -35,15 +47,8 @@ class _StatusBarTapState extends State<StatusBarTap> with WidgetsBindingObserver
 
   @override
   void handleStatusBarTap() {
-    final scroll = PrimaryScrollController.maybeOf(context);
-    if (scroll == null || !scroll.hasClients || scroll.positions.length > 1) return;
     if (OpenSurfaces.any || !isPageShown(context)) return;
-    if (reducedMotionOf(context)) {
-      scroll.jumpTo(0);
-    } else {
-      final mono = context.mono;
-      scroll.animateTo(0, duration: travelTime(mono, scroll.offset), curve: mono.easing.easeOut);
-    }
+    scrollPageToTop(context);
   }
 
   @override

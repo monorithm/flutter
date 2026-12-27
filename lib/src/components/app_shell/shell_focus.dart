@@ -83,9 +83,13 @@ class ShellFocus {
     }
   }
 
-  /// True for the scope of a new page in the content: no control of the page has the focus.
-  bool _isEmptyPage(FocusNode node) =>
-      node is FocusScopeNode && node.focusedChild == null && node.ancestors.contains(content);
+  /// True for a new page in the content, or for a new navigator: no control of the page has the focus.
+  bool _isEmptyPage(FocusNode node) {
+    if (!node.ancestors.contains(content)) return false;
+    if (node is FocusScopeNode) return node.focusedChild == null;
+    final context = node.context;
+    return context != null && Navigator.maybeOf(context)?.focusNode == node;
+  }
 
   /// True when no control has the focus.
   bool _isNowhere(FocusNode? node) => node == null || content.ancestors.contains(node) || _isEmptyPage(node);
@@ -96,7 +100,11 @@ class ShellFocus {
     final focused = FocusManager.instance.primaryFocus;
     final last = _last;
     if (_isNowhere(focused)) {
-      if (last == null) return;
+      if (last == null) {
+        // A page that opens takes the focus also when no control had it. The first Tab must go to the link of the shell.
+        if (focused != null && _isEmptyPage(focused)) focused.unfocus();
+        return;
+      }
       // A page that opens takes the focus from a bar. The bar gets it back at once.
       if (focused != null && _isEmptyPage(focused) && last.part != ShellPart.content && _shows(last.node)) {
         return last.node.requestFocus();

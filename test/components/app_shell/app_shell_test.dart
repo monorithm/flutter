@@ -96,7 +96,9 @@ class _AppState extends State<_App> {
         : widget.detail
         ? MonoAppBar.detail(title: 'Order 1047', onBack: () {})
         : MonoAppBar.primary(title: _names[index], end: [_control('find')]);
-    final router = widget.router;
+    final router =
+        widget.router ??
+        (widget.detail ? Builder(builder: (context) => (widget.content ?? _list)(context, index)) : null);
     if (router != null) {
       return MonoAppShell.router(
         label: 'Main',
@@ -117,8 +119,7 @@ class _AppState extends State<_App> {
       onSelected: select,
       onReselected: widget.onReselected,
       header: header,
-      phoneHeader: phoneHeader,
-      detail: widget.detail,
+      phoneHeaderBuilder: phoneHeader == null ? null : (context, index) => phoneHeader,
       builder: widget.content ?? _list,
     );
   }
@@ -395,6 +396,190 @@ void main() {
     expect(again, [0, 0]);
   });
 
+  group('app-shell/detail: the detail pages of a destination:', () {
+    Widget order({bool asks = false}) => PopScope(
+      canPop: !asks,
+      child: Column(
+        children: [
+          const MonoAppBar.detail(title: 'Order 1047'),
+          _control('Edit'),
+        ],
+      ),
+    );
+    Widget shop({bool asks = false, ValueChanged<int>? onReselected, ValueChanged<String?>? onResult}) => _App(
+      onReselected: onReselected,
+      content: (context, index) => MonoPageBody(
+        child: Column(
+          children: [
+            _control(
+              'Open $index',
+              onPressed: () =>
+                  MonoAppShell.openDetail<String>(context, (_) => order(asks: asks)).then(onResult ?? (_) {}),
+            ),
+            for (var row = 0; row < 40; row++) _control('row $index $row'),
+          ],
+        ),
+      ),
+    );
+    final page = find.text('Order 1047');
+    Finder first(int index) => find.text('Open $index').hitTestable();
+
+    testWidgets('a page covers the shell on a phone, and it opens next to the navigation in a wider window', (
+      tester,
+    ) async {
+      String? result;
+      for (final (around, bar) in [
+        (_phone, find.byType(MonoTabBar)),
+        (_middle, find.byType(MonoNavigationRail)),
+        (_wide, find.byType(MonoSidebar)),
+      ]) {
+        await tester.pumpMono(shop(onResult: (value) => result = value), around: around, alignment: null);
+        final before = tester.getRect(bar);
+        await tester.tap(first(0));
+        await tester.pumpAndSettle();
+        expect(page.hitTestable(), findsOneWidget);
+        expect(bar.hitTestable(), around == _phone ? findsNothing : findsOneWidget);
+        if (around != _phone) expect(tester.getRect(bar), before);
+        final pageBar = tester.getRect(find.ancestor(of: page, matching: find.byType(MonoAppBar)));
+        expect(pageBar.left, around == _phone ? 0 : before.right);
+        Navigator.of(tester.element(page)).pop('done');
+        await tester.pumpAndSettle();
+        expect(result, 'done');
+        expect(first(0), findsOneWidget);
+        result = null;
+      }
+    });
+
+    testWidgets('a control of the app bar opens its page in the current destination', (tester) async {
+      await tester.pumpMono(
+        _App(
+          header: MonoAppBar.header(
+            child: Builder(
+              builder: (context) =>
+                  _control('help', onPressed: () => MonoAppShell.openDetail<void>(context, (_) => order()).ignore()),
+            ),
+          ),
+        ),
+        around: _wide,
+        alignment: null,
+      );
+      await tester.tap(destination('Orders'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('help'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(page).left, greaterThan(tester.getRect(find.byType(MonoSidebar)).right));
+      // Each destination keeps its pages.
+      await tester.tap(destination('Overview'));
+      await tester.pumpAndSettle();
+      expect(page, findsNothing);
+      await tester.tap(destination('Orders'));
+      await tester.pumpAndSettle();
+      expect(page, findsOneWidget);
+    });
+
+    testWidgets('sidebar/reselect tab-bar/reselect: a press on the current destination shows its first level', (
+      tester,
+    ) async {
+      final again = <int>[];
+      await tester.pumpMono(shop(onReselected: again.add), around: _wide, alignment: null);
+      scroll(tester).jumpTo(20);
+      await tester.pump();
+      for (var pages = 0; pages < 2; pages++) {
+        MonoAppShell.openDetail<void>(tester.element(pages == 0 ? find.text('Open 0') : page), (_) => order()).ignore();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(destination('Overview'));
+      await tester.pumpAndSettle();
+      expect(page, findsNothing);
+      expect(scroll(tester).pixels, 20);
+      // With no page above it, the first level goes to its top.
+      await tester.tap(destination('Overview'));
+      await tester.pumpAndSettle();
+      expect(scroll(tester).pixels, 0);
+      expect(again, [0, 0]);
+      await tester.pumpMono(shop(), alignment: null);
+      scroll(tester).jumpTo(200);
+      await tester.pump();
+      await tester.tap(destination('Overview'));
+      await tester.pumpAndSettle();
+      expect(scroll(tester).pixels, 0);
+    });
+
+    testWidgets('a page with a question stays after a press on the current destination', (tester) async {
+      await tester.pumpMono(shop(asks: true), around: _wide, alignment: null);
+      await tester.tap(first(0));
+      await tester.pumpAndSettle();
+      await tester.tap(destination('Overview'));
+      await tester.pumpAndSettle();
+      expect(page, findsOneWidget);
+    });
+
+    testWidgets('Back of the system closes the page of the current destination only', (tester) async {
+      await tester.pumpMono(shop(), around: _wide, alignment: null);
+      await tester.tap(first(0));
+      await tester.pumpAndSettle();
+      await tester.tap(destination('Orders'));
+      await tester.pumpAndSettle();
+      // The page of a hidden destination takes no Back. The first level leaves it to the app.
+      final scope = tester.element(find.byType(MonoAppShell));
+      expect(ModalRoute.of(scope)!.popDisposition, isNot(RoutePopDisposition.doNotPop));
+      await tester.tap(destination('Overview'));
+      await tester.pumpAndSettle();
+      expect(ModalRoute.of(scope)!.popDisposition, RoutePopDisposition.doNotPop);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(page, findsNothing);
+      expect(first(0), findsOneWidget);
+    });
+
+    testWidgets('app-shell/keep: a page stays when the window becomes narrow, and it has the full window', (
+      tester,
+    ) async {
+      await tester.pumpMono(shop(), around: _wide, alignment: null);
+      await tester.tap(first(0));
+      await tester.pumpAndSettle();
+      await tester.pumpMono(shop(), alignment: null);
+      expect(page.hitTestable(), findsOneWidget);
+      expect(find.byType(MonoTabBar), findsNothing);
+      expect(find.byType(MonoAppBar).hitTestable(), findsOneWidget);
+      expect(tester.getRect(find.byType(MonoAppBar).hitTestable()).top, 0);
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MonoTabBar).hitTestable(), findsOneWidget);
+      expect(first(0), findsOneWidget);
+      expect(find.text('Overview').hitTestable(), findsWidgets);
+    });
+
+    testWidgets('the control that opened a page gets the focus back, and a new destination does not take it', (
+      tester,
+    ) async {
+      await tester.pumpMono(shop(), around: _wide, alignment: null);
+      await tester.tab();
+      expect(focus()!.context!.findAncestorWidgetOfExactType<SkipLink>(), isNotNull);
+      await tester.click(destination('Orders'));
+      await tester.pumpAndSettle();
+      expect(focused(tester), 'Orders');
+      await tester.click(first(1));
+      await tester.pumpAndSettle();
+      expect(page, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(focus()!.context!.findAncestorWidgetOfExactType<MonoAppBar>(), isNotNull);
+      Navigator.of(tester.element(page)).pop();
+      await tester.pumpAndSettle();
+      await tester.tab();
+      await tester.tab(back: true);
+      expect(focused(tester), '[Open 1]');
+    });
+
+    testWidgets('a change of the app comes to the first level', (tester) async {
+      for (final text in ['one', 'two']) {
+        await tester.pumpMono(_App(content: (context, index) => Text(text)), alignment: null);
+        expect(find.text(text), findsOneWidget);
+      }
+    });
+  });
+
   testWidgets('app-shell/collapse: the toggle changes the sidebar to the rail, and it keeps the focus', (tester) async {
     await tester.pumpMono(const _App(), around: _wide, alignment: null);
     final toggle = find.byType(MonoAppShellToggle);
@@ -465,6 +650,18 @@ void main() {
       expect(focused(tester), '[row 0 4]');
       await tester.pumpMono(const SizedBox());
     }
+  });
+
+  testWidgets('app-shell/skip: the link is the first Tab stop, also with the navigator of a router', (tester) async {
+    await tester.pumpMono(
+      _App(
+        router: Navigator(onGenerateRoute: (_) => MonoPageRoute(builder: (context) => _list(context, 0))),
+      ),
+      around: _wide,
+      alignment: null,
+    );
+    await tester.tab();
+    expect(focus()!.context!.findAncestorWidgetOfExactType<SkipLink>(), isNotNull);
   });
 
   testWidgets('the sequence of Tab: the app bar, the navigation, the content, and the tab bar', (tester) async {
