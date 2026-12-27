@@ -5,6 +5,7 @@ import '../components/code_entry/field_case.dart' as code_entry_field;
 import '../components/combobox/field_case.dart' as combobox_field;
 import '../components/composer/field_case.dart' as composer_field;
 import '../components/date_picker/field_case.dart' as date_picker_field;
+import '../components/date_range_picker/field_case.dart' as date_range_picker_field;
 import '../components/file_upload/field_case.dart' as file_upload_field;
 import '../components/option_group/field_case.dart' as option_group_field;
 import '../components/phone_field/field_case.dart' as phone_field_field;
@@ -25,6 +26,7 @@ final List<FieldCase<Object>> fieldCases = [
   combobox_field.fieldCase,
   composer_field.fieldCase,
   date_picker_field.fieldCase,
+  date_range_picker_field.fieldCase,
   file_upload_field.fieldCase,
   option_group_field.fieldCase,
   phone_field_field.fieldCase,
