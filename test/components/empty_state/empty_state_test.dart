@@ -22,7 +22,8 @@ void main() {
     headingLevel: headingLevel,
     action: MonoEmptyStateAction(label: 'Add an item', onPressed: onAdd ?? () {}),
   );
-  TextStyle style(WidgetTester tester, String text) => tester.renderObject<RenderParagraph>(find.text(text)).text.style!;
+  TextStyle style(WidgetTester tester, String text) =>
+      tester.renderObject<RenderParagraph>(find.text(text)).text.style!;
 
   testWidgets('empty-state/content: the title and the text show, and the parts have their space', (tester) async {
     await tester.pumpMono(noOrders());
@@ -38,7 +39,9 @@ void main() {
     expect(all.bottom - button.bottom, 40);
   });
 
-  testWidgets('empty-state/heading: the title has the level of the page, before the text and the action', (tester) async {
+  testWidgets('empty-state/heading: the title has the level of the page, before the text and the action', (
+    tester,
+  ) async {
     await tester.pumpMono(noOrders());
     expect(tester.spoken(), [title, text, 'Add an item']);
     expect(tester.semanticsOf(find.text(title)).headingLevel, 2);
