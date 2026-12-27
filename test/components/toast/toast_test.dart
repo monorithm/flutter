@@ -18,6 +18,19 @@ import '../../common/common_tests.dart';
 import 'toast_tester.dart';
 
 void main() {
+  testWidgets('toast/root an app with no MonoRoot gets a message that tells where it goes', (tester) async {
+    late BuildContext app;
+    await tester.pumpWidget(
+      Builder(
+        builder: (context) {
+          app = context;
+          return const SizedBox();
+        },
+      ),
+    );
+    expect(() => MonoToasts.of(app), throwsA(predicate((error) => '$error'.contains('MonoRoot(child: child!)'))));
+  });
+
   testWidgets('toast/role: a region with a name, a status message, and an alert for danger', (tester) async {
     await page(tester);
     await show(tester, text: 'Black shirt', action: undo);

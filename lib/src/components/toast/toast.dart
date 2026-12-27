@@ -42,7 +42,15 @@ final class MonoToasts {
   /// The toasts of the app around [context]. The app must have a `MonoApp` or a `MonoRoot`.
   factory MonoToasts.of(BuildContext context) {
     final layer = ToastLayer.maybeOf(context);
-    if (layer == null) throw FlutterError('MonoToasts.of: put a MonoApp or a MonoRoot around the app.');
+    if (layer == null) {
+      throw FlutterError.fromParts([
+        ErrorSummary('MonoToasts.of: no MonoApp or MonoRoot is around this widget.'),
+        ErrorHint(
+          'Use a MonoApp. In a MaterialApp, a CupertinoApp, or a WidgetsApp, put a MonoRoot into its builder:\n'
+          '  builder: (context, child) => MonoRoot(child: child!)',
+        ),
+      ]);
+    }
     return _all[layer] ??= MonoToasts._(layer);
   }
 
