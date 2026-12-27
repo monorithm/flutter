@@ -406,7 +406,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
     // A browser reads the surface at its place in the overlay.
     if (kIsWeb) return;
     final portal = _trigger.context!.findAncestorStateOfType<State<OverlayPortal>>()!;
-    final trigger = context.findRenderObject()!;
+    final trigger = context.findRenderObject()! as RenderTriggerPart;
     _node = OverlayEntry(
       builder: (_) => TriggerNode(portal: portal, trigger: trigger),
     );
@@ -550,16 +550,18 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
             },
           ),
       },
-      child: OverlayPortal.overlayChildLayoutBuilder(
-        controller: _portal,
-        overlayLocation: OverlayChildLocation.rootOverlay,
-        overlayChildBuilder: _build,
-        child: PopupTrigger(
-          isOpen: _open,
-          box: () => mounted ? context.findRenderObject() as RenderBox? : null,
-          child: OutsidePress(
-            group: this,
-            child: Focus(focusNode: _trigger, includeSemantics: false, child: widget.child),
+      child: TriggerPart(
+        child: OverlayPortal.overlayChildLayoutBuilder(
+          controller: _portal,
+          overlayLocation: OverlayChildLocation.rootOverlay,
+          overlayChildBuilder: _build,
+          child: PopupTrigger(
+            isOpen: _open,
+            box: () => mounted ? context.findRenderObject() as RenderBox? : null,
+            child: OutsidePress(
+              group: this,
+              child: Focus(focusNode: _trigger, includeSemantics: false, child: widget.child),
+            ),
           ),
         ),
       ),

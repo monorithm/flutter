@@ -810,6 +810,48 @@ void main() {
       },
     );
 
+    testWidgets(
+      'popover/trigger-hidden popover/role: a screen reader finds the popover of a trigger in a part with no height',
+      (tester) async {
+        Widget build({required bool shows}) => page(
+          keeps: true,
+          ClipRect(
+            child: Align(heightFactor: shows ? 1 : 0, child: popover()),
+          ),
+        );
+        await tester.pumpMono(build(shows: true), around: _tablet);
+        await openByPress(tester);
+        for (final shows in [false, true, false]) {
+          await tester.pumpMono(build(shows: shows), around: _tablet);
+          expect(tester.takeException(), isNull);
+          expect(tester.spoken().where((text) => text == 'Done'), hasLength(1), reason: 'The part shows: $shows');
+        }
+      },
+    );
+
+    testWidgets('popover/trigger-hidden popover/role: a screen reader finds the popover of a trigger far out of view', (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        ListView(
+          controller: scroll,
+          children: [
+            Column(children: [popover(), const SizedBox(height: 4000), const Text('The end')]),
+          ],
+        ),
+        around: _tablet,
+      );
+      await openByPress(tester);
+      for (final offset in [2000.0, 0.0, 2000.0]) {
+        scroll.jumpTo(offset);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.spoken().where((text) => text == 'Done'), hasLength(1), reason: 'The scroll is at $offset');
+      }
+    });
+
     testWidgets('popover/trigger-hidden: a tab that goes away keeps the popover with its text and its focus', (
       tester,
     ) async {
