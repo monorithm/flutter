@@ -914,8 +914,10 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final entries = readingOrder(
       scope.traversalDescendants.where((node) {
         final entry = node.context?.findAncestorStateOfType<TextEntryState>();
+        // Also a button in the frame of a text is below its entry, for example the country of a phone number.
         return node == _node ||
             (entry != null &&
+                node == entry.widget.focusNode &&
                 entry.widget.enabled &&
                 !entry.widget.readOnly &&
                 (form == null || entry.context.getInheritedWidgetOfExactType<FormScope>()?.notifier == form));

@@ -331,7 +331,7 @@ class MonoTextField extends StatefulWidget {
   /// Different capital letters than those of [type].
   final TextCapitalization? textCapitalization;
 
-  /// A different autofill than that of [type], see [AutofillHints].
+  /// A different autofill than that of [type], see [AutofillHints]. An empty list turns the autofill off.
   final Iterable<String>? autofillHints;
 
   /// Changes of the text during the input. Do not change a text that has a composition.

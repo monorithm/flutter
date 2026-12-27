@@ -142,6 +142,14 @@ void main() {
     expect(end.bottom, moreOrLessEquals(lines.last.bottom + 10, epsilon: 1));
   }, variant: iphone);
 
+  testWidgets('on an iPhone, the two dots of a field from right to left are at the outer ends', (tester) async {
+    await select(tester, _arabic, around: const Around(direction: TextDirection.rtl));
+    final lines = selected(tester);
+    expect(tester.getRect(_handles.first).center.dx, moreOrLessEquals(lines.first.right, epsilon: 1));
+    expect(tester.getRect(_handles.first).top, moreOrLessEquals(lines.first.top - 10, epsilon: 1));
+    expect(tester.getRect(_handles.last).bottom, moreOrLessEquals(lines.last.bottom + 10, epsilon: 1));
+  }, variant: iphone);
+
   // A finger moves a small distance in each frame.
   Future<TextSelection> drag(WidgetTester tester, Offset from, Offset by) async {
     final finger = await tester.startGesture(from);

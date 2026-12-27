@@ -99,8 +99,8 @@ class TextEntry extends StatefulWidget {
   /// True: the keyboard proposes words.
   final bool enableSuggestions;
 
-  /// The meaning of the text for the system, see [AutofillHints]. Null: the system finds it by itself. The entry never
-  /// stops autofill.
+  /// The meaning of the text for the system, see [AutofillHints]. Null: the system finds it by itself. Only an empty list turns the
+  /// autofill off.
   final Iterable<String>? autofillHints;
 
   /// The changes of the text during the input.
@@ -301,7 +301,11 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             textCapitalization: widget.textCapitalization,
             autocorrect: widget.autocorrect,
             enableSuggestions: widget.enableSuggestions,
-            autofillHints: widget.autofillHints ?? const [],
+            // For EditableText, null turns the autofill off, and an empty list does not.
+            autofillHints: switch (widget.autofillHints) {
+              null => const [],
+              final hints => hints.isEmpty ? null : hints,
+            },
             autofillClient: widget.onAutofill == null ? null : _autofill,
             smartDashesType: widget.autocorrect ? null : SmartDashesType.disabled,
             smartQuotesType: widget.autocorrect ? null : SmartQuotesType.disabled,
