@@ -10,6 +10,7 @@ import 'package:monorithm_ui/src/base/focus_ring.dart';
 
 import '../../base/choice_form.dart';
 import '../../common/common_tests.dart';
+import '../../common/mac_text_input.dart';
 
 const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
 const _tablet = Around(size: Windows.tablet);
@@ -785,6 +786,35 @@ void main() {
       expect(focused, {'Two': true, 'Three': false});
     },
   );
+
+  testWidgets('dialog/focus-stays: on macOS, Tab stays in the dialog, and then it goes through the text fields again', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      const Column(
+        children: [
+          MonoTextField(label: 'Before'),
+          _Opener(),
+          MonoTextField(label: 'After'),
+        ],
+      ),
+      around: _desktop,
+    );
+    for (final byCommand in [false, true]) {
+      focusIn(tester, find.byType(EditableText).first);
+      await tester.pump();
+      await tester.step(byCommand: byCommand);
+      expect(focusedName, 'Open');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(focusedName, 'Keep file');
+      expect(await tester.wayOfTab(), ['Delete file', 'Keep file']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(await tester.wayOfTab(byCommand: byCommand), ['After', 'Before', 'Open']);
+      expect(await tester.wayOfTab(back: true, byCommand: byCommand), ['Open', 'Before', 'After']);
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
   testWidgets('the page goes away while the dialog is open', (tester) async {
     await tester.pumpMono(const _Opener(), around: _desktop);

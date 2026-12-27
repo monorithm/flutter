@@ -59,6 +59,19 @@ void main() {
     expect(await tester.wayOfTab(byCommand: true), hasLength(3), reason: 'The page has its own loop again');
   }, variant: mac);
 
+  testWidgets(
+    'bottom-sheet/keyboard: in a bottom sheet, each step of Tab goes to the next text field or to the one before',
+    (tester) async {
+      await tester.openSheet(page());
+      const way = ['Close', 'Name', 'City'];
+      for (final byCommand in [false, true]) {
+        expect(await tester.wayOfTab(byCommand: byCommand), containsAllInOrder(way));
+        expect(await tester.wayOfTab(back: true, byCommand: byCommand), containsAllInOrder(way.reversed));
+      }
+    },
+    variant: mac,
+  );
+
   testWidgets('bottom-sheet/side-sheet: an input method that composes a word gets Tab, also in the last text field', (
     tester,
   ) async {
