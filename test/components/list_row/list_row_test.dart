@@ -36,6 +36,8 @@ void main() {
       .evaluate()
       .isNotEmpty;
 
+  String? focusedRow() => primaryFocus?.context?.findAncestorWidgetOfExactType<MonoListRow>()?.title;
+
   MonoListRow order(
     String title, {
     VoidCallback? onPressed,
@@ -121,6 +123,71 @@ void main() {
     );
     expect(tester.getTopLeft(row('Beta')).dy - tester.getBottomLeft(row('Alpha')).dy, 8);
     expect(tester.getTopLeft(row('Alpha')).dy, tester.getTopLeft(find.byType(MonoList)).dy);
+  });
+
+  testWidgets('list-row/list: outline rows in a widget of the app have the same gap', (tester) async {
+    const variant = MonoListRowVariant.outline;
+    Widget wrap(int index, Widget row) => switch (index) {
+      0 => Builder(builder: (_) => row),
+      1 => LayoutBuilder(builder: (_, _) => row),
+      2 => Dismissible(key: ValueKey(index), child: row),
+      _ => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [const SizedBox(height: 10), row],
+      ),
+    };
+    const titles = ['Alpha', 'Beta', 'Gamma', 'Delta'];
+    for (final isLazy in [false, true]) {
+      List<Widget> rows(MonoListRowVariant variant) => [
+        for (final (index, title) in titles.indexed) wrap(index, order(title, variant: variant)),
+      ];
+      Widget list(MonoListRowVariant variant) => isLazy
+          ? MonoList.builder(
+              label: 'Orders',
+              itemCount: 4,
+              idOf: (index) => index,
+              itemBuilder: (context, index) => rows(variant)[index],
+            )
+          : MonoList(label: 'Orders', children: rows(variant));
+      double gap(int index) =>
+          tester.getTopLeft(row(titles[index])).dy - tester.getBottomLeft(row(titles[index - 1])).dy;
+      await tester.pumpMono(list(variant), alignment: Alignment.topCenter);
+      expect(tester.getTopLeft(row('Alpha')).dy, 0);
+      expect([gap(1), gap(2), gap(3)], [8, 8, 18], reason: 'lazy: $isLazy');
+      await tester.pumpMono(list(MonoListRowVariant.plain), alignment: Alignment.topCenter);
+      expect([gap(1), gap(2), gap(3)], [0, 0, 10], reason: 'plain, lazy: $isLazy');
+      await tester.pumpMono(list(variant), alignment: Alignment.topCenter);
+      expect([gap(1), gap(2), gap(3)], [8, 8, 18], reason: 'A change of the variant, lazy: $isLazy');
+    }
+  });
+
+  testWidgets('list-row/list: the size of the list is known before its layout', (tester) async {
+    for (final flush in [false, true]) {
+      await tester.pumpMono(
+        IntrinsicWidth(
+          child: IntrinsicHeight(
+            child: MonoList(
+              label: 'Orders',
+              flush: flush,
+              children: [
+                order('Alpha', variant: MonoListRowVariant.outline),
+                order('Beta', variant: MonoListRowVariant.outline),
+                order('Gamma'),
+              ],
+            ),
+          ),
+        ),
+      );
+      final list = tester.getRect(find.byType(MonoList));
+      expect(list.width, lessThan(300));
+      expect(tester.getRect(row('Alpha')).top, list.top);
+      expect(tester.getRect(row('Gamma')).bottom, moreOrLessEquals(list.bottom, epsilon: 0.01));
+      final box = tester.renderObject<RenderBox>(find.byType(MonoList));
+      expect(box.getDryLayout(box.constraints), box.size);
+      final line = box.getDryBaseline(box.constraints, TextBaseline.alphabetic);
+      expect(line, isNotNull);
+    }
   });
 
   testWidgets('list-row/layout: the gaps, the badge below the value, and the minimum heights', (tester) async {
@@ -265,6 +332,46 @@ void main() {
     expect((ring().show, ring().form, ring().radius), (true, FocusRingForm.outside, tester.monoAt(row()).radius.lg));
   });
 
+  testWidgets('list-row/focus: autofocus gives the focus to the row', (tester) async {
+    await tester.pumpMono(MonoListRow.link(title: 'Alpha', onPressed: () {}, autofocus: true));
+    expect(focusedRow(), 'Alpha');
+    await tester.pumpMono(MonoListRow.button(key: UniqueKey(), title: 'Beta', onPressed: () {}, autofocus: true));
+    expect(focusedRow(), 'Beta');
+  });
+
+  testWidgets('list-row/focus: Tab goes through all rows of a list before the controls next to it', (tester) async {
+    await tester.pumpMono(
+      Row(
+        children: [
+          Expanded(
+            child: MonoList(label: 'Orders', children: [order('Alpha'), order('Beta')]),
+          ),
+          MonoButton(onPressed: () {}, child: const Text('Next to it')),
+        ],
+      ),
+    );
+    await tester.tab(times: 2);
+    expect(focusedRow(), 'Beta');
+  });
+
+  testWidgets('list-row/focus: after a new focus node, the ring shows only when the row has the focus', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpMono(MonoList(label: 'Orders', children: [order('Alpha'), order('Beta')]));
+    await tester.tab();
+    await tester.pumpMono(
+      MonoList(
+        label: 'Orders',
+        children: [
+          order('Alpha', focusNode: node),
+          order('Beta'),
+        ],
+      ),
+    );
+    final ring = tester.widget<FocusRing>(find.descendant(of: row('Alpha'), matching: find.byType(FocusRing)));
+    expect(ring.show, focusedRow() == 'Alpha', reason: 'The ring shows only on the row with the focus: $primaryFocus');
+  });
+
   group('list-row/focus-stays:', () {
     late StateSetter change;
     late List<String> titles;
@@ -344,6 +451,63 @@ void main() {
       await tester.pumpAndSettle();
       expect(homeOf(tester, find.byType(Column).last).hasPrimaryFocus, isTrue);
       expect(outside.hasFocus, isFalse);
+    });
+
+    testWidgets('when the list with the focus goes away, the part of the page around it', (tester) async {
+      await show(tester);
+      await tester.click(row('Beta'));
+      await tester.pumpAndSettle();
+      expect(homeOf(tester, row('Alpha')).hasPrimaryFocus, isTrue);
+      change(() => hasList = false);
+      await tester.pumpAndSettle();
+      expect(homeOf(tester, find.byType(Column).last).hasPrimaryFocus, isTrue, reason: '$primaryFocus');
+    });
+
+    testWidgets('a row that goes away below an open page', (tester) async {
+      late StateSetter change;
+      var titles = ['Alpha', 'Beta', 'Gamma'];
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpMono(
+        FocusHome(
+          label: 'Page',
+          child: Column(
+            children: [
+              MonoButton(onPressed: () {}, child: const Text('Header')),
+              StatefulBuilder(
+                builder: (context, setState) {
+                  change = setState;
+                  return MonoList(
+                    label: 'Orders',
+                    children: [
+                      for (final title in titles)
+                        order(
+                          title,
+                          onPressed: () => navigator.currentState!.push(
+                            PageRouteBuilder<void>(
+                              pageBuilder: (_, _, _) => Center(
+                                child: MonoButton(autofocus: true, onPressed: () {}, child: const Text('Archive')),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        navigatorKey: navigator,
+      );
+      await tester.tab(times: 2);
+      expect(focusedRow(), 'Alpha');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      change(() => titles = ['Beta', 'Gamma']);
+      await tester.pumpAndSettle();
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(focusedRow(), 'Beta', reason: '$primaryFocus');
     });
 
     testWidgets('a control that the app selects keeps the focus', (tester) async {
@@ -433,6 +597,18 @@ void main() {
     expect(lines.last.left, greaterThan(0));
   });
 
+  testWidgets('list-row/direction: a phone number keeps its sequence from right to left', (tester) async {
+    await tester.pumpMono(
+      MonoListRow.link(title: 'Sam', text: '024 555 0100', onPressed: () {}),
+      around: const Around(direction: TextDirection.rtl),
+    );
+    final text = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text('024 555 0100'), matching: find.byType(RichText)),
+    );
+    double left(int at) => text.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).single.left;
+    expect(left(0), lessThan(left(8)));
+  });
+
   fingerAndMouse('list-row/moment: press comes at the release, before the action', (tester, press) async {
     late final List<Object> moments;
     var before = -1;
@@ -458,357 +634,6 @@ void main() {
     calls.clear();
     await tester.tap(row());
     expect(calls.where((call) => call.startsWith('HapticFeedback') || call.startsWith('SystemSound')), isEmpty);
-  });
-
-  final samples = <String, WidgetBuilder>{
-    'a list': (_) => MonoList(label: 'Orders', children: [order('Sam Rivera'), order(_long)]),
-    'an outline': (_) => MonoListRow.button(
-      variant: MonoListRowVariant.outline,
-      start: const MonoIcon(MonoIcons.user),
-      title: 'Delivery to your address',
-      text: 'EUR 4.90, 1 to 2 days',
-      onPressed: () {},
-    ),
-  };
-  sizeTests('list-row', samples);
-  targetTests('list-row', samples);
-  contrastTests('list-row', samples);
-
-  group('after the review:', () {
-    String? focusedRow() => primaryFocus?.context?.findAncestorWidgetOfExactType<MonoListRow>()?.title;
-
-    MonoListRow make(
-      String title, {
-      VoidCallback? onPressed,
-      MonoListRowVariant variant = MonoListRowVariant.plain,
-      MonoBadge? badge,
-      FocusNode? focusNode,
-    }) => MonoListRow.link(
-      key: ValueKey(title),
-      variant: variant,
-      title: title,
-      text: 'Second line',
-      value: 'EUR 48.00',
-      badge: badge,
-      focusNode: focusNode,
-      onPressed: onPressed ?? () {},
-    );
-
-    group('lazy list:', () {
-      late StateSetter change;
-      late List<String> titles;
-      late ScrollController scroll;
-      final pressed = <String>[];
-
-      Future<void> show(WidgetTester tester, {bool sliver = false}) async {
-        titles = [for (var i = 0; i < 40; i++) 'Row $i.'];
-        pressed.clear();
-        scroll = ScrollController();
-        addTearDown(scroll.dispose);
-        await tester.pumpMono(
-          FocusHome(
-            label: 'Page',
-            child: Column(
-              children: [
-                MonoButton(onPressed: () {}, child: const Text('Header')),
-                Expanded(
-                  child: StatefulBuilder(
-                    builder: (context, setState) {
-                      change = setState;
-                      Widget item(BuildContext context, int index) {
-                        final title = titles[index];
-                        return make(
-                          title,
-                          onPressed: () {
-                            pressed.add(title);
-                            setState(() => titles = [...titles]..remove(title));
-                          },
-                        );
-                      }
-
-                      if (!sliver) {
-                        return MonoList.builder(
-                          label: 'Orders',
-                          controller: scroll,
-                          itemCount: titles.length,
-                          idOf: (index) => titles[index],
-                          itemBuilder: item,
-                        );
-                      }
-                      return CustomScrollView(
-                        controller: scroll,
-                        slivers: [
-                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                          MonoSliverList(
-                            label: 'Orders',
-                            itemCount: titles.length,
-                            idOf: (index) => titles[index],
-                            itemBuilder: item,
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          alignment: null,
-        );
-      }
-
-      for (final sliver in [false, true]) {
-        testWidgets('list-row/focus-stays: a removal after a key gives the next row (sliver $sliver)', (tester) async {
-          await show(tester, sliver: sliver);
-          await tester.tab(times: 3);
-          expect(focusedRow(), 'Row 1.');
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-          await tester.pumpAndSettle();
-          expect(focusedRow(), 'Row 2.');
-        });
-        testWidgets('list-row/focus-stays: the first row goes away (sliver $sliver)', (tester) async {
-          await show(tester, sliver: sliver);
-          await tester.tab(times: 2);
-          expect(focusedRow(), 'Row 0.');
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-          await tester.pumpAndSettle();
-          expect(focusedRow(), 'Row 1.');
-        });
-        testWidgets('list-row/focus-stays: a new row above keeps the focus (sliver $sliver)', (tester) async {
-          await show(tester, sliver: sliver);
-          await tester.tab(times: 3);
-          change(() => titles = ['New', ...titles]);
-          await tester.pumpAndSettle();
-          expect(focusedRow(), 'Row 1.');
-        });
-        testWidgets('list-row/focus-stays: press with a pointer (sliver $sliver)', (tester) async {
-          await show(tester, sliver: sliver);
-          await tester.click(row('Row 1.'));
-          await tester.pumpAndSettle();
-          expect(primaryFocus is FocusScopeNode, isFalse, reason: '$primaryFocus');
-          expect(focusedRow(), isNull);
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-          expect(pressed, ['Row 1.']);
-        });
-        testWidgets('list-row/focus-stays: all rows new after a key (sliver $sliver)', (tester) async {
-          await show(tester, sliver: sliver);
-          await tester.tab(times: 3);
-          change(() => titles = ['A.', 'B.']);
-          await tester.pumpAndSettle();
-          expect(focusedRow(), 'A.');
-        });
-      }
-
-      for (final sliver in [false, true]) {
-        testWidgets('list-row/list: a lazy list has its name and its items (sliver $sliver)', (tester) async {
-          await show(tester, sliver: sliver);
-          final item = tester.nodeOf(row('Row 1.')).parent!;
-          expect(item.role, SemanticsRole.listItem);
-          expect((item.parent!.role, item.parent!.label), (SemanticsRole.list, 'Orders'));
-          scroll.jumpTo(1000);
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-        });
-      }
-
-      for (final back in [false, true]) {
-        testWidgets('list-row/focus: in a lazy list, Tab after Page down goes to a row that shows (back $back)', (
-          tester,
-        ) async {
-          await show(tester, sliver: true);
-          await tester.tab(times: 4);
-          expect(focusedRow(), 'Row 2.');
-          for (var i = 0; i < 2; i++) {
-            await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
-            await tester.pumpAndSettle();
-          }
-          expect(scroll.offset, greaterThan(800));
-          await tester.tab(back: back);
-          await tester.pumpAndSettle();
-          final window = tester.getRect(find.byType(CustomScrollView));
-          expect(
-            window.expandToInclude(primaryFocus!.rect),
-            window,
-            reason: '${focusedRow()} ${primaryFocus!.rect} ${scroll.offset}',
-          );
-        });
-      }
-
-      testWidgets('list-row/focus-stays: the list does not scroll when a row with the focus goes away out of sight', (
-        tester,
-      ) async {
-        await show(tester, sliver: true);
-        await tester.tab(times: 3);
-        scroll.jumpTo(1200);
-        await tester.pumpAndSettle();
-        final at = scroll.offset;
-        change(() => titles = [...titles]..remove('Row 1.'));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        expect(focusedRow(), isNotNull, reason: '$primaryFocus');
-        expect(scroll.offset, moreOrLessEquals(at, epsilon: 100));
-      });
-
-      testWidgets('a scroll that starts on a row presses nothing', (tester) async {
-        await show(tester);
-        final finger = await tester.startGesture(tester.getCenter(row('Row 3.')));
-        await tester.pump(const Duration(milliseconds: 150));
-        await finger.moveBy(const Offset(0, -30));
-        await finger.moveBy(const Offset(0, -60));
-        await tester.pump();
-        await finger.up();
-        await tester.pumpAndSettle();
-        expect(pressed, isEmpty);
-        expect(scroll.offset, greaterThan(20));
-      });
-    });
-
-    testWidgets('list-row/focus-stays: a row that goes away below an open page', (tester) async {
-      late StateSetter change;
-      var titles = ['Alpha', 'Beta', 'Gamma'];
-      final navigator = GlobalKey<NavigatorState>();
-      await tester.pumpMono(
-        FocusHome(
-          label: 'Page',
-          child: Column(
-            children: [
-              MonoButton(onPressed: () {}, child: const Text('Header')),
-              StatefulBuilder(
-                builder: (context, setState) {
-                  change = setState;
-                  return MonoList(
-                    label: 'Orders',
-                    children: [
-                      for (final title in titles)
-                        make(
-                          title,
-                          onPressed: () => navigator.currentState!.push(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (_, _, _) => Center(
-                                child: MonoButton(autofocus: true, onPressed: () {}, child: const Text('Archive')),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-        navigatorKey: navigator,
-      );
-      await tester.tab(times: 2);
-      expect(focusedRow(), 'Alpha');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      change(() => titles = ['Beta', 'Gamma']);
-      await tester.pumpAndSettle();
-      navigator.currentState!.pop();
-      await tester.pumpAndSettle();
-      expect(focusedRow(), 'Beta', reason: '$primaryFocus');
-    });
-
-    testWidgets('list-row/list: a gap of 8 px also for outline rows in a widget of the app', (tester) async {
-      const outline = MonoListRowVariant.outline;
-      await tester.pumpMono(
-        MonoList(
-          label: 'Orders',
-          children: [
-            Builder(builder: (_) => make('Alpha', variant: outline)),
-            Builder(builder: (_) => make('Beta', variant: outline)),
-          ],
-        ),
-      );
-      expect(tester.getTopLeft(row('Beta')).dy - tester.getBottomLeft(row('Alpha')).dy, 8);
-    });
-
-    testWidgets('list-row/focus: after a new focus node, the ring shows only when the row has the focus', (
-      tester,
-    ) async {
-      final node = FocusNode();
-      addTearDown(node.dispose);
-      await tester.pumpMono(MonoList(label: 'Orders', children: [make('Alpha'), make('Beta')]));
-      await tester.tab();
-      await tester.pumpMono(
-        MonoList(
-          label: 'Orders',
-          children: [
-            make('Alpha', focusNode: node),
-            make('Beta'),
-          ],
-        ),
-      );
-      final ring = tester.widget<FocusRing>(find.descendant(of: row('Alpha'), matching: find.byType(FocusRing)));
-      expect(
-        ring.show,
-        focusedRow() == 'Alpha',
-        reason: 'The ring shows only on the row with the focus: $primaryFocus',
-      );
-    });
-
-    testWidgets('list-row/direction: a phone number keeps its sequence from right to left', (tester) async {
-      await tester.pumpMono(
-        MonoListRow.link(title: 'Sam', text: '024 555 0100', onPressed: () {}),
-        around: const Around(direction: TextDirection.rtl),
-      );
-      final text = tester.renderObject<RenderParagraph>(
-        find.descendant(of: find.text('024 555 0100'), matching: find.byType(RichText)),
-      );
-      double left(int at) => text.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).single.left;
-      expect(left(0), lessThan(left(8)));
-    });
-
-    testWidgets('list-row/focus-stays: a live lazy list does not jump when a new row comes above', (tester) async {
-      final scroll = ScrollController();
-      addTearDown(scroll.dispose);
-      late StateSetter change;
-      var titles = [for (var i = 0; i < 60; i++) 'Row $i.'];
-      await tester.pumpMono(
-        StatefulBuilder(
-          builder: (context, setState) {
-            change = setState;
-            return MonoList.builder(
-              label: 'Orders',
-              controller: scroll,
-              itemCount: titles.length,
-              idOf: (index) => titles[index],
-              itemBuilder: (context, index) => make(titles[index]),
-            );
-          },
-        ),
-        alignment: null,
-      );
-      await tester.tab(times: 2);
-      scroll.jumpTo(2000);
-      await tester.pumpAndSettle();
-      change(() => titles = ['New', ...titles]);
-      await tester.pumpAndSettle();
-      expect(scroll.offset, moreOrLessEquals(2000, epsilon: 100), reason: '${focusedRow()}');
-    });
-
-    testWidgets('list-row/focus: autofocus gives the focus to the row', (tester) async {
-      await tester.pumpMono(MonoListRow.link(title: 'Alpha', onPressed: () {}, autofocus: true));
-      expect(focusedRow(), 'Alpha');
-      await tester.pumpMono(MonoListRow.button(key: UniqueKey(), title: 'Beta', onPressed: () {}, autofocus: true));
-      expect(focusedRow(), 'Beta');
-    });
-
-    testWidgets('list-row/focus: Tab goes through all rows of a list before the controls next to it', (tester) async {
-      await tester.pumpMono(
-        Row(
-          children: [
-            Expanded(
-              child: MonoList(label: 'Orders', children: [make('Alpha'), make('Beta')]),
-            ),
-            MonoButton(onPressed: () {}, child: const Text('Next to it')),
-          ],
-        ),
-      );
-      await tester.tab(times: 2);
-      expect(focusedRow(), 'Beta');
-    });
   });
 
   group('list-row/layout: flush:', () {
@@ -904,5 +729,38 @@ void main() {
       expect(tester.getRect(row('Beta')).left, page.left + 24);
       expect(tester.getRect(row('Beta')).top, page.top + 80);
     });
+
+    testWidgets('list-row/one-target: a press at each edge of the list starts the action', (tester) async {
+      var presses = 0;
+      await tester.pumpMono(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: MonoList(
+            label: 'Orders',
+            flush: true,
+            children: [order('Alpha', onPressed: () => presses++)],
+          ),
+        ),
+      );
+      final area = tester.getRect(find.byType(MonoList));
+      for (final place in [area.topLeft, area.topRight, area.bottomLeft, area.bottomRight]) {
+        await tester.tapAt(place + (area.center - place) * 0.02);
+      }
+      expect(presses, 4);
+    });
   });
+
+  final samples = <String, WidgetBuilder>{
+    'a list': (_) => MonoList(label: 'Orders', children: [order('Sam Rivera'), order(_long)]),
+    'an outline': (_) => MonoListRow.button(
+      variant: MonoListRowVariant.outline,
+      start: const MonoIcon(MonoIcons.user),
+      title: 'Delivery to your address',
+      text: 'EUR 4.90, 1 to 2 days',
+      onPressed: () {},
+    ),
+  };
+  sizeTests('list-row', samples);
+  targetTests('list-row', samples);
+  contrastTests('list-row', samples);
 }

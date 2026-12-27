@@ -67,7 +67,7 @@ class _RenderItemPlace extends RenderShiftedBox {
     return found ?? false;
   }
 
-  (BoxConstraints, EdgeInsets) _placeIn(BoxConstraints constraints) => _isOutline
+  (BoxConstraints, EdgeInsets) _placeIn(BoxConstraints constraints, {required bool isOutline}) => isOutline
       ? (constraints.deflate(EdgeInsets.only(top: _gap)), EdgeInsets.only(top: _gap))
       : (
           constraints.copyWith(
@@ -79,7 +79,14 @@ class _RenderItemPlace extends RenderShiftedBox {
 
   @override
   void performLayout() {
-    final (inner, space) = _placeIn(constraints);
+    final isOutline = _isOutline;
+    _layoutChild(isOutline: isOutline);
+    // A `LayoutBuilder` makes the row only in its layout.
+    if (_isOutline != isOutline) _layoutChild(isOutline: !isOutline);
+  }
+
+  void _layoutChild({required bool isOutline}) {
+    final (inner, space) = _placeIn(constraints, isOutline: isOutline);
     final child = this.child!..layout(inner, parentUsesSize: true);
     (child.parentData! as BoxParentData).offset = space.topLeft;
     size = constraints.constrain(space.inflateSize(child.size));
@@ -87,13 +94,13 @@ class _RenderItemPlace extends RenderShiftedBox {
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) {
-    final (inner, space) = _placeIn(constraints);
+    final (inner, space) = _placeIn(constraints, isOutline: _isOutline);
     return constraints.constrain(space.inflateSize(child!.getDryLayout(inner)));
   }
 
   @override
   double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) {
-    final (inner, space) = _placeIn(constraints);
+    final (inner, space) = _placeIn(constraints, isOutline: _isOutline);
     final line = child!.getDryBaseline(inner, baseline);
     return line == null ? null : line + space.top;
   }
