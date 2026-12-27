@@ -3,10 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/pointer_gate.dart';
 import '../../base/announcer.dart';
 import '../../base/cross_fade.dart';
 import '../../base/directed_text.dart';
@@ -746,32 +746,6 @@ class VideoViewState extends State<VideoView> {
       ),
     );
   }
-}
-
-/// Lets no pointer through when it is not open. As a difference to [IgnorePointer], a screen reader can still press the controls.
-class PointerGate extends SingleChildRenderObjectWidget {
-  /// Opens or closes [child] for the pointers.
-  const PointerGate({super.key, required this.isOpen, super.child});
-
-  /// True: the pointers operate the child.
-  final bool isOpen;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderPointerGate(isOpen: isOpen);
-
-  @override
-  void updateRenderObject(BuildContext context, covariant RenderObject renderObject) =>
-      (renderObject as _RenderPointerGate).isOpen = isOpen;
-}
-
-class _RenderPointerGate extends RenderProxyBox {
-  _RenderPointerGate({required this.isOpen});
-
-  bool isOpen;
-
-  @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
-      isOpen && super.hitTest(result, position: position);
 }
 
 /// The place of the time and the length: on one line next to the controls, on two lines next to the controls, or above the

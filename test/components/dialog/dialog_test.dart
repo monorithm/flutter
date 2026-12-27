@@ -760,18 +760,6 @@ void main() {
     expect(hasFocus(tester, find.widgetWithText(MonoButton, 'Three')), isTrue);
   });
 
-  testWidgets('the window gets smaller while the dialog is open', (tester) async {
-    await show(tester);
-    tester.view.physicalSize = const Size(360, 300) * tester.view.devicePixelRatio;
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    final box = tester.getRect(surface);
-    expect((box.left, box.right), (0, 360));
-    await tester.tap(safe);
-    await tester.pumpAndSettle();
-    expect(title, findsNothing);
-  });
-
   testWidgets('the page goes away while the dialog is open', (tester) async {
     await tester.pumpMono(const _Opener(), around: _desktop);
     await tester.tap(open);

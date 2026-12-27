@@ -13,6 +13,7 @@ import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/video_player/video_captions.dart';
 import 'package:monorithm_ui/src/components/video_player/video_center.dart';
 import 'package:monorithm_ui/src/components/video_player/video_timeline.dart';
+import 'package:monorithm_ui/src/base/pointer_gate.dart';
 import 'package:monorithm_ui/src/components/video_player/video_view.dart';
 
 import '../../base/fake_playback.dart';
