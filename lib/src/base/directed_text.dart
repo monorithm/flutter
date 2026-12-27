@@ -30,7 +30,8 @@ class DirectedText extends StatelessWidget {
   /// The end of a text that is too long. Use an ellipsis only where a contract names it.
   final TextOverflow? overflow;
 
-  /// The place in the layout, not in the direction of the text. Null gives the place of [alignOf].
+  /// The place in the layout, not in the direction of the text. Null gives the start: a text in a component does not take the
+  /// alignment of the app around it, for example of a dialog with its content in the center.
   final TextAlign? align;
 
   /// A limit of the text size, for example `barScalerOf`.
@@ -51,7 +52,7 @@ class DirectedText extends StatelessWidget {
       maxLines: maxLines,
       overflow: overflow,
       textDirection: directionOf(data),
-      textAlign: sideOf(align ?? alignOf(context), layout),
+      textAlign: sideOf(align ?? TextAlign.start, layout),
       textScaler: textScaler,
       locale: locale,
       semanticsLabel: semanticLabel,
@@ -59,7 +60,7 @@ class DirectedText extends StatelessWidget {
   }
 }
 
-/// The place of a text whose caller gives none: the one of the `DefaultTextStyle`, for example at the end of a column of
+/// The place of a text of the app that has none: the one of the `DefaultTextStyle`, for example at the end of a column of
 /// values, or the start.
 TextAlign alignOf(BuildContext context) => DefaultTextStyle.of(context).textAlign ?? TextAlign.start;
 
