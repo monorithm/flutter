@@ -11,7 +11,7 @@ import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
 
-export 'action_bar_view.dart';
+export 'action_bar_view.dart' hide PageActionBarView;
 
 /// The layout of a [MonoActionBar].
 enum MonoActionBarLayout {

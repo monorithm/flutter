@@ -32,6 +32,10 @@ class _SideClipper extends CustomClipper<Rect> {
   @override
   Rect getClip(Size size) => Rect.fromLTRB(-side, 0, size.width + side, size.height);
 
+  // A list with `flush` asks for the space next to it.
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
   @override
   bool shouldReclip(_SideClipper oldClipper) => side != oldClipper.side;
 }

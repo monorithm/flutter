@@ -77,6 +77,22 @@ class MonoActionBarView extends StatefulWidget {
   State<MonoActionBarView> createState() => _MonoActionBarViewState();
 }
 
+/// The view of a page with a margin of its own. The scroll view goes from edge to edge, thus the margin scrolls too. The slivers
+/// have the margin themselves.
+class PageActionBarView extends MonoActionBarView {
+  /// Shows [slivers] above [bar].
+  const PageActionBarView({
+    super.key,
+    required super.bar,
+    required this.sides,
+    super.controller,
+    required super.slivers,
+  }) : super.slivers();
+
+  /// The space next to the actions: the margin of the page with the safe area.
+  final EdgeInsets sides;
+}
+
 class _MonoActionBarViewState extends State<MonoActionBarView> {
   final GlobalKey _bar = GlobalKey();
   final GlobalKey _content = GlobalKey();
@@ -335,15 +351,17 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     _measure();
     final safe = MediaQuery.viewPaddingOf(context);
     final padding = widget.flush ? 0.0 : mono.space.x4;
+    final sides = switch (widget) {
+      PageActionBarView(:final sides) => sides,
+      // The space next to this view can be in the camera area.
+      _ => EdgeInsets.only(
+        left: padding + math.max(0, safe.left - _sides.left), // ignore-rule: sides of the device
+        right: padding + math.max(0, safe.right - _sides.right), // ignore-rule: sides of the device
+      ),
+    };
     final bar = _Bar(
       key: _bar,
-      // The space next to this view can be in the camera area.
-      padding: EdgeInsets.fromLTRB(
-        padding + math.max(0, safe.left - _sides.left),
-        mono.space.x4,
-        padding + math.max(0, safe.right - _sides.right),
-        mono.space.x4 + _covered,
-      ),
+      padding: sides + EdgeInsets.only(top: mono.space.x4, bottom: mono.space.x4 + _covered),
       margins: widget.flush
           ? _margins ?? EdgeInsets.symmetric(horizontal: MonoWindow.of(context).pageMargin)
           : EdgeInsets.zero,
