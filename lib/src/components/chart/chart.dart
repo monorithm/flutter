@@ -288,6 +288,9 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
   late MonoChartPoint? _selected = widget.initialSelected;
   ChartModel? _model;
 
+  /// The data of [_model]. The app can change its own lists in place.
+  ChartData? _data;
+
   MonoChartView get _shownView => widget.view ?? _view;
 
   // A lazy list does not remove the chart with the focus, or with a choice of the user, when it scrolls away.
@@ -362,8 +365,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
 
   bool _hasSameData(MonoChart old) =>
       old.variant == widget.variant &&
-      identical(old.categories, widget.categories) &&
-      identical(old.series, widget.series) &&
+      (_data?.isSame(widget.categories, widget.series) ?? false) &&
       old.projectedFrom == widget.projectedFrom &&
       identical(old.goal, widget.goal) &&
       old.unit == widget.unit &&
@@ -435,10 +437,11 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
     final geometry = ChartGeometry(mono);
     final texts = _texts;
     final isPhone = MonoWindow.of(context).layout == MonoLayout.phone;
+    if (_model == null) _data = ChartData(widget.categories, widget.series);
     final model = _model ??= ChartModel(
       variant: widget.variant,
-      categories: widget.categories,
-      series: widget.series,
+      categories: _data!.categories,
+      series: _data!.series,
       texts: texts,
       formats: MonoFormats.of(context, locale: widget.locale),
       projectedFrom: widget.projectedFrom,

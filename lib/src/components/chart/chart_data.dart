@@ -89,6 +89,52 @@ class MonoChartGoal {
   final double value;
 }
 
+/// The categories and the series of the app at one time. The app can change its lists in place, thus the chart keeps a copy of
+/// them and finds the change in its next build.
+final class ChartData {
+  /// Copies the lists.
+  ChartData(MonoChartCategories categories, List<MonoChartSeries> series)
+    : categories = switch (categories) {
+        ChartDates(:final dates, :final format, :final axisFormat) => ChartDates(
+          List.of(dates),
+          format: format,
+          axisFormat: axisFormat,
+        ),
+        ChartNames(:final names) => ChartNames(List.of(names)),
+      },
+      series = [for (final s in series) MonoChartSeries(label: s.label, id: s.id, values: List.of(s.values))];
+
+  /// The categories.
+  final MonoChartCategories categories;
+
+  /// The series.
+  final List<MonoChartSeries> series;
+
+  /// True when the lists of the app have the same content.
+  bool isSame(MonoChartCategories categories, List<MonoChartSeries> series) =>
+      switch ((this.categories, categories)) {
+        (final ChartDates now, final ChartDates next) =>
+          listEquals(now.dates, next.dates) && now.format == next.format && now.axisFormat == next.axisFormat,
+        (final ChartNames now, final ChartNames next) => listEquals(now.names, next.names),
+        _ => false,
+      } &&
+      _isSameList(this.series, series, _isSameSeries);
+
+  static bool _isSameSeries(MonoChartSeries a, MonoChartSeries b) =>
+      a.label == b.label && a.id == b.id && _isSameList(a.values, b.values, _isSameValue);
+
+  /// A value that is not a number is not equal to itself.
+  static bool _isSameValue(double? a, double? b) => a == b || (a != null && b != null && a.isNaN && b.isNaN);
+
+  static bool _isSameList<T>(List<T> a, List<T> b, bool Function(T a, T b) isSame) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!isSame(a[i], b[i])) return false;
+    }
+    return true;
+  }
+}
+
 /// The maximum number of colored series.
 const int maxSeries = 5;
 
