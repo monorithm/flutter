@@ -249,4 +249,64 @@ void main() {
   sizeTests('identity-line', samples);
   targetTests('identity-line', samples);
   contrastTests('identity-line', samples);
+
+  testWidgets('identity-line/verified: a verified line can be in a selection area of the app', (tester) async {
+    await tester.pumpMono(
+      SelectableRegion(
+        selectionControls: emptyTextSelectionControls,
+        child: const MonoIdentityLine(name: 'Sam Rivera', handle: '@sam', verified: true),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<List<double>> signAlone(WidgetTester tester, String name) async {
+    final widths = <double>[];
+    for (var width = 110.0; width < 220; width += 2) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: MonoIdentityLine(name: name, verified: true),
+        ),
+      );
+      final line = find.byType(MonoIdentityLine);
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(of: line, matching: find.byType(RichText)).last,
+      );
+      final end = name.trimRight().length;
+      final last = text.getBoxesForSelection(TextSelection(baseOffset: end - 1, extentOffset: end)).last.toRect();
+      final sign = tester.getRect(find.byType(MonoIcon).last);
+      if ((sign.center.dy - last.shift(text.localToGlobal(Offset.zero)).center.dy).abs() > 4) widths.add(width);
+    }
+    return widths;
+  }
+
+  testWidgets('identity-line/verified: the sign stays on the line of the last word when the name ends with a space', (
+    tester,
+  ) async {
+    expect(await signAlone(tester, 'Sam Rivera '), isEmpty);
+  });
+
+  testWidgets('identity-line/verified: the sign stays on the line of the end of a word that is longer than the line', (
+    tester,
+  ) async {
+    expect(await signAlone(tester, 'Samriverasamriverasam'), isEmpty);
+  });
+
+  testWidgets('identity-line/layout: an empty handle takes no place', (tester) async {
+    const stacked = MonoIdentityLineVariant.stacked;
+    await tester.pumpMono(const MonoIdentityLine(name: 'Sam', variant: stacked));
+    final name = find.textContaining('Sam', findRichText: true).last;
+    final before = tester.getCenter(name);
+    await tester.pumpMono(const MonoIdentityLine(name: 'Sam', handle: '', variant: stacked));
+    expect(tester.getCenter(name), before);
+  });
+
+  testWidgets('identity-line/link: autofocus gives the focus to the link', (tester) async {
+    var pressed = 0;
+    await tester.pumpMono(MonoIdentityLine(name: 'Sam', onPressed: () => pressed++, autofocus: true));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(pressed, 1);
+  });
 }
