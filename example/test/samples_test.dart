@@ -12,6 +12,28 @@ import 'walk.dart';
 void main() {
   setUpAll(loadWalkFonts);
 
+  for (final width in [390.0, 320.0]) {
+    testWidgets('App shell: the frames of a phone show their two sides in a window of ${width.round()} px', (
+      tester,
+    ) async {
+      await _open(tester, 'App shell', width: width);
+      final shells = find.byWidgetPredicate((widget) => widget is MonoAppShell);
+      final phones = [
+        for (final shell in shells.evaluate())
+          if (MediaQuery.sizeOf(shell).width < 768) shell,
+      ];
+      expect(phones, hasLength(2));
+      for (final phone in phones) {
+        final rect = _rectOf(phone);
+        // The line around the frame has 1 px at each side.
+        expect(rect.left - 1, greaterThanOrEqualTo(16));
+        expect(rect.right + 1, lessThanOrEqualTo(width - 16));
+        expect(MediaQuery.sizeOf(phone).width, rect.width, reason: 'The frame is the window of the shell');
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final density in MonoDensity.values) {
     testWidgets('the fields of one section have the gap of a form (${density.name})', (tester) async {
       final defects = <String>[];
