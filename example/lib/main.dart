@@ -10,21 +10,27 @@ void main() => runApp(GalleryApp(soundPlayer: GallerySounds.ofDevice()));
 
 /// The gallery: a list of the pages, and a panel for the settings of the device.
 class GalleryApp extends StatefulWidget {
-  const GalleryApp({super.key, this.soundPlayer});
+  const GalleryApp({super.key, this.soundPlayer, this.settings, this.navigatorKey});
 
   /// Plays the sounds of the moments. Null: the gallery has no sounds.
   final MonoSoundPlayer? soundPlayer;
+
+  /// The settings, for a tool that changes them. Null: the gallery makes its own ones, with [soundPlayer].
+  final GallerySettings? settings;
+
+  /// The navigator of the pages, for a tool that opens them.
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   State<GalleryApp> createState() => _GalleryAppState();
 }
 
 class _GalleryAppState extends State<GalleryApp> {
-  late final GallerySettings _settings = GallerySettings(soundPlayer: widget.soundPlayer);
+  late final GallerySettings _settings = widget.settings ?? GallerySettings(soundPlayer: widget.soundPlayer);
 
   @override
   void dispose() {
-    _settings.dispose();
+    if (widget.settings == null) _settings.dispose();
     super.dispose();
   }
 
@@ -43,6 +49,7 @@ class _GalleryAppState extends State<GalleryApp> {
   );
 
   Widget _app() => MonoApp(
+    navigatorKey: widget.navigatorKey,
     debugShowCheckedModeBanner: false,
     brightness: _settings.brightness,
     density: _settings.density,
