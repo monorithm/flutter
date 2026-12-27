@@ -632,6 +632,37 @@ void main() {
       expect(app.changes, 0);
     });
 
+    testWidgets('the page scrolls during a drag, and the file stays at the pointer', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        SingleChildScrollView(
+          controller: scroll,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 100, bottom: 1200),
+            child: app.field(files: _items(8)),
+          ),
+        ),
+        around: const Around(size: Windows.phone, density: MonoDensity.pointer),
+        alignment: null,
+      );
+      final place = tester.getCenter(handle('a.jpg'));
+      final mouse = await tester.startGesture(place, kind: PointerDeviceKind.mouse);
+      await mouse.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 200));
+      final held = tester.getCenter(handle('a.jpg'));
+      await tester.sendEventToBinding(
+        PointerScrollEvent(position: place, scrollDelta: const Offset(0, 132), device: 7),
+      );
+      await wait(tester);
+      expect(scroll.offset, 132);
+      expect((tester.getCenter(handle('a.jpg')) - held).distance, lessThan(0.01));
+      expect(shown(tester).indexOf('a.jpg'), 3, reason: 'The place below the pointer is one row lower');
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(app.ids.indexOf('a.jpg'), 3);
+    });
+
     testWidgets('Escape and a canceled pointer put the file back', (tester) async {
       await tester.pumpMono(
         app.field(files: _items(3)),
