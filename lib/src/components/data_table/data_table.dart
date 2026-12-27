@@ -7,6 +7,7 @@ import '../../app/mono_window.dart';
 import '../../base/clock.dart';
 import '../../base/announcer.dart';
 import '../../base/bottom_edge.dart';
+import '../../base/directed_text.dart';
 import '../../base/focus_after.dart';
 import '../../base/held_size.dart';
 import '../../base/spoken.dart';
@@ -645,7 +646,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
         Semantics(
           header: true,
           headingLevel: widget.headingLevel,
-          child: Text(
+          child: DirectedText(
             title,
             style: textStyleOf(context, MonoTextSize.body, color: mono.color.fgStrong, weight: mono.fontWeight.strong),
           ),

@@ -839,6 +839,36 @@ void main() {
       }
     });
 
+    testWidgets('data-table/direction from right to left, a text of the package in English keeps its own sequence', (
+      tester,
+    ) async {
+      const rtl = TextDirection.rtl, arabic = Locale('ar');
+      TextDirection? directionIn(Pattern text) =>
+          tester.renderObject<RenderParagraph>(find.textContaining(text).first).textDirection;
+      await tester.pumpMono(
+        _table(bulkActions: _actions(), initialSelected: {'N-100'}),
+        around: const Around(size: Size(1180, 1000), direction: rtl, locale: arabic),
+      );
+      await tester.pumpAndSettle();
+      for (final text in [RegExp('1 selected'), RegExp(r'of 60$'), RegExp('^Page 1 of 3'), RegExp('^Rows per page')]) {
+        expect(directionIn(text), TextDirection.ltr, reason: '$text');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpMono(
+        _inPage(_table()),
+        around: const Around(direction: rtl, locale: arabic),
+      );
+      await tester.pumpAndSettle();
+      expect(directionIn(RegExp(r'of 60$')), TextDirection.ltr);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpMono(
+        _inPage(_table(rows: const [])),
+        around: const Around(direction: rtl, locale: arabic),
+      );
+      await tester.pumpAndSettle();
+      expect(directionIn('Make the first order.'), TextDirection.ltr);
+    });
+
     testWidgets('data-table/bulk an action with the focus that goes into the menu gives the focus to the menu', (
       tester,
     ) async {
