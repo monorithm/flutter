@@ -71,6 +71,65 @@ MonoTheme(
 
 The tokens are in groups, for example `color`, `size`, `radius`, and `space`. A group is the first part of the token path: `size.control-md` is `mono.size.controlMd`. In the group `color`, the colors of the roles have no prefix: `color.role.surface` is `mono.color.surface`. A name that starts with a digit gets the prefix `x`: `space.4` is `mono.space.x4`.
 
+## Make a page
+
+`MonoPageBody` is a page that scrolls, with its app bar. This page has a list. A press on an item opens its page. The button in the app bar opens a sheet with a form, and a toast tells the result:
+
+```dart
+class ShopPage extends StatefulWidget {
+  const ShopPage({super.key});
+
+  @override
+  State<ShopPage> createState() => _ShopPageState();
+}
+
+class _ShopPageState extends State<ShopPage> {
+  final _items = ['Desk lamp', 'Notebook'];
+
+  void _open(String item) => Navigator.push(
+    context,
+    MonoPageRoute<void>(
+      builder: (context) => MonoPageBody(
+        appBar: MonoAppBar.detail(title: item),
+        child: const MonoText('This item is in stock.'),
+      ),
+    ),
+  );
+
+  Future<void> _add() async {
+    final name = await showMonoSheet<String>(
+      context: context,
+      title: 'New item',
+      builder: (context) => MonoForm(
+        submitLabel: 'Add',
+        onSubmit: (form) async {
+          Navigator.pop(context, form['name']);
+          return null;
+        },
+        children: const [MonoTextField(label: 'Name', name: 'name')],
+      ),
+    );
+    if (name == null || !mounted) return;
+    setState(() => _items.add(name));
+    MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Item added', text: name);
+  }
+
+  @override
+  Widget build(BuildContext context) => MonoPageBody(
+    appBar: MonoAppBar.primary(
+      title: 'Shop',
+      end: [MonoIconButton(label: 'Add an item', icon: const MonoIcon(MonoIcons.plus), onPressed: _add)],
+    ),
+    child: MonoList(
+      label: 'Items',
+      children: [for (final item in _items) MonoListRow.link(title: item, onPressed: () => _open(item))],
+    ),
+  );
+}
+```
+
+An app with more than one area, for example Home, Orders, and Account, puts its pages into a `MonoAppShell`. The shell shows a tab bar on a phone, a rail on a tablet, and a sidebar on a computer.
+
 ## The libraries of the package
 
 | Library | Contents |
