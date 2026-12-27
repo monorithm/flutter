@@ -511,7 +511,8 @@ class TouchSelection {
     if (boxes.isEmpty) return null;
     final all = _global(boxes.reduce((a, b) => a.expandToInclude(b)));
     final visible = _editor.visibleBox;
-    if (all.bottom <= visible.top || all.top >= visible.bottom) return null;
+    // In a row that a lazy list keeps out of its view, each number is NaN.
+    if (!(all.bottom > visible.top && all.top < visible.bottom)) return null;
     return Rect.fromLTRB(
       all.left,
       all.top < visible.top ? visible.top : all.top,

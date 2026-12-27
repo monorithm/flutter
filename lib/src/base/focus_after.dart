@@ -72,6 +72,7 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
     // Below an open page, the control does not have the focus, but it gets it back.
     final isCovered = _focused != null && primary != _focused && _isNextOfItsScope(_focused!);
     if (isCovered) return;
+    final (before, last) = (_focused, _order);
     _focused = primary != null && _isHere(primary) ? primary : null;
     updateKeepAlive();
     final focused = _focused;
@@ -79,6 +80,11 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
     _order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
     _homes = FocusHome.allOf(context);
     _places = _Place.around(focused);
+    if (_order.contains(focused)) return;
+    // In a row that a lazy list keeps out of its view, the control has no place. Its last sequence stays, and the controls that
+    // show come after it. A control that gets the focus there comes into view in the next frame.
+    _order = {...last.where(_isThere), focused, ..._order}.toList();
+    if (focused != before) _later();
   }
 
   /// True for a control whose page does not have the focus now.
@@ -185,6 +191,14 @@ final class _Place {
     return _position.pixels < _trailing + size && _position.pixels > _leading - size;
   }
 
+  /// False for a row that a lazy list keeps, and that moved out of the window: the list has no place for it.
+  static bool _isPlaced(RenderObject child, RenderAbstractViewport viewport) {
+    for (var part = child; part != viewport; part = part.parent!) {
+      if (part.parent case final RenderSliver sliver when sliver.childScrollOffset(part) == null) return false;
+    }
+    return true;
+  }
+
   /// The places in each scroll view around [node].
   static List<_Place> around(FocusNode node) {
     final places = <_Place>[];
@@ -194,8 +208,11 @@ final class _Place {
       final viewport = RenderAbstractViewport.maybeOf(box);
       final position = area.position;
       if (box is RenderBox && box.hasSize && viewport != null && position.hasContentDimensions) {
-        final leading = viewport.getOffsetToReveal(box, 0).offset;
-        places.add(_Place(position, leading, viewport.getOffsetToReveal(box, 1).offset));
+        places.add(
+          _isPlaced(box, viewport)
+              ? _Place(position, viewport.getOffsetToReveal(box, 0).offset, viewport.getOffsetToReveal(box, 1).offset)
+              : _Place(position, double.infinity, double.infinity),
+        );
       }
       context = area.context;
     }

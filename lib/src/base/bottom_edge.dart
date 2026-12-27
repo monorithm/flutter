@@ -47,7 +47,9 @@ class BottomEdge extends StatelessWidget {
     final edge = context.getInheritedWidgetOfExactType<_BottomEdgeScope>();
     final media = MediaQuery.of(context);
     final free = media.size.height - _sum(edge, media.viewInsets, media.viewPadding, media.padding);
-    return (bottomOf(view) - free).clamp(0, view.size.height);
+    final bottom = bottomOf(view);
+    // A page of a swipe that stays alive out of view has no place.
+    return bottom.isNaN ? 0 : (bottom - free).clamp(0, view.size.height);
   }
 
   /// The bottom edge of [view] in the window. While a surface around [view] moves, this is the place after the movement.

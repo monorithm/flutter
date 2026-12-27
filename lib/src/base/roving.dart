@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'visible_part.dart';
 import 'written_text.dart';
 
 /// A group of controls with one Tab stop. The arrow keys move the focus in the direction on the screen.
@@ -175,12 +176,15 @@ class RovingGroupState extends State<RovingGroup> {
     return null;
   }
 
-  /// The items in the reading order of the screen.
-  List<_RovingItemState> get _ordered => inReadingOrder(
-    _items.where((item) => item._node.context != null),
-    (item) => item._node.rect,
-    direction: Directionality.of(context),
-  );
+  /// The items in the reading order of the screen. In a row that a lazy list keeps out of its view, they have no place. The last
+  /// sequence then stays, with the new items at its end.
+  List<_RovingItemState> get _ordered {
+    final items = _items.where((item) => item._node.context != null).toList();
+    if (!items.every((item) => hasPlace(item._node.context!.findRenderObject()))) {
+      return {..._order.where(items.contains), ...items}.toList();
+    }
+    return inReadingOrder(items, (item) => item._node.rect, direction: Directionality.of(context));
+  }
 
   _RovingItemState? get _stop {
     if (_current case final current? when _canVisit(current)) return current;

@@ -173,6 +173,8 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     final barHeight = bar == null ? 0.0 : math.max<double>(0, bar.size.height - _covered);
     // The distance of a bar that is out of the window has no effect. Thus a scroll of the page around it builds nothing.
     final below = math.max(-barHeight, media.size.height - BottomEdge.bottomOf(view));
+    // A page of a swipe that stays alive out of view has no place: the number is NaN. The last measures stay.
+    if (below.isNaN) return;
     _height = view.size.height;
     _isInSheet = BottomEdge.isInSurface(view);
     if (_scroll case final scroll? when scroll.hasContentDimensions) {

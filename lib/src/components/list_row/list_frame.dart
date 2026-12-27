@@ -95,7 +95,8 @@ class _ListFrameState extends State<ListFrame> {
       }
       child = parent;
     }
-    return (left, right);
+    // A row that a lazy list keeps out of its view has no place: each number is NaN. The last space stays.
+    return left.isNaN || right.isNaN ? (_left, _right) : (left, right);
   }
 
   @override
