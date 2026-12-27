@@ -6,8 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/rich_text.dart';
+import 'package:monorithm_gallery/screens/comments.dart';
 import 'package:monorithm_gallery/screens/dashboard.dart';
+import 'package:monorithm_gallery/screens/edit_product.dart';
 import 'package:monorithm_gallery/screens/product.dart';
+import 'package:monorithm_gallery/screens/seller_dashboard.dart';
 import 'package:monorithm_gallery/screens/shop.dart';
 import 'package:monorithm_gallery/screens/sign_in.dart';
 
@@ -51,7 +55,7 @@ void main() {
           key: UniqueKey(),
           debugShowCheckedModeBanner: false,
           brightness: brightness,
-          density: size.width < 1024 ? MonoDensity.touch : null,
+          density: size.width < 1024 ? MonoDensity.touch : MonoDensity.pointer,
           builder: (context, child) => Directionality(textDirection: direction, child: child!),
           home: home,
         ),
@@ -133,7 +137,7 @@ void main() {
     await tester.tap(find.text('Choose the options'));
     await tester.pumpAndSettle();
     await picture(tester, 'screen-options');
-    await tester.tap(find.bySemanticsLabel('Increase the quantity'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Increase')));
     await tester.pumpAndSettle();
     expect(find.textContaining('\u20ac480.00'), findsOneWidget);
     await tester.tap(find.textContaining('Buy now'));
@@ -141,8 +145,39 @@ void main() {
     expect(find.text('Sign in or create an account'), findsOneWidget);
   });
 
-  for (final (name, screen) in [('sign-in', signIn), ('dashboard', DashboardScreen.new), ('product', product)]) {
+  testWidgets('comments: the sheet, a like, and a new comment', (tester) async {
+    await start(tester, const CommentsScreen());
+    await tester.tap(find.bySemanticsLabel('Comments'));
+    await tester.pumpAndSettle();
+    await picture(tester, 'screen-comments-sheet');
+    await tester.tap(find.bySemanticsLabel('Like the comment of Sam Rivera'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('25'), findsWidgets);
+    await tester.enterText(find.byType(EditableText), 'Beautiful work.');
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beautiful work.'), findsOneWidget);
+  });
+
+  testWidgets('edit: the description opens the editor for the full screen', (tester) async {
+    await start(tester, const EditProductScreen(Product.bag));
+    await tester.tap(find.byType(MonoRichTextEditor));
+    await tester.pumpAndSettle();
+    await picture(tester, 'screen-editor');
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (name, screen) in [
+    ('sign-in', signIn),
+    ('dashboard', DashboardScreen.new),
+    ('product', product),
+    ('comments', CommentsScreen.new),
+    ('edit', () => const EditProductScreen(Product.bag)),
+    ('seller', SellerDashboardScreen.new),
+  ]) {
     for (final (look, size, text, direction, brightness) in [
+      ('phone', _phone, 1.0, TextDirection.ltr, Brightness.dark),
       ('light', _phone, 1.0, TextDirection.ltr, Brightness.light),
       ('large', _phone, 2.0, TextDirection.ltr, Brightness.dark),
       ('rtl', _phone, 1.0, TextDirection.rtl, Brightness.dark),
