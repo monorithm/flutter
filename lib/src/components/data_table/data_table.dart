@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/mono_window.dart';
 import '../../base/clock.dart';
 import '../../base/announcer.dart';
+import '../../base/bottom_edge.dart';
 import '../../base/focus_after.dart';
 import '../../base/held_size.dart';
 import '../../base/spoken.dart';
@@ -55,7 +56,7 @@ export 'data_table_view.dart';
 /// ```
 ///
 /// In the table layout, the rows scroll in a box. In the list layout, the page scrolls: put the table in the scroll view of the
-/// page.
+/// page. In a place with no scroll view, for example the body of a `Scaffold`, the list scrolls by itself.
 class MonoDataTable<T> extends StatefulWidget {
   /// Makes a table.
   const MonoDataTable({
@@ -226,6 +227,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
   );
   final Map<String, FocusNode> _links = {};
   final GlobalKey _search = GlobalKey();
+  final GlobalKey _place = GlobalKey();
 
   late MonoDataTableView _ownView = widget.initialView;
   late Set<String> _ownSelected = widget.initialSelected;
@@ -844,13 +846,22 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
         ),
       ),
     );
+    // The table keeps its state when a turn of the phone changes the layout.
+    final place = KeyedSubtree(key: _place, child: table);
+    // The place of the table has no page that scrolls, for example the body of a page: the list then scrolls by itself.
+    final scrolls = isList && Scrollable.maybeOf(context, axis: Axis.vertical) == null;
     // On a phone, Back ends the selection first. If not, it closes the page, and the selection is lost.
     return PopScope(
       canPop: !(isList && isChoosing),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && isList && isChoosing) selected.isEmpty ? setState(() => _choosing = false) : _clear();
       },
-      child: table,
+      child: scrolls
+          ? SingleChildScrollView(
+              padding: EdgeInsets.only(bottom: BottomEdge.of(context)),
+              child: place,
+            )
+          : place,
     );
   }
 }

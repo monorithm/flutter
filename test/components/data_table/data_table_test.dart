@@ -1218,6 +1218,49 @@ void main() {
       expect(find.text('1\u201360 of 60'), findsOneWidget);
     });
 
+    testWidgets('data-table/list in a place with a limited height and no scroll view, the list scrolls by itself', (
+      tester,
+    ) async {
+      for (final textSize in [1.0, 2.0]) {
+        for (final size in [const Size(390, 844), const Size(390, 500)]) {
+          await tester.pumpMono(
+            Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox.fromSize(
+                size: size,
+                child: _table(bulkActions: _actions(), rows: _orders.take(8).toList()),
+              ),
+            ),
+            around: Around(textSize: textSize),
+          );
+          await tester.pumpAndSettle();
+          final reason = '$size, text $textSize';
+          expect(tester.takeException(), isNull, reason: reason);
+          await tester.longPress(find.text('N-100'));
+          await tester.pumpAndSettle();
+          final top = tester.getTopLeft(find.byType(MonoDataTable<_Order>)).dy;
+          await tester.drag(find.byType(MonoDataTable<_Order>), const Offset(0, -3000));
+          await tester.pumpAndSettle();
+          expect(find.text('N-107').hitTestable(), findsOneWidget, reason: reason);
+          expect(tester.getTopLeft(find.byType(BulkBar)).dy - top, inInclusiveRange(-1, 2), reason: reason);
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('data-table/list in a page that scrolls, the list has no scroll view of its own', (tester) async {
+      await tester.pumpMono(_inPage(_table()));
+      expect(
+        find.descendant(
+          of: find.byType(MonoDataTable<_Order>),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is SingleChildScrollView && widget.scrollDirection == Axis.vertical,
+          ),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('data-table/list each row is an item with the same content, and it does not scroll to the side', (
       tester,
     ) async {
