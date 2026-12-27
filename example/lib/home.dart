@@ -87,6 +87,7 @@ class _PageList extends StatelessWidget {
       );
     }
     return ListView(
+      primary: true,
       padding: EdgeInsets.only(
         bottom: MediaQuery.paddingOf(context).bottom + MediaQuery.viewInsetsOf(context).bottom + mono.space.x6,
       ),
@@ -145,6 +146,7 @@ class PageScreen extends StatelessWidget {
                     top: false,
                     bottom: false,
                     child: SingleChildScrollView(
+                      primary: true,
                       padding: EdgeInsets.fromLTRB(
                         margin,
                         mono.space.x5,

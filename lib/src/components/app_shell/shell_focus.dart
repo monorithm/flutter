@@ -87,7 +87,12 @@ class ShellFocus {
   }
 
   /// Gives the focus to the page that shows in the content. The keys of the keyboard then scroll this page.
-  void focusContent() => content.descendants.firstWhere(_isPage, orElse: () => content).requestFocus();
+  void focusContent() => _page.requestFocus();
+
+  /// A place in the page that shows in the content.
+  BuildContext? get shownPage => _page.context;
+
+  FocusNode get _page => content.descendants.firstWhere(_isPage, orElse: () => content);
 
   /// True for the home of the focus in a page that shows. The pages of an inner navigator come first in the descendants.
   static bool _isPage(FocusNode node) {

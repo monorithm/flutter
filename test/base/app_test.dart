@@ -1,10 +1,13 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/app/mono_app.dart';
 import 'package:monorithm_ui/src/app/mono_page_route.dart';
 import 'package:monorithm_ui/src/app/mono_window.dart';
 import 'package:monorithm_ui/src/base/announcer.dart';
+import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 
 import '../common/common_tests.dart';
 
@@ -122,5 +125,60 @@ void main() {
     final style = tester.renderObject<RenderParagraph>(find.byType(RichText)).text.style!;
     expect(style.fontFamily, contains('Inter'));
     expect(style.color, tester.monoAt(find.text('Text')).color.fg);
+  });
+
+  testWidgets('Home and End go to the start and to the end of the page, and in a text they move the cursor', (
+    tester,
+  ) async {
+    final page = ScrollController(), text = TextEditingController(text: 'one two');
+    addTearDown(page.dispose);
+    addTearDown(text.dispose);
+    await tester.pumpWidget(
+      MonoApp(
+        home: SingleChildScrollView(
+          controller: page,
+          child: Column(
+            children: [
+              MonoButton(onPressed: () {}, child: const Text('Send')),
+              // A row that scrolls to the side, and a list with space for its content.
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SingleChildScrollView(
+                  child: MonoButton(onPressed: () {}, child: const Text('Next')),
+                ),
+              ),
+              MonoTextField(label: 'Name', controller: text),
+              const SizedBox(height: 3000),
+            ],
+          ),
+        ),
+      ),
+    );
+    Future<double> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+      return page.offset;
+    }
+
+    for (final name in ['Send', 'Next']) {
+      Focus.of(tester.element(find.text(name))).requestFocus();
+      await tester.pump();
+      expect(await press(LogicalKeyboardKey.end), page.position.maxScrollExtent, reason: name);
+      expect(await press(LogicalKeyboardKey.home), 0, reason: name);
+    }
+    await tester.showKeyboard(find.byType(EditableText));
+    text.selection = const TextSelection.collapsed(offset: 3);
+    await tester.pump();
+    expect(await press(LogicalKeyboardKey.end), 0);
+    expect(text.selection.baseOffset, 7);
+    expect(await press(LogicalKeyboardKey.home), 0);
+    expect(text.selection.baseOffset, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('with no title, the app does not change the title of the system', (tester) async {
+    await tester.pumpWidget(const MonoApp(home: SizedBox()));
+    expect(tester.widget<WidgetsApp>(find.byType(WidgetsApp)).title, isNull);
+    await tester.pumpWidget(const MonoApp(title: 'Sample shop', home: SizedBox()));
+    expect(tester.widget<WidgetsApp>(find.byType(WidgetsApp)).title, 'Sample shop');
   });
 }
