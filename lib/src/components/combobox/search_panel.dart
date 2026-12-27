@@ -96,6 +96,11 @@ class SearchPanel<T extends Object> extends StatefulWidget {
 class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   final ScrollController _scroll = ScrollController();
   final Map<int, GlobalKey> _rows = {};
+
+  /// The item at the start of the view when a list that fills the screen opens. The list builds its items from there to the two sides,
+  /// thus a selected option near the end of a long list does not build all options before it. Null: the list did not open.
+  int? _start;
+  final GlobalKey _startKey = GlobalKey();
   bool _isPointing = false;
 
   /// True: the active option comes from the mouse, and not from a key or from the query.
@@ -143,6 +148,7 @@ class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     setState(() {});
     if (_shownQuery != _search.query) {
       _shownQuery = _search.query;
+      _start = 0;
       if (_scroll.hasClients) _scroll.jumpTo(0);
       _shownSelected = null;
     }
@@ -365,44 +371,82 @@ class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
               ),
             ),
-            if (hasList) Flexible(fit: widget.fills ? FlexFit.tight : FlexFit.loose, child: _list(context)),
+            if (hasList)
+              Flexible(fit: widget.fills ? FlexFit.tight : FlexFit.loose, child: _list(context, space.maxHeight)),
           ],
         ),
       ),
     );
   }
 
-  Widget _list(BuildContext context) {
+  /// The item at which the list starts, so that the item [active] is near the center of a view of [height].
+  int _startFor(int? active, int count, double height) {
+    // No item is lower than a row, thus a view has at most this number of items.
+    final row = math.max(ComboboxGeometry(context.mono).optionMinHeight, context.mono.size.targetMin);
+    // After the start, the items fill the view, also when the phone turns.
+    final last = math.max(0, count - (MediaQuery.sizeOf(context).longestSide / row).ceil() - 1);
+    return math.min(_start ?? math.max(0, (active ?? 0) - height ~/ row ~/ 2), last);
+  }
+
+  Widget _list(BuildContext context, double height) {
     final mono = context.mono;
     final geometry = ComboboxGeometry(mono);
     final groups = _search.groups;
     final hasPath = _search.found.any((one) => one.option.path != null);
     final items = <Widget Function(BuildContext context)>[];
+    int? activeItem;
     var index = 0;
     for (final (:label, :options) in groups) {
       if (label != null && options.isNotEmpty) items.add((context) => _groupName(context, label));
       for (final one in options) {
         final at = index++;
+        if (at == _search.list.active) activeItem = items.length;
         items.add((context) => _row(context, at, one));
       }
     }
     _rows.removeWhere((key, _) => key >= index);
     final rows = hasPath ? geometry.listPathOptionsHeight : geometry.listOptionsHeight;
+    final start = _start = widget.fills ? _startFor(activeItem, items.length, height) : 0;
+    final padding = EdgeInsets.all(geometry.listPadding)
+        .copyWith(bottom: geometry.listPadding + (widget.fills ? BottomEdge.of(context) : 0));
     final list = Semantics(
       container: true,
       explicitChildNodes: true,
       role: SemanticsRole.list,
       label: widget.label,
-      child: ListView.builder(
+      child: CustomScrollView(
         controller: _scroll,
         shrinkWrap: !widget.fills,
         keyboardDismissBehavior: widget.fills
             ? ScrollViewKeyboardDismissBehavior.onDrag
             : ScrollViewKeyboardDismissBehavior.manual,
-        padding: EdgeInsets.all(geometry.listPadding)
-            .copyWith(bottom: geometry.listPadding + (widget.fills ? BottomEdge.of(context) : 0)),
-        itemCount: items.length,
-        itemBuilder: (context, index) => items[index](context),
+        semanticChildCount: items.length,
+        center: start > 0 ? _startKey : null,
+        slivers: [
+          // The items before the start, from the nearest one.
+          if (start > 0)
+            SliverPadding(
+              padding: padding.copyWith(bottom: 0),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => items[start - 1 - index](context),
+                  childCount: start,
+                  semanticIndexCallback: (_, index) => start - 1 - index,
+                ),
+              ),
+            ),
+          SliverPadding(
+            key: _startKey,
+            padding: start > 0 ? padding.copyWith(top: 0) : padding,
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => items[start + index](context),
+                childCount: items.length - start,
+                semanticIndexOffset: start,
+              ),
+            ),
+          ),
+        ],
       ),
     );
     if (widget.isInPage) return MouseRegion(onExit: (_) => _leave(), child: list);

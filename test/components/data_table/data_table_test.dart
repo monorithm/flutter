@@ -1193,7 +1193,7 @@ void main() {
   testWidgets(
     'data-table: the cells build one time, also when the box finds that it scrolls and when it gets the focus',
     (tester) async {
-      Iterable<Element> textsIn(List<Element> built) => built.where((element) => element.widget is Text);
+      Iterable<Widget> textsIn(List<Widget> built) => built.whereType<Text>();
       await tester.pumpMono(
         _inPage(_table(rows: [for (var i = 1; i < 26; i++) _order(i)])),
         around: const Around(size: Size(1000, 900)),

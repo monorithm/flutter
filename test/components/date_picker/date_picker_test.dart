@@ -191,10 +191,10 @@ void main() {
   endTests('date-picker', build: (_) => _picker(), act: (tester) => tester.tap(_button), around: _desktop);
 
   testWidgets('date-picker: a day builds again only when its look changes', (tester) async {
-    int daysIn(List<Element> built) => built.where((element) {
-      final widget = element.widget;
-      return widget is Pressable && widget.source == 'date-picker' && !widget.canRequestFocus && !widget.target;
-    }).length;
+    int daysIn(List<Widget> built) => built
+        .whereType<Pressable>()
+        .where((day) => day.source == 'date-picker' && !day.canRequestFocus && !day.target)
+        .length;
     await tester.pumpMono(_picker(initialValue: _saved));
     await tester.tap(_button);
     expect(daysIn(await tester.buildsAfter(() {})), 31);

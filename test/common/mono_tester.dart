@@ -179,13 +179,13 @@ extension MonoTester on WidgetTester {
   /// The tokens at the place of the widget of [finder].
   MonoTokens monoAt(Finder finder) => MonoTheme.of(element(finder));
 
-  /// The elements that build in the next frame after [work].
-  Future<List<Element>> buildsAfter(VoidCallback work) async {
-    final built = <Element>[];
+  /// The widgets that build in the next frame after [work], [time] later.
+  Future<List<Widget>> buildsAfter(VoidCallback work, {Duration time = Duration.zero}) async {
+    final built = <Widget>[];
     work();
-    debugOnRebuildDirtyWidget = (element, _) => built.add(element);
+    debugOnRebuildDirtyWidget = (element, _) => built.add(element.widget);
     try {
-      await pump();
+      await pump(time);
     } finally {
       debugOnRebuildDirtyWidget = null;
     }

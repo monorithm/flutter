@@ -1549,6 +1549,71 @@ void main() {
       expect(FocusManager.instance.primaryFocus!.debugLabel, 'combobox');
     });
 
+    testWidgets(
+      'combobox/screen: a long list opens at its selected option, and it builds only the rows near its view',
+      (tester) async {
+        final many = [for (var i = 0; i < 300; i++) MonoComboboxOption(value: '$i', label: 'Item $i')];
+        Widget field(String value) => _combobox(options: many, initialValue: value);
+        final list = find.byWidgetPredicate((widget) => widget is ScrollView && widget.semanticChildCount != null);
+        bool isInView(String name) =>
+            tester.any(option(name)) && tester.getRect(list).contains(tester.getCenter(option(name)));
+        for (final (value, last) in [('0', '8'), ('3', '8'), ('150', '150'), ('290', '290'), ('299', '299')]) {
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpMono(field(value));
+          await tester.tap(_box);
+          final built = <String>{};
+          for (var frame = 0; frame < 30; frame++) {
+            final all = await tester.buildsAfter(() {}, time: const Duration(milliseconds: 16));
+            built.addAll(all.whereType<OptionRow>().map(nameOf));
+          }
+          await tester.pumpAndSettle();
+          expect(built.length, inInclusiveRange(1, 60), reason: value);
+          expect([active(tester), isInView('Item $value'), isInView('Item $last')], ['Item $value', true, true]);
+          // The view has no empty space at its end.
+          final position = tester
+              .state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)))
+              .position;
+          expect(position.pixels, inInclusiveRange(position.minScrollExtent, position.maxScrollExtent), reason: value);
+        }
+        // The start and the end are in reach.
+        final position = tester
+            .state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)))
+            .position;
+        position.jumpTo(position.minScrollExtent);
+        await tester.pumpAndSettle();
+        position.jumpTo(position.minScrollExtent);
+        await tester.pumpAndSettle();
+        expect([isInView('Item 0'), position.pixels], [true, position.minScrollExtent]);
+        // The keys go from the active option, also over the start of the list.
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect([active(tester), isInView('Item 298')], ['Item 298', true]);
+        // A query shows its results from the first one.
+        await write(tester, 'Item 1');
+        expect([names(tester).first, isInView('Item 1')], ['Item 1', true]);
+        expect(position.pixels, 0);
+        await write(tester, '');
+        expect(isInView('Item 0'), isTrue);
+      },
+    );
+
+    testWidgets('combobox/screen: the active option stays in view when the phone turns', (tester) async {
+      final many = [for (var i = 0; i < 300; i++) MonoComboboxOption(value: '$i', label: 'Item $i')];
+      Widget field() => _combobox(options: many, initialValue: '297');
+      const wide = Around(size: Size(1000, 390));
+      final moments = await tester.pumpMono(field(), around: wide);
+      await open(tester);
+      final list = find.byWidgetPredicate((widget) => widget is ScrollView && widget.semanticChildCount != null);
+      void check() {
+        expect(active(tester), 'Item 297');
+        expect(tester.getRect(list).contains(tester.getCenter(option('Item 297'))), isTrue);
+      }
+
+      check();
+      await tester.pumpMono(field(), moments: moments);
+      await tester.pumpAndSettle();
+      check();
+    });
+
     testWidgets('combobox/screen: the clear button of the field removes the value and opens nothing', (tester) async {
       final changes = <String?>[];
       await tester.pumpMono(_combobox(initialValue: 'packs', onChanged: changes.add));
