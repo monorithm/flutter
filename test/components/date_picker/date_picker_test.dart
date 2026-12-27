@@ -312,6 +312,37 @@ void main() {
       expect([find.text(message), form.check(), changes], [findsNothing, true, isEmpty]);
     });
 
+    testWidgets('date-picker/value: the last day of a stay stops the form when its first day moves past it', (
+      tester,
+    ) async {
+      final form = TestForm();
+      MonoDate? first = const MonoDate(2026, 10, 1);
+      Widget stay() => FormScope(
+        registry: form,
+        child: StatefulBuilder(
+          builder: (context, set) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _picker(label: 'Arrival', value: first, onChanged: (date) => set(() => first = date)),
+              _picker(label: 'Departure', name: 'departure', initialValue: const MonoDate(2026, 10, 22), min: first),
+            ],
+          ),
+        ),
+      );
+      const message = 'Select 25 Oct 2026 or a later date';
+      await tester.pumpMono(stay(), around: _desktop);
+      expect(form.check(), isTrue);
+      await tester.showKeyboard(_input);
+      // A part of a date gives no first day. Thus the last day has no limit for some time.
+      await _write(tester, '25/1');
+      expect(first, isNull);
+      await _write(tester, '25/10/2026');
+      await _leave(tester);
+      expect([first, form.check()], [const MonoDate(2026, 10, 25), false]);
+      await tester.pumpAndSettle();
+      expect([find.text(message), form.values], [findsOneWidget, containsPair('departure', '2026-10-22')]);
+    });
+
     testWidgets('date-picker/value: each new limit stops the form for a date that the user selected', (tester) async {
       final form = TestForm();
       Widget field({MonoDate? min, bool Function(MonoDate)? isDateUnavailable}) => FormScope(
@@ -332,6 +363,10 @@ void main() {
       expect(form.check(), isFalse);
       await tester.pumpAndSettle();
       expect(find.text('Select 20 Oct 2026 or a later date'), findsOneWidget);
+      // The limit moves again, and the error tells its new day.
+      await tester.pumpMono(field(min: const MonoDate(2026, 10, 21)));
+      await tester.pumpAndSettle();
+      expect(find.text('Select 21 Oct 2026 or a later date'), findsOneWidget);
       // A saved date that the user selects again is a date of the user.
       await tester.pumpMono(const SizedBox());
       await tester.pumpMono(field());

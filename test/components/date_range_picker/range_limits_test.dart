@@ -160,10 +160,15 @@ void main() {
     expect([find.text(message), form.check()], [findsNothing, true]);
     await show(tester, field(initialValue: _saved, min: 4));
     expect([find.text(message), await check(tester)], [findsNothing, null]);
-    // The limits permitted the range again, thus the next first limit does not count.
+    // The range had a first permitted day before. Thus the next one counts, also when the app had none for some time.
     await show(tester, field(initialValue: _saved));
+    expect(await check(tester), isNull);
     await show(tester, field(initialValue: _saved, min: 10));
-    expect([await check(tester), changes], [null, isEmpty]);
+    expect([await check(tester), changes], [message, isEmpty]);
+    // After a reset, it is a new range of the app.
+    form.reset();
+    await tester.pumpAndSettle();
+    expect([await check(tester), form.values], [null, sent]);
   });
 
   testWidgets('date-range-picker/calendar: each new limit stops the form for a range that the user applied', (

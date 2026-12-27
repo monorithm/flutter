@@ -220,6 +220,8 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
 
   /// The range with a day that a limit of the app moved past.
   MonoDateRange? _passed;
+  final LimitMemory _startMemory = LimitMemory();
+  final LimitMemory _endMemory = LimitMemory();
 
   @override
   FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: widget.label));
@@ -271,7 +273,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     _setTexts();
     _joinEnd();
     if (widget.value != oldWidget.value && widget.value != _applied) {
-      _applied = _passed = null;
+      _takeRangeOfApp();
     } else {
       _followLimits(oldWidget);
     }
@@ -310,6 +312,12 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
 
   // The limits.
 
+  void _takeRangeOfApp() {
+    _applied = _passed = null;
+    _startMemory.forget();
+    _endMemory.forget();
+  }
+
   /// The error of a range with a day that is not permitted.
   String? _limitError(MonoDateRange range) {
     final words = MonoLocalizations.of(context);
@@ -324,11 +332,9 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
   void _followLimits(MonoDateRangePicker old) {
     final before = _limitsOf(old);
     if (value case final range?) {
-      if (_limitError(range) == null) {
-        _passed = null;
-      } else if (_limits.movedPast(range.start, before) || _limits.movedPast(range.end, before)) {
-        _passed = range;
-      }
+      final isStartPassed = _startMemory.follow(range.start, before, _limits);
+      final isEndPassed = _endMemory.follow(range.end, before, _limits);
+      _passed = isStartPassed || isEndPassed ? range : null;
     }
     if (old.min == widget.min && old.max == widget.max && old.enabled == widget.enabled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -344,7 +350,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
 
   @override
   void reset() {
-    _applied = _passed = null;
+    _takeRangeOfApp();
     super.reset();
   }
 

@@ -234,6 +234,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
 
   /// True: the app moved a limit past the date.
   bool _isPassed = false;
+  final LimitMemory _memory = LimitMemory();
 
   /// The first day of the month in the calendar.
   late MonoDate _view;
@@ -318,6 +319,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   void _takeDateOfApp() {
     _isOfUser = false;
     _isPassed = false;
+    _memory.forget();
     _text = '';
     _isWrong = false;
   }
@@ -342,10 +344,14 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
     final date = _date;
     if (date == null) return;
     final before = _limitsOf(old);
-    final isPermitted = _limits.permits(date);
-    _isPassed = !isPermitted && (_isPassed || _limits.movedPast(date, before));
-    if (isPermitted == before.permits(date) && old.enabled == widget.enabled) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _entry.currentState?.examineAgain());
+    _isPassed = _memory.follow(date, before, _limits);
+    final isSame = old.min == widget.min && old.max == widget.max && _limits.permits(date) == before.permits(date);
+    if (isSame && old.enabled == widget.enabled) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final entry = _entry.currentState;
+      // An error on the screen tells the day of the new limit. A new error waits for the form.
+      entry?.shownError == null ? entry?.examineAgain() : entry?.check();
+    });
   }
 
   void _setWrong() {
