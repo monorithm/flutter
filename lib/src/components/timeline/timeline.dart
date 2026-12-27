@@ -8,6 +8,7 @@ import '../../base/directed_text.dart';
 import '../../base/motion.dart';
 import '../../base/state_mark.dart';
 import '../../base/text_style.dart';
+import '../../l10n/direction.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -98,13 +99,16 @@ class _Step extends StatelessWidget {
     final geometry = TimelineGeometry(mono);
     final words = MonoLocalizations.of(context);
     final note = step.note;
-    final date = note == null || note.trim().isEmpty ? step.date : '${step.date} \u00b7 $note';
+    final hasNote = note != null && note.trim().isNotEmpty;
+    // The date and the note can have different directions.
+    final date = hasNote ? '${isolate(step.date)} \u00b7 ${isolate(note)}' : step.date;
     final style = textStyleOf(
       context,
       MonoTextSize.small,
       color: color.fg,
       weight: state == MarkState.current ? mono.fontWeight.strong : mono.fontWeight.regular,
     );
+    final small = textStyleOf(context, MonoTextSize.caption, color: color.fgMuted);
     // The center of the mark is at the center of the first line. A line can be higher than the mark, for example with a
     // larger text of the user. Then the mark goes down.
     final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
@@ -113,7 +117,7 @@ class _Step extends StatelessWidget {
     return Semantics(
       container: true,
       role: SemanticsRole.listItem,
-      label: '${step.label}\n$date',
+      label: '${step.label}\n${hasNote ? '${step.date} \u00b7 $note' : step.date}',
       value: switch (state) {
         MarkState.done => words.timelineCompleted,
         MarkState.current => words.timelineCurrent,
@@ -173,7 +177,8 @@ class _Step extends StatelessWidget {
                             builder: (context, color, _) =>
                                 DirectedText(step.label, style: style.copyWith(color: color)),
                           ),
-                          DirectedText(date, style: textStyleOf(context, MonoTextSize.caption, color: color.fgMuted)),
+                          // The layout gives the sequence of the date and the note. A date alone has its own direction.
+                          hasNote ? Text(date, style: small) : DirectedText(date, style: small),
                         ],
                       ),
                     ),

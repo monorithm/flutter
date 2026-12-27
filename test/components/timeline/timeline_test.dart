@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/state_mark.dart';
+import 'package:monorithm_ui/src/l10n/direction.dart';
 import 'package:monorithm_ui/src/components/timeline/timeline.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
@@ -101,7 +102,7 @@ void main() {
         ],
       ),
     );
-    expect(find.text('26 Oct \u00b7 with a card'), findsOne);
+    expect(find.text('${isolate('26 Oct')} \u00b7 ${isolate('with a card')}'), findsOne);
     expect(find.text('27 Oct'), findsOne);
     expect(find.text('The date is not known'), findsOne);
   });
@@ -185,6 +186,33 @@ void main() {
     }
     // The check has no mirror.
     expect(find.ancestor(of: find.byKey(StateMark.checkKey), matching: find.byType(Transform)), findsNothing);
+  });
+
+  testWidgets('timeline/direction: a date and its note keep their directions and their sequence', (tester) async {
+    Future<double Function(String part)> show(String date, String note, TextDirection direction) async {
+      await tester.pumpMono(
+        MonoTimeline(
+          label: 'Status',
+          current: 0,
+          steps: [MonoTimelineStep(label: 'Shipped', date: date, note: note)],
+        ),
+        around: Around(direction: direction),
+      );
+      expect(tester.nodeOf(find.textContaining(note)).label, contains('$date \u00b7 $note'));
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.byWidgetPredicate((widget) => widget is RichText && widget.text.toPlainText().contains(note)),
+      );
+      return (part) {
+        final at = paragraph.text.toPlainText().indexOf(part);
+        return paragraph.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).single.left;
+      };
+    }
+
+    var left = await show('\u0627\u0644\u064a\u0648\u0645', '5 parcels', TextDirection.rtl);
+    expect(left('5'), lessThan(left('parcels')));
+    expect(left('parcels'), lessThan(left('\u0627')));
+    left = await show('28/10', '\u0645\u0639', TextDirection.ltr);
+    expect(left('28/10'), lessThan(left('\u0645')));
   });
 
   testWidgets('timeline/motion: only the colors change, in 150 ms, also with reduced motion', (tester) async {
