@@ -87,7 +87,7 @@ class _App {
     error: error,
     readVideoLength: readVideoLength,
     onPaste: onPaste,
-    dropArea: dropArea,
+    dropAreaBuilder: dropArea,
     name: name,
   );
 }

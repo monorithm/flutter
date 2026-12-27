@@ -162,7 +162,7 @@ class CellValue<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (column.cell case final cell?) {
+    if (column.cellBuilder case final cell?) {
       return DefaultTextStyle.merge(style: styleOf(context), child: cell(context, row));
     }
     final text = valueText(column, row, MonoFormats.of(context), content.now);
@@ -245,8 +245,8 @@ class ValueLine<T> extends StatelessWidget {
       if (index > 0) add(const TextSpan(text: ' \u00b7 '));
       if (column.type == TableValueType.number) add(TextSpan(text: '${column.header}$separator'));
       final value = CellValue(column: column, row: row, content: content, size: size);
-      final text = column.cell == null ? valueText(column, row, formats, content.now) : null;
-      if (column.cell != null || (text != null && column.type == TableValueType.status)) {
+      final text = column.cellBuilder == null ? valueText(column, row, formats, content.now) : null;
+      if (column.cellBuilder != null || (text != null && column.type == TableValueType.status)) {
         add(WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: value));
       } else if (text == null) {
         add(TextSpan(text: _noValue, style: sized(value.noValueStyleOf(context))));

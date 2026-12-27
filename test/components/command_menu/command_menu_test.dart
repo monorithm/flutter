@@ -359,7 +359,7 @@ void main() {
               before: [
                 MonoPopover(
                   title: 'Share',
-                  content: (_, _) => MonoButton(onPressed: () => _ask(context), child: const Text('Send')),
+                  contentBuilder: (_, _) => MonoButton(onPressed: () => _ask(context), child: const Text('Send')),
                   builder: (_, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
                 ),
               ],
@@ -395,7 +395,7 @@ void main() {
             pageBuilder: (_, _, _) => Center(
               child: MonoPopover(
                 title: 'Help',
-                content: (_, _) => const Text('A help text'),
+                contentBuilder: (_, _) => const Text('A help text'),
                 builder: (_, controller) =>
                     MonoButton(onPressed: controller.toggle, child: const Text('Open the help')),
               ),

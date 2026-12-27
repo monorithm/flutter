@@ -37,10 +37,13 @@ final class MonoAddressFieldLocationSpec {
     this.areas,
     this.pin,
     this.pinHelp,
-    this.map,
+    this.mapBuilder,
     this.locate,
     this.onOpenSettings,
-  }) : assert(areas != null || locate != null || map != null, 'A location has areas, a map, or the function locate.');
+  }) : assert(
+         areas != null || locate != null || mapBuilder != null,
+         'A location has areas, a map, or the function locate.',
+       );
 
   /// The name, for example "Location for the courier".
   final String label;
@@ -60,7 +63,8 @@ final class MonoAddressFieldLocationSpec {
 
   /// The map of the app with the pin. A press on the map can move the pin with `setPin`. After a different address of the app,
   /// `setPin` does nothing.
-  final Widget Function(BuildContext context, MonoAddressFieldPin? pin, ValueChanged<MonoAddressFieldPin> setPin)? map;
+  final Widget Function(BuildContext context, MonoAddressFieldPin? pin, ValueChanged<MonoAddressFieldPin> setPin)?
+  mapBuilder;
 
   /// Reads the location of the device. The field calls it only after a press on the location button, thus this function can ask the
   /// user for the permission. It throws a [MonoAddressFieldLocationException] when there is no location.

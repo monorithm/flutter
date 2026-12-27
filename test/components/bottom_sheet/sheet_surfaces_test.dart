@@ -15,7 +15,7 @@ const Around tablet = Around(size: Size(834, 1112));
 Widget popover({String name = 'More', void Function(BuildContext page)? onShare}) => Builder(
   builder: (page) => MonoPopover(
     title: 'Share the list',
-    content: (context, close) => button('Share', (_) => onShare?.call(page)),
+    contentBuilder: (context, close) => button('Share', (_) => onShare?.call(page)),
     builder: (context, controller) => button(name, (_) => controller.open()),
   ),
 );
@@ -122,7 +122,7 @@ void main() {
           return MonoPopover(
             title: 'Share the list',
             controller: controller,
-            content: (context, close) => button('Share'),
+            contentBuilder: (context, close) => button('Share'),
             builder: (context, controller) => button('More', (_) => controller.open()),
           );
         },

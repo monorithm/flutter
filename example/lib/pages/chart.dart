@@ -92,7 +92,7 @@ MonoChart _stacks(
 /// The icon after the title of a chart.
 Widget _about(String text) => MonoPopover(
   title: 'About this chart',
-  content: (context, close) => MonoText(text),
+  contentBuilder: (context, close) => MonoText(text),
   builder: (context, controller) => MonoIconButton(
     size: MonoButtonSize.sm,
     label: 'About this chart',

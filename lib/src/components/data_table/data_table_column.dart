@@ -130,13 +130,13 @@ enum TableValueType {
 class MonoDataTableColumn<T> {
   /// A text, for example a name.
   ///
-  /// [code] gives it the font of a code, for example for the number of an order. With [cell], the column shows other content,
-  /// for example an avatar and the name; the search and the sort use [value].
+  /// [code] gives it the font of a code, for example for the number of an order. With [cellBuilder], the column shows other
+  /// content, for example an avatar and the name; the search and the sort use [value].
   const MonoDataTableColumn.text({
     required this.id,
     required this.header,
     required String? Function(T row) this.value,
-    this.cell,
+    this.cellBuilder,
     this.code = false,
     this.searchable = true,
     this.sortable = false,
@@ -170,7 +170,7 @@ class MonoDataTableColumn<T> {
     this.tabletPlace,
   }) : type = TableValueType.number,
        semanticValue = null,
-       cell = null,
+       cellBuilder = null,
        code = false,
        searchable = false,
        statuses = const [],
@@ -191,7 +191,7 @@ class MonoDataTableColumn<T> {
     this.tabletPlace,
   }) : type = TableValueType.amount,
        semanticValue = null,
-       cell = null,
+       cellBuilder = null,
        code = false,
        searchable = false,
        statuses = const [],
@@ -217,7 +217,7 @@ class MonoDataTableColumn<T> {
     this.tabletPlace,
   }) : type = TableValueType.date,
        semanticValue = null,
-       cell = null,
+       cellBuilder = null,
        code = false,
        searchable = false,
        statuses = const [],
@@ -241,7 +241,7 @@ class MonoDataTableColumn<T> {
     this.tabletPlace,
   }) : type = TableValueType.status,
        semanticValue = null,
-       cell = null,
+       cellBuilder = null,
        code = false,
        searchable = false,
        minDecimals = null,
@@ -258,7 +258,7 @@ class MonoDataTableColumn<T> {
   const MonoDataTableColumn.custom({
     required this.id,
     required this.header,
-    required Widget Function(BuildContext context, T row) this.cell,
+    required Widget Function(BuildContext context, T row) this.cellBuilder,
     this.semanticValue,
     this.atEnd = false,
     this.optional = false,
@@ -291,7 +291,7 @@ class MonoDataTableColumn<T> {
   final Object? Function(T row)? value;
 
   /// The content of the app for a cell. A screen reader gets the [value] or the [semanticValue] in its place.
-  final Widget Function(BuildContext context, T row)? cell;
+  final Widget Function(BuildContext context, T row)? cellBuilder;
 
   /// The content of the app as a text for a screen reader, for example "4 of 5". Null for a row tells that there is no value.
   final String? Function(T row)? semanticValue;
