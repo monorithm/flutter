@@ -13,6 +13,7 @@ import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import 'page_flow.dart';
 
 /// A part of a pagination that can have the focus.
 @immutable
@@ -54,6 +55,9 @@ class PaginationPages extends StatelessWidget {
     required this.label,
     required this.page,
     required this.slots,
+    required this.shortSlots,
+    required this.isShort,
+    required this.onShort,
     required this.count,
     required this.onPageChanged,
     required this.nodeOf,
@@ -67,6 +71,15 @@ class PaginationPages extends StatelessWidget {
 
   /// The pages that show. Null is a gap.
   final List<int?> slots;
+
+  /// The pages that show in a place that is too narrow for [slots]. Each of them is also in [slots].
+  final List<int?> shortSlots;
+
+  /// The last value of [onShort]. The controls that do not show then do not get the focus.
+  final bool isShort;
+
+  /// Tells after the layout if [shortSlots] show.
+  final ValueChanged<bool> onShort;
 
   /// The number of the pages.
   final int count;
@@ -84,12 +97,30 @@ class PaginationPages extends StatelessWidget {
     final words = MonoLocalizations.of(context);
     final formats = MonoFormats.of(context);
     const arrow = MonoIcon(MonoIcons.chevronRight);
-    Widget item(Object key, Widget child) => Semantics(
-      key: ValueKey(key),
-      role: SemanticsRole.listItem,
-      container: true,
-      explicitChildNodes: true,
-      child: child,
+    PageFlowItem item(PagePart part, Widget child, {bool inShort = true}) => PageFlowItem(
+      key: ValueKey(part),
+      inShort: inShort,
+      child: ExcludeFocus(
+        excluding: isShort && !inShort,
+        child: Semantics(role: SemanticsRole.listItem, container: true, explicitChildNodes: true, child: child),
+      ),
+    );
+    bool hasGapAfter(List<int?> slots, int slot) {
+      final index = slots.indexOf(slot);
+      return index >= 0 && index + 1 < slots.length && slots[index + 1] == null;
+    }
+
+    PageFlowItem gap(int slot) => PageFlowItem(
+      key: ValueKey(('gap', slot)),
+      inFull: hasGapAfter(slots, slot),
+      inShort: hasGapAfter(shortSlots, slot),
+      isSign: true,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: geometry.gapPadding),
+          child: Text('\u2026', style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted)),
+        ),
+      ),
     );
     return Semantics(
       role: SemanticsRole.navigation,
@@ -100,11 +131,9 @@ class PaginationPages extends StatelessWidget {
         role: SemanticsRole.list,
         container: true,
         explicitChildNodes: true,
-        // In a place that is too narrow for all the pages, the row goes to a second line.
-        child: Wrap(
-          spacing: geometry.pageGap,
-          runSpacing: geometry.pageGap,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        child: PageFlow(
+          gap: geometry.pageGap,
+          onShort: onShort,
           children: [
             item(
               PagePart.previous,
@@ -117,26 +146,20 @@ class PaginationPages extends StatelessWidget {
                 child: const RotatedBox(quarterTurns: 2, child: arrow),
               ),
             ),
-            for (final (index, slot) in slots.indexed)
-              if (slot == null)
-                ExcludeSemantics(
-                  key: ValueKey(('gap', index)),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: geometry.gapPadding),
-                    child: Text('\u2026', style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted)),
-                  ),
-                )
-              else
-                item(
-                  PagePart.page(slot),
-                  _PageControl(
-                    focusNode: nodeOf(PagePart.page(slot)),
-                    name: words.paginationPage(formats.number(slot)),
-                    current: slot == page,
-                    onPressed: () => slot == page ? null : onPageChanged(slot),
-                    child: Text(formats.number(slot), maxLines: 1, softWrap: false),
-                  ),
+            for (final slot in slots.nonNulls) ...[
+              item(
+                PagePart.page(slot),
+                _PageControl(
+                  focusNode: nodeOf(PagePart.page(slot)),
+                  name: words.paginationPage(formats.number(slot)),
+                  current: slot == page,
+                  onPressed: () => slot == page ? null : onPageChanged(slot),
+                  child: Text(formats.number(slot), maxLines: 1, softWrap: false),
                 ),
+                inShort: shortSlots.contains(slot),
+              ),
+              if (hasGapAfter(slots, slot) || hasGapAfter(shortSlots, slot)) gap(slot),
+            ],
             item(
               PagePart.next,
               _PageControl(

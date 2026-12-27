@@ -47,7 +47,8 @@ class MonoPagination extends StatefulWidget {
   }) : _hasPages = true,
        _hasMore = true;
 
-  /// Shows only the pages, in each window.
+  /// Shows only the pages, in each window. On a phone that is too narrow for one line, the pages next to the current page do
+  /// not show.
   const MonoPagination.pages({
     super.key,
     this.label,
@@ -128,6 +129,9 @@ class _MonoPaginationState extends State<MonoPagination> {
   final Map<PagePart, FocusNode> _nodes = {};
   late int? _pageCount = widget.pageCount;
 
+  /// True when the place is too narrow for the pages next to the current page.
+  bool _isShort = false;
+
   /// The node of a part. It stays while the part goes away and comes back.
   FocusNode _nodeOf(PagePart part) =>
       _nodes[part] ??= FocusNode(debugLabel: 'pagination $part', skipTraversal: part == PagePart.count);
@@ -163,7 +167,7 @@ class _MonoPaginationState extends State<MonoPagination> {
   void _keepFocus(int page) {
     final focused = FocusManager.instance.primaryFocus;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      bool shows(FocusNode? node) => node?.context?.mounted ?? false;
+      bool shows(FocusNode? node) => node != null && (node.context?.mounted ?? false) && node.canRequestFocus;
       if (!mounted || shows(focused)) return;
       final next = [_nodes[PagePart.page(page)], _nodes[PagePart.count]].where(shows).firstOrNull;
       // With no part, the focus goes to a control near it.
@@ -203,6 +207,12 @@ class _MonoPaginationState extends State<MonoPagination> {
                 label: widget.label ?? MonoLocalizations.of(context).paginationLabel,
                 page: page,
                 slots: pageWindow(page, count),
+                // From 768 px, the pages next to the current page always show, and a row that is too wide has two lines.
+                shortSlots: pageWindow(page, count, near: MonoWindow.of(context).layout != MonoLayout.phone),
+                isShort: _isShort,
+                onShort: (isShort) {
+                  if (mounted && isShort != _isShort) setState(() => _isShort = isShort);
+                },
                 count: count,
                 onPageChanged: widget.onPageChanged!,
                 nodeOf: _nodeOf,

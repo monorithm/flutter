@@ -129,6 +129,221 @@ void main() {
     }
   });
 
+  test('pagination/window: the pages that show in a place that is too narrow for them', () {
+    const gap = null;
+    expect(pageWindow(6, 12, near: false), [1, gap, 6, gap, 12]);
+    expect(pageWindow(1, 12, near: false), [1, gap, 12]);
+    expect(pageWindow(12, 12, near: false), [1, gap, 12]);
+    expect(pageWindow(3, 12, near: false), [1, 2, 3, gap, 12], reason: 'A gap of one page shows the page');
+    expect(pageWindow(2, 3, near: false), [1, 2, 3]);
+    for (var count = 1; count < 15; count++) {
+      for (var page = 1; page <= count; page++) {
+        final shown = pageWindow(page, count, near: false).nonNulls;
+        expect(shown, containsAll({1, page, count}));
+        expect(pageWindow(page, count).nonNulls, containsAll(shown));
+      }
+    }
+  });
+
+  group('pagination/window on a phone:', () {
+    final numbers = [for (var number = 1; number <= 12; number++) number];
+    List<int> shown(WidgetTester tester) => [
+      for (final number in numbers)
+        if (find.text('$number').evaluate().isNotEmpty) number,
+    ];
+    // The place of an arrow, and of the letters of a number, on the screen.
+    Rect icon(WidgetTester tester, Finder part) =>
+        tester.getRect(find.descendant(of: part, matching: find.byType(MonoIcon)));
+    Rect letters(WidgetTester tester, String text) {
+      final box = tester.renderObject<RenderParagraph>(find.text(text));
+      final rects = box.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length));
+      return rects.first.toRect().shift(box.localToGlobal(Offset.zero));
+    }
+
+    testWidgets('the two arrows and the pages are on one line', (tester) async {
+      for (final direction in TextDirection.values) {
+        for (final (width, textSize, expected) in [
+          // The places on a phone of 320, 330, 390, and 412 px, and a place with sufficient space.
+          (288.0, 1.0, [1, 6, 12]),
+          (288.0, 1.3, [1, 6, 12]),
+          (298.0, 1.0, [1, 6, 12]),
+          (358.0, 1.0, [1, 6, 12]),
+          (358.0, 2.0, [1, 6, 12]),
+          (380.0, 1.0, [1, 6, 12]),
+          (400.0, 1.0, [1, 5, 6, 7, 12]),
+        ]) {
+          await tester.pumpMono(
+            SizedBox(width: width, child: pages()),
+            around: Around(size: const Size(430, 844), direction: direction, textSize: textSize),
+          );
+          final reason = '$width px, text $textSize, ${direction.name}';
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(shown(tester), expected, reason: reason);
+          expect(find.text('\u2026'), findsNWidgets(2), reason: reason);
+          final line = icon(tester, previous).center.dy;
+          expect(icon(tester, next).center.dy, line, reason: reason);
+          final isLtr = direction == TextDirection.ltr;
+          var edge = isLtr ? icon(tester, previous).right : icon(tester, previous).left;
+          for (final rect in [for (final page in expected) letters(tester, '$page'), icon(tester, next)]) {
+            expect(rect.center.dy, closeTo(line, 1), reason: reason);
+            expect(isLtr ? rect.left > edge : rect.right < edge, isTrue, reason: reason);
+            edge = isLtr ? rect.right : rect.left;
+          }
+          // The row starts at the start edge.
+          final area = tester.getRect(find.byType(MonoPagination));
+          expect(
+            isLtr ? tester.getRect(previous).left : tester.getRect(previous).right,
+            isLtr ? area.left : area.right,
+          );
+        }
+      }
+    });
+
+    testWidgets('a gap sign gives its space only when the line has no place without it', (tester) async {
+      for (final direction in TextDirection.values) {
+        for (final (width, space) in [(700.0, 10.0), (358.0, 10.0), (292.0, 10.0), (288.0, 6.0), (276.0, 6.0)]) {
+          await tester.pumpMono(
+            pages(),
+            around: Around(size: Size(width, 844), direction: direction),
+          );
+          final reason = '$width px, $direction';
+          expect(icon(tester, next).center.dy, icon(tester, previous).center.dy, reason: reason);
+          expect(shown(tester), width == 700 ? [1, 5, 6, 7, 12] : [1, 6, 12], reason: reason);
+          final parts = [
+            for (final slot in shown(tester)) tester.getRect(page(slot)),
+            for (final sign in find.text('\u2026').evaluate())
+              MatrixUtils.transformRect(
+                (sign.renderObject! as RenderBox).getTransformTo(null),
+                (sign.renderObject! as RenderBox).paintBounds,
+              ),
+          ]..sort((a, b) => a.left.compareTo(b.left));
+          final signs = [
+            for (final (index, part) in parts.indexed)
+              if (part.height < 30) index,
+          ];
+          expect(signs, hasLength(2), reason: reason);
+          for (final index in signs) {
+            expect(parts[index].left - parts[index - 1].right, closeTo(space, 0.01), reason: 'Before a sign: $reason');
+            expect(parts[index + 1].left - parts[index].right, closeTo(space, 0.01), reason: 'After a sign: $reason');
+          }
+        }
+      }
+    });
+
+    testWidgets('when the short row is also too wide, it goes to a second line', (tester) async {
+      await tester.pumpMono(SizedBox(width: 200, child: pages()));
+      expect(shown(tester), [1, 6, 12]);
+      expect(icon(tester, next).top, greaterThan(icon(tester, previous).bottom));
+      expect(tester.getRect(next).top - tester.getRect(previous).bottom, 4);
+      expect(tester.getRect(next).right, lessThanOrEqualTo(tester.getRect(find.byType(MonoPagination)).right));
+    });
+
+    testWidgets('a page that does not show has no semantics and no Tab stop', (tester) async {
+      await tester.pumpMono(pages(), around: const Around(size: Size(358, 800)));
+      expect(tester.spoken(), ['Pagination', 'Previous page', 'Page 1', 'Page 6', 'Page 12', 'Next page']);
+      for (final part in [previous, page(1), page(6), page(12), next]) {
+        await tester.tab();
+        expect(ring(tester, part), isTrue);
+      }
+    });
+
+    testWidgets('a press goes to the page that shows, and the pages come back with the space', (tester) async {
+      var current = 6;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) => pages(page: current, onPageChanged: (page) => setState(() => current = page)),
+        ),
+        around: const Around(size: Size(358, 800)),
+      );
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(shown(tester), [1, 7, 12]);
+      await tester.tap(page(12));
+      await tester.pumpAndSettle();
+      expect(current, 12);
+      expect(shown(tester), [1, 10, 11, 12]);
+      await tester.tap(page(1));
+      await tester.pumpAndSettle();
+      expect(current, 1);
+      expect(shown(tester), [1, 2, 3, 12]);
+      await tester.tap(page(3));
+      await tester.pumpAndSettle();
+      expect(current, 3);
+      expect(shown(tester), [1, 2, 3, 12]);
+      expect(icon(tester, next).center.dy, icon(tester, previous).center.dy);
+    });
+
+    testWidgets('pagination/focus-stays: a page that the narrower place hides gives its focus to the current page', (
+      tester,
+    ) async {
+      await tester.pumpMono(pages(), around: const Around(size: Size(700, 390)));
+      await tester.tab(times: 3);
+      expect(ring(tester, page(5)), isTrue);
+      await tester.pumpMono(pages(), around: const Around(size: Size(358, 800)));
+      expect(page(5), findsNothing);
+      expect(ring(tester, page(6)), isTrue);
+      // An arrow keeps its focus.
+      await tester.tab(times: 2);
+      expect(ring(tester, next), isTrue);
+      await tester.pumpMono(pages(), around: const Around(size: Size(700, 390)));
+      expect(page(5), findsOneWidget);
+      expect(ring(tester, next), isTrue);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+      await tester.tab(times: 3);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      expect(ring(tester, page(6)), isTrue, reason: 'Page 7 is a Tab stop again');
+    });
+
+    testWidgets('the pages show in a parent that asks for its size', (tester) async {
+      for (final width in [298.0, 358.0, 420.0]) {
+        for (final child in [IntrinsicWidth(child: pages()), IntrinsicHeight(child: pages())]) {
+          await tester.pumpMono(
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width),
+              child: child,
+            ),
+            around: const Around(size: Size(430, 844)),
+          );
+          expect(tester.takeException(), isNull);
+          expect(icon(tester, next).center.dy, icon(tester, previous).center.dy);
+          expect(shown(tester), width == 420 ? [1, 5, 6, 7, 12] : [1, 6, 12]);
+          expect(tester.getSize(find.byType(MonoPagination)).height, 44);
+        }
+      }
+    });
+
+    testWidgets('a parent can put a text on the line of the numbers', (tester) async {
+      for (final around in const [Around(), Around(textSize: 2), _wide, _computer]) {
+        await tester.pumpMono(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              const Text('Go to'),
+              Expanded(child: pages()),
+            ],
+          ),
+          around: around,
+        );
+        double line(String text) {
+          final box = tester.renderObject<RenderParagraph>(find.text(text));
+          return box.localToGlobal(Offset(0, box.getDryBaseline(box.constraints, TextBaseline.alphabetic)!)).dy;
+        }
+
+        // The highest baseline is the one of the gap sign, which has a smaller text.
+        expect(line('Go to'), closeTo(line('6'), 1), reason: '$around');
+      }
+    });
+
+    testWidgets('pagination/window from 768 px, the pages next to the current page also show in a narrow place', (
+      tester,
+    ) async {
+      await tester.pumpMono(SizedBox(width: 300, child: pages()), around: _wide);
+      expect(shown(tester), [1, 5, 6, 7, 12]);
+      expect(icon(tester, next).top, greaterThan(icon(tester, previous).bottom));
+    });
+  });
+
   testWidgets('pagination/one-page: one page shows nothing, and an unknown number keeps the pages', (tester) async {
     await tester.pumpMono(pages(page: 1, count: 1), around: _wide);
     expect(tester.getSize(find.byType(MonoPagination)), Size.zero);
