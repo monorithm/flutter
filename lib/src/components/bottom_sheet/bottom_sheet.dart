@@ -55,7 +55,7 @@ export 'side_space.dart' show MonoSideSheetSpace;
 /// - A drag down, a press on the scrim, the close button, Back, and Escape close the sheet. Put a `PopScope` in the content to
 ///   keep the sheet open, for example to ask about a change that is not saved.
 /// - Use the context of a builder for `Navigator.pop`, not the context of the page.
-/// - For a form, give a `MonoForm` with its `scrolls` set to false: the sheet scrolls the fields and the action.
+/// - For a form, give a `MonoForm`: the sheet scrolls the fields and the action.
 /// - Next to a side sheet, the page is there for a screen reader too. Tell it that the sheet of the button is open:
 ///
 ///   ```dart
@@ -216,7 +216,8 @@ const String _needsTitle = 'A sheet needs a title: it is the name of the sheet f
 ///     ),
 ///   )
 ///   ```
-/// - For a form, give a `MonoForm` with its `scrolls` set to false: the sheet scrolls the fields and the action.
+/// - For a form, give a `MonoForm`: the sheet scrolls the fields and the action. For a long form, set [scrolls] to false: the
+///   form then scrolls by itself, and on a phone its action stays at the bottom edge.
 /// - Other widgets can be around the [MonoSheet], for example a `PopScope` that keeps the sheet open and asks about a change that
 ///   is not saved.
 /// - A sheet has one [MonoSheet] at all times, also while the data is not there. The app can give a different widget with a new

@@ -26,7 +26,7 @@ void main() {
   final sent = <Map<String, Object?>>[];
   setUp(sent.clear);
 
-  MonoForm form(List<Widget> children, {MonoFormController? controller, bool scrolls = true}) => MonoForm(
+  MonoForm form(List<Widget> children, {MonoFormController? controller, bool? scrolls}) => MonoForm(
     controller: controller,
     scrolls: scrolls,
     onSubmit: (data) {

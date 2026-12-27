@@ -113,8 +113,6 @@ class _ShopPageState extends State<ShopPage> {
       context: context,
       title: 'New item',
       builder: (context) => MonoForm(
-        // The sheet scrolls the form.
-        scrolls: false,
         submitLabel: 'Add',
         onSubmit: (form) async {
           Navigator.pop(context, form['name']);

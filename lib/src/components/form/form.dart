@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -43,9 +42,9 @@ export 'form_section.dart' show MonoFormSection;
 /// Each field with a name gives its value. The fields find the form by themselves, in each depth. A `MonoButton.submit` in
 /// [secondary] sends the form with an action of its own, for example "Save as a draft".
 ///
-/// The form scrolls by itself and fills the place that it gets, thus it is not in a scroll view. On a phone its actions then
-/// stay at the bottom edge, above the on-screen keyboard. For a form in a scroll view or in `showMonoSheet`, set [scrolls] to
-/// false: then the actions are at the end of the fields.
+/// In a page, the form fills its place and scrolls by itself. On a phone, its actions then stay at the bottom edge, above the
+/// on-screen keyboard. In a scroll view, for example in a `MonoPageBody` or in `showMonoSheet`, the form does not scroll by
+/// itself, and its actions are at the end of the fields. See [scrolls].
 class MonoForm extends StatefulWidget {
   /// Makes a form.
   const MonoForm({
@@ -62,7 +61,7 @@ class MonoForm extends StatefulWidget {
     this.summaryLabel,
     this.failedLabel,
     this.semanticLabel,
-    this.scrolls = true,
+    this.scrolls,
     this.scrollController,
     this.padding = EdgeInsets.zero,
     required this.children,
@@ -116,15 +115,17 @@ class MonoForm extends StatefulWidget {
   /// The name of the form for a screen reader. With a name, the form is a landmark.
   final String? semanticLabel;
 
-  /// False for a form in a scroll view of the page, or in a sheet that scrolls by itself. A form that scrolls needs a limited
-  /// height.
-  final bool scrolls;
+  /// True: the form scrolls by itself, and it needs a limited height. False: it has the height of its fields and its actions.
+  ///
+  /// Null, the usual value: the form looks at its place. It scrolls by itself when its height is limited, and not when a scroll
+  /// view gives it all the height that it needs.
+  final bool? scrolls;
 
   /// Controls the scroll of the form.
   final ScrollController? scrollController;
 
-  /// The space around the fields of a form that scrolls, for example 20 px below an app bar. It scrolls with the fields. The
-  /// actions at the bottom edge of a phone do not get it.
+  /// The space around the fields, for example 20 px below an app bar. It scrolls with the fields. The actions at the bottom edge
+  /// of a phone do not get it.
   final EdgeInsetsGeometry padding;
 
   /// The fields and the sections.
@@ -176,6 +177,9 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
   final FormSummaryController _summary = FormSummaryController();
   List<FormProblem> get _problems => _engine.problems;
 
+  /// True when the place of the form has a limited height. Null while the form has the correct layout from its start.
+  bool? _isLimited;
+
   @override
   void initState() {
     super.initState();
@@ -218,6 +222,23 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
   void _onEngine() {
     if (_summary.hasFocus) _problems.isEmpty ? _engine.focusFirst() : _summary.keepFocus(_problems);
     setState(() {});
+  }
+
+  /// Called after a frame in which the form had the wrong layout for its place.
+  void _onPlace({required bool isLimited}) {
+    if (!mounted) return;
+    if ((widget.scrolls ?? false) && !isLimited) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: FlutterError(
+            'A MonoForm with scrolls: true needs a limited height.\n'
+            'In a scroll view or in showMonoSheet, do not give MonoForm.scrolls.',
+          ),
+          library: 'monorithm_ui',
+        ),
+      );
+    }
+    setState(() => _isLimited = isLimited);
   }
 
   @override
@@ -287,11 +308,15 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
       ),
     );
     final label = widget.semanticLabel;
+    // Only the layout knows the height of the place. A scroll view around the form is nearly always the correct answer before.
+    final isFixed = widget.scrolls == false;
+    final scrolls =
+        !isFixed && (_isLimited ?? widget.scrolls ?? Scrollable.maybeOf(context, axis: Axis.vertical) == null);
     Widget form = _ControllerScope(
       controller: _controller,
       child: FormScope(
         registry: _engine,
-        child: widget.scrolls && MonoWindow.of(context).opensSheets
+        child: scrolls && MonoWindow.of(context).opensSheets
             ? MonoActionBarView(
                 bar: bar,
                 flush: true,
@@ -302,10 +327,10 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
                   child: fields,
                 ),
               )
-            : _column(context, fields, bar),
+            : _column(context, fields, bar, scrolls: scrolls),
       ),
     );
-    if (widget.scrolls) form = _LimitedHeight(window: MediaQuery.sizeOf(context).height, child: form);
+    if (!isFixed) form = _Place(scrolls: scrolls, onWrong: _onPlace, child: form);
     // A field asks for its row only in the lists of the form.
     form = NotificationListener<FormKeepAlive>(onNotification: (_) => true, child: form);
     return label == null
@@ -320,37 +345,32 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
     return count == 0 ? words.formNotSent : words.formSummary(MonoFormats.of(context).number(count), count);
   }
 
-  Widget _limited(BuildContext context, Widget child) => Align(
-    alignment: AlignmentDirectional.topStart,
-    heightFactor: widget.scrolls ? null : 1,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: context.mono.size.formMaxWidth),
-      child: child,
-    ),
-  );
-
   /// The actions at the end of the fields, below a line.
-  Widget _column(BuildContext context, Widget fields, Widget bar) {
+  Widget _column(BuildContext context, Widget fields, Widget bar, {required bool scrolls}) {
     final mono = context.mono;
     final geometry = FormGeometry(mono);
-    final column = _limited(
-      context,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          fields,
-          SizedBox(height: mono.space.fieldGap),
-          ColoredBox(
-            color: mono.color.lineSubtle,
-            child: SizedBox(height: geometry.actionsLineWidth),
-          ),
-          SizedBox(height: geometry.actionsPadding),
-          bar,
-        ],
+    final column = Align(
+      alignment: AlignmentDirectional.topStart,
+      heightFactor: scrolls ? null : 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: mono.size.formMaxWidth),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            fields,
+            SizedBox(height: mono.space.fieldGap),
+            ColoredBox(
+              color: mono.color.lineSubtle,
+              child: SizedBox(height: geometry.actionsLineWidth),
+            ),
+            SizedBox(height: geometry.actionsPadding),
+            bar,
+          ],
+        ),
       ),
     );
-    if (!widget.scrolls) return column;
+    if (!scrolls) return Padding(padding: widget.padding, child: column);
     // A sheet ends above the keyboard, and it gives the safe area as the padding.
     final covered = _isInSheet(context) ? MediaQuery.paddingOf(context).bottom : BottomEdge.of(context);
     return SideClip(
@@ -372,55 +392,56 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
   }
 }
 
-/// The place of a form that scrolls. With no limited height, for example in a scroll view, it tells the developer what to do,
-/// and the form gets the height of the window. Thus there is one error, and not a series of errors about the layout.
-class _LimitedHeight extends SingleChildRenderObjectWidget {
-  const _LimitedHeight({required this.window, required super.child});
+/// The place of a form. Only a place with a limited height needs a form that scrolls by itself. When [child] is the wrong one, it
+/// does not show in this frame and gives no error about its layout, and the form makes the correct one for the next frame.
+class _Place extends SingleChildRenderObjectWidget {
+  const _Place({required this.scrolls, required this.onWrong, required super.child});
 
-  final double window;
+  /// True when [child] scrolls by itself.
+  final bool scrolls;
+
+  /// Called after a frame with the wrong child.
+  final void Function({required bool isLimited}) onWrong;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderLimitedHeight(window);
+  RenderObject createRenderObject(BuildContext context) => _RenderPlace(scrolls, onWrong);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderLimitedHeight renderObject) => renderObject.window = window;
+  void updateRenderObject(BuildContext context, _RenderPlace renderObject) => renderObject
+    ..onWrong = onWrong
+    ..scrolls = scrolls;
 }
 
-class _RenderLimitedHeight extends RenderProxyBox {
-  _RenderLimitedHeight(this._window);
+class _RenderPlace extends RenderProxyBox {
+  _RenderPlace(this._scrolls, this.onWrong);
 
-  double _window;
-  set window(double value) {
-    if (value == _window) return;
-    _window = value;
+  void Function({required bool isLimited}) onWrong;
+
+  bool _scrolls;
+  set scrolls(bool value) {
+    if (value == _scrolls) return;
+    _scrolls = value;
     markNeedsLayout();
   }
 
-  bool _isTold = false;
-
-  BoxConstraints _limit(BoxConstraints outer) =>
-      outer.hasBoundedHeight ? outer : outer.copyWith(maxHeight: math.max(outer.minHeight, _window));
+  bool _isWrong = false;
 
   @override
   Size computeDryLayout(BoxConstraints constraints) =>
-      child?.getDryLayout(_limit(constraints)) ?? _limit(constraints).smallest;
+      constraints.hasBoundedHeight == _scrolls ? super.computeDryLayout(constraints) : constraints.smallest;
 
   @override
   void performLayout() {
-    if (!constraints.hasBoundedHeight && !_isTold) {
-      _isTold = true;
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: FlutterError(
-            'A MonoForm that scrolls needs a limited height.\n'
-            'In a scroll view or in showMonoSheet, set MonoForm.scrolls to false.',
-          ),
-          library: 'monorithm_ui',
-        ),
-      );
-    }
-    final inner = _limit(constraints);
-    child?.layout(inner, parentUsesSize: true);
-    size = child?.size ?? inner.smallest;
+    final isLimited = constraints.hasBoundedHeight;
+    _isWrong = isLimited != _scrolls;
+    if (!_isWrong) return super.performLayout();
+    child?.layout(constraints.copyWith(maxHeight: isLimited ? double.infinity : constraints.minHeight));
+    size = constraints.smallest;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onWrong(isLimited: isLimited));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_isWrong) super.paint(context, offset);
   }
 }
