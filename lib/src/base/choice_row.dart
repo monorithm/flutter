@@ -6,6 +6,7 @@ import '../tokens/tokens.g.dart';
 import 'announcer.dart';
 import 'directed_text.dart';
 import 'field_value.dart';
+import 'fit_row.dart';
 import 'message_line.dart';
 import 'text_style.dart';
 
@@ -26,6 +27,8 @@ class ChoiceRow extends StatelessWidget {
     this.enabled = true,
     this.gap = 10,
     this.markAtEnd = false,
+    this.labelWeight,
+    this.minHeight,
     this.end,
   });
 
@@ -53,7 +56,13 @@ class ChoiceRow extends StatelessWidget {
   /// True puts the mark at the end side, for a switch.
   final bool markAtEnd;
 
-  /// A part at the end side, for example a price.
+  /// The weight of the label. The default is `fontWeight.regular`.
+  final FontWeight? labelWeight;
+
+  /// The minimum height. The default is `size.targetMin`. A card around the row has its own one.
+  final double? minHeight;
+
+  /// A part at the end side, for example a price. It goes below the text when there is too little space.
   final Widget? end;
 
   @override
@@ -65,10 +74,20 @@ class ChoiceRow extends StatelessWidget {
       height: line,
       child: Center(widthFactor: 1, child: child),
     );
+    Widget dim(Widget child) => Opacity(opacity: enabled ? 1 : mono.opacity.disabled, child: child);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: mono.space.x05,
+      children: [
+        dim(DirectedText(label, style: style.copyWith(fontWeight: labelWeight))),
+        MessageLine(error: error, disabledReason: disabledReason, help: description, enabled: enabled),
+      ],
+    );
     return NewError(
       error: enabled ? error : null,
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: mono.size.targetMin),
+        constraints: BoxConstraints(minHeight: minHeight ?? mono.size.targetMin),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           heightFactor: 1,
@@ -78,20 +97,16 @@ class ChoiceRow extends StatelessWidget {
             children: [
               if (!markAtEnd) onFirstLine(mark),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: mono.space.x05,
-                  children: [
-                    Opacity(
-                      opacity: enabled ? 1 : mono.opacity.disabled,
-                      child: DirectedText(label, style: style),
-                    ),
-                    MessageLine(error: error, disabledReason: disabledReason, help: description, enabled: enabled),
-                  ],
-                ),
+                child: end == null
+                    ? text
+                    : FitRow(
+                        text: text,
+                        end: dim(end!),
+                        gap: gap,
+                        runGap: mono.space.x05,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                      ),
               ),
-              ?end,
               if (markAtEnd) mark,
             ],
           ),
