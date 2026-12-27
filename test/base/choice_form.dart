@@ -1,6 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+
+import '../common/common_tests.dart';
 
 /// A form for the tests of the choices, with only the data and the reset. The real form has its own tests.
 class ChoiceForm extends FormRegistry {
@@ -65,4 +69,44 @@ Future<void> expectNoPlatformFeedback(WidgetTester tester, Future<void> Function
   await body();
   await tester.pumpAndSettle();
   expect(calls.where((call) => call.startsWith('HapticFeedback') || call.startsWith('SystemSound')), isEmpty);
+}
+
+/// Tests that an error of the app waits for the end of a press, thus the pressed control below the choice does not move
+/// away from the pointer.
+void errorWaitsTest(String id, Widget Function(String? error) build) {
+  testWidgets('$id/error: an error that comes or goes away during a press waits for the end of the press', (
+    tester,
+  ) async {
+    const next = SizedBox(key: Key('next'), width: 100, height: 44);
+    final place = find.byKey(const Key('next'));
+    final error = ValueNotifier<String?>(null);
+    addTearDown(error.dispose);
+    final moments = await tester.pumpMono(
+      ValueListenableBuilder(
+        valueListenable: error,
+        builder: (context, error, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            build(error),
+            const ColoredBox(color: Color(0xff000000), child: next),
+          ],
+        ),
+      ),
+    );
+    final errors = moments.where((event) => event.moment == MonoMoment.error);
+    for (final text in ['This is not correct', null]) {
+      final before = tester.getTopLeft(place);
+      final shows = find.text('This is not correct').evaluate().length;
+      final finger = await tester.startGesture(tester.getCenter(place));
+      error.value = text;
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getTopLeft(place), before);
+      expect(find.text('This is not correct').evaluate(), hasLength(shows));
+      expect(errors, hasLength(shows));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(find.text('This is not correct').evaluate(), hasLength(1 - shows));
+      expect(errors, hasLength(1));
+    }
+  });
 }

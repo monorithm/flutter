@@ -193,6 +193,8 @@ void main() {
     expect(moments, [error, error], reason: 'A disabled switch shows no error');
   });
 
+  errorWaitsTest('switch', (error) => MonoSwitch(label: 'Alerts', error: error));
+
   testWidgets('switch/no-direct-feedback: the switch calls no service of the platform', (tester) async {
     await tester.pumpMono(const MonoSwitch(label: 'Alerts'));
     await expectNoPlatformFeedback(tester, () => tester.tap(row));

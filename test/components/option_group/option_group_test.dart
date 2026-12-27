@@ -357,6 +357,8 @@ void main() {
     expect(find.text(error), findsNothing);
   });
 
+  errorWaitsTest('option-group', (error) => MonoOptionGroup(label: 'Size', options: _sizes, error: error));
+
   testWidgets('option-group/no-direct-feedback: the group calls no service of the platform', (tester) async {
     await tester.pumpMono(const MonoOptionGroup(label: 'Size', options: _sizes));
     await expectNoPlatformFeedback(tester, () => tester.tap(option('Small')));
