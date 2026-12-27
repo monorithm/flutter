@@ -4,16 +4,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/dashed_border.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
-import 'package:monorithm_ui/src/components/option_group/option_group.dart';
-import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
-import 'package:monorithm_ui/src/icons/mono_icon.dart';
-import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../base/choice_form.dart';
 import '../../common/common_tests.dart';
@@ -452,4 +449,115 @@ void main() {
   sizeTests('option-group', {...samples, 'disabled': (_) => sample(enabled: false)});
   targetTests('option-group', samples);
   contrastTests('option-group', samples);
+
+  testWidgets('option-group/direction: a text with no letter keeps its sequence in a right-to-left layout', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      const MonoOptionGroup(
+        label: 'Guests',
+        options: [MonoOptionGroupOption(value: 5, label: '5+')],
+      ),
+      around: const Around(direction: TextDirection.rtl),
+    );
+    expect(isBefore(tester, '5+', '5', '+'), isTrue);
+  });
+
+  testWidgets('option-group/keyboard: after a reset to no selection, Tab goes to the first available option', (
+    tester,
+  ) async {
+    final form = ChoiceForm();
+    addTearDown(form.dispose);
+    await tester.pumpMono(
+      FormScope(
+        registry: form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const MonoOptionGroup(
+              label: 'Size',
+              options: [
+                MonoOptionGroupOption(value: 's', label: 'Small'),
+                MonoOptionGroupOption(value: 'm', label: 'Medium'),
+                MonoOptionGroupOption(value: 'l', label: 'Large'),
+              ],
+            ),
+            MonoButton(onPressed: form.reset, child: const Text('Reset')),
+          ],
+        ),
+      ),
+    );
+    await tester.tab();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.tab();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.tab(back: true);
+    final small = tester.semanticsOf(find.bySemanticsLabel('Small'));
+    expect(small.flagsCollection.isFocused.toBoolOrNull(), isTrue);
+  });
+
+  testWidgets('option-group/keyboard: the focus node of the app goes to the selected option, else to the first one', (
+    tester,
+  ) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    final focus = <bool>[], changes = <Object?>[];
+    Widget sample(String? value, FocusNode? focusNode) => MonoOptionGroup(
+      label: 'Size',
+      value: value,
+      focusNode: focusNode,
+      onChanged: changes.add,
+      onFocusChange: focus.add,
+      options: const [
+        MonoOptionGroupOption(value: 's', label: 'Small'),
+        MonoOptionGroupOption(value: 'm', label: 'Medium'),
+        MonoOptionGroupOption(value: 'l', label: 'Large'),
+      ],
+    );
+    bool hasFocus(String label) =>
+        tester.semanticsOf(find.bySemanticsLabel(label)).flagsCollection.isFocused.toBoolOrNull() ?? false;
+    await tester.pumpMono(sample(null, node));
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    expect(hasFocus('Small'), isTrue);
+    expect(changes, isEmpty, reason: 'The focus of the app selects nothing');
+    await tester.pumpMono(sample('m', node));
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    expect(hasFocus('Medium'), isTrue, reason: 'Also with the focus in the group');
+    expect(focus, [true]);
+    await tester.pumpMono(sample('m', null));
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('option-group/form: the check of the form does not accept a value that the form does not send', (
+    tester,
+  ) async {
+    final form = ChoiceForm();
+    addTearDown(form.dispose);
+    final key = GlobalKey();
+    await tester.pumpMono(
+      FormScope(
+        registry: form,
+        child: MonoOptionGroup<String>(
+          key: key,
+          label: 'Size',
+          name: 'size',
+          isRequired: true,
+          initialValue: 'xl',
+          validator: (value) => value == null ? 'Select a size' : null,
+          options: const [
+            MonoOptionGroupOption(value: 's', label: 'Small'),
+            MonoOptionGroupOption(value: 'xl', label: 'Extra large', enabled: false),
+          ],
+        ),
+      ),
+    );
+    expect(form.data, isEmpty);
+    expect((key.currentState! as FieldValue).check(), isFalse);
+  });
 }
