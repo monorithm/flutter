@@ -40,6 +40,7 @@ class MonoIdentityLine extends StatelessWidget {
     this.verifiedLabel,
     this.onPressed,
     this.focusNode,
+    this.autofocus = false,
   });
 
   /// The name. It is never cut: a long name goes to a second line.
@@ -70,6 +71,9 @@ class MonoIdentityLine extends StatelessWidget {
   /// The focus of the link.
   final FocusNode? focusNode;
 
+  /// True gives the focus to the link when it comes on the page.
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) {
     final label = joinSpoken(context, [
@@ -85,6 +89,7 @@ class MonoIdentityLine extends StatelessWidget {
       role: PressRole.link,
       onPressed: onPressed,
       focusNode: focusNode,
+      autofocus: autofocus,
       label: label,
       targetAlignment: AlignmentDirectional.centerStart,
       builder: (context, state) => FocusRing(
@@ -100,8 +105,8 @@ class MonoIdentityLine extends StatelessWidget {
     final geometry = IdentityLineGeometry(mono);
     final isInline = variant == MonoIdentityLineVariant.inline;
     final title = VerifiedName(name: name, verified: verified, underlined: hovered);
-    final handle = this.handle;
-    final detail = handle == null
+    final handle = this.handle ?? '';
+    final detail = handle.isEmpty
         ? null
         : DirectedText(
             handle,
