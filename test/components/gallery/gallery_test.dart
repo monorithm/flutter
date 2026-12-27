@@ -54,6 +54,21 @@ void main() {
     expect(tester.semanticsOf(row()).value, 'Photo 2 of 6');
   });
 
+  testWidgets('gallery/keys gallery/viewer: a screen reader knows that the row of the viewer has the focus', (
+    tester,
+  ) async {
+    await tester.pumpMono(gallery(photos(6), initialIndex: 1), around: const Around(size: wide));
+    await tester.tap(frame);
+    await tester.pumpAndSettle();
+    final focused = find.semantics.byPredicate((node) => node.flagsCollection.isFocused == ui.Tristate.isTrue);
+    for (var i = 0; i < 8 && focused.evaluate().singleOrNull?.role != SemanticsRole.list; i++) {
+      await tester.tab();
+      await tester.pumpAndSettle();
+    }
+    expect(focused.evaluate().single.role, SemanticsRole.list);
+    expect(focused.evaluate().single.value, 'Photo 2 of 6');
+  });
+
   testWidgets('gallery/thumbnails: a column at the start side, and the current one has a ring', (tester) async {
     await tester.pumpMono(gallery(photos(14), initialIndex: 1), around: const Around(size: wide));
     final column = find.byType(PhotoThumbnails);
