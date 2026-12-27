@@ -15,7 +15,9 @@ void main() {
     for (final name in ['README', '.gitignore', 'a file. with a dot', 'name.averylongend']) {
       expect(fileType(name), '', reason: name);
     }
-    expect(isViewable('PDF') && isViewable('JPG') && isViewable('WEBP'), isTrue);
+    for (final type in ['PDF', 'JPG', 'JPEG', 'PNG', 'WEBP', 'GIF', 'AVIF', 'HEIC', 'HEIF']) {
+      expect(isViewable(type), isTrue, reason: type);
+    }
     expect(isViewable('SVG') || isViewable('CSV') || isViewable(''), isFalse);
   });
 

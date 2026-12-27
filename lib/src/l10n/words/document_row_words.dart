@@ -29,6 +29,9 @@ mixin DocumentRowWords on CommonWords {
   /// The activity while the system examines the file.
   String get documentRowExamining => 'Examining the file';
 
+  /// The state of a file that the user can open. A screen reader tells it after the examination.
+  String get documentRowReady => 'Ready';
+
   /// The problem of a failed upload, when the app gives no error.
   String get documentRowFailed => 'The upload did not complete.';
 }

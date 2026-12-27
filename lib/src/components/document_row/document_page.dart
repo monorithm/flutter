@@ -50,19 +50,22 @@ class DocumentPage extends StatelessWidget {
                   left: 0,
                   right: 0,
                   bottom: geometry.pageTextBottom,
-                  child: Text(
-                    type.characters.take(4).toString(),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false,
-                    textScaler: TextScaler.noScaling,
-                    style: textStyleOf(
-                      context,
-                      MonoTextSize.caption,
-                      code: true,
-                      weight: mono.fontWeight.strong,
-                      color: hasProblem ? color.dangerText : color.fg2,
-                    ).copyWith(fontSize: size, height: 1),
+                  // Four letters of some scripts are wider than the page. They become smaller, and no letter is cut.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.bottomCenter,
+                    child: Text(
+                      type.characters.take(4).toString(),
+                      maxLines: 1,
+                      textScaler: TextScaler.noScaling,
+                      style: textStyleOf(
+                        context,
+                        MonoTextSize.caption,
+                        code: true,
+                        weight: mono.fontWeight.strong,
+                        color: hasProblem ? color.dangerText : color.fg2,
+                      ).copyWith(fontSize: size, height: 1),
+                    ),
                   ),
                 ),
               ],

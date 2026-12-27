@@ -19,6 +19,23 @@ const _name = 'payout-statement-october-2026.pdf';
 
 void _nothing() {}
 
+/// The text sizes of Android 14 at 200 %: a small text gets the full factor, and a size of 100 or more does not change.
+class _AndroidScaler extends TextScaler {
+  const _AndroidScaler();
+
+  @override
+  double scale(double fontSize) => switch (fontSize) {
+    <= 14 => fontSize * 2,
+    >= 100 => fontSize,
+    _ => 28 + 72 * (fontSize - 14) / 86,
+  };
+
+  @override
+  // The method is abstract in TextScaler.
+  // ignore: deprecated_member_use
+  double get textScaleFactor => 2;
+}
+
 void main() {
   Finder row([int index = 0]) => find.byType(MonoDocumentRow).at(index);
   Finder byLabel(String label) => find.byWidgetPredicate(
@@ -72,6 +89,67 @@ void main() {
       'orders.csv',
       'CSV \u00b7 18 KB',
     ]);
+  });
+
+  testWidgets('document-row/role: with each type of key, a row keeps its state when the app sorts the list', (
+    tester,
+  ) async {
+    for (final (first, second) in [
+      (GlobalKey(), GlobalKey()),
+      (const GlobalObjectKey('a'), const GlobalObjectKey('b')),
+      (const ValueKey('a'), const ValueKey('b')),
+    ]) {
+      final a = MonoDocumentRow.failed(key: first, name: 'a.pdf', onRemove: _nothing);
+      final b = MonoDocumentRow.failed(key: second, name: 'b.pdf', onRemove: _nothing);
+      await tester.pumpMono(MonoDocumentList(label: 'Files', children: [a, b]));
+      expect(tester.takeException(), isNull, reason: '$first');
+      final state = tester.state(find.byKey(second));
+      focusIn(tester, byLabel('Remove b.pdf'));
+      await tester.pump();
+      await tester.pumpMono(MonoDocumentList(label: 'Files', children: [b, a]));
+      expect(tester.takeException(), isNull, reason: '$first');
+      expect(tester.getRect(find.byKey(second)).bottom, lessThan(tester.getRect(find.byKey(first)).top));
+      expect(tester.state(find.byKey(second)), same(state));
+      expect(focused(), 'Remove b.pdf');
+    }
+  });
+
+  testWidgets('document-row/role document-row/uploading: a child can be a builder, thus one upload builds one row', (
+    tester,
+  ) async {
+    final uploaded = ValueNotifier(1000);
+    addTearDown(uploaded.dispose);
+    var others = 0;
+    await tester.pumpMono(
+      MonoDocumentList(
+        label: 'Files',
+        children: [
+          ValueListenableBuilder(
+            valueListenable: uploaded,
+            builder: (context, value, _) => value < 10000
+                ? MonoDocumentRow.uploading(name: 'a.pdf', size: 10000, uploaded: value, onCancel: _nothing)
+                : const MonoDocumentRow(name: 'a.pdf', size: 10000, onView: _nothing),
+          ),
+          Builder(
+            builder: (context) {
+              others++;
+              return const MonoDocumentRow(name: 'b.pdf', size: 10);
+            },
+          ),
+        ],
+      ),
+    );
+    expect(tester.spoken().where((text) => text.endsWith('.pdf') && !text.contains(' ')), ['a.pdf', 'b.pdf']);
+    await tester.tab();
+    expect(focused(), 'Cancel the upload of a.pdf');
+    uploaded.value = 5000;
+    await tester.pump();
+    expect(find.textContaining('50%'), findsOne);
+    expect(focused(), 'Cancel the upload of a.pdf');
+    uploaded.value = 10000;
+    await tester.pumpAndSettle();
+    expect(focused(), 'View a.pdf');
+    expect(others, 1);
   });
 
   testWidgets('document-row/details document-row/density: the type, the size, and one more fact', (tester) async {
@@ -139,6 +217,8 @@ void main() {
     for (final (file, type, canView) in [
       ('report.pdf', null, true),
       ('photo.JPG', null, true),
+      ('IMG_0042.HEIC', null, true),
+      ('photo.heif', null, true),
       ('orders.csv', null, false),
       ('drawing.svg', null, false),
       ('photo.png', 'Bild', true),
@@ -198,6 +278,14 @@ void main() {
     expect(find.textContaining('0%'), findsOne);
   });
 
+  testWidgets('document-row/uploading: the percentage is exact', (tester) async {
+    // With decimals, 0.29 * 100 is less than 29.
+    for (final percent in [1, 29, 57, 58, 98]) {
+      await tester.pumpMono(MonoDocumentRow.uploading(name: _name, size: 100000, uploaded: percent * 1000));
+      expect(find.textContaining('$percent% '), findsOne, reason: '$percent');
+    }
+  });
+
   testWidgets('document-row/examining: a spinner and a text, and no action', (tester) async {
     await tester.pumpMono(examining, settle: false);
     await tester.pump(const Duration(seconds: 1));
@@ -252,13 +340,18 @@ void main() {
     await show(refused);
     await show(failed);
     await show(ready);
+    await show(const MonoDocumentRow.examining(name: 'README'));
+    await show(const MonoDocumentRow(name: 'README', onDownload: _nothing));
     expect(told, [
       'Uploading $_name',
       '$_name. Examining the file',
       '$_name. Use PDF, JPG, or PNG.',
       '$_name. The upload did not complete.',
-      '$_name. PDF \u00b7 240 KB \u00b7 3 pages',
+      '$_name. Ready. PDF \u00b7 240 KB \u00b7 3 pages',
+      'README. Examining the file',
+      'README. Ready',
     ]);
+    expect(find.textContaining('Ready'), findsNothing, reason: 'The actions show it');
   });
 
   group('document-row/focus:', () {
@@ -315,8 +408,101 @@ void main() {
       await tester.pumpMono(page([file('a.pdf')]));
       expect(focused(), 'Try again: a.pdf');
       await tester.pumpMono(page(const []));
-      expect(FocusManager.instance.primaryFocus!.debugLabel, 'focus home');
+      expect(focused(), 'After');
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a file that came at the top goes away: the focus goes to the next row on the screen', (tester) async {
+      await tester.pumpMono(page([file('b.pdf'), file('c.pdf')]));
+      await tester.pumpMono(page([file('a.pdf'), file('b.pdf'), file('c.pdf')]));
+      focusIn(tester, byLabel('Remove a.pdf'));
+      await tester.pump();
+      expect(focused(), 'Remove a.pdf');
+      await tester.pumpMono(page([file('b.pdf'), file('c.pdf')]));
+      expect(focused(), 'Try again: b.pdf');
+    });
+
+    testWidgets('the first action is the first one on the screen, also when it came later', (tester) async {
+      const key = ValueKey('a.pdf');
+      const both = MonoDocumentRow(key: key, name: 'a.pdf', onView: _nothing, onDownload: _nothing);
+      await tester.pumpMono(
+        page([const MonoDocumentRow(key: key, name: 'a.pdf', onDownload: _nothing), file('b.pdf')]),
+      );
+      await tester.pumpMono(page([both, file('b.pdf')]));
+      focusIn(tester, byLabel('Remove b.pdf'));
+      await tester.pump();
+      await tester.pumpMono(page([both]));
+      expect(focused(), 'View a.pdf');
+    });
+
+    testWidgets('a different file takes the place of the row with the focus', (tester) async {
+      await tester.pumpMono(page([file('a.pdf'), file('b.pdf'), file('c.pdf')]));
+      await tester.tab(times: 4);
+      expect(focused(), 'Remove b.pdf');
+      await tester.pumpMono(page([file('a.pdf'), file('c.pdf'), file('d.pdf')]));
+      expect(focused(), 'Try again: c.pdf');
+    });
+
+    testWidgets('the list goes away with its last row: the focus stays near it', (tester) async {
+      Widget screen({required bool hasFile}) => FocusHome(
+        child: Column(
+          children: [
+            MonoButton(semanticLabel: 'Before', onPressed: () {}, child: const Text('Before')),
+            if (hasFile) MonoDocumentList(label: 'Files', children: [file('a.pdf')]) else const Text('No files'),
+            MonoButton(semanticLabel: 'After', onPressed: () {}, child: const Text('After')),
+          ],
+        ),
+      );
+      for (final byKey in [true, false]) {
+        await tester.pumpMono(screen(hasFile: true));
+        focusIn(tester, byLabel('Remove a.pdf'));
+        await tester.pump();
+        byKey ? await tester.sendKeyEvent(LogicalKeyboardKey.enter) : await tester.tap(byLabel('Remove a.pdf'));
+        await tester.pumpMono(screen(hasFile: false));
+        expect(focused(), byKey ? 'After' : null);
+        if (!byKey) expect(FocusManager.instance.primaryFocus!.debugLabel, 'focus home');
+      }
+    });
+
+    testWidgets('a row with no list goes away: the focus stays near it', (tester) async {
+      Widget screen({required bool hasFile}) => FocusHome(
+        child: Column(
+          children: [
+            if (hasFile) file('a.pdf'),
+            MonoButton(semanticLabel: 'After', onPressed: () {}, child: const Text('After')),
+          ],
+        ),
+      );
+      await tester.pumpMono(screen(hasFile: true));
+      await tester.tab(times: 2);
+      expect(focused(), 'Remove a.pdf');
+      await tester.pumpMono(screen(hasFile: false));
+      expect(focused(), 'After');
+    });
+
+    testWidgets('an action goes away with no new state: the focus goes to the first action, or to the row', (
+      tester,
+    ) async {
+      const key = ValueKey('a.pdf');
+      Future<void> show({VoidCallback? onView, VoidCallback? onDownload}) => tester.pumpMono(
+        page([MonoDocumentRow(key: key, name: 'a.pdf', size: 10, onView: onView, onDownload: onDownload)]),
+      );
+      await show(onView: _nothing, onDownload: _nothing);
+      await tester.tab(times: 2);
+      expect(focused(), 'Download a.pdf');
+      await show(onView: _nothing);
+      expect(focused(), 'View a.pdf');
+      await show();
+      expect(FocusManager.instance.primaryFocus!.debugLabel, 'document row');
+    });
+
+    testWidgets('a new text size does not take the focus from an action', (tester) async {
+      await tester.pumpMono(in300(ready));
+      await tester.tab(times: 2);
+      for (final textSize in [2.0, 1.3, 1.4]) {
+        await tester.pumpMono(in300(ready), around: Around(textSize: textSize));
+        expect(focused(), 'Download $_name', reason: '$textSize');
+      }
     });
 
     testWidgets('a row with no action gets the focus itself', (tester) async {
@@ -356,6 +542,83 @@ void main() {
     expect(tester.getSize(row()).height, greaterThan(90));
   });
 
+  testWidgets('document-row/size: up to 130 %, the actions stay next to the text for each name and each state', (
+    tester,
+  ) async {
+    for (final name in ['quarterly-report.numbers', 'price-list-WM-2026.docx', _name]) {
+      final states = [
+        MonoDocumentRow.uploading(name: name, size: 240000, uploaded: 96000, onCancel: _nothing),
+        MonoDocumentRow.examining(name: name),
+        MonoDocumentRow(name: name, type: 'PDF', size: 240000, onView: _nothing, onDownload: _nothing),
+        // A message that needs one more line makes the row higher, thus this one is short.
+        MonoDocumentRow.failed(name: name, error: 'Stopped.', onRetry: _nothing, onRemove: _nothing),
+      ];
+      for (final (width, textSize) in [(320.0, 1.0), (300.0, 1.0), (280.0, 1.0), (320.0, 1.3), (300.0, 1.3)]) {
+        final heights = <double>{};
+        for (final state in states) {
+          await tester.pumpMono(
+            in300(state, width: width),
+            around: Around(size: Windows.narrow, textSize: textSize),
+            settle: false,
+          );
+          heights.add(tester.getSize(row()).height);
+        }
+        expect(heights, hasLength(1), reason: '$name, $width px, $textSize');
+      }
+    }
+    // A name with little space is cut before its last characters too, and its extension stays.
+    const short = MonoDocumentRow.failed(name: _name, error: 'Not sent.', onRetry: _nothing, onRemove: _nothing);
+    await tester.pumpMono(in300(short, width: 280), around: const Around(textSize: 1.3));
+    expect(name(tester).text.toPlainText(), matches(RegExp(r'^p?a?y?\u2026\.pdf$')));
+    expect(tester.getRect(byLabel('Remove $_name')).top, lessThan(tester.getRect(find.byType(FileName)).bottom));
+  });
+
+  testWidgets('document-row/size: in a very narrow row, no word of a message breaks, and each action is there', (
+    tester,
+  ) async {
+    for (final (width, textSize) in [(240.0, 1.3), (200.0, 1.0), (160.0, 1.0)]) {
+      for (final child in [failed, refused, ready, uploading]) {
+        await tester.pumpMono(
+          in300(child, width: width),
+          around: Around(size: Windows.narrow, textSize: textSize),
+        );
+        expect(tester.takeException(), isNull, reason: '$width');
+        final box = tester.getRect(row());
+        for (final type in [MonoIconButton, MonoButton]) {
+          for (final button in find.byType(type).evaluate()) {
+            final at = tester.getRect(find.byWidget(button.widget));
+            expect(at.left >= box.left && at.right <= box.right, isTrue, reason: '$width, $type');
+          }
+        }
+        if (child == failed || child == refused) {
+          final message = text(tester, child == failed ? 'complete' : 'Use PDF');
+          expect(message.size.width, greaterThanOrEqualTo(message.getMinIntrinsicWidth(double.infinity)));
+        }
+      }
+    }
+  });
+
+  testWidgets('document-row/size: with the text sizes of Android, the actions go below at the same place', (
+    tester,
+  ) async {
+    final child = in300(
+      const MonoDocumentRow(name: 'a b c d e f.pdf', size: 240000, details: '3 pages', onDownload: _nothing),
+      width: 330,
+    );
+    bool isBelow() => tester.getRect(find.byType(MonoIconButton)).top >= tester.getRect(find.byType(FileName)).bottom;
+    await tester.pumpMono(child, around: const Around(textSize: 2));
+    expect(isBelow(), isTrue);
+    await tester.pumpMono(
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const _AndroidScaler()),
+          child: child,
+        ),
+      ),
+    );
+    expect(isBelow(), isTrue);
+  });
+
   testWidgets('document-row/size: with a text of 200 %, no text is cut and the actions go below', (tester) async {
     for (final child in all.values) {
       await tester.pumpMono(child, around: const Around(textSize: 2), settle: false);
@@ -389,6 +652,26 @@ void main() {
     }
     await tester.pumpMono(const MonoDocumentRow(name: 'README', size: 10));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('document-row/page: four wide letters become smaller, and no letter is cut', (tester) async {
+    const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}';
+    for (final type in ['WWWW', '\u753b\u50cf\u66f8\u985e', '\u0412\u0438\u0434\u0435', family * 4]) {
+      for (final textSize in [1.0, 2.0]) {
+        await tester.pumpMono(
+          MonoDocumentRow(name: 'photo.jpg', type: type),
+          around: Around(textSize: textSize),
+        );
+        final letters = richText(find.byType(DocumentPage));
+        final paragraph = tester.renderObject<RenderParagraph>(letters);
+        expect(paragraph.size.width, greaterThanOrEqualTo(paragraph.getMaxIntrinsicWidth(double.infinity)));
+        final (shown, page) = (tester.getRect(letters), tester.getRect(find.byType(DocumentPage)));
+        expect(shown.left, greaterThanOrEqualTo(page.left - 0.01), reason: '$type, $textSize');
+        expect(shown.right, lessThanOrEqualTo(page.right + 0.01), reason: '$type, $textSize');
+        expect(shown.center.dx, closeTo(page.center.dx, 0.01));
+        expect(page.bottom - shown.bottom, closeTo(6, 0.01));
+      }
+    }
   });
 
   testWidgets('a line of 1 px divides two rows', (tester) async {
@@ -425,6 +708,17 @@ void main() {
   // n/a document-row/forced-colors: Flutter has no forced colors.
 
   final samples = <String, WidgetBuilder>{for (final entry in all.entries) entry.key: (_) => entry.value};
+  removalTests(
+    'document-row',
+    build: (items, onRemove) => MonoDocumentList(
+      label: 'Files',
+      children: [
+        for (final item in items)
+          MonoDocumentRow.failed(key: ValueKey(item), name: item, onRemove: () => onRemove(item)),
+      ],
+    ),
+    remove: (item) => byLabel('Remove $item'),
+  );
   sizeTests('document-row', samples);
   targetTests('document-row', samples);
   contrastTests('document-row', samples);

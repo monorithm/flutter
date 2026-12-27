@@ -5,6 +5,7 @@ import '../../base/announcer.dart';
 import '../../base/directed_text.dart';
 import '../../base/file_name.dart';
 import '../../base/fit_row.dart';
+import '../../base/focus_after.dart';
 import '../../base/focus_ring.dart';
 import '../../base/kept_focus.dart';
 import '../../base/last_input.dart';
@@ -134,7 +135,9 @@ class MonoDocumentRow extends StatefulWidget {
   /// The problem.
   final String? error;
 
-  /// Opens the file in the viewer. The action shows only for PDF files and images.
+  /// Opens the file in the viewer of the app. The action shows only for PDF files and for images: JPG, JPEG, PNG, WebP, GIF,
+  /// AVIF, HEIC, and HEIF. The app decides how its viewer shows each type, for example a HEIC photo on a system that cannot
+  /// read it.
   final VoidCallback? onView;
 
   /// Downloads the file.
@@ -158,7 +161,7 @@ class _RowNode extends FocusNode {
   _RowNode() : super(debugLabel: 'document row', skipTraversal: true);
 
   /// Gives the focus to the first action, or to the row.
-  void enter() => (traversalDescendants.firstOrNull ?? this).requestFocus();
+  void enter() => (readingOrder(traversalDescendants).firstOrNull ?? this).requestFocus();
 }
 
 class _MonoDocumentRowState extends State<MonoDocumentRow> {
@@ -169,13 +172,12 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
   @override
   void didUpdateWidget(MonoDocumentRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget._state == widget._state) return;
-    _changed = true;
-    // The actions change with the state. When the action with the focus goes away, the row keeps the focus.
-    final focused = FocusManager.instance.primaryFocus;
+    if (oldWidget._state != widget._state) _changed = true;
     if (!_row.hasFocus) return;
+    // The action with the focus can go away, usually with a new state. The row then keeps the focus.
+    final focused = FocusManager.instance.primaryFocus!;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final stays = (focused?.context?.mounted ?? false) && focused!.hasPrimaryFocus;
+      final stays = (focused.context?.mounted ?? false) && focused.hasPrimaryFocus;
       if (mounted && !stays) _row.enter();
     });
   }
@@ -204,10 +206,11 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
       if (widget.size case final size?) formats.fileSize(size),
       ?widget.details,
     ].where((fact) => fact.isNotEmpty);
+    final details = facts.join(' \u00b7 ');
     final problem = widget.error ?? words.documentRowFailed;
     // The words for a change of the state. The amount of an upload is not in them.
     final spoken = switch (state) {
-      _State.ready => facts.join(' \u00b7 '),
+      _State.ready => [words.documentRowReady, if (details.isNotEmpty) details].join('. '),
       _State.uploading => words.documentRowUploadingName(name),
       _State.examining => words.documentRowExamining,
       _State.refused || _State.failed => problem,
@@ -217,14 +220,18 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
       announce(context, state == _State.uploading ? spoken : '$name. $spoken');
     }
 
-    // With a larger text, each line wraps.
+    // With a larger text, each line wraps. Else each line can be cut, thus the actions stay next to it at each width.
     Widget oneLine(String text, [String? spoken]) => wraps
         ? Text(text, semanticsLabel: spoken, style: caption)
         : NarrowLine(
             child: Text(text, semanticsLabel: spoken, style: caption, maxLines: 1, overflow: TextOverflow.ellipsis),
           );
+    final file = FileName(
+      name,
+      style: textStyleOf(context, MonoTextSize.body, weight: mono.fontWeight.strong, color: color.fgStrong),
+    );
     final line = switch (state) {
-      _State.ready => oneLine(facts.map(isolate).join(' \u00b7 '), spoken),
+      _State.ready => oneLine(facts.map(isolate).join(' \u00b7 '), details),
       _State.uploading => _upload(context, spoken, caption, wraps: wraps),
       _State.examining => Row(
         mainAxisSize: MainAxisSize.min,
@@ -258,60 +265,53 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
         ),
     ];
 
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: name,
-      child: Focus(
-        focusNode: _row,
-        includeSemantics: false,
-        onFocusChange: (_) => setState(() => _showsRing = _row.hasPrimaryFocus && LastInput.isKey),
-        child: FocusRing(
-          show: _showsRing,
-          radius: mono.radius.md,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: geometry.rowPaddingInline, vertical: geometry.rowPaddingBlock),
-            child: Row(
-              spacing: geometry.rowGap,
-              children: [
-                DocumentPage(type: type, hasProblem: hasProblem),
-                Expanded(
-                  child: FitRow(
-                    gap: geometry.rowGap,
-                    runGap: geometry.rowGap,
-                    // 80 px, and 224 px with a text size of 200 %.
-                    minTextWidth: MediaQuery.textScalerOf(context).scale(9 * 16) - 64,
-                    endAlignment: AlignmentDirectional.centerEnd,
-                    text: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: geometry.textGap,
-                      children: [
-                        // The row has the name for a screen reader.
-                        ExcludeSemantics(
-                          child: FileName(
-                            name,
-                            style: textStyleOf(
-                              context,
-                              MonoTextSize.body,
-                              weight: mono.fontWeight.strong,
-                              color: color.fgStrong,
-                            ),
-                          ),
-                        ),
-                        line,
-                      ],
+    // When the row goes away, a place near it gets the focus.
+    return FocusAfter(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: name,
+        child: Focus(
+          focusNode: _row,
+          includeSemantics: false,
+          onFocusChange: (_) => setState(() => _showsRing = _row.hasPrimaryFocus && LastInput.isKey),
+          child: FocusRing(
+            show: _showsRing,
+            radius: mono.radius.md,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: geometry.rowPaddingInline, vertical: geometry.rowPaddingBlock),
+              child: FitRow(
+                gap: geometry.rowGap,
+                runGap: geometry.rowGap,
+                // The text gets 224 px with a text size of 200 %.
+                minTextWidth: wraps ? geometry.pageWidth + geometry.rowGap + 9 * 16 * textFactorOf(context) - 64 : 0,
+                endAlignment: AlignmentDirectional.centerEnd,
+                text: Row(
+                  spacing: geometry.rowGap,
+                  children: [
+                    DocumentPage(type: type, hasProblem: hasProblem),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: geometry.textGap,
+                        children: [
+                          // The row has the name for a screen reader.
+                          ExcludeSemantics(child: wraps ? file : NarrowLine(child: file)),
+                          line,
+                        ],
+                      ),
                     ),
-                    end: actions.isEmpty
-                        ? null
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: state == _State.ready ? geometry.rowGap : 0,
-                            children: actions,
-                          ),
-                  ),
+                  ],
                 ),
-              ],
+                end: actions.isEmpty
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: state == _State.ready ? geometry.rowGap : 0,
+                        children: actions,
+                      ),
+              ),
             ),
           ),
         ),
@@ -328,7 +328,7 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
     final total = widget.size!;
     // The server can have each byte, but the upload is complete only when the app shows the next state.
     final fraction = total > 0 ? (widget.uploaded / total).clamp(0, 0.99).toDouble() : 0.0;
-    final percent = (fraction * 100).floor();
+    final percent = total > 0 ? (widget.uploaded * 100 ~/ total).clamp(0, 99) : 0;
     final (:done, total: all) = formats.fileProgress(widget.uploaded, total);
     final amount = MonoLocalizations.of(context).documentRowAmount(formats.percent(percent / 100), done, all);
     final text = Text(amount, style: style, maxLines: wraps ? null : 1, overflow: wraps ? null : TextOverflow.ellipsis);
@@ -359,16 +359,18 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
 
 /// The rows of some files, with a line between two rows.
 ///
-/// When the app removes the row that has the focus, the focus goes to the next row, or to the previous one.
+/// When the app removes the row that has the focus, the focus goes to the next row, or to the previous one. After the last
+/// row, it goes to the next control of the page.
 class MonoDocumentList extends StatefulWidget {
-  /// Makes a list of [children]. Give each row a key.
+  /// Makes a list of [children]. Give each child a key.
   const MonoDocumentList({super.key, required this.label, required this.children});
 
   /// The name of the list for a screen reader, for example "Statements".
   final String label;
 
-  /// The rows.
-  final List<MonoDocumentRow> children;
+  /// The rows. Each child is a [MonoDocumentRow], or a builder of one, for example a `ValueListenableBuilder` for the bytes of
+  /// one upload. To remove a file, remove its child.
+  final List<Widget> children;
 
   @override
   State<MonoDocumentList> createState() => _MonoDocumentListState();
@@ -377,20 +379,18 @@ class MonoDocumentList extends StatefulWidget {
 class _MonoDocumentListState extends State<MonoDocumentList> {
   final FocusNode _list = FocusNode(debugLabel: 'document list', canRequestFocus: false, skipTraversal: true);
 
-  List<_RowNode> get _rows => _list.descendants.whereType<_RowNode>().toList();
-
   @override
   void didUpdateWidget(MonoDocumentList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_list.hasFocus || oldWidget.children.length <= widget.children.length) return;
-    final before = _rows;
-    final index = before.indexWhere((row) => row.hasFocus);
+    if (!_list.hasFocus) return;
+    // The rows as they are on the screen now. The nodes have the sequence in which the rows came.
+    final rows = readingOrder(_list.descendants.whereType<_RowNode>()).cast<_RowNode>();
+    final index = rows.indexWhere((row) => row.hasFocus);
     if (index < 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || (before[index].context?.mounted ?? false)) return;
       bool isThere(_RowNode row) => row.context?.mounted ?? false;
-      final near = before.skip(index + 1).where(isThere).firstOrNull ?? before.take(index).where(isThere).lastOrNull;
-      near == null ? FocusHome.maybeOf(context)?.requestFocus() : near.enter();
+      if (!mounted || isThere(rows[index])) return;
+      (rows.skip(index + 1).where(isThere).firstOrNull ?? rows.take(index).where(isThere).lastOrNull)?.enter();
     });
   }
 
@@ -418,7 +418,8 @@ class _MonoDocumentListState extends State<MonoDocumentList> {
           children: [
             for (final (index, row) in widget.children.indexed)
               Semantics(
-                key: row.key,
+                // The item moves with its row. A global key can be in the tree only one time, thus the item has a key of its own.
+                key: row.key == null ? null : ValueKey(('item', row.key)),
                 container: true,
                 explicitChildNodes: true,
                 role: SemanticsRole.listItem,
