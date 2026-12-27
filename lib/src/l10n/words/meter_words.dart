@@ -6,5 +6,6 @@ mixin MeterWords on CommonWords {
   String meterValue(String value, String goal) => '$value of $goal';
 
   /// The value with a minimum that is not 0, for a screen reader: "36.5 of 42, minimum 35".
+  /// English: `$value, minimum $minimum`.
   String meterFrom(String value, String minimum) => '$value, minimum $minimum';
 }
