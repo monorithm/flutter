@@ -41,10 +41,10 @@ final class MonoUploadFile {
   /// The name with its extension.
   final String name;
 
-  /// The type, for example `image/jpeg`. Null: the extension of the name gives it.
+  /// The type, for example `image/jpeg`. Null or empty: the extension of the name gives it.
   final String? type;
 
-  /// The size in bytes. With no size, the component does not examine it.
+  /// The size in bytes. The limits of the size need it: with no size, the component takes a file of each size.
   final int? size;
 
   /// The length of a video. See also `MonoFileUpload.readVideoLength`.
@@ -58,7 +58,11 @@ final class MonoUploadFile {
   /// A file with no data is only on the server. A failed upload with no data cannot start again.
   final Object? data;
 
-  String get _type => type?.toLowerCase() ?? _types[fileType(name)] ?? '';
+  // Some systems give an empty text for a type that they do not know.
+  String get _type => switch (type) {
+    final type? when type.isNotEmpty => type.toLowerCase(),
+    _ => _types[fileType(name)] ?? '',
+  };
 
   /// The kind, from the type.
   MonoUploadKind get kind => _kindOf(_type);
@@ -270,7 +274,7 @@ final class MonoPickRequest {
   bool get multiple => room != 1;
 }
 
-/// Opens the file picker of the app and gives the files. An empty list: the user selected no file.
+/// Opens the file picker of the app and gives the files. An empty list or an exception: no file comes.
 typedef MonoPickFiles = Future<List<MonoUploadFile>> Function(MonoPickRequest request);
 
 /// Sends one file. The future ends when the file is ready. An exception is a failed upload.

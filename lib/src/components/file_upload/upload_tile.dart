@@ -63,8 +63,8 @@ final class TileMoves {
   /// A screen reader moves the tile by one position.
   final ValueChanged<int> onStep;
 
-  /// The drag starts.
-  final ValueChanged<Offset> onDragStart;
+  /// The drag starts. False: the tile cannot move now.
+  final bool Function(Offset position) onDragStart;
 
   /// The pointer moved.
   final ValueChanged<Offset> onDragMove;
@@ -83,6 +83,16 @@ double tileOverhang(BuildContext context) {
 double _lineOf(BuildContext context, MonoTextSize size) {
   final style = textStyleOf(context, size);
   return MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+}
+
+/// The parts of a tile in the sequence of a screen reader. The user hears the file before its actions, in each state.
+enum _Part {
+  name,
+  cover,
+  state,
+  remove;
+
+  OrdinalSortKey get order => OrdinalSortKey(index.toDouble());
 }
 
 /// The frame of each tile: the fill, the line, the content, and the remove button above them.
@@ -114,7 +124,12 @@ class _TileFrame extends StatelessWidget {
               padding: EdgeInsetsDirectional.only(top: out, end: out),
               child: Stack(fit: StackFit.passthrough, children: children),
             ),
-            if (end != null) PositionedDirectional(top: inset, end: inset, child: end!),
+            if (end != null)
+              PositionedDirectional(
+                top: inset,
+                end: inset,
+                child: Semantics(sortKey: _Part.remove.order, child: end),
+              ),
           ],
         ),
       ),
@@ -226,6 +241,7 @@ class _UploadTileState extends State<UploadTile> {
         ? _handle(context, label, words, radius)
         : Semantics(
             container: true,
+            sortKey: _Part.name.order,
             label: label,
             child: IgnorePointer(
               child: DecoratedBox(
@@ -304,14 +320,14 @@ class _UploadTileState extends State<UploadTile> {
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               heightFactor: 1,
-              child: _Pill(words.fileUploadCover),
+              child: Semantics(sortKey: _Part.cover.order, child: _Pill(words.fileUploadCover)),
             ),
           ),
         if (length != null && file.kind == MonoUploadKind.video && state == MonoUploadState.ready)
           PositionedDirectional(
             bottom: geometry.labelInset,
             start: geometry.labelInset,
-            child: _Pill(formats.clock(length)),
+            child: Semantics(sortKey: _Part.state.order, child: _Pill(formats.clock(length))),
           ),
       ],
     );
@@ -335,6 +351,7 @@ class _UploadTileState extends State<UploadTile> {
     final UploadTile(:isPicked, :isDragged, :position, :count, :moves, :item) = widget;
     return MergeSemantics(
       child: Semantics(
+        sortKey: _Part.name.order,
         customSemanticsActions: {
           if (position > 1) CustomSemanticsAction(label: words.fileUploadMoveBefore): () => moves.onStep(-1),
           if (position < count) CustomSemanticsAction(label: words.fileUploadMoveAfter): () => moves.onStep(1),
@@ -356,7 +373,7 @@ class _UploadTileState extends State<UploadTile> {
             moment: null,
             target: false,
             label: label,
-            hint: words.fileUploadMoveHelp,
+            hint: mono.density == MonoDensity.pointer ? words.fileUploadMoveHelp : words.fileUploadMoveTouchHelp,
             selected: isPicked,
             // The name in the tile can be cut.
             tip: item.file.name,
@@ -402,6 +419,7 @@ class _UploadTileState extends State<UploadTile> {
       top: isShaded && isBelow ? first : padding,
       bottom: isShaded ? last : padding,
       gap: geometry.tileContentGap,
+      isSpoken: false,
       children: [
         if (type == null)
           IconSize(
@@ -515,6 +533,7 @@ class RefusedTile extends StatelessWidget {
         Positioned.fill(
           child: Semantics(
             container: true,
+            sortKey: _Part.name.order,
             label: name,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -570,6 +589,7 @@ class _Content extends StatelessWidget {
     required this.bottom,
     required this.gap,
     this.atBottom = false,
+    this.isSpoken = true,
     this.action,
     required this.children,
   });
@@ -578,6 +598,9 @@ class _Content extends StatelessWidget {
   final double bottom;
   final double gap;
   final bool atBottom;
+
+  /// False when a screen reader has no text here.
+  final bool isSpoken;
   final Widget? action;
   final List<Widget> children;
 
@@ -589,7 +612,7 @@ class _Content extends StatelessWidget {
     final target = action == null || wrapsFileTexts(context)
         ? 0.0
         : math.max(0.0, (mono.size.targetMin - mono.size.controlSm) / 2);
-    return CenterBetween(
+    final content = CenterBetween(
       top: top,
       bottom: math.max(0, bottom - target),
       below: target,
@@ -608,6 +631,8 @@ class _Content extends StatelessWidget {
         ),
       ),
     );
+    if (!isSpoken) return content;
+    return Semantics(container: true, explicitChildNodes: true, sortKey: _Part.state.order, child: content);
   }
 }
 
@@ -686,9 +711,11 @@ class _Amount extends StatelessWidget {
       valueListenable: amount,
       builder: (context, value, _) {
         // The server did not confirm the file, thus the amount is less than 100 %.
-        final percent = math.min(99, (value * 100).floor());
+        // For example 0.29 * 100 is 28.999...
+        final percent = math.min(99, (value * 100 + 1e-9).floor());
         return Semantics(
           container: true,
+          sortKey: _Part.state.order,
           excludeSemantics: true,
           role: SemanticsRole.progressBar,
           label: words.fileUploadUploadingName(name),

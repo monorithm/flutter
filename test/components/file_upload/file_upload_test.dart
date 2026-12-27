@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/media_button.dart';
 import 'package:monorithm_ui/src/base/message_line.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
@@ -159,6 +160,20 @@ void main() {
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+  }
+
+  // The texts of the live region for some seconds.
+  Future<List<String>> listen(WidgetTester tester) async {
+    final heard = <String>[];
+    for (var i = 0; i < 80; i++) {
+      final region = tester.widget<Semantics>(
+        find.byWidgetPredicate((widget) => widget is Semantics && (widget.properties.liveRegion ?? false)).last,
+      );
+      final label = region.properties.label ?? '';
+      if (label.isNotEmpty && heard.lastOrNull != label) heard.add(label);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    return heard;
   }
 
   testWidgets('file-upload/role: a group with its name, and a list of the files with their positions', (tester) async {
@@ -720,7 +735,12 @@ void main() {
       await press(handle('c.jpg'));
       await tester.pumpAndSettle();
       expect(app.ids, ['b.jpg', 'c.jpg', 'a.jpg', 'd.jpg']);
-      expect(moments, [moment(MonoMoment.dragStart, 'file-upload'), moment(MonoMoment.snap, 'file-upload')]);
+      // The position came in one step, thus it has a moment too.
+      expect(moments, [
+        moment(MonoMoment.dragStart, 'file-upload'),
+        moment(MonoMoment.select, 'file-upload'),
+        moment(MonoMoment.snap, 'file-upload'),
+      ]);
       expect(focused(), 'a.jpg');
       expect(find.byWidgetPredicate((widget) => widget is UploadTile && widget.isPicked), findsNothing);
     });
@@ -853,38 +873,24 @@ void main() {
   testWidgets('file-upload/announce: each refused file, each result, and each new position, but not the percentage', (
     tester,
   ) async {
-    final heard = <String>[];
-    Future<List<String>> listen() async {
-      heard.clear();
-      for (var i = 0; i < 80; i++) {
-        final region = tester.widget<Semantics>(
-          find.byWidgetPredicate((widget) => widget is Semantics && (widget.properties.liveRegion ?? false)).last,
-        );
-        final label = region.properties.label ?? '';
-        if (label.isNotEmpty && heard.lastOrNull != label) heard.add(label);
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      return heard;
-    }
-
     await tester.pumpMono(app.field(files: _items(2)));
     await pick(tester, [_file('front.jpg'), _file('back.jpg', size: 18000000)]);
-    expect(await listen(), [startsWith('back.jpg is 18')]);
+    expect(await listen(tester), [startsWith('back.jpg is 18')]);
     app.progress('front.jpg', 0.5);
-    expect(await listen(), isEmpty);
+    expect(await listen(tester), isEmpty);
     app.ready('front.jpg');
     await tester.pump();
-    expect(await listen(), ['front.jpg is ready.']);
+    expect(await listen(tester), ['front.jpg is ready.']);
     await tester.tap(handle('a.jpg'));
-    expect(await listen(), ['a.jpg is selected. Position 1 of 3. Select its new position.']);
+    expect(await listen(tester), ['a.jpg is selected. Position 1 of 3. Select its new position.']);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    expect(await listen(), ['a.jpg, position 2 of 3.']);
+    expect(await listen(tester), ['a.jpg, position 2 of 3.']);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    expect(await listen(), ['a.jpg is back at its first position.']);
+    expect(await listen(tester), ['a.jpg is back at its first position.']);
     await tester.tap(handle('a.jpg'));
-    await listen();
+    await listen(tester);
     await tester.tap(handle('b.jpg'));
-    expect(await listen(), ['a.jpg is at position 2 of 3.']);
+    expect(await listen(tester), ['a.jpg is at position 2 of 3.']);
   });
 
   testWidgets('file-upload/direction: from right to left, the sequence starts at the right', (tester) async {
@@ -988,6 +994,7 @@ void main() {
     await pick(tester, [_file('notes.txt')]);
     expect(moments.map((event) => event.moment), [
       MonoMoment.dragStart,
+      MonoMoment.select,
       MonoMoment.snap,
       MonoMoment.press,
       MonoMoment.error,
@@ -1000,6 +1007,465 @@ void main() {
     expect(find.descendant(of: tile('a.jpg'), matching: text('a.jpg')), findsNothing);
     expect(find.descendant(of: tile('b.jpg'), matching: text('b.jpg')), findsWidgets);
     expect(find.byType(UploadGrid), findsOneWidget);
+  });
+
+  group('with the app around the field:', () {
+    testWidgets('file-upload/progress: a field in a list that scrolls keeps its files and its uploads', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        ListView(controller: scroll, children: [app.field(), for (var i = 0; i < 20; i++) const SizedBox(height: 300)]),
+        alignment: null,
+      );
+      await pick(tester, [_file('front.jpg')]);
+      for (final offset in [3000.0, 0.0]) {
+        scroll.jumpTo(offset);
+        await tester.pump();
+        await tester.pump();
+      }
+      expect(shown(tester), ['front.jpg']);
+      expect(app.uploads['front.jpg']!.$1.isCanceled, isFalse);
+      app.ready('front.jpg');
+      await tester.pumpAndSettle();
+      expect(app.items.single.state, MonoUploadState.ready);
+    });
+
+    testWidgets('file-upload/progress: two uploads that end together in a disabled field of the app are both ready', (
+      tester,
+    ) async {
+      app.items = [
+        for (final name in ['a.jpg', 'b.jpg']) _item(name, state: MonoUploadState.uploading),
+      ];
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, set) => MonoFileUpload(
+            label: 'Photos',
+            onPick: app.pick,
+            onUpload: app.upload,
+            value: app.items,
+            enabled: false,
+            onChanged: (next) => set(() => app.items = next),
+          ),
+        ),
+        settle: false,
+      );
+      await tester.pump();
+      app
+        ..ready('a.jpg')
+        ..ready('b.jpg');
+      await tester.pumpAndSettle();
+      expect([for (final item in app.items) item.state], [MonoUploadState.ready, MonoUploadState.ready]);
+      expect(app.started, ['a.jpg', 'b.jpg'], reason: 'The app sends each file one time');
+    });
+
+    testWidgets('file-upload/progress: a disabled field shows the files of an app that does not take the new ones', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        app.field(value: [_item('a.jpg', state: MonoUploadState.uploading)], enabled: false),
+        settle: false,
+      );
+      await tester.pump();
+      app.ready('a.jpg');
+      await wait(tester);
+      expect(app.items.single.state, MonoUploadState.ready);
+      expect(tester.widget<UploadTile>(tile('a.jpg')).item.state, MonoUploadState.uploading);
+    });
+
+    testWidgets('file-upload/form: a reset stops the uploads of the user and starts the first files again', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        app.field(
+          files: [
+            _item('a.jpg', state: MonoUploadState.failed),
+            _item('b.jpg', state: MonoUploadState.uploading),
+          ],
+        ),
+        settle: false,
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(MonoButton, 'Try again'));
+      await tester.pump();
+      await tester.pump();
+      final first = [app.uploads['a.jpg']!.$1, app.uploads['b.jpg']!.$1];
+      (tester.state(find.byType(MonoFileUpload)) as FormEntry).reset();
+      await tester.pump();
+      await tester.pump();
+      expect([for (final controls in first) controls.isCanceled], [true, true]);
+      expect(app.items.first.state, MonoUploadState.failed);
+      expect(app.started, ['b.jpg', 'a.jpg', 'b.jpg']);
+      app.ready('b.jpg');
+      await tester.pumpAndSettle();
+      expect([for (final item in app.items) item.state], [MonoUploadState.failed, MonoUploadState.ready]);
+    });
+
+    testWidgets('file-upload/remove: the app removes the file with the focus, and the next one gets it', (
+      tester,
+    ) async {
+      await tester.pumpMono(app.field(value: _items(4)));
+      await tester.tab(times: 3);
+      expect(focused(), 'b.jpg');
+      await tester.pumpMono(app.field(value: _items(4)..removeAt(1)));
+      await tester.pump();
+      expect(focused(), 'c.jpg');
+      await tester.pumpMono(app.field(value: _items(1)));
+      await tester.pump();
+      expect(focused(), 'a.jpg');
+      await tester.pumpMono(app.field(value: const []));
+      await tester.pump();
+      expect(tester.widget<MonoButton>(select).focusNode!.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('none: in a field that the app disables, the focus goes to the action that adds files', (tester) async {
+      await tester.pumpMono(app.field(files: _items(3)));
+      await tester.tab();
+      expect(focused(), 'a.jpg');
+      await tester.pumpMono(app.field(files: _items(3), enabled: false));
+      await tester.pump();
+      expect(focused(), 'Add file');
+    });
+
+    testWidgets('file-upload/tap: the app removes a different file, and the file that moves keeps its position', (
+      tester,
+    ) async {
+      await tester.pumpMono(app.field(files: _items(3)));
+      await tester.tap(handle('c.jpg'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(shown(tester), ['a.jpg', 'c.jpg', 'b.jpg']);
+      await tester.tap(remove('a.jpg'));
+      await tester.pumpAndSettle();
+      expect(shown(tester), ['c.jpg', 'b.jpg']);
+    });
+
+    testWidgets('file-upload/add: an exception of the picker is no file, and an error goes to the developer', (
+      tester,
+    ) async {
+      Object problem = PlatformException(code: 'photo_access_denied');
+      await tester.pumpMono(MonoFileUpload(label: 'Photos', onPick: (_) async => throw problem, onUpload: app.upload));
+      await tester.tap(select);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      problem = StateError('no picker');
+      await tester.tap(select);
+      await tester.pump();
+      expect(tester.takeException(), isStateError);
+    });
+
+    testWidgets('file-upload/add: a field of a nested navigator behind a dialog of the app takes no paste', (
+      tester,
+    ) async {
+      final key = GlobalKey<NavigatorState>();
+      var pastes = 0;
+      Future<void> paste() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+      }
+
+      await tester.pumpMono(
+        SizedBox(
+          height: 500,
+          child: Navigator(
+            onGenerateRoute: (_) => PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => app.field(
+                onPaste: () async {
+                  pastes++;
+                  return const [];
+                },
+              ),
+            ),
+          ),
+        ),
+        navigatorKey: key,
+      );
+      await paste();
+      expect(pastes, 1);
+      unawaited(
+        showMonoDialog(
+          context: key.currentContext!,
+          title: 'Leave the page?',
+          description: 'The text goes away.',
+          confirmLabel: 'Leave',
+          cancelLabel: 'Stay',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await paste();
+      expect(pastes, 1);
+    });
+
+    testWidgets('none: the field has a place in an IntrinsicHeight, and the text size changes its tiles', (
+      tester,
+    ) async {
+      await tester.pumpMono(IntrinsicHeight(child: app.field(files: _items(3))));
+      final width = tester.getSize(handle('a.jpg')).width;
+      await tester.pumpMono(
+        IntrinsicHeight(child: app.field(files: _items(3))),
+        around: const Around(textSize: 1.3),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(handle('a.jpg')).width, greaterThan(width));
+    });
+
+    testWidgets('none: the time for the length of a video stops with the field', (tester) async {
+      await tester.pumpMono(app.field(readVideoLength: (_) => Completer<Duration?>().future));
+      await pick(tester, [_file('clip.mp4')]);
+      expect(app.started, isEmpty);
+      // The test fails if a timer stays.
+      await tester.pumpMono(const SizedBox(), settle: false);
+    });
+  });
+
+  testWidgets('file-upload/announce: the results of one second are one text, and a failed file is the first one', (
+    tester,
+  ) async {
+    await tester.pumpMono(app.field());
+    await pick(tester, [for (var i = 0; i < 6; i++) _file('n$i.jpg')]);
+    app
+      ..ready('n0.jpg')
+      ..fail('n1.jpg')
+      ..ready('n2.jpg');
+    await tester.pump(const Duration(milliseconds: 50));
+    app
+      ..ready('n3.jpg')
+      ..ready('n4.jpg')
+      ..ready('n5.jpg');
+    await tester.pump();
+    expect(await listen(tester), [
+      'n1.jpg did not upload. Try again. n0.jpg is ready. n2.jpg is ready. n3.jpg is ready. n4.jpg is ready. '
+          'n5.jpg is ready.',
+    ]);
+  });
+
+  testWidgets('file-upload/announce: two files with the same name have their positions in the results', (tester) async {
+    final ends = <Completer<MonoUploadResult?>>[];
+    await tester.pumpMono(
+      MonoFileUpload(
+        label: 'Photos',
+        onPick: (_) async => const [
+          MonoUploadFile(name: 'image.jpg', data: 1),
+          MonoUploadFile(name: 'image.jpg', data: 2),
+        ],
+        onUpload: (_, _) => (ends..add(Completer())).last.future,
+      ),
+    );
+    await pick(tester, const []);
+    ends.first.complete(null);
+    ends.last.completeError(const _NoConnection());
+    await tester.pump();
+    expect(await listen(tester), ['image.jpg, 2 of 2, did not upload. Try again. image.jpg, 1 of 2, is ready.']);
+  });
+
+  group('file-upload/drag:', () {
+    testWidgets('a second finger does not take the drag, and its press does not end it', (tester) async {
+      await tester.pumpMono(app.field(files: _items(4)));
+      final place = tester.getCenter(handle('a.jpg'));
+      final finger = await tester.startGesture(place, pointer: 5);
+      await tester.pump(const Duration(milliseconds: 260));
+      await finger.moveBy(const Offset(10, 20));
+      await tester.pump();
+      final other = await tester.startGesture(tester.getCenter(handle('d.jpg')), pointer: 9);
+      await tester.pump(const Duration(milliseconds: 260));
+      await other.moveBy(const Offset(4, 0));
+      await tester.pump();
+      expect((tester.getCenter(handle('a.jpg')) - place - const Offset(10, 20)).distance, lessThan(0.01));
+      await other.up();
+      await tester.pump();
+      expect(tester.widget<UploadTile>(tile('a.jpg')).isDragged, isTrue);
+      await tester.tap(handle('d.jpg'), pointer: 11);
+      await tester.pump();
+      expect(tester.widget<UploadTile>(tile('a.jpg')).isDragged, isTrue);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(shown(tester), ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+    });
+
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      testWidgets('a file that a press selected follows the drag (${kind.name})', (tester) async {
+        final moments = await tester.pumpMono(
+          app.field(files: _items(3)),
+          around: const Around(size: Windows.tablet),
+        );
+        await tester.tap(handle('a.jpg'), kind: kind);
+        await tester.pumpAndSettle();
+        moments.clear();
+        final place = tester.getCenter(handle('a.jpg'));
+        final pointer = await tester.startGesture(place, kind: kind);
+        await tester.pump(const Duration(milliseconds: 260));
+        await pointer.moveBy(const Offset(10, 0));
+        await pointer.moveBy(const Offset(30, 0));
+        await tester.pump();
+        expect((tester.getCenter(handle('a.jpg')) - place).dx, greaterThanOrEqualTo(30));
+        await pointer.up();
+        await tester.pumpAndSettle();
+        expect(moments, [moment(MonoMoment.dragStart, 'file-upload'), moment(MonoMoment.snap, 'file-upload')]);
+      });
+
+      testWidgets('a file follows the pointer, and the sheet below it does not move (${kind.name})', (tester) async {
+        final key = GlobalKey<NavigatorState>();
+        await tester.pumpMono(const SizedBox(), navigatorKey: key);
+        unawaited(
+          showMonoSheet<void>(
+            context: key.currentContext!,
+            title: 'New post',
+            builder: (context) => app.field(files: _items(4)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final top = tester.getTopLeft(find.text('New post')).dy;
+        final pointer = await tester.startGesture(tester.getCenter(handle('a.jpg')), kind: kind);
+        await tester.pump(const Duration(milliseconds: 260));
+        for (var i = 0; i < 20; i++) {
+          await pointer.moveBy(const Offset(0, 5));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(tester.widget<UploadTile>(tile('a.jpg')).isDragged, isTrue);
+        expect(tester.getTopLeft(find.text('New post')).dy, top);
+        await pointer.up();
+        await tester.pumpAndSettle();
+      });
+    }
+
+    testWidgets('the page scrolls while the user holds the file at its edge', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        SingleChildScrollView(
+          controller: scroll,
+          child: app.field(files: [for (var i = 0; i < 40; i++) _item('p$i.jpg')]),
+        ),
+        alignment: null,
+      );
+      final place = tester.getCenter(handle('p0.jpg'));
+      final finger = await tester.startGesture(place);
+      await tester.pump(const Duration(milliseconds: 260));
+      await finger.moveTo(Offset(place.dx, 400));
+      await finger.moveTo(Offset(place.dx, 838));
+      await wait(tester);
+      final offset = scroll.offset;
+      expect(offset, greaterThan(0));
+      expect(tester.getCenter(handle('p0.jpg')).dy, moreOrLessEquals(838, epsilon: 1));
+      await finger.moveTo(Offset(place.dx, 400));
+      await tester.pump(const Duration(milliseconds: 200));
+      final stopped = scroll.offset;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(scroll.offset, stopped);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(shown(tester).first, 'p1.jpg');
+    });
+  });
+
+  testWidgets('file-upload/tap: a scroll does not put the file, and a tap out of the files puts it', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpMono(
+      SingleChildScrollView(
+        controller: scroll,
+        child: Column(
+          children: [
+            app.field(files: [for (var i = 0; i < 40; i++) _item('p$i.jpg')]),
+            const SizedBox(height: 600, child: Text('End of the page')),
+          ],
+        ),
+      ),
+      alignment: null,
+      around: const Around(size: Size(360, 780)),
+    );
+    bool isPicked() => tester.widget<UploadTile>(tile('p0.jpg')).isPicked;
+    await tester.tap(handle('p0.jpg'));
+    await tester.pumpAndSettle();
+    // The empty part of the files at the end side.
+    expect(tester.getRect(handle('p1.jpg')).right, lessThan(320));
+    await tester.dragFrom(Offset(330, tester.getCenter(handle('p4.jpg')).dy), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(isPicked(), isTrue);
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+    await tester.drag(find.text('End of the page'), const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(isPicked(), isTrue);
+    await tester.tapAt(tester.getCenter(find.text('End of the page')));
+    await tester.pumpAndSettle();
+    expect(isPicked(), isFalse);
+  });
+
+  testWidgets('file-upload/moment: a step of a screen reader gives select and snap', (tester) async {
+    final moments = await tester.pumpMono(app.field(files: _items(3)));
+    tester.widget<UploadTile>(tile('a.jpg')).moves.onStep(1);
+    await tester.pumpAndSettle();
+    expect(shown(tester), ['b.jpg', 'a.jpg', 'c.jpg']);
+    expect(moments, [moment(MonoMoment.select, 'file-upload'), moment(MonoMoment.snap, 'file-upload')]);
+  });
+
+  testWidgets('file-upload/refuse: a file with an empty type has the type of its extension', (tester) async {
+    await tester.pumpMono(app.field());
+    await pick(tester, const [MonoUploadFile(name: 'photo.heic', type: '', data: 1)]);
+    expect(text('Wrong type'), findsNothing);
+    expect(shown(tester), ['photo.heic']);
+  });
+
+  testWidgets('file-upload/progress: 29 of 100 is 29 %', (tester) async {
+    await tester.pumpMono(app.field(files: [_item('a.jpg', state: MonoUploadState.uploading)]), settle: false);
+    await tester.pump();
+    app.progress('a.jpg', 29 / 100);
+    await tester.pump();
+    expect(find.text('29%'), findsOneWidget);
+  });
+
+  testWidgets('file-upload/role: a screen reader reads a file, its state, and then its actions', (tester) async {
+    await tester.pumpMono(
+      app.field(
+        files: [
+          _item('a.jpg'),
+          _item('b.jpg', state: MonoUploadState.uploading),
+          _item('c.jpg', state: MonoUploadState.failed),
+          _refused,
+        ],
+      ),
+      settle: false,
+    );
+    await tester.pump();
+    final read = [for (final node in tester.semantics.simulatedAccessibilityTraversal()) node.getSemanticsData().label];
+    expect(read.where((label) => label.contains('.jpg') || label == 'Not uploaded' || label == 'Cover'), [
+      'a.jpg, 1 of 3',
+      'Cover',
+      'Remove a.jpg',
+      'b.jpg, 2 of 3',
+      'Uploading b.jpg',
+      'Cancel the upload of b.jpg',
+      'c.jpg, 3 of 3',
+      'Not uploaded',
+      'Try again: c.jpg',
+      'Remove c.jpg',
+      'large.jpg',
+      'Remove large.jpg',
+      startsWith('large.jpg is'),
+    ]);
+  });
+
+  testWidgets('none: a screen reader tells that a file is necessary, and how to move a file on each device', (
+    tester,
+  ) async {
+    Widget field() => MonoFileUpload(
+      label: 'Photos',
+      isRequired: true,
+      onPick: app.pick,
+      onUpload: app.upload,
+      initialValue: _items(2),
+    );
+    await tester.pumpMono(field());
+    expect(tester.semanticsOf(find.byType(MonoFileUpload)).label, 'Photos, Required');
+    expect(tester.semanticsOf(handle('a.jpg')).hint, 'To move the file, select it, then select its new position.');
+    await tester.pumpMono(
+      field(),
+      around: const Around(size: Windows.desktop, density: MonoDensity.pointer),
+    );
+    expect(tester.semanticsOf(handle('a.jpg')).hint, contains('arrow keys'));
   });
 
   final all = [

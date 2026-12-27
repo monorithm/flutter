@@ -107,21 +107,25 @@ class TileMotion extends ChangeNotifier {
 
 /// The tiles of the files: as many columns as there is space for, from the start side.
 ///
-/// Each tile has the width [tile]. It is a square, and it is higher only when its text needs more space. Then all the tiles of
-/// its row have the same height. Each child is an [UploadCell].
+/// Each tile has the width [tile], or more with a larger text. It is a square, and it is higher only when its text needs more
+/// space. Then all the tiles of its row have the same height. Each child is an [UploadCell].
 class UploadGrid extends MultiChildRenderObjectWidget {
   /// Makes the grid.
   const UploadGrid({
     super.key,
     required this.tile,
     required this.gap,
+    this.scale = 1,
     this.overhang = 0,
     this.revision = 0,
     required super.children,
   });
 
-  /// The width of a tile.
+  /// The width of a tile with a text of the usual size.
   final double tile;
+
+  /// The scale of the text.
+  final double scale;
 
   /// The space between two tiles.
   final double gap;
@@ -134,11 +138,11 @@ class UploadGrid extends MultiChildRenderObjectWidget {
 
   @override
   RenderUploadGrid createRenderObject(BuildContext context) =>
-      RenderUploadGrid(tile, gap, overhang, revision, Directionality.of(context));
+      RenderUploadGrid(tile, gap, scale, overhang, revision, Directionality.of(context));
 
   @override
   void updateRenderObject(BuildContext context, RenderUploadGrid renderObject) =>
-      renderObject.update(tile, gap, overhang, revision, Directionality.of(context));
+      renderObject.update(tile, gap, scale, overhang, revision, Directionality.of(context));
 }
 
 class _CellData extends ContainerBoxParentData<RenderBox> {}
@@ -147,23 +151,25 @@ class _CellData extends ContainerBoxParentData<RenderBox> {}
 class RenderUploadGrid extends RenderBox
     with ContainerRenderObjectMixin<RenderBox, _CellData>, RenderBoxContainerDefaultsMixin<RenderBox, _CellData> {
   /// Makes the grid.
-  RenderUploadGrid(this._tile, this._gap, this._overhang, this._revision, this._direction);
+  RenderUploadGrid(this._tile, this._gap, this._scale, this._overhang, this._revision, this._direction);
 
   double _tile;
   double _gap;
+  double _scale;
   double _overhang;
   int _revision;
   TextDirection _direction;
-  (double, double, double, int, TextDirection)? _last;
+  (double, double, double, double, int, TextDirection)? _last;
 
   /// Sets the properties.
-  void update(double tile, double gap, double overhang, int revision, TextDirection direction) {
-    if (_tile == tile && _gap == gap && _overhang == overhang && _direction == direction && _revision == revision) {
+  void update(double tile, double gap, double scale, double overhang, int revision, TextDirection direction) {
+    if ((_tile, _gap, _scale, _overhang, _revision, _direction) == (tile, gap, scale, overhang, revision, direction)) {
       return;
     }
     _revision = revision;
     _tile = tile;
     _gap = gap;
+    _scale = scale;
     _overhang = overhang;
     _direction = direction;
     markNeedsLayout();
@@ -177,16 +183,24 @@ class RenderUploadGrid extends RenderBox
     if (child.parentData is! _CellData) child.parentData = _CellData();
   }
 
-  int _columnsIn(double width) => width.isFinite ? math.max(1, (width + _gap + 0.01) ~/ (_tile + _gap)) : childCount;
+  /// The width of a tile. With a larger text, a tile is larger too, and two tiles have space next to each other.
+  double _tileIn(double width) {
+    final half = width.isFinite ? (width - _gap) / 2 : double.infinity;
+    return math.min(math.max(_tile, math.min(_tile * _scale, half)).floorToDouble(), width);
+  }
+
+  int _columnsIn(double width, double tile) =>
+      width.isFinite ? math.max(1, (width + _gap + 0.01) ~/ (tile + _gap)) : childCount;
 
   /// The layout: the size, and the place of each child.
   (Size, List<Offset>) _place(BoxConstraints constraints, Size Function(RenderBox child, BoxConstraints box) measure) {
     final children = getChildrenAsList();
-    final columns = math.max(1, _columnsIn(constraints.maxWidth));
-    final width = _tile + _overhang;
+    final tile = _tileIn(constraints.maxWidth);
+    final columns = math.max(1, _columnsIn(constraints.maxWidth, tile));
+    final width = tile + _overhang;
     final full = constraints.maxWidth.isFinite
         ? constraints.maxWidth
-        : math.min(columns, children.length) * (_tile + _gap) - _gap;
+        : math.min(columns, children.length) * (tile + _gap) - _gap;
     final places = <Offset>[];
     var top = 0.0;
     for (var start = 0; start < children.length; start += columns) {
@@ -196,9 +210,9 @@ class RenderUploadGrid extends RenderBox
       final height = heights.reduce(math.max);
       for (final (i, child) in row.indexed) {
         if (heights[i] < height) measure(child, box(height));
-        final x = i * (_tile + _gap);
+        final x = i * (tile + _gap);
         // The part out of the tile is at the end side.
-        final left = _direction == TextDirection.ltr ? x : full - x - _tile - _overhang;
+        final left = _direction == TextDirection.ltr ? x : full - x - tile - _overhang;
         places.add(Offset(left, top - _overhang));
       }
       top += height - _overhang + _gap;
@@ -213,7 +227,7 @@ class RenderUploadGrid extends RenderBox
   double computeMinIntrinsicWidth(double height) => _tile;
 
   @override
-  double computeMaxIntrinsicWidth(double height) => math.max(0, childCount * (_tile + _gap) - _gap);
+  double computeMaxIntrinsicWidth(double height) => math.max(0, childCount * (_tileIn(double.infinity) + _gap) - _gap);
 
   @override
   double computeMinIntrinsicHeight(double width) => getDryLayout(BoxConstraints(maxWidth: width)).height;
@@ -229,7 +243,7 @@ class RenderUploadGrid extends RenderBox
     });
     this.size = size;
     // A new size of the window or a new file changes the places. This is not a new sequence, thus nothing moves.
-    final now = (constraints.maxWidth, _tile, _gap, _revision, _direction);
+    final now = (constraints.maxWidth, _tile, _gap, _scale, _revision, _direction);
     final isSame = _last == now;
     _last = now;
     for (final (i, child) in getChildrenAsList().indexed) {

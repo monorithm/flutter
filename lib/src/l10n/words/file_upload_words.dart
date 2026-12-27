@@ -97,6 +97,9 @@ mixin FileUploadWords on CommonWords {
   String get fileUploadMoveHelp =>
       'To move the file, select it. Then use the arrow keys and select it again, or select the file in its new position. Press Escape to cancel.';
 
+  /// How to move a file on a device with no keyboard.
+  String get fileUploadMoveTouchHelp => 'To move the file, select it, then select its new position.';
+
   /// The action of a screen reader that moves the file one position to the start.
   String get fileUploadMoveBefore => 'Move to the previous position';
 
@@ -121,6 +124,13 @@ mixin FileUploadWords on CommonWords {
 
   /// An upload that failed.
   String fileUploadNotUploaded(String name) => '$name did not upload. Try again.';
+
+  /// The end of an upload, for a file with the same name as a different one.
+  String fileUploadReadyAt(String name, String position, String count) => '$name, $position of $count, is ready.';
+
+  /// An upload that failed, for a file with the same name as a different one.
+  String fileUploadNotUploadedAt(String name, String position, String count) =>
+      '$name, $position of $count, did not upload. Try again.';
 
   /// The short problem of a file with a wrong type.
   String get fileUploadWrongType => 'Wrong type';
