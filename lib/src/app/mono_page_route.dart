@@ -14,6 +14,7 @@ import 'mono_window.dart';
 import 'open_surfaces.dart';
 import 'page_back.dart';
 import 'page_look.dart';
+import 'router_page.dart';
 import 'status_bar_tap.dart';
 
 /// The motion of a page.
@@ -380,7 +381,11 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
         scopesRoute: true,
         explicitChildNodes: true,
         child: MonoSideSheetSpace(
-          child: StatusBarTap(child: FocusHome(child: buildContent(context))),
+          child: StatusBarTap(
+            child: FocusHome(
+              child: RouterPage(route: this, child: buildContent(context)),
+            ),
+          ),
         ),
       );
 
