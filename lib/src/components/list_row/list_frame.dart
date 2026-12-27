@@ -1,23 +1,24 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../base/kept_focus.dart';
-import '../../base/tab_order.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import 'list_focus.dart';
 import 'list_scope.dart';
 
 /// The parts of a list that are the same for each form of it: the focus, and the space next to its rows. It has no render object,
 /// thus [child] can be a box or a sliver.
 class ListFrame extends StatefulWidget {
   /// Makes the frame of one list.
-  const ListFrame({super.key, required this.flush, required this.child});
+  const ListFrame({super.key, required this.flush, this.isNew, required this.child});
 
   /// True lets the plain rows go out of the list.
   final bool flush;
+
+  /// For a lazy list: tells that no row is left from the time before the last change.
+  final bool Function()? isNew;
 
   /// The semantics of the list with its rows.
   final Widget child;
@@ -27,12 +28,9 @@ class ListFrame extends StatefulWidget {
 }
 
 class _ListFrameState extends State<ListFrame> {
-  final PageTabOrder _tabOrder = PageTabOrder();
-
   /// The free space at the left side and at the right side of the list. The normal places in a page or in a card have more.
   double _left = double.infinity;
   double _right = double.infinity;
-  bool _isScrollingBack = false;
 
   @override
   void didChangeDependencies() {
@@ -100,87 +98,16 @@ class _ListFrameState extends State<ListFrame> {
     return (left, right);
   }
 
-  /// Tab, when the row with the focus is out of sight in a lazy list: the list first scrolls back to it. Flutter has no place for
-  /// such a row, and it would go to the row at the top.
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    final keys = HardwareKeyboard.instance;
-    if (event is KeyUpEvent ||
-        event.logicalKey != LogicalKeyboardKey.tab ||
-        keys.isControlPressed ||
-        keys.isAltPressed ||
-        keys.isMetaPressed) {
-      return KeyEventResult.ignored;
-    }
-    if (_isScrollingBack) return KeyEventResult.handled;
-    final focused = FocusManager.instance.primaryFocus;
-    final row = _lazyRowOf(focused?.context?.findRenderObject());
-    if (row == null || !_isAway(row)) return KeyEventResult.ignored;
-    _isScrollingBack = true;
-    final isBack = keys.isShiftPressed;
-    _scrollTo(row, () {
-      _isScrollingBack = false;
-      if (focused!.hasPrimaryFocus) isBack ? focused.previousFocus() : focused.nextFocus();
-    });
-    return KeyEventResult.handled;
-  }
-
-  static RenderBox? _lazyRowOf(RenderObject? place) {
-    for (var part = place; part != null; part = part.parent) {
-      if (part is RenderBox && part.parentData is SliverMultiBoxAdaptorParentData) return part;
-    }
-    return null;
-  }
-
-  static bool _isAway(RenderBox row) => (row.parentData! as SliverMultiBoxAdaptorParentData).keptAlive;
-
-  /// Scrolls until the list has a place for [row], and then calls [then]. The heights of the rows between are not known, thus it
-  /// can need more than one step.
-  void _scrollTo(RenderBox row, VoidCallback then, [int steps = 5]) {
-    final position = Scrollable.maybeOf(context)?.position;
-    if (!mounted || !row.attached || !_isAway(row) || position == null || steps == 0) return then();
-    position.jumpTo(_offsetOf(row).clamp(position.minScrollExtent, position.maxScrollExtent));
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) => _scrollTo(row, then, steps - 1))
-      ..ensureVisualUpdate();
-  }
-
-  static double _offsetOf(RenderBox row) {
-    final viewport = RenderAbstractViewport.of(row);
-    final list = row.parent! as RenderSliverMultiBoxAdaptor;
-    final near = list.firstChild;
-    if (near == null || list.childScrollOffset(near) == null) return viewport.getOffsetToReveal(list, 0).offset;
-    var height = 0.0;
-    var count = 0;
-    for (RenderBox? child = near; child != null; child = list.childAfter(child)) {
-      height += child.size.height;
-      count++;
-    }
-    final rows = list.indexOf(row) - list.indexOf(near);
-    return viewport.getOffsetToReveal(near, 0).offset + rows * height / count;
-  }
-
   @override
   Widget build(BuildContext context) {
     final inline = ListRowGeometry(context.mono).paddingInline;
     final isLtr = Directionality.of(context) == TextDirection.ltr;
     final (left, right) = (math.min(_left, inline), math.min(_right, inline));
-    return FocusHome(
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        includeSemantics: false,
-        onKeyEvent: _onKey,
-        child: FocusTraversalGroup(
-          policy: _tabOrder,
-          child: FirstNewRow(
-            child: ListScope(
-              out: widget.flush
-                  ? EdgeInsetsDirectional.only(start: isLtr ? left : right, end: isLtr ? right : left)
-                  : null,
-              child: widget.child,
-            ),
-          ),
-        ),
+    return ListFocus(
+      isNew: widget.isNew,
+      child: ListScope(
+        out: widget.flush ? EdgeInsetsDirectional.only(start: isLtr ? left : right, end: isLtr ? right : left) : null,
+        child: widget.child,
       ),
     );
   }

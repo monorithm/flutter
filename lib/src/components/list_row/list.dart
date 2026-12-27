@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import 'list_frame.dart';
 import 'list_item.dart';
+import 'row_sliver.dart';
 
 /// Two rows or more, as the items of a list with a name.
 ///
@@ -128,7 +129,7 @@ class _LazyList extends MonoList {
 ///   ],
 /// )
 /// ```
-class MonoSliverList extends StatelessWidget {
+class MonoSliverList extends StatefulWidget {
   /// Makes a list of [itemCount] rows.
   const MonoSliverList({
     super.key,
@@ -155,23 +156,46 @@ class MonoSliverList extends StatelessWidget {
   final bool flush;
 
   @override
+  State<MonoSliverList> createState() => _MonoSliverListState();
+}
+
+class _MonoSliverListState extends State<MonoSliverList> {
+  /// The places of the items whose rows the list built since the last change.
+  Map<Object, int> _built = {};
+
+  @override
   Widget build(BuildContext context) {
-    // Only a change of the list needs the places of all items.
+    final MonoSliverList(:itemCount, :idOf, :itemBuilder) = widget;
+    final before = _built;
+    final built = _built = {};
     late final places = {for (var index = 0; index < itemCount; index++) idOf(index): index};
+    int? find(Object id) {
+      final index = before[id];
+      // After most changes, a row is at its place. Then the list does not read the ids of all items.
+      return index != null && index < itemCount && idOf(index) == id ? index : places[id];
+    }
+
     return ListFrame(
-      flush: flush,
+      flush: widget.flush,
+      isNew: () => itemCount > 0 && before.isNotEmpty && !before.keys.any(places.containsKey),
       child: SliverSemantics(
         container: true,
         explicitChildNodes: true,
         role: SemanticsRole.list,
-        label: label,
-        sliver: SliverList.builder(
-          itemCount: itemCount,
-          // Each index would be a node between the list and its item.
-          addSemanticIndexes: false,
-          findChildIndexCallback: (key) => places[(key as ValueKey<Object>).value],
-          itemBuilder: (context, index) =>
-              ListItem(key: ValueKey(idOf(index)), isFirst: index == 0, child: itemBuilder(context, index)),
+        label: widget.label,
+        sliver: RowSliver(
+          delegate: SliverChildBuilderDelegate(
+            childCount: itemCount,
+            // Each index would be a node between the list and its item.
+            addSemanticIndexes: false,
+            findChildIndexCallback: (key) => find((key as ValueKey<Object>).value),
+            (context, index) {
+              final id = idOf(index);
+              final place = built.putIfAbsent(id, () => index);
+              assert(place == index, 'Two items of the list have the id $id. Give each item a value that only it has.');
+              return ListItem(key: ValueKey(id), isFirst: index == 0, child: itemBuilder(context, index));
+            },
+          ),
         ),
       ),
     );

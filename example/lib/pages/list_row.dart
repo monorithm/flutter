@@ -33,6 +33,7 @@ class _Page extends StatefulWidget {
 class _PageState extends State<_Page> {
   int _sequence = 0;
   final Set<String> _sent = {};
+  final List<int> _numbers = [for (var number = 2000; number > 1000; number--) number];
 
   @override
   Widget build(BuildContext context) => Column(
@@ -56,6 +57,51 @@ class _PageState extends State<_Page> {
                     badge: order.badge,
                     onPressed: () => setState(() => _sent.add(order.name)),
                   ),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'Many rows: the list builds only the rows near the window',
+        children: [
+          SizedBox(
+            height: 320,
+            child: MonoList.builder(
+              label: 'Orders of this year',
+              itemCount: _numbers.length,
+              idOf: (index) => _numbers[index],
+              itemBuilder: (context, index) {
+                final number = _numbers[index];
+                return MonoListRow.link(
+                  title: 'Order $number',
+                  text: number.isEven ? '2 items' : '1 item',
+                  value: 'EUR ${number % 90 + 10}.00',
+                  onPressed: () => setState(() => _numbers.remove(number)),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'In a card: the rows are in line with the title',
+        children: [
+          MonoCard(
+            children: [
+              const MonoCardHeader(title: 'Orders to send', headingLevel: 3),
+              MonoList(
+                label: 'Orders to send',
+                flush: true,
+                children: [
+                  for (final order in _orders)
+                    MonoListRow.link(
+                      start: MonoAvatar(name: order.name, decorative: true),
+                      title: order.name,
+                      value: order.total,
+                      onPressed: () {},
+                    ),
+                ],
+              ),
             ],
           ),
         ],
