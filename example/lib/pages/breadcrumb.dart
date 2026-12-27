@@ -35,6 +35,19 @@ final page = GalleryPage(
         ],
       ),
       GallerySection(
+        title: 'A level that opens nothing',
+        children: [
+          MonoBreadcrumb(
+            label: 'Path of the member',
+            items: [
+              const MonoBreadcrumbItem('Team'),
+              MonoBreadcrumbItem('Members', onPressed: () {}),
+              const MonoBreadcrumbItem('Invitations'),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
         title: 'A long name in a narrow header',
         children: [
           Align(
@@ -46,6 +59,25 @@ final page = GalleryPage(
                 items: [
                   MonoBreadcrumbItem('An area with a very long name', onPressed: () {}),
                   const MonoBreadcrumbItem('The current page'),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'A long path in a narrow header',
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox(
+              width: 320,
+              child: MonoBreadcrumb(
+                label: 'Path of the variant',
+                items: [
+                  for (final level in ['Products', 'Clothes', 'Shirts', 'Linen', 'Summer'])
+                    MonoBreadcrumbItem(level, onPressed: () {}),
+                  const MonoBreadcrumbItem('Blue, size M'),
                 ],
               ),
             ),
