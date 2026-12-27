@@ -484,6 +484,9 @@ class MonoMoneyField extends StatelessWidget {
   ///
   /// The field has no controller. To set or to empty it, keep the amount of [onChanged] in the state of the app, give it here,
   /// and change it to a new amount or to null.
+  ///
+  /// The app gets null for a text that is not an amount, thus it cannot remove this text with null. A reset of the form removes
+  /// it.
   final int? value;
 
   /// The amount at the start and after a reset of the form.

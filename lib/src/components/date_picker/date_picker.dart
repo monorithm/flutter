@@ -289,7 +289,9 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   void didUpdateWidget(MonoDatePicker oldWidget) {
     super.didUpdateWidget(oldWidget);
     _setTexts();
-    if (widget.value != oldWidget.value && !(_isOfUser && widget.value == _last)) {
+    // The app gives the date of the user back. After the user left a wrong text, null is a change of the app: it empties the field.
+    final isAnswer = _isOfUser && widget.value == _last && !(_isWrong && !_isTyping);
+    if (widget.value != oldWidget.value && !isAnswer) {
       _takeDateOfApp();
       _show(widget.value);
     } else {

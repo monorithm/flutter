@@ -1088,7 +1088,8 @@ class EntryFieldState<T> extends State<EntryField<T>>
       minLines: widget.minLines,
       maxLines: widget.isMultiline
           ? _maxLinesFor(context, style)
-          : widget.wraps
+          // A screen reader and the web get a text with more lines for null.
+          : widget.wraps && MediaQuery.textScalerOf(context).scale(1) > 1
           ? null
           : 1,
       keyboardType: _keyboardType,
