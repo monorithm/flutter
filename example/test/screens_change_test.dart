@@ -71,6 +71,14 @@ ScrollPosition _page(WidgetTester tester) => tester
   return (cut: cut, broken: broken);
 }
 
+/// True for a part of a row that scrolls to the side.
+bool _sideRow(RenderObject part) {
+  for (RenderObject? place = part; place != null; place = place.parent) {
+    if (place case RenderViewportBase(axis: Axis.horizontal)) return true;
+  }
+  return false;
+}
+
 void main() {
   setUpAll(() async {
     for (final (family, file) in [('Inter', 'Inter.ttf'), ('JetBrains Mono', 'JetBrainsMono.ttf')]) {
@@ -269,6 +277,24 @@ void main() {
       final (:cut, :broken) = _texts(tester);
       expect(cut, isEmpty, reason: 'The user sees only a part');
       expect(broken, isEmpty, reason: 'A break in a word');
+    });
+
+    testWidgets('$name: a phone in landscape keeps each text out of its cutout', (tester) async {
+      tester.view.padding = const FakeViewPadding(left: 62, right: 62, bottom: 21);
+      tester.view.viewPadding = const FakeViewPadding(left: 62, right: 62, bottom: 21);
+      await _start(tester, screen(), size: const Size(852, 393));
+      expect(tester.takeException(), isNull);
+      final below = <String>[];
+      for (final paragraph in tester.allRenderObjects.whereType<RenderParagraph>().toSet()) {
+        if (!paragraph.hasSize || paragraph.size.isEmpty) continue;
+        final place = MatrixUtils.transformRect(paragraph.getTransformTo(null), Offset.zero & paragraph.size);
+        // A row that scrolls to the side goes to the edge of the window.
+        final isInRow = _sideRow(paragraph);
+        if (!isInRow && (place.left < 62 - 0.1 || place.right > 852 - 62 + 0.1)) {
+          below.add('${paragraph.text.toPlainText()} $place');
+        }
+      }
+      expect(below, isEmpty);
     });
   }
 }
