@@ -307,7 +307,7 @@ bool _always() => true;
 /// The engine moves the sheet, and the scrim follows it. The animation of the route only gives the time of the exit. A menu or
 /// a list that is open in the sheet gets Back, Escape, and a press before the sheet.
 class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwner, FocusSurface {
-  /// Makes the route for [navigator].
+  /// Makes the route for [navigator]. A sheet that takes the place of a different surface gets the [focusOrigin] of that surface.
   SheetRoute({
     required this.opener,
     required NavigatorState navigator,
@@ -318,9 +318,10 @@ class SheetRoute<T> extends PopupRoute<T> with HoldsBack<T> implements SheetOwne
     this.initialSnap = MonoSheetSnap.half,
     this.onSnapChanged,
     this.initialFocusNode,
+    FocusOrigin? focusOrigin,
     super.settings,
   }) : _link = OpenerLink.of(opener, to: navigator.context),
-       _origin = FocusOrigin.of(opener),
+       _origin = focusOrigin ?? FocusOrigin.of(opener),
        _mono = opener.mono,
        _reducedMotion = reducedMotionOf(opener),
        barrierLabel = MonoLocalizations.of(opener).commonClose,

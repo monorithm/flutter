@@ -305,6 +305,80 @@ void main() {
     });
   }
 
+  for (final (name, before, after) in [
+    ('narrow', Windows.tablet, Windows.phone),
+    ('wide', Windows.phone, Windows.tablet),
+  ]) {
+    testWidgets('dialog/phone dialog/width: the window gets $name, and the page removes the control that opened it', (
+      tester,
+    ) async {
+      final results = <bool>[];
+      // The page has a different layout in each window, and only one of them has the button.
+      Widget page(Size window) => Column(
+        children: [
+          _button('Before', (_) async {}),
+          if (window == before)
+            MonoTheme(
+              brightness: Brightness.light,
+              child: _button('Open', (context) async => results.add(await _ask(context))),
+            ),
+        ],
+      );
+      await tester.pumpMono(page(before), around: Around(size: before));
+      final ofPage = tester.monoAt(_find('Before')).color.raised;
+      await _press(tester, 'Open', byKey: true);
+      await tester.pumpAndSettle();
+      await tester.tab();
+      final ofOpener = tester.monoAt(title).color.raised;
+      expect(ofOpener, isNot(ofPage));
+
+      List<MonoMomentEvent> moments = [];
+      // The user closes a foldable, opens it, and closes it again.
+      for (final window in [after, before, after]) {
+        moments = await tester.pumpMono(page(after), around: Around(size: window));
+        expect(tester.takeException(), isNull);
+        expect(_find('Open'), findsNothing);
+        final safe = tester.getRect(_find('Keep file'));
+        expect(safe.width == 390 - 32, window == Windows.phone, reason: 'The form in $window: $safe');
+        expect(safe.bottom > 780, window == Windows.phone, reason: 'The form in $window: $safe');
+        expect(tester.monoAt(title).color.raised, ofOpener, reason: 'The theme of the place that opened the dialog');
+        expect(_focus(), 'Delete file');
+        expect([results, moments], [isEmpty, isEmpty]);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(results, [true]);
+      expect(title, findsNothing);
+      expect(_focus(), 'Before');
+      expect(moments.where((event) => event.moment == MonoMoment.close), hasLength(1));
+    });
+  }
+
+  testWidgets('dialog/foldable: a device opens, and the dialog is on the side of the control that the page removed', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetDisplayFeatures);
+    for (final (alignment, isTop) in [(Alignment.topCenter, true), (Alignment.bottomCenter, false)]) {
+      Widget page({required bool shows}) => Align(alignment: alignment, child: shows ? _button('Open', _ask) : null);
+      tester.view.resetDisplayFeatures();
+      await tester.pumpMono(page(shows: true), alignment: null);
+      await tester.tap(_find('Open'));
+      await tester.pumpAndSettle();
+      tester.view.displayFeatures = const [
+        DisplayFeature(
+          bounds: Rect.fromLTRB(0, 590, 834, 610),
+          type: DisplayFeatureType.hinge,
+          state: DisplayFeatureState.postureFlat,
+        ),
+      ];
+      await tester.pumpMono(page(shows: false), around: const Around(size: Windows.tablet), alignment: null);
+      final safe = tester.getRect(_find('Keep file'));
+      expect(isTop ? safe.bottom <= 590 : safe.top >= 610, isTrue, reason: '$safe');
+      await tester.tap(_find('Keep file'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('dialog/phone: below a second dialog, the form changes after the close of the second dialog', (
     tester,
   ) async {

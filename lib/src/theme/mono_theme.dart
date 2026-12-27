@@ -52,14 +52,9 @@ class MonoTheme extends StatefulWidget {
 }
 
 class _MonoThemeState extends State<MonoTheme> {
+  /// It has no `dispose`: a surface can stay open after the end of this theme, and a new surface that opens from it also listens.
   late final ValueNotifier<ThemeValues> _live;
   bool _started = false;
-
-  @override
-  void dispose() {
-    if (_started) _live.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {

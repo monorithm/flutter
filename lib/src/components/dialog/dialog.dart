@@ -118,15 +118,26 @@ class _Dialog {
   final Completer<bool> _result = Completer();
   late ModalRoute<bool> _route;
 
+  /// The content of the open form. It has the theme and the language of the place that opened the dialog.
+  BuildContext? _content;
+
+  /// The place of the control that opened the dialog, in the window. It stays when the page removes the control.
+  Rect _place = Rect.zero;
+
   /// True: the confirm action had the focus last. The safe action has it at the open.
   bool isConfirmFocused = false;
 
   Future<bool> get result => _result.future;
 
-  void open() => _show(
-    MonoWindow.of(opener).opensSheets ? _sheet(wasOpen: false) : _center(FocusOrigin.of(opener)),
-    navigator.push,
-  );
+  /// The place that gives its values to a form. A page can remove the control that opened the dialog, for example at a change of
+  /// the window. Then it is the open form.
+  BuildContext get _from => opener.mounted ? opener : _content!;
+
+  void open() {
+    final origin = FocusOrigin.of(opener);
+    _findPlace(origin);
+    _show(MonoWindow.of(opener).opensSheets ? _sheet(origin, wasOpen: false) : _center(origin), navigator.push);
+  }
 
   void _show(ModalRoute<bool> route, void Function(ModalRoute<bool> route) add) {
     _route = route;
@@ -141,6 +152,7 @@ class _Dialog {
 
   /// Looks at the window in each build of a route.
   void _follow(BuildContext context) {
+    _content = context;
     final isPhone = MonoWindow.of(context).opensSheets;
     // Below a different surface, the form changes after the close of that surface.
     if (ModalRoute.isCurrentOf(context) ?? false) {
@@ -151,22 +163,32 @@ class _Dialog {
   /// Puts the other form in the place of this one, with no motion and no moment.
   void _changeForm() {
     final old = _route;
-    if (!opener.mounted || !old.isActive || !old.isCurrent) return;
-    final isPhone = MonoWindow.of(opener).opensSheets;
+    if (!old.isActive || !old.isCurrent) return;
+    final isPhone = MonoWindow.of(_from).opensSheets;
     if (isPhone == old is _SheetForm) return;
+    final origin = (old as FocusSurface).focusOrigin;
+    _findPlace(origin);
     if (isPhone) {
-      // A sheet takes the origin of the focus from a surface that closes.
-      navigator.removeRoute(old);
-      _show(_sheet(wasOpen: true), navigator.push);
+      _show(_sheet(origin, wasOpen: true), (route) {
+        navigator.removeRoute(old);
+        unawaited(navigator.push(route));
+      });
     } else {
-      _show(_center((old as FocusSurface).focusOrigin), (route) => navigator.replace(oldRoute: old, newRoute: route));
+      _show(_center(origin), (route) => navigator.replace(oldRoute: old, newRoute: route));
     }
   }
 
-  _SheetForm _sheet({required bool wasOpen}) => _SheetForm(
-    opener: opener,
+  void _findPlace(FocusOrigin origin) {
+    final box = opener.mounted ? opener.findRenderObject() : null;
+    final isThere = box is RenderBox && box.attached && box.hasSize;
+    _place = origin.place ?? (isThere ? box.localToGlobal(Offset.zero) & box.size : _place);
+  }
+
+  _SheetForm _sheet(FocusOrigin origin, {required bool wasOpen}) => _SheetForm(
+    opener: _from,
     navigator: navigator,
     settings: settings,
+    focusOrigin: origin,
     wasOpen: wasOpen,
     viewBuilder: (context, route) {
       _follow(context);
@@ -179,7 +201,7 @@ class _Dialog {
           engine: route.engine,
           source: _source,
           isSingle: true,
-          openerPlace: route.openerPlace,
+          openerPlace: _place,
           // With the handle, 16 px are above the title.
           padding: EdgeInsetsDirectional.fromSTEB(space.x4, space.x1, space.x4, space.x2),
           content: text,
@@ -194,17 +216,14 @@ class _Dialog {
   );
 
   _CenterForm _center(FocusOrigin origin) {
-    final mono = opener.mono;
-    final box = opener.findRenderObject();
-    final place =
-        origin.place ??
-        (box is RenderBox && box.attached && box.hasSize ? box.localToGlobal(Offset.zero) & box.size : Rect.zero);
-    final isReduced = reducedMotionOf(opener);
+    final from = _from;
+    final mono = from.mono;
+    final isReduced = reducedMotionOf(from);
     return _CenterForm(
-      opener: opener,
-      link: OpenerLink.of(opener, to: navigator.context),
+      opener: from,
+      link: OpenerLink.of(from, to: navigator.context),
       settings: settings,
-      label: MonoLocalizations.of(opener).commonClose,
+      label: MonoLocalizations.of(from).commonClose,
       focusOrigin: origin,
       motion: ModalMotion(
         enter: isReduced ? mono.timing.reducedIn : mono.duration.base,
@@ -216,7 +235,7 @@ class _Dialog {
         _follow(context);
         return _CenteredDialog(
           label: title,
-          opener: place,
+          opener: _place,
           animation: animation,
           text: text,
           actions: actions(this, isPhone: false),
@@ -234,6 +253,7 @@ class _SheetForm extends SheetRoute<bool> {
     required super.opener,
     required super.navigator,
     required super.viewBuilder,
+    required super.focusOrigin,
     required this.wasOpen,
     super.settings,
   }) : super(source: _source);
@@ -262,35 +282,19 @@ class _CenterForm extends ModalSurfaceRoute<bool> implements FocusSurface {
     required super.label,
     required this.focusOrigin,
     super.settings,
-  }) : _page = FocusScope.of(opener, createDependency: false),
-       // The contract names a press on the scrim only for the phone.
-       super(source: _source, dismissible: false) {
-    final focused = FocusManager.instance.primaryFocus;
-    _isFromList = focused is! FocusScopeNode && (focused?.nearestScope?.ancestors.contains(_page) ?? false);
-  }
+  }) : // The contract names a press on the scrim only for the phone.
+       super(source: _source, dismissible: false);
 
   @override
   final FocusOrigin focusOrigin;
-
-  final FocusScopeNode _page;
-
-  /// True: the focus was in a list or a menu of the page. The list closes after the dialog opened, and it gives the focus back
-  /// to its field below the dialog.
-  late final bool _isFromList;
 
   @override
   Route<Object?>? get pageBeside => null;
 
   @override
   bool didPop(bool? result) {
-    if (!willHandlePopInternally) outsideBuild(_giveFocusBack);
+    if (!willHandlePopInternally) outsideBuild(focusOrigin.restore);
     return super.didPop(result);
-  }
-
-  void _giveFocusBack() {
-    final field = _isFromList ? _page.focusedChild : null;
-    if (field == null || field is FocusScopeNode || !field.canRequestFocus) return focusOrigin.restore();
-    field.requestFocus();
   }
 }
 
