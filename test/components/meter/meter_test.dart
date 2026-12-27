@@ -15,7 +15,6 @@ void main() {
 
   Finder meter() => find.byType(MonoMeter);
   Finder track() => find.byType(ValueTrack);
-  String steps(String value, String max) => '$value of $max steps';
 
   ({double start, double end, Color fill, Color track}) look(WidgetTester tester) {
     final canvas = _Canvas();
@@ -33,7 +32,9 @@ void main() {
   }
 
   testWidgets('meter/role meter/name meter/value-text: one node with the name and the value in words', (tester) async {
-    await tester.pumpMono(MonoMeter(label: 'Steps today', value: 8420, max: 10000, valueText: steps));
+    await tester.pumpMono(
+      const MonoMeter(label: 'Steps today', value: 8420, max: 10000, valueText: '8,420 of 10,000 steps'),
+    );
     final data = tester.semanticsOf(meter());
     expect((data.label, data.value), ('Steps today', '8,420 of 10,000 steps'));
     expect(data.role, SemanticsRole.none);
@@ -87,7 +88,12 @@ void main() {
   testWidgets('meter/label: the value goes to the next line, and no text is cut', (tester) async {
     for (final direction in TextDirection.values) {
       await tester.pumpMono(
-        MonoMeter(label: 'Steps of the last seven days', value: 84200, max: 100000, valueText: steps),
+        const MonoMeter(
+          label: 'Steps of the last seven days',
+          value: 84200,
+          max: 100000,
+          valueText: '84,200 of 100,000 steps',
+        ),
         around: Around(textSize: 2, direction: direction),
       );
       final label = tester.getRect(find.text('Steps of the last seven days'));
@@ -146,13 +152,18 @@ void main() {
 
   testWidgets('meter/no-goal: with no correct goal, only the label and the value', (tester) async {
     for (final max in [null, 0.0, -5.0, double.nan, double.infinity]) {
-      var calls = 0;
       await tester.pumpMono(
-        MonoMeter(label: 'Steps on Sunday', value: 3120, max: max, valueText: (value, max) => '${calls++}'),
+        MonoMeter(
+          label: 'Steps on Sunday',
+          value: 3120,
+          max: max,
+          valueText: max == null ? '3,120 steps' : '3,120 of 0 steps',
+        ),
       );
       expect(track(), findsNothing);
+      expect(find.text(max == null ? '3,120 steps' : '3,120'), findsOneWidget, reason: '$max');
+      await tester.pumpMono(MonoMeter(label: 'Steps on Sunday', value: 3120, max: max));
       expect(find.text('3,120'), findsOneWidget, reason: '$max');
-      expect(calls, 0);
       final data = tester.semanticsOf(meter());
       expect((data.label, data.value), ('Steps on Sunday', '3,120'));
       await tester.pumpMono(MonoMeter(label: 'Steps', value: 3120, max: max, variant: MonoMeterVariant.bar));
@@ -175,7 +186,13 @@ void main() {
 
   testWidgets('meter/only-bar: no text shows, and a screen reader gets the three', (tester) async {
     await tester.pumpMono(
-      MonoMeter(label: 'Steps today', value: 8420, max: 10000, valueText: steps, variant: MonoMeterVariant.bar),
+      const MonoMeter(
+        label: 'Steps today',
+        value: 8420,
+        max: 10000,
+        valueText: '8,420 of 10,000 steps',
+        variant: MonoMeterVariant.bar,
+      ),
     );
     expect(find.byType(Text), findsNothing);
     expect(tester.getSize(meter()).height, 6);
@@ -258,7 +275,12 @@ void main() {
   });
 
   final samples = <String, WidgetBuilder>{
-    'full': (context) => MonoMeter(label: 'Steps of the last seven days', value: 84200, max: 100000, valueText: steps),
+    'full': (context) => const MonoMeter(
+      label: 'Steps of the last seven days',
+      value: 84200,
+      max: 100000,
+      valueText: '84,200 of 100,000 steps',
+    ),
     'bar': (context) => const MonoMeter(label: 'Steps', value: 84, max: 100, variant: MonoMeterVariant.bar),
     'no goal': (context) => const MonoMeter(label: 'Steps on Sunday', value: 3120),
   };

@@ -25,7 +25,7 @@ enum MonoMeterVariant {
 /// It is not a task: for an upload or an export, use a `MonoProgressBar`. For a value that the user sets, use a slider.
 ///
 /// ```dart
-/// MonoMeter(label: 'Steps today', value: 8420, max: 10000, valueText: (value, max) => '$value of $max steps')
+/// MonoMeter(label: 'Steps today', value: 8420, max: 10000, valueText: '8,420 of 10,000 steps')
 /// ```
 ///
 /// With no goal, or with a goal that is not more than [min], it shows the label and the value with no bar. A value that is not
@@ -65,11 +65,13 @@ class MonoMeter extends StatelessWidget {
   /// The parts that show.
   final MonoMeterVariant variant;
 
-  /// The text of the value and the goal, from the two numbers in the format of the language. The default is "8,420 of 10,000".
-  /// It is not called when there is no goal.
-  final String Function(String value, String max)? valueText;
+  /// The text of the value and the goal, for example "8,420 of 10,000 steps". Write its numbers with `MonoFormats.of(context)`.
+  /// The default is "8,420 of 10,000", and only the value when there is no goal.
+  ///
+  /// When [max] is not a correct goal, for example 0, this text does not show: it can tell the user "8,420 of 0 steps".
+  final String? valueText;
 
-  /// The text of one number, for example with its unit. The default is the number format of the language.
+  /// The text of each number in the default text, for example with its unit. The default is the number format of the language.
   final String Function(double value)? format;
 
   /// The text at the place of the value when [value] is not a number, for example "No data".
@@ -99,9 +101,11 @@ class MonoMeter extends StatelessWidget {
 
     final shown = !measured
         ? noValueText
+        : valueText != null && (goal != null || max == null)
+        ? valueText
         : goal == null
         ? text(value)
-        : (valueText ?? words.meterValue)(text(value), text(goal));
+        : words.meterValue(text(value), text(goal));
     final bar = goal == null
         ? null
         : ValueTrack(value: ((value - min) / (goal - min)).clamp(0, 1), height: geometry.trackHeight);
