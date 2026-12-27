@@ -281,7 +281,10 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
             show: _showsRing,
             radius: mono.radius.md,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: geometry.rowPaddingInline, vertical: geometry.rowPaddingBlock),
+              padding: EdgeInsets.symmetric(
+                horizontal: _FlushScope.of(context) ? 0 : geometry.rowPaddingInline,
+                vertical: geometry.rowPaddingBlock,
+              ),
               child: DocumentParts(
                 gap: geometry.rowGap,
                 textGap: geometry.textGap,
@@ -365,10 +368,14 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
 /// row, it goes to the next control of the page.
 class MonoDocumentList extends StatefulWidget {
   /// Makes a list of [children]. Give each child a key.
-  const MonoDocumentList({super.key, required this.label, required this.children});
+  const MonoDocumentList({super.key, required this.label, this.flush = false, required this.children});
 
   /// The name of the list for a screen reader, for example "Statements".
   final String label;
+
+  /// True puts the content of each row at the edge of the list, thus it is in line with a heading above it, for example with the
+  /// title of a card. The line between two rows has the same width. Only the focus ring of a row goes out of the list, by 4 px.
+  final bool flush;
 
   /// The rows. Each child is a [MonoDocumentRow], or a builder of one, for example a `ValueListenableBuilder` for the bytes of
   /// one upload. To remove a file, remove its child.
@@ -376,6 +383,18 @@ class MonoDocumentList extends StatefulWidget {
 
   @override
   State<MonoDocumentList> createState() => _MonoDocumentListState();
+}
+
+/// Tells a row that its content is at the edge of the list.
+class _FlushScope extends InheritedWidget {
+  const _FlushScope({required this.flush, required super.child});
+
+  final bool flush;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_FlushScope>()?.flush ?? false;
+
+  @override
+  bool updateShouldNotify(_FlushScope oldWidget) => flush != oldWidget.flush;
 }
 
 class _MonoDocumentListState extends State<MonoDocumentList> {
@@ -414,26 +433,29 @@ class _MonoDocumentListState extends State<MonoDocumentList> {
       child: Focus(
         focusNode: _list,
         includeSemantics: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, row) in widget.children.indexed)
-              Semantics(
-                // The item moves with its row. A global key can be in the tree only one time, thus the item has a key of its own.
-                key: row.key == null ? null : ValueKey(('item', row.key)),
-                container: true,
-                explicitChildNodes: true,
-                role: SemanticsRole.listItem,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(border: index == 0 ? null : Border(top: line)),
-                  child: Padding(
-                    padding: EdgeInsets.only(top: index == 0 ? 0 : line.width),
-                    child: row,
+        child: _FlushScope(
+          flush: widget.flush,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, row) in widget.children.indexed)
+                Semantics(
+                  // The item moves with its row. A global key can be in the tree only one time, thus the item has a key of its own.
+                  key: row.key == null ? null : ValueKey(('item', row.key)),
+                  container: true,
+                  explicitChildNodes: true,
+                  role: SemanticsRole.listItem,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(border: index == 0 ? null : Border(top: line)),
+                    child: Padding(
+                      padding: EdgeInsets.only(top: index == 0 ? 0 : line.width),
+                      child: row,
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

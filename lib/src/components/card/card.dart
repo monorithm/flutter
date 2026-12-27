@@ -53,7 +53,8 @@ enum _CardAction { none, link, button }
 /// [MonoCardHeader]. As the last part of a card, a chart gets the free height, for example next to a higher card in a
 /// [MonoCardGrid].
 ///
-/// Give `flush: true` to a `MonoList` in a card. The text of its rows is then in line with the [MonoCardHeader].
+/// Give `flush: true` to a `MonoList` or a `MonoDocumentList` in a card. The content of its rows is then in line with the
+/// [MonoCardHeader].
 class MonoCard extends StatefulWidget {
   /// A card that is not a control.
   const MonoCard({

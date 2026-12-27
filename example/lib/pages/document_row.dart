@@ -54,6 +54,19 @@ class _Page extends StatelessWidget {
         title: 'States',
         children: [MonoDocumentList(label: 'Files', children: _rows)],
       ),
+      GallerySection(
+        title: 'In a card, with flush: the rows are in line with the title',
+        children: [
+          MonoCard(
+            children: [
+              MonoCardHeader(title: 'Statements', headingLevel: 3),
+              MonoCardBody(
+                child: MonoDocumentList(label: 'Statements', flush: true, children: _rows),
+              ),
+            ],
+          ),
+        ],
+      ),
       GallerySection(title: 'An upload, from the start to the end', children: [_LiveUpload()]),
       GallerySection(
         title: 'In 300 px: the name is cut in the middle',
