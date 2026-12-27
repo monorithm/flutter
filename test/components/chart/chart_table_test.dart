@@ -30,6 +30,28 @@ List<List<String>> _cells(WidgetTester tester) => [
 ];
 
 void main() {
+  testWidgets('a date of the table stays on one line, at each width and text size', (tester) async {
+    for (final (width, textSize) in [(1200.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
+      await tester.pumpChart(
+        trips(count: 3, projectedFrom: 2),
+        around: Around(size: Size(width, 800), textSize: textSize),
+      );
+      if (plotFinder.evaluate().isNotEmpty) await tester.tap(viewButton('Table'));
+      await tester.pumpAndSettle();
+      for (final date in ['January 2026', 'February 2026']) {
+        final text = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.descendant(of: find.byType(Table), matching: find.textContaining(date)).first,
+            matching: find.byType(RichText),
+          ),
+        );
+        // The text of a browser can be wider than the width that it asks for, thus it must not break at all.
+        expect(text.softWrap, isFalse, reason: '$date, $width');
+        expect(text.size.width, greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity) - 0.01));
+      }
+    }
+  });
+
   testWidgets('chart/table: the same data in the same order, and the view stays', (tester) async {
     await tester.pumpChart(trips(count: 3, projectedFrom: 2, goal: const MonoChartGoal(label: 'Goal', value: 5)));
     await tester.tap(viewButton('Table'));
