@@ -433,7 +433,7 @@ class FormEngine extends FormRegistry {
     }
     // The fields show the errors of the app after the next frame.
     _afterFrameOf(send, () {
-      assert(_tellUnchecked());
+      assert(_tellUnchecked() && _tellUnknown());
       final problems = _find();
       problems.isEmpty ? _give(send, data) : _refuse(problems);
     });
@@ -444,6 +444,26 @@ class FormEngine extends FormRegistry {
     for (final field in _current.whereType<FieldValue>()) {
       if (field.isEnabled && field.shownError == null && isEmptyValue(field.formValue)) field.tellUnchecked();
     }
+    return true;
+  }
+
+  bool _toldUnknown = false;
+
+  /// Tells the developer one time about a field of Flutter that the form does not know.
+  bool _tellUnknown() {
+    void visit(Element element) {
+      if (_toldUnknown || element.widget is MonoFormField || element.widget is Form) return;
+      if (element.widget is! FormField) return element.visitChildren(visit);
+      _toldUnknown = true;
+      debugPrint(
+        'A ${element.widget.runtimeType} is in a MonoForm, but the form does not know it: it does not call the validator and does '
+        'not send the value. Put it into a MonoFormField.raw.',
+      );
+    }
+
+    // An app can examine these fields with its own Form.
+    final place = _live!.context;
+    if (place.findAncestorWidgetOfExactType<Form>() == null) place.visitChildElements(visit);
     return true;
   }
 

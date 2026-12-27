@@ -150,6 +150,8 @@ class _ShopPageState extends State<ShopPage> {
 
 The property `isRequired` of a field adds no check: only a screen reader tells that the field is necessary. The `validator` stops the form and gives the text of the error. Use the two together. `MonoValidators.notEmpty` operates for each type of field.
 
+The form knows only the fields of this package. Put a field that you draw, or a field of a different package, for example a `TextFormField`, into a `MonoFormField`: the form then examines it, sends its value, and resets it, the same as each other field.
+
 An app with more than one area, for example Home, Orders, and Account, puts its pages into a `MonoAppShell`. The shell shows a tab bar on a phone, a rail on a tablet, and a sidebar on a computer.
 
 ## The most used parts

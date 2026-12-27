@@ -18,10 +18,12 @@ import '../action_bar/action_bar.dart';
 import '../button/button.dart';
 import 'form_controller.dart';
 import 'form_engine.dart';
+import 'form_field.dart';
 import 'form_section.dart';
 import 'form_summary.dart';
 
 export 'form_controller.dart' hide engineOf;
+export 'form_field.dart' show MonoFormField, MonoFormFieldState;
 export 'form_section.dart' show MonoFormSection;
 export 'form_validators.dart' show MonoValidators;
 
@@ -46,8 +48,9 @@ export 'form_validators.dart' show MonoValidators;
 /// )
 /// ```
 ///
-/// Each field with a name gives its value. The fields find the form by themselves, in each depth. A `MonoButton.submit` in
-/// [secondary] sends the form with an action of its own, for example "Save as a draft".
+/// Each field with a name gives its value. The fields find the form by themselves, in each depth. A field of a different package,
+/// or a field that you draw: put it into a [MonoFormField]. A `MonoButton.submit` in [secondary] sends the form with an action of
+/// its own, for example "Save as a draft".
 ///
 /// In a page, the form fills its place and scrolls by itself. On a phone, its actions then stay at the bottom edge, above the
 /// on-screen keyboard. In a scroll view, for example in a `MonoPageBody` or in `showMonoSheet`, the form does not scroll by
