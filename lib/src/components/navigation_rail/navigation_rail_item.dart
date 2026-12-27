@@ -45,6 +45,7 @@ class NavigationRailItem extends StatelessWidget {
     source: 'navigation-rail',
     destination: destination,
     current: current,
+    scrolls: true,
     onPressed: onPressed,
     builder: _look,
   );
