@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import '../gallery.dart';
@@ -79,6 +80,38 @@ class _PageState extends State<_Page> {
                     validator: MonoValidators.notEmpty('Confirm that the account is in your name.'),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'A field that the app draws',
+        children: [
+          MonoForm(
+            submitLabel: 'Send',
+            onSubmit: (_) => null,
+            children: [
+              MonoFormField<int>(
+                label: 'Rating',
+                name: 'rating',
+                help: 'Five stars are the best',
+                isRequired: true,
+                validator: MonoValidators.notEmpty('Select the number of stars'),
+                builder: (context, field) => Row(
+                  children: [
+                    for (var star = 1; star <= 5; star++)
+                      MonoIconButton(
+                        label: '$star of 5',
+                        icon: MonoIcon(
+                          MonoIcons.star,
+                          color: star <= (field.value ?? 0) ? context.mono.color.accent : null,
+                        ),
+                        pressed: star == field.value,
+                        onPressed: () => field.didChange(star),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
