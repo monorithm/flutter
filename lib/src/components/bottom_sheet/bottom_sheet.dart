@@ -1,6 +1,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/toast_layer.dart';
 import '../../base/motion.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
@@ -240,17 +241,25 @@ class _MonoPersistentSheetState extends State<MonoPersistentSheet>
           explicitChildNodes: true,
           role: SemanticsRole.region,
           label: widget.title,
-          child: SheetView(
-            engine: _engine,
-            source: _source,
-            isSide: isSide,
-            isPersistent: true,
-            resizeLabel: widget.resizeLabel,
-            scrolls: widget.scrolls,
-            titleNode: _titleNode,
-            header: SheetHeader(title: widget.title, count: widget.count, titleNode: _titleNode, below: widget.header),
-            content: widget.content,
-            footer: widget.footer,
+          child: ToastSpace(
+            end: isSide ? _mono.size.sheetSideWidth : 0,
+            child: SheetView(
+              engine: _engine,
+              source: _source,
+              isSide: isSide,
+              isPersistent: true,
+              resizeLabel: widget.resizeLabel,
+              scrolls: widget.scrolls,
+              titleNode: _titleNode,
+              header: SheetHeader(
+                title: widget.title,
+                count: widget.count,
+                titleNode: _titleNode,
+                below: widget.header,
+              ),
+              content: widget.content,
+              footer: widget.footer,
+            ),
           ),
         ),
       ],
