@@ -833,6 +833,7 @@ void main() {
     Widget rows({
       ScrollController? scroll,
       ValueChanged<bool>? onOpenChanged,
+      bool hasFocus = true,
       required Widget Function(BuildContext context, VoidCallback close) content,
     }) => ListView.builder(
       controller: scroll,
@@ -845,7 +846,9 @@ void main() {
             title: 'Task $i',
             onOpenChanged: onOpenChanged,
             contentBuilder: content,
-            builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text('Row $i')),
+            builder: (context, controller) => hasFocus
+                ? MonoButton(onPressed: controller.toggle, child: Text('Row $i'))
+                : GestureDetector(onTap: controller.toggle, child: Text('Row $i')),
           ),
         ),
       ),
@@ -904,24 +907,30 @@ void main() {
       );
     }
 
-    testWidgets(
-      'popover/trigger-hidden popover/phone: the keyboard makes the list lower, and the sheet of a row stays',
-      (tester) async {
-        final page = Builder(
-          builder: (context) => Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-            child: rows(content: (_, _) => const MonoTextField(label: 'Note')),
-          ),
-        );
-        await tester.pumpMono(page);
-        await tester.tap(find.text('Row 13'));
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(MonoTextField), 'typed');
-        await tester.pumpMono(page, around: const Around(keyboard: 336));
-        expect(sheet(), findsOne);
-        expect(find.text('typed'), findsOne);
-      },
-    );
+    for (final hasFocus in [true, false]) {
+      testWidgets(
+        'popover/trigger-hidden popover/phone: the keyboard makes the list lower, and the sheet of a row stays'
+        '${hasFocus ? '' : ', also with a trigger that cannot have the focus'}',
+        (tester) async {
+          final page = Builder(
+            builder: (context) => Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+              child: rows(
+                hasFocus: hasFocus,
+                content: (_, _) => const MonoTextField(label: 'Note'),
+              ),
+            ),
+          );
+          await tester.pumpMono(page);
+          await tester.tap(find.text('Row 13'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(MonoTextField), 'typed');
+          await tester.pumpMono(page, around: const Around(keyboard: 336));
+          expect(sheet(), findsOne);
+          expect(find.text('typed'), findsOne);
+        },
+      );
+    }
 
     testWidgets('popover/layer: the popover of a trigger in a sheet is above the sheet', (tester) async {
       await tester.pumpMono(
