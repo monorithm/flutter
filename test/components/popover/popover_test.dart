@@ -1,0 +1,736 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/anchored_surface.dart';
+import 'package:monorithm_ui/src/base/kept_focus.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/sheet_route.dart';
+import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/dialog/dialog.dart';
+import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/components/popover/popover.dart';
+import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
+import 'package:monorithm_ui/src/theme/mono_theme.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart';
+
+import '../../common/common_tests.dart';
+
+const _tablet = Around(size: Windows.tablet);
+const _title = 'Share the list';
+const _description = 'Each person with the link can see it.';
+
+void main() {
+  Finder trigger() => find.widgetWithText(MonoButton, 'Share');
+  Finder surface() => find.byWidgetPredicate(
+    (widget) =>
+        widget is Semantics && widget.properties.role == SemanticsRole.dialog && widget.properties.label == _title,
+  );
+  Finder sheet() => find.byType(SheetHeader);
+  Finder box() => find.descendant(of: surface(), matching: find.byType(DecoratedBox)).first;
+  RenderParagraph text(WidgetTester tester, String value) => tester.renderObject(find.text(value).last);
+  String? focused() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    final button = context?.findAncestorWidgetOfExactType<MonoButton>();
+    return button == null ? null : (button.child as Text).data;
+  }
+
+  Widget twoButtons(BuildContext context, VoidCallback close) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      MonoButton(onPressed: () {}, child: const Text('First')),
+      MonoButton(onPressed: close, child: const Text('Done')),
+    ],
+  );
+
+  Widget popover({
+    Widget Function(BuildContext context, VoidCallback close)? content,
+    String title = _title,
+    bool titleHidden = false,
+    String? description = _description,
+    MonoPopoverSize size = MonoPopoverSize.md,
+    bool flush = false,
+    MonoPopoverAlign align = MonoPopoverAlign.start,
+    MonoOverlayContainer? container,
+    ValueChanged<bool>? onOpenChanged,
+    FocusNode? initialFocusNode,
+  }) => MonoPopover(
+    title: title,
+    titleHidden: titleHidden,
+    description: description,
+    size: size,
+    flush: flush,
+    align: align,
+    container: container,
+    onOpenChanged: onOpenChanged,
+    initialFocusNode: initialFocusNode,
+    content: content ?? twoButtons,
+    builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
+  );
+
+  // With [keeps], the state stays when a test shows the page again.
+  Widget page(Widget child, {Alignment alignment = Alignment.topLeft, bool keeps = false}) => Align(
+    key: keeps ? null : UniqueKey(),
+    alignment: alignment,
+    child: Padding(
+      padding: const EdgeInsets.all(40),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MonoButton(onPressed: () {}, child: const Text('Before')),
+          child,
+          MonoButton(onPressed: () {}, child: const Text('Next')),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> openByPress(WidgetTester tester) async {
+    await tester.tap(trigger());
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openByKey(WidgetTester tester, [LogicalKeyboardKey key = LogicalKeyboardKey.enter]) async {
+    while (focused() != 'Share') {
+      await tester.tab();
+    }
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('popover/role popover/title: a dialog that is not modal, with its title and its description', (
+    tester,
+  ) async {
+    await tester.pumpMono(page(popover()), around: _tablet);
+    await openByPress(tester);
+    final dialog = tester.semanticsOf(surface());
+    expect(dialog.role, SemanticsRole.dialog);
+    expect(dialog.label, _title);
+    expect(dialog.hint, _description);
+    expect(tester.getSemantics(find.text(_title)), isSemantics(label: _title, isHeader: true));
+    expect(tester.spoken(), containsAll(['Before', 'Next']), reason: 'The page stays active');
+    await tester.pumpMono(page(popover(titleHidden: true)), around: _tablet);
+    await openByPress(tester);
+    expect(find.text(_title), findsNothing);
+    expect(find.text(_description), findsNothing);
+    expect(tester.semanticsOf(surface()).label, _title);
+    expect(tester.semanticsOf(surface()).hint, _description);
+  });
+
+  testWidgets('popover/trigger-state popover/trigger-look: the trigger tells the state and keeps its hover look', (
+    tester,
+  ) async {
+    Color? fill() =>
+        (tester
+                    .widget<DecoratedBox>(find.descendant(of: trigger(), matching: find.byType(DecoratedBox)).first)
+                    .decoration
+                as BoxDecoration)
+            .color;
+    await tester.pumpMono(page(popover()), around: _tablet);
+    final rest = fill();
+    expect(tester.getSemantics(trigger()), isSemantics(isButton: true, isExpanded: false, value: 'Closed'));
+    await openByPress(tester);
+    expect(tester.getSemantics(trigger()), isSemantics(isButton: true, isExpanded: true, value: 'Open'));
+    expect(fill(), isNot(rest));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(fill(), rest);
+  });
+
+  testWidgets('popover/trigger-look: with only the tooltip, the trigger has its look at rest', (tester) async {
+    await tester.pumpMono(
+      page(
+        MonoPopover(
+          title: _title,
+          content: twoButtons,
+          builder: (context, controller) =>
+              MonoIconButton(label: 'Share it', icon: const MonoIcon(MonoIcons.share), onPressed: controller.toggle),
+        ),
+      ),
+      around: const Around(size: Windows.desktop, density: MonoDensity.pointer),
+    );
+    final button = find.byType(MonoIconButton);
+    Color fill() =>
+        (tester.widget<DecoratedBox>(find.descendant(of: button, matching: find.byType(DecoratedBox)).first).decoration
+                as BoxDecoration)
+            .color!;
+    // With a mouse, a key shows the tip.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await tester.tab(times: 2);
+    await tester.pumpAndSettle();
+    expect(find.text('Share it'), findsOne);
+    expect(fill().a, 0);
+    await tester.click(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Share it'), findsNothing);
+    expect(surface(), findsOne);
+  });
+
+  fingerAndMouse('popover/pointer: a press opens it, and a second press or a press out of it closes it', (
+    tester,
+    press,
+  ) async {
+    final opens = <bool>[];
+    await tester.pumpMono(page(popover(onOpenChanged: opens.add)), around: _tablet);
+    await press(trigger());
+    await tester.pumpAndSettle();
+    expect(surface(), findsOne);
+    await press(find.text('First'));
+    await tester.pumpAndSettle();
+    expect(surface(), findsOne, reason: 'A press in the popover');
+    await press(trigger());
+    await tester.pumpAndSettle();
+    expect(surface(), findsNothing);
+    await press(trigger());
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(700, 900));
+    await tester.pumpAndSettle();
+    expect(surface(), findsNothing);
+    expect(opens, [true, false, true, false]);
+  });
+
+  group('the focus:', () {
+    testWidgets('popover/keyboard: Enter and Space open it, and the first control gets the focus', (tester) async {
+      for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+        await tester.pumpMono(page(popover()), around: _tablet);
+        await openByKey(tester, key);
+        expect(focused(), 'First');
+      }
+      await tester.pumpMono(page(popover()));
+      await openByKey(tester);
+      expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<SheetHeader>()!.title, _title);
+    });
+
+    testWidgets('popover/keyboard: the app can give the focus to a different control', (tester) async {
+      for (final container in MonoOverlayContainer.values) {
+        final node = FocusNode();
+        addTearDown(node.dispose);
+        await tester.pumpMono(
+          page(
+            popover(
+              container: container,
+              initialFocusNode: node,
+              content: (context, close) => Column(
+                children: [
+                  MonoButton(onPressed: () {}, child: const Text('First')),
+                  Focus(focusNode: node, child: const Text('Mine')),
+                ],
+              ),
+            ),
+          ),
+          around: _tablet,
+        );
+        await openByKey(tester);
+        expect(node.hasPrimaryFocus, isTrue, reason: '$container');
+      }
+    });
+
+    testWidgets('popover/tab: Tab goes through the controls and then to the control after the trigger', (tester) async {
+      await tester.pumpMono(page(popover()), around: _tablet);
+      await openByKey(tester);
+      await tester.tab();
+      expect(focused(), 'Done');
+      await tester.tab(back: true);
+      expect(focused(), 'First');
+      await tester.tab(times: 2);
+      await tester.pumpAndSettle();
+      expect(focused(), 'Next');
+      expect(surface(), findsNothing);
+      await openByKey(tester);
+      await tester.tab(back: true);
+      await tester.pumpAndSettle();
+      expect(focused(), 'Share');
+      expect(surface(), findsNothing);
+    });
+
+    testWidgets('popover/tab: a popover with no control has the focus itself, and Tab leaves it', (tester) async {
+      await tester.pumpMono(page(popover(content: (_, _) => const Text('Only a text'))), around: _tablet);
+      await openByKey(tester);
+      expect(FocusManager.instance.primaryFocus!.debugLabel, 'popover');
+      await tester.tab();
+      await tester.pumpAndSettle();
+      expect(focused(), 'Next');
+    });
+
+    testWidgets('popover/escape: Escape closes it, and the trigger gets the focus', (tester) async {
+      for (final container in MonoOverlayContainer.values) {
+        await tester.pumpMono(page(popover(container: container)), around: _tablet);
+        await openByKey(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('First'), findsNothing);
+        expect(focused(), 'Share');
+      }
+    });
+
+    testWidgets('popover/close-action: an action closes it, and the focus goes to the trigger, also after a dialog', (
+      tester,
+    ) async {
+      for (final container in MonoOverlayContainer.values) {
+        for (final opensDialog in [false, true]) {
+          await tester.pumpMono(
+            page(
+              popover(
+                container: container,
+                content: (context, close) => MonoButton(
+                  onPressed: () {
+                    final place = Navigator.of(context, rootNavigator: true).context;
+                    close();
+                    if (opensDialog) unawaited(_ask(place));
+                  },
+                  child: const Text('Done'),
+                ),
+              ),
+            ),
+            around: _tablet,
+          );
+          await openByKey(tester);
+          await tester.tap(find.text('Done'));
+          await tester.pumpAndSettle();
+          expect(find.text('Done'), findsNothing);
+          if (opensDialog) {
+            expect(find.text('Is it correct?'), findsOne);
+            expect(focused(), isNot('Share'), reason: '$container');
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await tester.pumpAndSettle();
+            expect(find.text('Is it correct?'), findsNothing);
+          }
+          expect(focused(), 'Share', reason: '$container, a dialog: $opensDialog');
+        }
+      }
+    });
+
+    testWidgets('popover/close-action: a dialog over an open popover gives the focus back to its control', (
+      tester,
+    ) async {
+      for (final container in MonoOverlayContainer.values) {
+        await tester.pumpMono(
+          page(
+            popover(
+              container: container,
+              content: (context, close) => Column(
+                children: [
+                  MonoButton(onPressed: () {}, child: const Text('First')),
+                  MonoButton(onPressed: () => unawaited(_ask(context)), child: const Text('Ask')),
+                ],
+              ),
+            ),
+          ),
+          around: _tablet,
+        );
+        await openByKey(tester);
+        while (focused() != 'Ask') {
+          await tester.tab();
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.text('Is it correct?'), findsOne);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Is it correct?'), findsNothing);
+        expect(find.text('First'), findsOne, reason: 'The popover stays open');
+        expect(focused(), 'Ask', reason: '$container');
+      }
+    });
+
+    testWidgets('popover/close-action: when the action removes the trigger, the focus stays near it', (tester) async {
+      for (final container in MonoOverlayContainer.values) {
+        var isThere = true;
+        await tester.pumpMono(
+          StatefulBuilder(
+            builder: (context, setState) => FocusHome(
+              label: 'Lists',
+              child: page(
+                keeps: true,
+                isThere
+                    ? popover(
+                        container: container,
+                        content: (context, close) => MonoButton(
+                          onPressed: () {
+                            close();
+                            setState(() => isThere = false);
+                          },
+                          child: const Text('Remove'),
+                        ),
+                      )
+                    : const SizedBox(),
+              ),
+            ),
+          ),
+          around: _tablet,
+        );
+        await openByKey(tester);
+        while (focused() != 'Remove') {
+          await tester.tab();
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(trigger(), findsNothing);
+        final focus = FocusManager.instance.primaryFocus!;
+        expect(focus, isNot(isA<FocusScopeNode>()), reason: '$container');
+        await tester.pumpMono(const SizedBox());
+      }
+    });
+  });
+
+  group('the place:', () {
+    testWidgets('popover/position popover/direction: 4 px below the trigger at its start edge, else above it', (
+      tester,
+    ) async {
+      for (final direction in TextDirection.values) {
+        final isLtr = direction == TextDirection.ltr;
+        final around = Around(size: Windows.tablet, direction: direction);
+        await tester.pumpMono(page(popover(), alignment: Alignment.center), around: around);
+        await openByPress(tester);
+        final button = tester.getRect(trigger());
+        final below = tester.getRect(box());
+        expect(below.top - button.bottom, 4);
+        expect(isLtr ? below.left : below.right, isLtr ? button.left : button.right);
+        await tester.pumpMono(page(popover(), alignment: Alignment.bottomCenter), around: around);
+        await openByPress(tester);
+        expect(tester.getRect(trigger()).top - tester.getRect(box()).bottom, 4);
+      }
+    });
+
+    testWidgets('popover/position: the end edge and the center, and it stays in the window', (tester) async {
+      for (final align in MonoPopoverAlign.values) {
+        await tester.pumpMono(
+          page(popover(align: align), alignment: Alignment.center),
+          around: _tablet,
+        );
+        await openByPress(tester);
+        final (at, button) = (tester.getRect(box()), tester.getRect(trigger()));
+        switch (align) {
+          case MonoPopoverAlign.start:
+            expect(at.left, button.left);
+          case MonoPopoverAlign.center:
+            expect(at.center.dx, closeTo(button.center.dx, 0.5));
+          case MonoPopoverAlign.end:
+            expect(at.right, button.right);
+        }
+      }
+      for (final alignment in [Alignment.topLeft, Alignment.topRight, Alignment.bottomRight]) {
+        await tester.pumpMono(
+          page(popover(align: MonoPopoverAlign.end), alignment: alignment),
+          around: _tablet,
+        );
+        await openByPress(tester);
+        expect(
+          (Offset.zero & Windows.tablet).deflate(7.9).expandToInclude(tester.getRect(box())).size,
+          (Offset.zero & Windows.tablet).deflate(7.9).size,
+        );
+      }
+    });
+
+    testWidgets('popover/position popover/phone: after a turn of the phone, it stays in the window', (tester) async {
+      Widget share() => page(popover(container: MonoOverlayContainer.popover, size: MonoPopoverSize.lg), keeps: true);
+      await tester.pumpMono(share(), around: const Around(size: Windows.landscape));
+      await openByPress(tester);
+      await tester.pumpMono(share());
+      expect(tester.getRect(box()).left, greaterThanOrEqualTo(8));
+      expect(tester.getRect(box()).right, lessThanOrEqualTo(Windows.phone.width - 8));
+    });
+
+    testWidgets('popover/trigger-hidden: it stays in the window, and then the focus goes to a place near the trigger', (
+      tester,
+    ) async {
+      Widget build({required bool shows}) => FocusHome(
+        label: 'Lists',
+        child: page(
+          keeps: true,
+          MonoPopover(
+            title: _title,
+            content: twoButtons,
+            builder: (context, controller) =>
+                shows ? MonoButton(onPressed: controller.toggle, child: const Text('Share')) : const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pumpMono(build(shows: true), around: _tablet);
+      await openByKey(tester);
+      final place = tester.getRect(trigger());
+      await tester.pumpMono(build(shows: false), around: _tablet);
+      expect(surface(), findsOne);
+      expect((tester.getRect(box()).topLeft - place.topLeft).distance, lessThan(60));
+      expect(focused(), 'First');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+      final focus = FocusManager.instance.primaryFocus!;
+      expect(focus, isNot(isA<FocusScopeNode>()));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('popover/layer: the popover of a trigger in a sheet is above the sheet', (tester) async {
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MonoButton(
+            onPressed: () => showContentSheet<void>(
+              context: context,
+              source: 'bottom-sheet',
+              label: 'Sheet',
+              builder: (context) => SheetParts(content: popover()),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+        around: _tablet,
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await openByPress(tester);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+      expect(trigger(), findsOne, reason: 'The sheet stays open');
+    });
+  });
+
+  group('the look:', () {
+    testWidgets('popover/look popover/width popover/density: the fill, the space, and the text sizes', (tester) async {
+      for (final (density, brightness, body, caption, radius) in [
+        (MonoDensity.pointer, Brightness.dark, 14.0, 12.0, 12.0),
+        (MonoDensity.touch, Brightness.light, 16.0, 13.0, 14.0),
+      ]) {
+        final around = Around(size: Windows.tablet, density: density, brightness: brightness);
+        await tester.pumpMono(page(popover()), around: around);
+        await openByPress(tester);
+        final mono = tester.monoAt(find.text('First'));
+        final at = tester.getRect(box());
+        final decoration = tester.widget<DecoratedBox>(box()).decoration as BoxDecoration;
+        expect(decoration.color, mono.color.raised);
+        expect(decoration.boxShadow, mono.shadow.overlay);
+        expect(decoration.borderRadius, BorderRadius.circular(radius));
+        expect(at.width, 300);
+        final title = tester.getRect(find.text(_title));
+        final line = tester.getRect(find.text(_description));
+        expect(title.topLeft - at.topLeft, const Offset(16, 16));
+        expect(line.top - title.bottom, closeTo(4, 0.01));
+        expect(tester.getRect(find.widgetWithText(MonoButton, 'First')).top - line.bottom, closeTo(12, 0.01));
+        expect(at.bottom - tester.getRect(find.widgetWithText(MonoButton, 'Done')).bottom, 16);
+        final (big, small) = (text(tester, _title).text.style!, text(tester, _description).text.style!);
+        expect((big.fontSize, big.color, big.fontWeight), (body, mono.color.fgStrong, mono.fontWeight.strong));
+        expect((small.fontSize, small.color), (caption, mono.color.fgMuted));
+        expect(find.byType(ModalBarrier).evaluate().length, lessThanOrEqualTo(1), reason: 'It has no scrim');
+        await tester.pumpMono(page(popover(size: MonoPopoverSize.lg)), around: around);
+        await openByPress(tester);
+        expect(tester.getSize(box()).width, 400);
+      }
+    });
+
+    testWidgets('popover/width: a long text wraps, and a high content scrolls', (tester) async {
+      const long = 'https://example.com/lists/a-very-long-address-with-no-space-in-it-that-is-wider-than-the-popover';
+      await tester.pumpMono(
+        page(
+          popover(
+            title: long,
+            description: long,
+            container: MonoOverlayContainer.popover,
+            content: (_, _) => const SizedBox(height: 2000, child: Text('High')),
+          ),
+        ),
+        around: const Around(size: Size(300, 600)),
+      );
+      await openByPress(tester);
+      final high = find.ancestor(of: find.text('High'), matching: find.byType(SingleChildScrollView)).first;
+      final at = tester.getRect(high);
+      expect(at.width, 300 - 16);
+      expect(at.bottom, lessThanOrEqualTo(592));
+      expect(tester.getSize(find.text(long).first).height, greaterThan(40));
+      final before = tester.getRect(find.text('High')).top;
+      await tester.drag(high, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('High')).top, lessThan(before - 100));
+    });
+
+    testWidgets('a content with flush goes to the edges', (tester) async {
+      for (final container in MonoOverlayContainer.values) {
+        await tester.pumpMono(
+          page(
+            popover(
+              flush: true,
+              titleHidden: true,
+              container: container,
+              content: (_, _) => const SizedBox(height: 60, width: double.infinity, child: Text('Row')),
+            ),
+          ),
+          around: const Around(size: Windows.phone),
+        );
+        await openByPress(tester);
+        final row = tester.getRect(find.ancestor(of: find.text('Row'), matching: find.byType(SizedBox)).first);
+        expect(row.width, container == MonoOverlayContainer.sheet ? Windows.phone.width : 300);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('popover/axes: the popover has the theme of its trigger and follows a change in it', (tester) async {
+      var density = MonoDensity.pointer;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) => MonoTheme(
+            density: density,
+            child: page(
+              keeps: true,
+              popover(
+                content: (context, close) => MonoButton(
+                  onPressed: () => setState(() => density = MonoDensity.touch),
+                  child: const Text('Change'),
+                ),
+              ),
+            ),
+          ),
+        ),
+        around: _tablet,
+      );
+      await openByPress(tester);
+      expect(text(tester, _title).text.style!.fontSize, 14);
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      expect(text(tester, _title).text.style!.fontSize, 16);
+    });
+  });
+  changeTests('popover', content: () => find.text('First'), page: (_) => popover(), open: openByPress, around: _tablet);
+
+  group('popover/phone:', () {
+    testWidgets('below 768 px, the task opens in a bottom sheet with the same title and content', (tester) async {
+      for (final (size, isSheet) in [
+        (Windows.phone, true),
+        (const Size(767, 900), true),
+        (const Size(768, 900), false),
+      ]) {
+        await tester.pumpMono(page(popover()), around: Around(size: size));
+        await openByPress(tester);
+        expect(sheet(), isSheet ? findsOne : findsNothing, reason: '$size');
+        for (final part in [_title, _description, 'First', 'Done']) {
+          expect(find.text(part), findsOne);
+        }
+        if (isSheet) {
+          expect(tester.getRect(find.widgetWithText(MonoButton, 'Done')).bottom, size.height - 16);
+          await tester.tap(find.byType(MonoIconButton));
+          await tester.pumpAndSettle();
+          expect(sheet(), findsNothing);
+          expect(focused(), 'Share');
+        }
+      }
+    });
+
+    testWidgets('a change of the width keeps the container, the focus, and the state of the content', (tester) async {
+      await tester.pumpMono(page(popover(), keeps: true), around: _tablet);
+      await openByKey(tester);
+      final state = tester.element(find.widgetWithText(MonoButton, 'First'));
+      await tester.pumpMono(page(popover(), keeps: true));
+      expect(sheet(), findsNothing);
+      expect(tester.element(find.widgetWithText(MonoButton, 'First')), same(state));
+      expect(focused(), 'First');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await openByKey(tester);
+      expect(sheet(), findsOne);
+      await tester.pumpMono(page(popover(), keeps: true), around: _tablet);
+      expect(sheet(), findsOne);
+    });
+  });
+  for (final container in MonoOverlayContainer.values) {
+    backTests(
+      'popover ${container.name}',
+      page: (_) => popover(container: container),
+      open: openByPress,
+      surface: () => find.text('First'),
+      around: _tablet,
+    );
+    endTests(
+      'popover ${container.name}',
+      build: (_) => page(popover(container: container)),
+      act: (tester) async {
+        await tester.tap(trigger());
+        await tester.pump();
+      },
+      around: _tablet,
+    );
+  }
+
+  testWidgets('popover/motion: it grows from the corner of the trigger in 150 ms, and fades out in 100 ms', (
+    tester,
+  ) async {
+    await tester.pumpMono(page(popover(), alignment: Alignment.center), around: _tablet);
+    await tester.tap(trigger());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+    final early = tester.getRect(box());
+    await tester.pump(const Duration(milliseconds: 150));
+    final full = tester.getRect(box());
+    expect(early.width, inExclusiveRange(full.width * 0.97, full.width));
+    expect(early.left, closeTo(full.left, 0.5));
+    expect(full.top - early.top, inExclusiveRange(2, 4));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(surface(), findsOne);
+    expect(tester.getRect(box()), full, reason: 'It only fades out');
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(surface(), findsNothing);
+  });
+
+  testWidgets('popover/motion-reduced: with reduced motion, it only fades', (tester) async {
+    await tester.pumpMono(page(popover()), around: const Around(size: Windows.tablet, reducedMotion: true));
+    await tester.tap(trigger());
+    await tester.pump();
+    await expectNoMovement(tester, box(), change: () async {});
+  });
+
+  testWidgets('popover/moment popover/no-direct-feedback: open and close, and no press of the trigger', (tester) async {
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    for (final container in MonoOverlayContainer.values) {
+      final moments = await tester.pumpMono(page(popover(container: container)), around: _tablet);
+      calls.clear();
+      await openByPress(tester);
+      expect(moments, [moment(MonoMoment.open, 'popover')]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(moments, [moment(MonoMoment.open, 'popover'), moment(MonoMoment.close, 'popover')]);
+      expect(calls.where((call) => call.startsWith('HapticFeedback') || call.startsWith('SystemSound')), isEmpty);
+    }
+  });
+
+  // n/a popover/forced-colors: Flutter has no forced colors.
+  // n/a popover/tv: the package has no TV app.
+  // n/a popover/car: the package has no app for a car.
+  // n/a popover/xr: the package has no app for a headset.
+
+  final samples = <String, WidgetBuilder>{
+    'open': (_) => MonoPopover(
+      title: _title,
+      description: _description,
+      controller: MonoOverlayController(isOpen: true),
+      content: twoButtons,
+      builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
+    ),
+  };
+  sizeTests('popover', samples);
+  targetTests('popover', samples);
+  contrastTests('popover', samples);
+}
+
+Future<void> _ask(BuildContext context) => showMonoDialog(
+  context: context,
+  title: 'Is it correct?',
+  description: 'You can change it later.',
+  confirmLabel: 'Yes',
+  cancelLabel: 'No',
+);
