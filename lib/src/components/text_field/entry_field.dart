@@ -18,6 +18,7 @@ import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/mono_icon.dart';
 import '../form/form_controller.dart';
+import '../../l10n/direction.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../l10n/scripts.dart';
@@ -75,6 +76,7 @@ class EntryField<T> extends StatefulWidget {
     this.obscureText = false,
     this.focusSource,
     this.leading,
+    this.sample,
     this.boxBuilder,
     this.insets,
     this.start,
@@ -209,9 +211,12 @@ class EntryField<T> extends StatefulWidget {
   /// The focus of a field that has more than one control, for example a button and the text. Null: the focus of the text.
   final ValueListenable<bool>? focusSource;
 
-  /// A control at the start edge of the box, for example the button of the country. It has the full height, and a line is
-  /// after it.
-  final Widget? leading;
+  /// A control at the start edge of the box, for example the button of the country. A line is between it and the text. It has its
+  /// own line above the text (`isAbove`) when [sample] or the placeholder does not fit next to it.
+  final Widget Function(BuildContext context, {required bool isAbove})? leading;
+
+  /// A sample of the value, for the space next to [leading].
+  final String? sample;
 
   /// Puts the box in a different widget, for example in one that opens a list next to it.
   final Widget Function(BuildContext context, Widget box)? boxBuilder;
@@ -333,6 +338,12 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   String? _serverError;
 
   double? _height;
+
+  /// The control at the start edge has its own line.
+  bool _isLeadAbove = false;
+
+  /// The width of the sample and the placeholder, and what it comes from.
+  ({Object source, double width})? _sampleWidth;
 
   TextEditingController get _controller => widget.controller ?? _ownController!;
   FocusNode get _node => widget.focusNode ?? _ownNode!;
@@ -946,6 +957,14 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final affix = textStyleOf(context, MonoTextSize.body, color: mono.color.fgMuted);
     final hint = mono.density == MonoDensity.pointer ? widget.hint : null;
     final locale = widget.valueLocale;
+    final leading = widget.leading;
+    final lead = leading == null
+        ? null
+        : FieldLead(
+            textWidth: _widthOfSample(context, style),
+            onAbove: (isAbove) => setState(() => _isLeadAbove = isAbove),
+            child: leading(context, isAbove: _isLeadAbove),
+          );
     Widget text = TextEntry(
       key: _entry,
       controller: _controller,
@@ -970,7 +989,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       onChanged: _onText,
       onEditingComplete: widget.isMultiline ? null : _onAction,
       copyText: widget.format.copyText,
-      frame: (context, entry) => _box(context, entry, affix: affix, hint: hint),
+      frame: (context, entry) => _box(context, entry, affix: affix, hint: hint, lead: lead),
     );
     if (locale != null && !widget.staysAtStart) {
       text = Directionality(textDirection: localeDirection(locale), child: text);
@@ -983,12 +1002,42 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     );
   }
 
-  Widget _box(BuildContext context, Widget entry, {required TextStyle affix, required String? hint}) {
+  /// The width that the sample and the placeholder need in [style], with the caret.
+  double _widthOfSample(BuildContext context, TextStyle style) {
+    final part = partStyleOf(context, style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final texts = {?widget.sample, ?widget.placeholder};
+    final source = (part, scaler, texts.join('\n'));
+    if (_sampleWidth case final known? when known.source == source) return known.width;
+    var width = 0.0;
+    for (final text in texts) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: part),
+        textDirection: widget.isLeftToRight ? TextDirection.ltr : directionOf(text),
+        textScaler: scaler,
+        locale: Localizations.maybeLocaleOf(context),
+        maxLines: 1,
+      )..layout();
+      width = math.max(width, painter.width);
+      painter.dispose();
+    }
+    _sampleWidth = (source: source, width: width + TextEntry.caretSpace);
+    return _sampleWidth!.width;
+  }
+
+  Widget _box(
+    BuildContext context,
+    Widget entry, {
+    required TextStyle affix,
+    required String? hint,
+    required FieldLead? lead,
+  }) {
     final mono = this.context.mono;
     final geometry = TextFieldGeometry(mono);
     final multiline = widget.isMultiline;
     final hasAffix = widget.prefix != null || widget.suffix != null;
-    final border = hasAffix ? 0.0 : geometry.inputBorder;
+    // With a prefix or a control at the start edge, the border is around the parts and not in the padding.
+    final border = hasAffix || lead != null ? 0.0 : geometry.inputBorder;
     final inset = geometry.inputPaddingInline + border;
     final insets = widget.insets;
     final box = Directionality(
@@ -1014,7 +1063,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
                     : inset,
               ),
         gap: insets?.gap,
-        leading: widget.leading,
+        lead: lead,
         start: widget.start == null
             ? null
             : ExcludeSemantics(

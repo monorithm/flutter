@@ -5,6 +5,7 @@ import '../theme/mono_theme.dart';
 import '../tokens/geometry.g.dart';
 import '../tokens/tokens.g.dart';
 import 'directed_text.dart';
+import 'lead_row.dart';
 import 'message_line.dart';
 import 'motion.dart';
 import 'text_style.dart';
@@ -107,6 +108,22 @@ class FieldFrame extends StatelessWidget {
   }
 }
 
+/// A control at the start edge of a [FieldBox], for example the button of the country of a phone number.
+@immutable
+class FieldLead {
+  /// Puts [child] before the text.
+  const FieldLead({required this.child, required this.textWidth, this.onAbove});
+
+  /// The control. It has the full height of the box and no padding. A line is between it and the text.
+  final Widget child;
+
+  /// The width that the text needs next to the control. With less space, the control has its own line above the text.
+  final double textWidth;
+
+  /// Called after the frame when the control goes above the text, and when it comes back.
+  final ValueChanged<bool>? onAbove;
+}
+
 /// The box of a field: the fill, the border, and the soft ring of the focus.
 class FieldBox extends StatelessWidget {
   /// Puts [start], [child], and [end] in the box.
@@ -120,7 +137,7 @@ class FieldBox extends StatelessWidget {
     this.alignment = CrossAxisAlignment.center,
     this.padding,
     this.gap,
-    this.leading,
+    this.lead,
     this.start,
     this.prefix,
     this.suffix,
@@ -152,8 +169,8 @@ class FieldBox extends StatelessWidget {
   /// The gap between [start], the content, and [end]. The default is the gap of a text field.
   final double? gap;
 
-  /// A control at the start edge, with the full height of the box and with no padding. A line is after it.
-  final Widget? leading;
+  /// A control at the start edge.
+  final FieldLead? lead;
 
   /// The part at the start side, for example an icon.
   final Widget? start;
@@ -185,9 +202,11 @@ class FieldBox extends StatelessWidget {
         : mono.color.fieldLine;
     final hasAffix = prefix != null || suffix != null;
     // With a prefix, the border is around the prefix and the content.
-    final inset = EdgeInsetsDirectional.symmetric(
-      horizontal: geometry.inputPaddingInline + (hasAffix || leading != null ? 0 : geometry.inputBorder),
-    );
+    final inset =
+        padding ??
+        EdgeInsetsDirectional.symmetric(
+          horizontal: geometry.inputPaddingInline + (hasAffix || lead != null ? 0 : geometry.inputBorder),
+        );
     Widget affix(Widget child, {required bool atStart}) {
       final line = BorderSide(color: mono.color.line, width: geometry.prefixSeparator);
       return DecoratedBox(
@@ -213,41 +232,33 @@ class FieldBox extends StatelessWidget {
         ?end,
       ],
     );
-    content = Padding(padding: padding ?? inset, child: content);
-    if (hasAffix || leading != null) {
-      final border = geometry.inputBorder;
-      final hasStart = leading == null;
+    content = Padding(padding: inset, child: content);
+    if (hasAffix) {
       // The line has the height of the box, also when the text of the box is large.
       content = IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // The control has the full height of the box, thus a finger has its full target. It keeps out of the border.
-            if (leading case final leading?) ...[
-              leading,
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: border),
-                child: ColoredBox(
-                  color: mono.color.line,
-                  child: SizedBox(width: geometry.prefixSeparator),
-                ),
-              ),
+        child: Padding(
+          padding: EdgeInsets.all(lead == null ? geometry.inputBorder : 0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (prefix case final prefix?) affix(prefix, atStart: true),
+              Expanded(child: content),
+              if (suffix case final suffix?) affix(suffix, atStart: false),
             ],
-            Expanded(
-              child: Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(hasStart ? border : 0, border, border, border),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (prefix case final prefix?) affix(prefix, atStart: true),
-                    Expanded(child: content),
-                    if (suffix case final suffix?) affix(suffix, atStart: false),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
+      );
+    }
+    if (lead case final lead?) {
+      content = LeadRow(
+        lead: lead.child,
+        content: content,
+        contentWidth: lead.textWidth + inset.resolve(Directionality.of(context)).horizontal,
+        minHeight: minHeight ?? mono.size.controlMd,
+        line: geometry.prefixSeparator,
+        lineColor: mono.color.line,
+        border: geometry.inputBorder,
+        onAbove: lead.onAbove,
       );
     }
     return Opacity(

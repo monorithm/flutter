@@ -49,6 +49,9 @@ class TextEntry extends StatefulWidget {
     this.frame,
   });
 
+  /// The width of the caret, and the gap of 1 px that RenderEditable adds. A text needs this space next to its own width.
+  static const double caretSpace = 3;
+
   /// The text and the selection.
   final TextEditingController controller;
 
@@ -159,9 +162,6 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
   late final TextSelectionGestureDetectorBuilder _gestures = _EntryGestures(this);
   late final _EntryAutofill _autofill = _EntryAutofill(this);
   bool _showsHandles = false;
-
-  /// The width of the caret, and the gap of 1 px that RenderEditable adds.
-  static const double _caretSpace = 3;
 
   /// Opens the on-screen keyboard, and moves the focus to the text.
   void requestKeyboard() => editableTextKey.currentState?.requestKeyboard();
@@ -325,7 +325,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
                 key: const ValueKey('text'),
                 child: Transform.translate(
                   // EditableText keeps a space for the caret at the right edge, also when the text starts there.
-                  offset: Offset(isStart && layout == TextDirection.rtl ? _caretSpace : 0, 0),
+                  offset: Offset(isStart && layout == TextDirection.rtl ? TextEntry.caretSpace : 0, 0),
                   child: Actions(actions: widget.copyText == null ? const {} : _copyActions, child: editable),
                 ),
               ),

@@ -215,8 +215,6 @@ void main() {
     expect(find.text('Choose the options'), findsOneWidget);
   });
 
-  // The sample number of the phone field has an open correction.
-  const known = {'1512 3456789'};
   for (final (name, screen) in <(String, Widget Function())>[
     ('sign-in', () => SignInScreen(product: Product.bag, onSignedIn: (_) {})),
     ('dashboard', DashboardScreen.new),
@@ -229,8 +227,8 @@ void main() {
       await _start(tester, screen(), size: const Size(320, 640), text: 2);
       expect(tester.takeException(), isNull);
       final (:cut, :broken) = _texts(tester);
-      expect(cut.toSet().difference(known), isEmpty, reason: 'The user sees only a part');
-      expect(broken.toSet().difference(known), isEmpty, reason: 'A break in a word');
+      expect(cut, isEmpty, reason: 'The user sees only a part');
+      expect(broken, isEmpty, reason: 'A break in a word');
     });
   }
 }
