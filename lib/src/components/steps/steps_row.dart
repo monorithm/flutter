@@ -188,24 +188,35 @@ class _RenderSteps extends RenderBox
 
 /// A mark and its label. With only the space of the mark, the label does not show.
 ///
-/// The label goes to a second line between two words. When its longest word is too long, [cutLabel] shows, with an ellipsis.
+/// The label goes to a second line between two words. When its longest word is too long, [cutLabel] shows on one line: first it
+/// becomes smaller, and at [leastScale] it ends with an ellipsis.
 class StepBody extends MultiChildRenderObjectWidget {
   /// Makes one step.
-  StepBody({super.key, required this.gap, required Widget mark, required Widget label, required Widget cutLabel})
-    : super(children: [mark, label, cutLabel]);
+  StepBody({
+    super.key,
+    required this.gap,
+    this.leastScale = 1,
+    required Widget mark,
+    required Widget label,
+    required Widget cutLabel,
+  }) : super(children: [mark, label, cutLabel]);
 
   /// The space between the mark and the label.
   final double gap;
+
+  /// The scale that gives the cut label its size of 100 %. A larger text of the user is not a reason to cut a word.
+  final double leastScale;
 
   @override
   MultiChildRenderObjectElement createElement() => _StepElement(this);
 
   @override
-  RenderBox createRenderObject(BuildContext context) => _RenderStep(gap, Directionality.of(context));
+  RenderBox createRenderObject(BuildContext context) => _RenderStep(gap, leastScale, Directionality.of(context));
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) => (renderObject as _RenderStep)
     ..gap = gap
+    ..leastScale = leastScale
     ..direction = Directionality.of(context)
     ..markNeedsLayout();
 }
@@ -222,13 +233,17 @@ class _StepElement extends MultiChildRenderObjectElement {
 }
 
 class _RenderStep extends RenderBox with ContainerRenderObjectMixin<RenderBox, _Slot> {
-  _RenderStep(this.gap, this.direction);
+  _RenderStep(this.gap, this.leastScale, this.direction);
 
   double gap;
+  double leastScale;
   TextDirection direction;
 
   /// The label that shows, or null.
   RenderBox? _shown;
+
+  /// The scale of the cut label.
+  double _scale = 1;
 
   RenderBox get _mark => firstChild!;
   RenderBox get _label => childAfter(_mark)!;
@@ -239,7 +254,7 @@ class _RenderStep extends RenderBox with ContainerRenderObjectMixin<RenderBox, _
     if (child.parentData is! _Slot) child.parentData = _Slot();
   }
 
-  ({Size size, RenderBox? shown}) _place(
+  ({Size size, RenderBox? shown, double scale}) _place(
     BoxConstraints constraints,
     Size Function(RenderBox child, BoxConstraints constraints) measure,
   ) {
@@ -251,32 +266,37 @@ class _RenderStep extends RenderBox with ContainerRenderObjectMixin<RenderBox, _
         : free + 0.01 < _label.getMinIntrinsicWidth(double.infinity)
         ? _cutLabel
         : _label;
-    final space = BoxConstraints(maxWidth: math.max(0, free));
-    final text = shown == null ? Size.zero : measure(shown, space);
+    final scale = shown == _cutLabel
+        ? (free / _cutLabel.getMaxIntrinsicWidth(double.infinity).ceilToDouble()).clamp(leastScale, 1.0)
+        : 1.0;
+    final space = BoxConstraints(maxWidth: math.max(0, free) / scale);
+    final text = shown == null ? Size.zero : measure(shown, space) * scale;
     final size = Size(mark.width + (shown == null ? 0 : gap + text.width), math.max(mark.height, text.height));
-    return (size: constraints.constrain(size), shown: shown);
+    return (size: constraints.constrain(size), shown: shown, scale: scale);
   }
 
   @override
   void performLayout() {
     // Each child has a layout, also the one that does not show.
     const none = BoxConstraints(maxWidth: 0, maxHeight: 0);
-    final (:size, :shown) = _place(constraints, (child, constraints) {
+    final (:size, :shown, :scale) = _place(constraints, (child, constraints) {
       child.layout(constraints, parentUsesSize: true);
       return child.size;
     });
     this.size = size;
     _shown = shown;
+    _scale = scale;
     for (final label in [_label, _cutLabel]) {
       if (label != _shown) label.layout(none);
     }
-    void put(RenderBox child, double along) {
-      final x = direction == TextDirection.ltr ? along : size.width - along - child.size.width;
-      (child.parentData! as _Slot).offset = Offset(x, (size.height - child.size.height) / 2);
+    void put(RenderBox child, double along, [double scale = 1]) {
+      final box = child.size * scale;
+      final x = direction == TextDirection.ltr ? along : size.width - along - box.width;
+      (child.parentData! as _Slot).offset = Offset(x, (size.height - box.height) / 2);
     }
 
     put(_mark, 0);
-    if (_shown case final label?) put(label, _mark.size.width + gap);
+    if (_shown case final label?) put(label, _mark.size.width + gap, scale);
   }
 
   @override
@@ -298,9 +318,33 @@ class _RenderStep extends RenderBox with ContainerRenderObjectMixin<RenderBox, _
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    for (final child in [_mark, ?_shown]) {
-      context.paintChild(child, offset + (child.parentData! as _Slot).offset);
+    context.paintChild(_mark, offset + (_mark.parentData! as _Slot).offset);
+    if (_shown case final label?) {
+      final place = offset + (label.parentData! as _Slot).offset;
+      if (_scale == 1) return context.paintChild(label, place);
+      _scaled.layer = context.pushTransform(
+        needsCompositing,
+        place,
+        Matrix4.diagonal3Values(_scale, _scale, 1),
+        (context, offset) => context.paintChild(label, offset),
+        oldLayer: _scaled.layer,
+      );
     }
+  }
+
+  final LayerHandle<TransformLayer> _scaled = LayerHandle<TransformLayer>();
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final offset = (child.parentData! as _Slot).offset;
+    transform.translateByDouble(offset.dx, offset.dy, 0, 1);
+    if (child == _shown) transform.scaleByDouble(_scale, _scale, 1, 1);
+  }
+
+  @override
+  void dispose() {
+    _scaled.layer = null;
+    super.dispose();
   }
 
   @override

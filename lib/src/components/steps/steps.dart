@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -122,6 +124,7 @@ class _Step extends StatelessWidget {
           lerp: Color.lerp,
           builder: (context, color, _) => StepBody(
             gap: geometry.labelGap,
+            leastScale: math.min(1, 1 / textFactorOf(context)),
             mark: SmoothBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
