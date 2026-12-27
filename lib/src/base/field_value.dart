@@ -302,6 +302,10 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     _form?.changed(this);
   }
 
+  /// The error of the last check, also when the error of the app hides it.
+  @protected
+  String? get checkError => _checkError;
+
   /// Shows an error that the field finds by itself, for example a date that is not complete. Null removes it.
   void showError(String? error) {
     if (_checkError == error) return;

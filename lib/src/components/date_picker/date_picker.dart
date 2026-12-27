@@ -336,15 +336,10 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
     }
     final date = _date;
     if (date == null) return;
+    final before = _limitsOf(old);
     final isPermitted = _limits.permits(date);
-    if (isPermitted) {
-      _isPassed = false;
-    } else {
-      final isBefore = old.min != null && widget.min != null && date >= old.min! && date < widget.min!;
-      final isAfter = old.max != null && widget.max != null && date <= old.max! && date > widget.max!;
-      _isPassed = _isPassed || isBefore || isAfter;
-    }
-    if (isPermitted == _limitsOf(old).permits(date) && old.enabled == widget.enabled) return;
+    _isPassed = !isPermitted && (_isPassed || _limits.movedPast(date, before));
+    if (isPermitted == before.permits(date) && old.enabled == widget.enabled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _entry.currentState?.examineAgain());
   }
 

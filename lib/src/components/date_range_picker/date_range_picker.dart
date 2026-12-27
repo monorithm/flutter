@@ -115,9 +115,12 @@ class MonoDateRangePicker extends StatefulWidget {
   final MonoFormController? form;
 
   /// The first permitted day.
+  ///
+  /// A range of the app that starts before this day stays, and the form sends it. But when the app moves the limit past a day of the
+  /// range, or when the user selected the range, the form does not send, and the field shows an error.
   final MonoDate? min;
 
-  /// The last permitted day. A filter for the past has the current day here.
+  /// The last permitted day. A filter for the past has the current day here. The rule of [min] is also the rule here.
   final MonoDate? max;
 
   /// The presets. The default is Today to Last month. An empty list shows only the calendar.
@@ -202,6 +205,12 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
   /// The preset of the last press. Two presets can have the same days.
   String? _chosen;
 
+  /// The range that the user applied. The app can give the same range back.
+  MonoDateRange? _applied;
+
+  /// The range with a day that a limit of the app moved past.
+  MonoDateRange? _passed;
+
   @override
   FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: widget.label));
 
@@ -229,7 +238,8 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     return super.shownError ?? (isEnabled && name != null ? form?.serverErrorOf(name) : null);
   }
 
-  DateLimits get _limits => DateLimits(min: widget.min, max: widget.max);
+  static DateLimits _limitsOf(MonoDateRangePicker widget) => DateLimits(min: widget.min, max: widget.max);
+  DateLimits get _limits => _limitsOf(widget);
 
   @override
   void initState() {
@@ -250,6 +260,11 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     super.didUpdateWidget(oldWidget);
     _setTexts();
     _joinEnd();
+    if (widget.value != oldWidget.value && widget.value != _applied) {
+      _applied = _passed = null;
+    } else {
+      _followLimits(oldWidget);
+    }
     if (!isEnabled && _surface.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _surface.close());
   }
 
@@ -281,6 +296,46 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     if (next == _formOfEnd) return;
     _formOfEnd?.remove(_end);
     _formOfEnd = next?..add(_end);
+  }
+
+  // The limits.
+
+  /// The error of a range with a day that is not permitted.
+  String? _limitError(MonoDateRange range) {
+    final words = MonoLocalizations.of(context);
+    return switch (_limits) {
+      DateLimits(:final min?) when range.start < min => words.datePickerTooEarly(_texts.date(min)),
+      DateLimits(:final max?) when range.end > max => words.datePickerTooLate(_texts.date(max)),
+      _ => null,
+    };
+  }
+
+  /// New limits can refuse the range, or permit it. The form examines a range at rest, but an error that shows follows the limits.
+  void _followLimits(MonoDateRangePicker old) {
+    final before = _limitsOf(old);
+    if (value case final range?) {
+      if (_limitError(range) == null) {
+        _passed = null;
+      } else if (_limits.movedPast(range.start, before) || _limits.movedPast(range.end, before)) {
+        _passed = range;
+      }
+    }
+    if (old.min == widget.min && old.max == widget.max && old.enabled == widget.enabled) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && checkError != null) check();
+    });
+  }
+
+  @override
+  String? errorOf(MonoDateRange? range) {
+    final mustObey = range != null && (range == _applied || range == _passed);
+    return (mustObey ? _limitError(range) : null) ?? super.errorOf(range);
+  }
+
+  @override
+  void reset() {
+    _applied = _passed = null;
+    super.reset();
   }
 
   // The picker.
@@ -401,7 +456,11 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     if (!isEnabled || !_surface.isOpen) return;
     final range = _draft.range;
     void give() {
-      if (!mounted || range == value) return;
+      if (!mounted) return;
+      final isSame = range == value;
+      // A range that is not permitted and that the user did not change is still the range of the app.
+      if (!isSame || (range != null && _limitError(range) == null)) _applied = range;
+      if (isSame) return;
       change(range);
       _formOfEnd?.changed(_end);
     }
