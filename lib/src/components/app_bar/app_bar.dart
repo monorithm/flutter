@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/status_bar_style.dart';
 import '../../base/bar_text.dart';
 import '../../base/directed_text.dart';
 import '../../base/shell_scope.dart';
@@ -17,7 +18,7 @@ import 'bar_layout.dart';
 
 export 'app_bar_switcher.dart';
 
-enum _Variant { header, primary, account, detail }
+enum _Variant { header, primary, account, detail, cover }
 
 /// The bar at the top edge of the screen. It adds the top safe area to its height, and its fill continues behind the status
 /// bar.
@@ -77,6 +78,17 @@ class MonoAppBar extends StatelessWidget {
        child = null,
        switcher = null;
 
+  /// The bar of a screen that covers the page before, for example a sign-in: Close at the start, a title at the center if the
+  /// screen has none in its content, and one action at the end, for example a text link.
+  const MonoAppBar.cover({super.key, this.title, this.headingLevel = 1, VoidCallback? onClose, this.end = const []})
+    : _variant = _Variant.cover,
+      onBack = onClose,
+      start = null,
+      brand = null,
+      child = null,
+      switcher = null,
+      backTo = null;
+
   final _Variant _variant;
 
   /// The name of the screen. It is the main heading.
@@ -89,15 +101,20 @@ class MonoAppBar extends StatelessWidget {
   final Widget? start;
 
   /// The mark of the product with its name. A long name ends with an ellipsis, and the breadcrumb keeps a quarter of the bar.
+  /// In a [Row], put the name in a [Flexible], else it cannot become shorter:
+  ///
+  /// ```dart
+  /// Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [mark, Flexible(child: Text('Sample shop'))])
+  /// ```
   final Widget? brand;
 
-  /// The breadcrumb of a header.
+  /// The breadcrumb of a header, or a text. A text stays on one line.
   final Widget? child;
 
   /// The control that changes the account, a `MonoAppBarSwitcher`.
   final Widget? switcher;
 
-  /// The action of Back. Null goes back to the page before.
+  /// The action of Back and of Close. Null goes back to the page before.
   final VoidCallback? onBack;
 
   /// The name of the place that Back goes to, for example Orders. A screen reader then reads "Back to Orders".
@@ -121,14 +138,18 @@ class MonoAppBar extends StatelessWidget {
       start: switch (_variant) {
         _Variant.header => geometry.headerPadding,
         _Variant.primary || _Variant.account => geometry.primaryPaddingStart,
-        _Variant.detail => geometry.detailPaddingStart,
+        _Variant.detail || _Variant.cover => geometry.detailPaddingStart,
       },
       end: isHeader ? geometry.headerPadding : geometry.phonePaddingEnd,
     );
     final start = _start(context, gap);
     final content = _content(context);
     Widget row = CustomMultiChildLayout(
-      delegate: BarLayout(gap: gap, centers: _variant == _Variant.detail, direction: Directionality.of(context)),
+      delegate: BarLayout(
+        gap: gap,
+        centers: _variant == _Variant.detail || _variant == _Variant.cover,
+        direction: Directionality.of(context),
+      ),
       children: [
         if (start != null) LayoutId(id: BarPart.start, child: start),
         if (brand case final brand?)
@@ -148,7 +169,7 @@ class MonoAppBar extends StatelessWidget {
     if (!isHeader) row = IconSize(size: mono.size.iconNav, child: row);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // The signs of the status bar show on the fill of the bar.
-      value: _statusBar(mono.brightness),
+      value: statusBarStyle(mono.brightness),
       child: Semantics(
         container: true,
         explicitChildNodes: true,
@@ -188,6 +209,13 @@ class MonoAppBar extends StatelessWidget {
         onPressed: onBack ?? () => Navigator.maybePop(context),
       );
     }
+    if (_variant == _Variant.cover) {
+      return MonoIconButton(
+        label: MonoLocalizations.of(context).commonClose,
+        icon: MonoIcon(MonoIcons.close, size: mono.size.iconNav),
+        onPressed: onBack ?? () => Navigator.maybePop(context),
+      );
+    }
     if (start == null) return null;
     if (start case final WindowPart part when !part.showsIn(context)) return null;
     return Row(
@@ -206,7 +234,7 @@ class MonoAppBar extends StatelessWidget {
 
   Widget? _content(BuildContext context) {
     final title = this.title;
-    if (title == null) return switcher ?? child;
+    if (title == null) return switcher ?? (child == null ? null : _OneLine(child: child!));
     final mono = context.mono;
     return Semantics(
       headingLevel: headingLevel,
@@ -228,15 +256,6 @@ class MonoAppBar extends StatelessWidget {
       ),
     );
   }
-}
-
-SystemUiOverlayStyle _statusBar(Brightness theme) {
-  final isDark = theme == Brightness.dark;
-  return SystemUiOverlayStyle(
-    statusBarColor: const Color(0x00000000), // ignore-rule: no color, thus the bar shows below the status bar
-    statusBarBrightness: theme,
-    statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-  );
 }
 
 class _OneLine extends StatelessWidget {
