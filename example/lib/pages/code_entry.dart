@@ -53,6 +53,12 @@ class _CheckState extends State<_Check> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      MonoCodeEntry(error: _error, onComplete: _examine, timer: 'Send a new code in 0:42');
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: context.mono.space.x2,
+    children: [
+      MonoCodeEntry(error: _error, onComplete: _examine, timer: 'Send a new code in 0:42'),
+      MonoButton(variant: MonoButtonVariant.ghost, onPressed: () {}, child: const Text('Change number')),
+    ],
+  );
 }

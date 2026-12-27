@@ -30,6 +30,8 @@ import 'code_boxes.dart';
 /// digit. The result of [onComplete] is true for a correct code, false for a code that is not correct, and null for no
 /// result, for example when there is no connection. For a code that is not correct, also give [error].
 ///
+/// Put the action Change number near it, thus a user with a wrong number has a way back.
+///
 /// ```dart
 /// MonoCodeEntry(
 ///   help: 'We sent the code to your email address',
