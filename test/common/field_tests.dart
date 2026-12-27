@@ -215,6 +215,26 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
     expect(changes, isEmpty);
   });
 
+  testWidgets('$id field: a change of the value of the app to null gives an empty field', (tester) async {
+    final changes = <T>[];
+    Future<String> show(T? value) async {
+      await tester.pumpMono(
+        KeyedSubtree(
+          key: key,
+          child: field.build(FieldProps(value: value, onChanged: changes.add)),
+        ),
+        around: field.around,
+      );
+      final texts = tester.widgetList<EditableText>(find.byType(EditableText)).map((text) => text.controller.text);
+      return '${state(tester).value} $texts';
+    }
+
+    final empty = await show(null);
+    expect(await show(field.second), isNot(empty));
+    expect(await show(null), empty);
+    expect(changes, isEmpty);
+  });
+
   testWidgets('$id field: a disabled field has no change, no error, and no place in the values of a form', (
     tester,
   ) async {
