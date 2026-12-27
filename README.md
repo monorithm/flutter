@@ -328,9 +328,13 @@ Widget buildApp(Widget home) => MonoApp(
 );
 ```
 
-The package has more than 450 texts, but an app needs only the texts of the components that it uses. The name of each text starts with the name of its component, for example `comboboxCount`. The texts that more than one component uses start with `common`. The folder [`lib/src/l10n/words/`](lib/src/l10n/words) has one file for each component, with the meaning and the English text of each member.
+The package has more than 450 texts, but an app needs only the texts of the components that it uses. The name of each text starts with the name of its component, for example `comboboxCount`. The texts that more than one component uses start with `common`. The comment of each text shows its meaning and its English words, thus you see them in the editor. The folder [`lib/src/l10n/words/`](lib/src/l10n/words) has one file for each component.
 
-A text that you do not translate stays in English, and no message tells it. A screen reader then reads two languages. Thus translate all the texts of a component that the app uses, and the texts that start with `common`.
+A text that you do not translate stays in English, and no message tells it. A screen reader then reads two languages. Thus translate all the texts of a component that the app uses, and the texts that start with `common`. A component can have a different component in it: a date picker on a phone also uses the texts of the sheet. To see all the texts, write `implements` in place of `extends` for a short time. The analyzer then lists each text that has no translation.
+
+The names of the countries in a `MonoPhoneField` and in a `MonoAddressField` are also English. Give the names in `phoneFieldCountryName`. With the parameter `countries`, a `MonoPhoneField` shows only the countries that the app needs.
+
+In a language that a person reads from right to left, the layout, the icons, and the swipes change their side. The app does nothing for it: `Locale('ar')` in `supportedLocales` is sufficient.
 
 The numbers, the dates, and the amounts of money have the format of the locale. For a different format, extend `MonoIntlFormats` and put a `MonoFormatsScope` above the app.
 
@@ -368,23 +372,48 @@ An Android app needs one permission for the haptics. The system does not ask the
 
 ## Test an app
 
-A test finds a button by its text and a field by its label:
+A test finds a button by its text, and a field by its type and its label:
 
 ```dart
 testWidgets('the customer saves the name', (tester) async {
   await tester.pumpWidget(const MonoApp(home: NamePage()));
-  await tester.enterText(find.bySemanticsLabel(RegExp('^Name')), 'Sam Rivera');
+  await tester.enterText(find.widgetWithText(MonoTextField, 'Name'), 'Sam Rivera');
   await tester.tap(find.text('Save'));
   await tester.pumpAndSettle();
   expect(find.text('Hello, Sam Rivera'), findsOneWidget);
 });
 ```
 
+- The type and the label find each field, also a necessary or an optional field. A field for a type of value needs this type: `find.widgetWithText(MonoSelect<String>, 'Size')`.
+- For a screen reader, the label of a necessary field also has the word "Required", and the label of an optional field has "(optional)". After a form with an error, the summary has the labels again. Thus `find.bySemanticsLabel` is not the first choice for a field.
 - A tab, a destination, an option, and a step also have their text: `find.text('Orders')`.
-- The label of a necessary field also has the word "Required", the label of an optional field has "(optional)", and the label of a money field has the currency. Thus search for the start of the label, as in the example.
 - An icon button has its name only for a screen reader: `find.bySemanticsLabel('Close')`.
+- An amount of money has marks for the direction of the text, and you do not see them: `find.textContaining('774.00')`.
+- `pumpAndSettle` does not come to an end while a spinner turns. For a component that loads, use `pump` with a time. The button of a form shows its activity in the third frame after the press.
 - A combobox with `onSearch` starts the search 200 ms after the last letter: `await tester.pump(const Duration(milliseconds: 200))`.
-- `pumpAndSettle` does not come to an end while a spinner turns. For a component that loads, use `pump` with a time.
+
+The font of the tests has a square for each letter. A text is then wider than on a device, and some actions can go into a menu. To load the fonts of the app, add this file as `test/flutter_test_config.dart`:
+
+```dart
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final families = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<Object?>;
+  for (final family in families.cast<Map<String, Object?>>()) {
+    final loader = FontLoader(family['family']! as String);
+    for (final font in (family['fonts']! as List<Object?>).cast<Map<String, Object?>>()) {
+      loader.addFont(rootBundle.load(font['asset']! as String));
+    }
+    await loader.load();
+  }
+  await testMain();
+}
+```
 
 ## Prepare Android for the back gesture
 
