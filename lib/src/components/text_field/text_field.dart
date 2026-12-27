@@ -551,8 +551,6 @@ class MonoMoneyField extends StatelessWidget {
   Widget build(BuildContext context) {
     final locale = MonoFormats.of(context, locale: this.locale).locale;
     final affix = MonoMoney.affix(currency, locale: locale);
-    // The user can write a negative amount of the app again, thus the keyboard must have the sign.
-    final isSigned = allowsNegative || (value ?? initialValue ?? 0) < 0;
     return EntryField<int?>(
       label: label,
       format: MoneyFormat(currency, locale, allowsNegative: allowsNegative, invalidLabel: invalidLabel),
@@ -582,7 +580,6 @@ class MonoMoneyField extends StatelessWidget {
       prefix: affix.isAtStart ? affix.symbol : null,
       suffix: affix.isAtStart ? null : affix.symbol,
       isLeftToRight: true,
-      keyboardType: TextInputType.numberWithOptions(decimal: true, signed: isSigned),
       textInputAction: textInputAction ?? TextInputAction.done,
       autocorrect: false,
       autofillHints: MonoTextFieldType.amount._autofill,

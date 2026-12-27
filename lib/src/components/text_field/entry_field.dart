@@ -299,7 +299,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   /// The text at the start of a controller of the app. A reset brings it back.
   T? _controllerStart;
 
-  /// The last text that the field knows, and the last text of the user.
+  /// The last text that the field knows, and a text of the user that did not come in [_onText] yet.
   late String _text;
   String? _userText;
 
@@ -309,9 +309,13 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   /// The last value that the field compared with its text.
   late T _last;
 
-  /// The edit in progress: the value before it, and the value of its text.
-  late T _from = value;
-  T? _draft;
+  /// The last value that the app gave: the user can always write it again. The keyboard keeps the value of the start of the
+  /// edit.
+  late T _from;
+  late T _keyboardFrom;
+
+  /// The value of the text of the user. Null: the text shows the value of the app.
+  (T,)? _draft;
 
   /// The user writes the text now: no answer of the app changes it. It ends when the focus goes away or at Enter.
   bool _isTyping = false;
@@ -344,6 +348,9 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   /// The width of the sample and the placeholder, and what it comes from.
   ({Object source, double width})? _sampleWidth;
+
+  /// The setting of the app for its focus node, while a disabled field takes no focus.
+  bool? _canFocus;
 
   TextEditingController get _controller => widget.controller ?? _ownController!;
   FocusNode get _node => widget.focusNode ?? _ownNode!;
@@ -396,7 +403,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _node.addListener(_onFocus);
     widget.focusSource?.addListener(_onFocus);
     _saves = SaveState(value);
-    _last = value;
+    _last = _from = _keyboardFrom = value;
     _setFocusable();
   }
 
@@ -434,8 +441,10 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   @override
   void dispose() {
+    _saveAtRemoval();
     _controller.removeListener(_onController);
     _node.removeListener(_onFocus);
+    _restoreFocusable(_node);
     widget.focusSource?.removeListener(_onFocus);
     FieldFocus.forget(_onFocus);
     _ownController?.dispose();
@@ -456,6 +465,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       WidgetsBinding.instance.addPostFrameCallback((_) => own?.dispose());
     }
     _controller.addListener(_onController);
+    _userText = null;
+    if (widget.controller != null) _controllerStart = widget.format.read(_controller.text, widget.empty);
     if (_controller.text == _text) return false;
     _text = _controller.text;
     _isTyping = false;
@@ -464,7 +475,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   }
 
   void _changeNode(FocusNode? old) {
-    (old ?? _ownNode)!.removeListener(_onFocus);
+    final before = (old ?? _ownNode)!..removeListener(_onFocus);
+    _restoreFocusable(before);
     if (widget.focusNode == null) {
       _ownNode = FocusNode(debugLabel: widget.label);
     } else {
@@ -474,13 +486,52 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     }
     _node.addListener(_onFocus);
     _setFocusable();
+    // The focus does not go to the new node by itself, thus the edit ends. The app can give the focus to the new node in this
+    // frame: the focus system moves it after the frame, and before this work.
+    _afterFrame(
+      () => scheduleMicrotask(() {
+        if (mounted) _onFocus();
+      }),
+    );
   }
 
   /// A disabled field does not get the focus, but a field that becomes disabled during the edit keeps it. Thus the user can
   /// continue at the same place when the app enables it again.
-  void _setFocusable() => _node.canRequestFocus = widget.enabled || _node.hasFocus || _isFocused;
+  void _setFocusable() {
+    if (widget.enabled || _node.hasFocus || _isFocused) return _restoreFocusable(_node);
+    _canFocus ??= _node.canRequestFocus;
+    _node.canRequestFocus = false;
+  }
+
+  /// Gives [node] the setting of the app again.
+  void _restoreFocusable(FocusNode node) {
+    if (_canFocus case final setting?) node.canRequestFocus = setting;
+    _canFocus = null;
+  }
 
   // The text and the value.
+
+  /// True: the text is not a value by [rule], and it stays because the user must correct it. A disabled field shows no error,
+  /// thus it shows the value of the app.
+  bool _keepsText(EntryFormat<T> rule) {
+    final draft = _draft;
+    if (value != widget.empty && !(draft != null && isEnabled && rule.keepsWrongText)) return false;
+    return rule.isWrong(_text, draft == null ? value : draft.$1);
+  }
+
+  /// Writes the value of the app, but not in the place of a wrong text. With [always], it replaces each text.
+  void _writeValue({bool always = false}) {
+    if (!always && _keepsText(widget.format)) return;
+    _draft = null;
+    _write(widget.format.write(value));
+  }
+
+  /// The app gave [now].
+  void _takeFrom(T now) {
+    _draft = null;
+    _from = now;
+    if (!_isTyping) _keyboardFrom = now;
+  }
 
   /// Writes a text of the field itself.
   void _write(String text) {
@@ -494,15 +545,16 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   /// A new currency or a new locale changes the format of the amount, and not the value.
   void _changeFormat(EntryFormat<T> old) {
-    if (value != widget.empty) {
+    if (!_keepsText(old)) {
+      if (value == widget.empty) return;
       _isTyping = false;
       _draft = null;
       return _write(widget.format.write(value));
     }
     // A text that was not an amount can be one in the new currency.
-    if (!widget.format.readsAgain(old) || !old.isWrong(_text, _draft ?? value)) return;
+    if (!widget.format.readsAgain(old)) return;
     final now = widget.format.read(_text, _from);
-    _draft = now;
+    _draft = (now,);
     if (now == value) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -516,7 +568,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   void readAgain([String? text]) {
     if (text != null) _write(text);
     final now = widget.format.read(_text, _from);
-    _draft = now;
+    _draft = (now,);
     if (now != value) {
       _typed = (now,);
       isEnabled ? change(now) : correctValue(now);
@@ -562,15 +614,16 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (isOther) {
       _saves.give(now, isEditing: _isFocused || _isLeaving);
       _typed = null;
+      // The app can refuse the value of the text and keep its value. Only a different value takes the place of the text.
+      if (now != _last) _takeFrom(now);
     }
-    final format = widget.format;
-    if (format.isText) {
-      _write(format.write(now));
+    final text = _text;
+    if (widget.format.isText) {
+      _write(widget.format.write(now));
     } else if (!_isTyping) {
-      final keeps = !_hasNewText && format.isWrong(_text, _draft ?? now) && now == widget.empty;
-      if (!keeps) _write(format.write(now));
+      _writeValue(always: _hasNewText);
     }
-    if (isOther || _hasNewText) _recheck();
+    if (isOther || _hasNewText || _text != text) _recheck();
     _hasNewText = false;
     _last = now;
   }
@@ -587,6 +640,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     // The text of the user comes in _onText directly after this call.
     if (text == _text || text == _userText) return;
     // The app wrote in its controller.
+    _userText = null;
     _text = text;
     _isTyping = false;
     _takeText();
@@ -597,6 +651,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _saves.give(now, isEditing: _isFocused || _isLeaving);
     _typed = null;
     takeValue(now);
+    _takeFrom(value);
     _last = value;
     setState(_recheck);
   }
@@ -606,16 +661,12 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final now = _controller.value;
     final edited = widget.format.edit(_text, now);
     final text = _text = edited.text;
-    if (edited != now) {
-      _userText = text;
-      _controller.value = edited;
-    }
-    if (!_isTyping) {
-      _from = value;
-      _isTyping = true;
-    }
+    if (edited != now) _controller.value = edited;
+    // The next change of the text can be of the app, also with the same text.
+    _userText = null;
+    _isTyping = true;
     final next = widget.format.read(text, _from);
-    _draft = next;
+    _draft = (next,);
     _typed = (next,);
     _saves.change();
     if (_isFocused) _isEdited = true;
@@ -623,8 +674,18 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     // The app gives its answer in this frame.
     _afterFrame(() {
       _followApp();
-      setState(_recheck);
+      setState(_isFocused ? _recheck : _endFill);
     });
+  }
+
+  /// The system can fill a field that does not have the focus, for example the password together with the name. That is a
+  /// complete edit. A new error waits for the user, as at a key.
+  void _endFill() {
+    if (!_isTyping) return _recheck();
+    _endEdit();
+    _save();
+    if (_shown == null) _checked = null;
+    _recheck();
   }
 
   void _afterFrame(VoidCallback work) {
@@ -646,7 +707,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   }
 
   _Message? _examine() {
-    if (widget.format.isWrong(_text, _draft ?? value) && value == widget.empty) {
+    if (_keepsText(widget.format)) {
       return _Message(widget.format.wrongText(context), isError: true, byApp: false);
     }
     if (errorOf(value) case final text?) return _Message(text, isError: true, byApp: false);
@@ -676,10 +737,12 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   }
 
   /// The message goes away when the value becomes correct. No new message shows at a key.
+  ///
+  /// The keyboard of a phone has a composition for each word. Thus a correct word removes the message at once there.
   void _recheck() {
-    if (_shown == null || _isComposing || !isEnabled) return;
+    if ((_shown ?? _checked) == null || (_isComposing && !_isPhone)) return;
     _checked = _examine();
-    _show(_messageNow, add: false);
+    if (isEnabled) _show(_messageNow, add: false);
   }
 
   /// Ends the edit: the check of the value, then the format of the value.
@@ -688,11 +751,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _isEdited = false;
     _isTyping = false;
     if (isEnabled) _write(widget.format.leave(_text));
-    final keeps = widget.format.isWrong(_text, _draft ?? value) && value == widget.empty;
-    if (!keeps) {
-      _draft = null;
-      _write(widget.format.write(value));
-    }
+    _writeValue();
+    _keyboardFrom = _from;
   }
 
   @override
@@ -712,10 +772,10 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _isEdited = false;
     _isTyping = false;
     _typed = null;
-    _draft = null;
     _controller.clearComposing();
     widget.format.reset();
     super.reset();
+    _takeFrom(value);
     _write(widget.format.write(value));
     _saves.reset(value);
     _last = value;
@@ -760,11 +820,23 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   Future<void> _save() async {
     final onSave = widget.onSave;
     if (onSave == null || !isEnabled || widget.readOnly || (_checked?.isError ?? false)) return;
-    final now = value;
-    final save = _saves.start(now);
-    if (save == null) return;
+    final save = _saves.start(value);
+    if (save != null) await _give(save, onSave);
+  }
+
+  /// The app removes the field during the edit, for example with a button that does not take the focus on a phone. The change of
+  /// the user goes out after the frame, because the app can build in its function.
+  void _saveAtRemoval() {
+    final onSave = widget.onSave;
+    if (onSave == null || !isEnabled || widget.readOnly || !(_isFocused || _isTyping)) return;
+    if (_keepsText(widget.format) || errorOf(value) != null) return;
+    final save = _saves.start(value);
+    if (save != null) WidgetsBinding.instance.addPostFrameCallback((_) => _give(save, onSave));
+  }
+
+  Future<void> _give(PendingSave<T> save, FutureOr<void> Function(T value) onSave) async {
     try {
-      await onSave(now);
+      await onSave(save.value);
     } catch (error, stack) {
       _saves.end(save, isSaved: false);
       // An exception is the answer "not saved". An error is a defect in the code of the app.
@@ -799,25 +871,25 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final action = isNext ? TextInputAction.next : widget.textInputAction ?? TextInputAction.done;
     if (!_isPhone) return form?.submitFrom(this);
     switch (action) {
-      case TextInputAction.next:
-        final next = _next;
+      case TextInputAction.next || TextInputAction.previous:
+        final next = action == TextInputAction.next ? _next : _entryAt(-1);
         next == null ? _node.unfocus() : next.requestFocus();
-      case TextInputAction.done:
-        _node.unfocus();
       case TextInputAction.send:
         // The user continues in the same field.
         form?.submitFrom(this);
-      case _:
+      case TextInputAction.go || TextInputAction.search:
         _node.unfocus();
         form?.submitFrom(this);
+      case _:
+        _node.unfocus();
     }
   }
 
   /// The field that Next goes to, or null. With no action of the app, a phone number goes to the next text of its form, or of
   /// its page when it is not in a form. Each other number is then the end of the edit.
   FocusNode? get _next => switch (widget.textInputAction) {
-    TextInputAction.next => _nextEntry(),
-    null when widget.keyboardType?.index == TextInputType.phone.index => _nextEntry(inForm: true),
+    TextInputAction.next => _entryAt(1),
+    null when widget.keyboardType?.index == TextInputType.phone.index => _entryAt(1, inForm: true),
     _ => null,
   };
 
@@ -830,9 +902,9 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (hasNext != _hasNext) setState(() => _hasNext = hasNext);
   }
 
-  /// The next field with a text. A button between the two fields does not open a keyboard. With [inForm], the text is in the
-  /// form of this field, if this field has a form.
-  FocusNode? _nextEntry({bool inForm = false}) {
+  /// The field with a text that is [step] places after this one. A button between the two fields does not open a keyboard. With
+  /// [inForm], the text is in the form of this field, if this field has a form.
+  FocusNode? _entryAt(int step, {bool inForm = false}) {
     final scope = _node.enclosingScope;
     if (scope == null) return null;
     final form = inForm ? this.form : null;
@@ -846,7 +918,8 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
                 (form == null || entry.context.getInheritedWidgetOfExactType<FormScope>()?.notifier == form));
       }),
     );
-    return entries.elementAtOrNull(entries.indexOf(_node) + 1);
+    final place = entries.indexOf(_node) + step;
+    return place < 0 ? null : entries.elementAtOrNull(place);
   }
 
   @override
@@ -926,9 +999,11 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     );
   }
 
+  TextInputType? get _keyboardType => widget.format.keyboardFor(_keyboardFrom) ?? widget.keyboardType;
+
   /// The number keyboards of an iPhone have no action key.
   bool get _hasNoActionKey {
-    final type = widget.keyboardType;
+    final type = _keyboardType;
     return type != null &&
         (type.index == TextInputType.phone.index || (type.index == TextInputType.number.index && type.signed != true));
   }
@@ -979,7 +1054,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       style: style,
       minLines: widget.minLines,
       maxLines: widget.isMultiline ? widget.maxLines : 1,
-      keyboardType: widget.keyboardType,
+      keyboardType: _keyboardType,
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
       autocorrect: widget.autocorrect,
