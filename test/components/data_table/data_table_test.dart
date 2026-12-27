@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show CheckedState, SemanticsRole;
 
 import 'package:flutter/rendering.dart';
@@ -22,6 +23,7 @@ import 'package:monorithm_ui/src/components/menu/menu.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
+import 'package:monorithm_ui/src/app/mono_page_route.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -766,6 +768,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.byType(BulkBar)).dy, inInclusiveRange(-1, 2));
       expect(_iconButton('Clear selection').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('data-table/long-press on a phone, Back ends the selection before it closes the page', (tester) async {
+      Future<void> open(Around around) async {
+        await tester.pumpMono(const Text('Home'), around: around);
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+        unawaited(navigator.push(MonoPageRoute<void>(builder: (_) => _inPage(_table(selectable: true)))));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await open(const Around());
+      await tester.longPress(find.text('N-101'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      await back();
+      expect(find.text('1 selected'), findsNothing);
+      expect(_button('Select'), findsOneWidget);
+      await tester.tap(_button('Select'));
+      await tester.pumpAndSettle();
+      await back();
+      expect(_button('Select'), findsOneWidget);
+      await back();
+      expect(find.byType(MonoDataTable<_Order>), findsNothing);
+      expect(find.text('Home'), findsOneWidget);
+
+      // A table with columns shows its checkboxes at all times, thus Back closes the page.
+      await open(_wide);
+      await tester.tap(_check(100));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      await back();
+      expect(find.byType(MonoDataTable<_Order>), findsNothing);
     });
 
     testWidgets('data-table/long-press a long press starts the selection, and so does the Select button', (

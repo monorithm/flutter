@@ -166,6 +166,8 @@ class MonoDataTable<T> extends StatefulWidget {
   final VoidCallback? onRemoveFilters;
 
   /// The user can select rows. The default is true when there are bulk actions.
+  ///
+  /// On a phone, Back ends the selection before it closes the page.
   final bool? selectable;
 
   /// The ids of the selected rows, when the app keeps them.
@@ -733,7 +735,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
       ],
     );
 
-    return Semantics(
+    final table = Semantics(
       container: true,
       explicitChildNodes: true,
       child: FocusTraversalGroup(
@@ -753,6 +755,14 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
           ),
         ),
       ),
+    );
+    // On a phone, Back ends the selection first. If not, it closes the page, and the selection is lost.
+    return PopScope(
+      canPop: !(isList && isChoosing),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && isList && isChoosing) selected.isEmpty ? setState(() => _choosing = false) : _clear();
+      },
+      child: table,
     );
   }
 }
