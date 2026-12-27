@@ -495,4 +495,16 @@ void main() {
   sizeTests('text', samples);
   targetTests('text', samples);
   contrastTests('text', samples);
+
+  testWidgets('text/scripts: a link in a different language has the style of its script', (tester) async {
+    await tester.pumpMono(
+      MonoTextLink('\u0627\u0644\u0639\u0631\u0628\u064a\u0629', locale: const Locale('ar'), onPressed: () {}),
+    );
+    final link = tester.widget<Text>(find.byType(Text));
+    await tester.pumpMono(const MonoText('\u0627\u0644\u0639\u0631\u0628\u064a\u0629', locale: Locale('ar')));
+    final text = tester.widget<Text>(find.byType(Text));
+    expect(link.locale, const Locale('ar'));
+    expect(link.style!.height, text.style!.height);
+    expect(link.style!.letterSpacing, text.style!.letterSpacing);
+  });
 }

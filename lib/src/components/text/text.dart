@@ -296,6 +296,7 @@ class MonoTextLink extends StatelessWidget {
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
+    this.locale,
   });
 
   /// The words, which tell the place that opens.
@@ -322,6 +323,9 @@ class MonoTextLink extends StatelessWidget {
   /// A different name for a screen reader.
   final String? semanticLabel;
 
+  /// The language of the words, when it is not the language of the page, for example in a list of languages.
+  final Locale? locale;
+
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
@@ -332,6 +336,7 @@ class MonoTextLink extends StatelessWidget {
         MonoTextLinkColor.accent => mono.color.accentText,
         MonoTextLinkColor.secondary => mono.color.fg2,
       },
+      locale: locale,
     );
     return Pressable(
       source: 'text',
@@ -347,7 +352,11 @@ class MonoTextLink extends StatelessWidget {
         radius: mono.radius.xs,
         child: SmoothOpacity(
           opacity: linkOpacity(mono, state),
-          child: DirectedText(data, style: state.hovered ? linkStyle(mono, style, color: style.color) : style),
+          child: DirectedText(
+            data,
+            locale: locale,
+            style: state.hovered ? linkStyle(mono, style, color: style.color) : style,
+          ),
         ),
       ),
     );
