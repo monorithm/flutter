@@ -1,3 +1,323 @@
-On the branch `main`, the version of the package is always 0.0.0.
+## 0.2.2
 
-The page of the [releases](https://github.com/monorithm/flutter/releases) shows the changes of each version. At the tag of a version, this file has the changes of that version and of each version before it.
+### Corrected
+
+- **alert:** the close button is on the first line of the title, or in line with an action next to the text
+- **card:** while a card loads, the block of a chart has the round corners of the other blocks
+- **chart:** a line of the grid stops at the text of the goal and of the last actual value, and does not go through it
+- **chart:** there is a clear space between the title of the value axis and the highest label, also with a large text
+- **data-table:** on a phone, a table with no search has Sort, Select, and the controls of the toolbar at the end side of its bar
+- **feed-video:** an icon button in the heading is white, and its icon is as far from the edge as the icon of the sound
+- **feed-video:** next to a low picture, for example 16:9, the actions start at the top edge of the picture or below it, not above it
+- **file-upload:** the line about the files in progress has its spinner on the first line of the text, as the error lines have their icon
+- **key-value-list:** the key is on the same line as the name of an identity line, and not on the line of the initials in the avatar
+- **notification-list:** while the first list loads, the shapes of a notification look like two lines of text, and not like one block
+- **notification-list:** the dot of a new notification stays at the first line of the title when the text is larger or its lines are higher
+- **pagination:** on a phone, the two arrows and the pages stay on one line: the pages next to the current page go away when the place is too narrow
+- **radio-group:** in a card, the detail, for example a price, is on the baseline of the label
+- **radio-group:** in a list, each option has the same space above and below it, and a description does not touch the next option
+- **select:** with a finger, a small select has the same distance to its label and to its message as the other sizes
+- **tabs:** the first tab starts at the edge of the list, and the focus ring of the first and of the last tab still shows completely
+
+## 0.2.1
+
+### Corrected
+
+- a row or a button does not stay lit after a quick scroll that starts on it
+- a control does not stay pressed when the user releases Enter while a second key is down
+- a button with no fill, for example an icon button, does not flash when the user presses it
+- with higher lines from the settings of the user, an icon stays at the center of the first line of its text, and a field keeps its height
+- **badge:** in a row of a list or of a table, the badge does not flash when the fill of the row goes away
+- **popover:** a screen reader finds an open popover, menu, or list also while the page closes the part with its trigger to a height of 0
+- **popover:** in an open popover whose trigger the page hides, a section of an accordion opens, and a new alert shows and speaks
+- **rich-text-editor:** when the system takes the finger away, the text does not continue to scroll, and the magnifier goes away
+- **steps:** the number is in the middle of its mark again, and the check has its correct size
+
+## 0.2.0
+
+### Breaking changes
+
+- the parameter soundPlayer of MonoFeedbackOutput plays the sounds, as in MonoApp and MonoRoot
+- a function that builds a widget has builder in its name: contentBuilder, cellBuilder, dropAreaBuilder, and mapBuilder
+- the main library does not export momentsAt any more, because no app needs it
+- **address-field:** the function that measures the rows is not public
+- **breadcrumb:** a level gets its name with the parameter label, as the parts of the other components
+- **chip:** the count of a filter is a number, and the chip writes it in the format of the language
+- **data-table:** the message of an empty table has one action, the same as the empty state
+- **deadline-notice:** the time zone of a limit is a MonoDeadlineNoticeZone, thus its type starts with the name of the component
+- **form:** each value of the data has the type of its field: a date is a MonoDate, and a switch or a checkbox that is off is false
+- **meter:** the parameter format writes a number, as in the slider and the stepper
+- **meter:** valueText is a String, for example "8,420 of 10,000 steps", as in the progress bar, and not a function
+- **notification-list:** the parameter clock gives the current time, thus the times also change with the time of a server
+- **progress:** the value of a progress bar is from 0 to 1, as in the indicators of Flutter, and an app with a percentage gives max: 100
+- **slider:** with no maximum, the value of a slider is from 0 to 1 in steps of 0.01, as in Flutter: an app with a different range gives max
+- **text:** a text and a heading get their alignment with the parameter textAlign, as the Text of Flutter
+
+### New
+
+- an app can ask which haptic and which sound a moment plays on this device
+- a test finds the Back and the close button of a bar, a sheet, and the photo viewer with the finders of Flutter
+- **address-field:** with autofocus, the country has the focus at the start, as in each other field
+- **app-shell:** a page body also has the actions at the bottom edge, a smaller width, and a content that scrolls by itself
+- **app-shell:** a page body has a head with the correct space in each window, and its app bar is in line with the content of a wide window
+- **data-table:** the parameter headingLevel gives the level of the title, and TalkBack tells what a long press on a row does
+- **date-picker:** the two date fields have autofocus, and a first day after the last day gives a message to the developer
+- **document-row:** a document list with `flush` has the content of its rows in line with a heading above it, for example in a card
+- **example:** the example app plays the sounds of the design, and one page shows each moment
+- **example:** a tour that opens and scrolls each page and reports errors and slow frames
+- **example:** the demo screens share one shop: the user buys a product, sends an order, adds a product, and sees true amounts
+- **form:** MonoValidators.notEmpty is a ready check for each type of field, and a debug build tells about a necessary field with no check
+- **form:** a field that the app draws, or a field of a different package, belongs to the form when it is in the new MonoFormField
+- **locale-picker:** an app can change each text of a picker, and a screen reader hears that Enter selected a language
+- **toast:** a MonoToastSpace around a control of the app at the bottom edge, for example a FloatingActionButton, keeps the toasts above it
+
+### Corrected
+
+- on an iPhone, the two ends of a selected text have a line with a dot in place of a drop
+- a control in a list with its own height in a page also scrolls into view
+- on an iPhone, the handles of a text field from right to left have their dots at the correct ends
+- an open notification list or command menu that the app removes tells its close, closes its controller, and does not open again by itself
+- a tooltip, an action bar, the text editor, and the focus stay correct while a lazy list or a swipe keeps them out of view
+- a field in a lazy list keeps its value and its focus, and a field outside of its form shows the error of the server
+- the focus goes to the next row of a list when a key removes a row, also after a scroll far away and back, or when new rows moved the row out of the window
+- an Icon of Flutter has the color of an icon of the design in an empty state, a list row, a menu, a notification, a feed action, and a message of a table
+- a select, a date picker, and a combobox at the end of a lazy list keep their open sheet or screen when the phone turns
+- a negative amount with a normal space after its currency stays on one line with its sign
+- a field that the app removes with an open list, calendar, or picker of the system calls onOpenChanged(false)
+- with a large text, the counter of a field goes below a label whose longest word has no space next to it
+- with a large text, the placeholder of a full-screen search has two lines at most, thus none of its lines is cut
+- a pop of the app closes the page with its result while a popover, a menu, or a select is open on it, and Back still closes only the surface
+- a screen reader gets the level of each heading in a dialog, a date picker, a combobox, and a command menu
+- a bar above the on-screen keyboard covers no action of the page, and the page scrolls to its end
+- with the keyboard open, an iPhone keeps the page where the user scrolled it, and a field that gets the focus does not stay behind the keyboard
+- a page with a form, an action bar, or tabs can be below a different page from the first frame of the app
+- the bar above the on-screen keyboard is at its place also in an app that limits the text size around its pages
+- in a form, an alert, a load, or a field with an error in a closed tab or section tells nothing before the user opens it
+- a gallery and the table of a chart can be in a page below a different page from the first frame of the app
+- popUntil never closes one page too many while a popover, a menu, or a select is open on a page that is not a MonoPageRoute
+- in each component, the minus sign stays on the line of its number, for example in the summary of a chart
+- the date of a step in a timeline, the label of a meter, and an option keep the minus sign on the line of its number
+- **action-bar:** each action keeps its focus, a high bar leaves space for the field, and no toast, keyboard, or camera covers the actions
+- **action-bar:** a toast does not cover the action of a form or an action bar while the keyboard is open in a Scaffold or a CupertinoPageScaffold
+- **address-field:** a different address gets nothing of the old one, an autofill can also change the country, the suggestions stay above the keyboard, and a log gets no address
+- **address-field:** on a phone, the error of the part before does not move the suggestions behind the on-screen keyboard
+- **address-field:** in a lazy list with no form, an address with no change goes away after a scroll
+- **alert:** an action keeps its focus when the tone changes, a closed banner stays closed in a list, and a screen reader reads each alert one time
+- **app:** the keys Page Down, Home, and End scroll the page also with no focus in it, and a browser tab keeps its title when the app has none
+- **app-bar:** from 768 px, a button with a text at the end of the bar of a page is in line with the content
+- **app-bar:** a field at the end of the bar keeps its text and its focus when a different action comes after it
+- **app-shell:** in a page with an action bar, the margin at each side scrolls too, and a list with `flush` goes from edge to edge
+- **app-shell:** the current destination scrolls only its bar into view, and not the page around the shell
+- **app-shell:** on a computer, a destination can have two lists with no controller, and a press on the current destination scrolls the list that shows
+- **app-shell:** with a router on a phone, the app bar and the tab bar stay in the first level while a detail page comes and goes, and nothing jumps
+- **app-shell:** a destination that the user left keeps the space of its own bars, thus its page is at the same place when the user comes back
+- **app-shell:** the title of a page shows one time, also with the app bar in a widget of the app or a breadcrumb in the header, and a debug build tells about two bars on a phone
+- **app-shell:** a page keeps its content, its scroll, and the focus when its action bar, its head, or its app bar comes or goes
+- **app-shell:** the control for Back in the app bar of a page keeps the focus when the window goes over 768 px
+- **app-shell:** the last line of a page shows above a bar of a Scaffold or a CupertinoTabScaffold that covers the page
+- **app-shell:** the head of a page that does not scroll goes away while the on-screen keyboard leaves too little space for the field with the focus
+- **app-shell:** from 768 px, a detail page keeps its bar with Back when the breadcrumb of the header does not name the page
+- **app-shell:** after a turn of the phone, the finger that goes back shows the app bar of the phone below the page
+- **audio-player:** a slider with no known length tells its time, also in the video player
+- **audio-recorder:** the start of a hold does not move the microphone or the page, also with a large text or after a problem
+- **audio-recorder:** two recorders with one microphone do not mix their recordings, and an app does not need isRecording for a recorder
+- **audio-recorder:** at rest, the row has space for two lines of a hold at most, thus it stays low in a narrow place or with a very large text
+- **audio-recorder:** in a widget test of an app, the length of a recording follows the time of tester.pump
+- **bottom-sheet:** next to a side sheet, Tab goes through the text fields on macOS, and Escape in a text field of the page closes the sheet
+- **bottom-sheet:** after a press that removes a row of a sheet, or of a page of an other package, the next row does not get the focus
+- **bottom-sheet:** a sheet with a list that scrolls by itself becomes lower when the list becomes shorter
+- **bottom-sheet:** the pages of a second navigator in a side sheet have the full width of the sheet, and the key Tab goes out of them
+- **bottom-sheet:** a screen reader closes a sheet the first time with its close button, also while a popover is open
+- **breadcrumb:** a long path in a narrow header does not cut the ellipsis of a level
+- **card:** a text of the app that is directly in a card has the font of the design, as in a MonoCardBody
+- **chart:** a screen reader knows that a wide table has the focus
+- **chart:** a page with charts scrolls without a new drawing of each chart
+- **chart:** the table of a chart builds its cells one time, not again when it gets the focus or finds that it scrolls
+- **chart:** in the table view, a date such as January 2026 stays on one line in a browser
+- **chart:** on a phone, a screen reader reads the name of a chart, a list, or a section one time
+- **chart:** the chart shows a change that the app makes in its own list of series, values, or categories
+- **chip:** a chip keeps its own width in a column that stretches its children
+- **chip:** the count of a filter is one space after the label, thus the chip is as wide as on the web
+- **code-entry:** with the largest text sizes of iOS, an error of three or four lines moves nothing below the boxes
+- **combobox:** in the full-screen search, the results start 1 px lower, as on the web, because the line has its own space
+- **combobox:** a long list on a phone opens at its selected option and builds only the rows near its view
+- **combobox:** the button next to the text tells that the list is open
+- **combobox:** the key Tab leaves an open list also with an input method of macOS, and it goes from the end of a page to its side sheet
+- **combobox:** a screen reader goes back to the field when the list closes, and the list does not tell the name of the field again
+- **combobox:** the open list of a combobox or a multi-combobox closes with no error when a screen reader or a dialog takes the focus
+- **combobox:** the app can remove a combobox, a multi-combobox, or a phone field while its full-screen search closes
+- **combobox:** on a phone, the keyboard does not cover the selected option of the full-screen search
+- **combobox:** after the window becomes small and the field is out of view, Tab goes on to the next control, also from a multi-combobox
+- **command-menu:** the sequence of the words does not change the results, and the app can add or remove the server while the menu is open
+- **command-menu:** an app that builds often does not stop or repeat the number of results, and does not move a list that the user scrolls
+- **command-menu:** while an input method composes a word, the keys do not open the menu, and the key / also opens it from the toolbar of a text editor
+- **command-menu:** a command can remove the part of the page with the menu
+- **composer:** each text that does not go out has a message and stays in its conversation, and the limit counts the word that the user writes
+- **data-table:** the list on a phone scrolls without a new drawing of each item
+- **data-table:** the table builds its cells one time, not again when it gets the focus or finds that it scrolls
+- **data-table:** a chip with a value stays on one line in the toolbar, as in all other places
+- **data-table:** a date in a long format of the app breaks between its words, and not in a word
+- **data-table:** a test and a screen reader do not find an action of the selected rows that is only in the menu
+- **data-table:** after a filter or a sort, a screen reader reads the rows in the sequence that shows
+- **data-table:** on a phone, a table in a place with no scroll view, for example the body of a Scaffold, scrolls by itself
+- **data-table:** in the menu More actions, one action that removes data also has the color of its meaning
+- **data-table:** from right to left, a text in English with a number, for example Page 1 of 20, keeps its own sequence
+- **data-table:** on a phone with a large text, the bar of the selected rows is in the middle of the place of the toolbar
+- **data-table:** on a computer, the scrollbar of the rows also shows at rest while more rows follow
+- **data-table:** on a phone, a table in a Column that does not scroll has no safe area below its last row
+- **data-table:** in the details of a row, the minus sign stays on the line of its amount
+- **data-table:** on a phone, a table shows in a parent that asks for its size, for example a dialog of Flutter
+- **data-table:** in a low window with no scroll view around it, the table scrolls, and the user gets to the pages
+- **date-picker:** a new first day after the last day of a stay stops the form also while the user types it, and the error follows each new limit
+- **date-picker:** a text that is not a permitted date stays with its error, also when the app keeps its date, and the app gets each date one time
+- **date-picker:** with a large text in a narrow window, the date wraps and the field gets higher, thus no part of the date is out of view
+- **date-picker:** a day of the calendar builds again only when its look changes
+- **date-picker:** the calendar measures its texts with less work when it opens
+- **date-picker:** a screen reader also reads a calendar from right to left, when the page is from left to right
+- **date-picker:** the button of the calendar tells its field, and a day tells its day of the week
+- **date-picker:** the Tab key leaves the calendar button of a field that the app disabled
+- **date-picker:** null from the app also empties a wrong text, and a screen reader gets a text with one line
+- **date-picker:** a date that is wider than a narrow field goes on the next line, as in 0.1.0
+- **date-range-picker:** the line above the footer and the line next to the presets do not take 1 px of the space next to them
+- **date-range-picker:** on a phone, the selected preset stays in view after the phone turns or the text size changes
+- **date-range-picker:** two wrong days are one field in the summary of a form, and an error for the last day shows when the user leaves the field
+- **dialog:** an open dialog gets the form of the new window also when the page removed the control that opened it
+- **document-row:** a message with too little room goes below the name and the actions, thus a file that fails does not make a narrow row two times as high
+- **document-row:** in a right-to-left layout, the amount of an upload keeps the direction of its text
+- **document-row:** in a list with `flush`, a row keeps its space next to a control of the app
+- **document-row:** on a phone, a screen reader reads the name of a list of documents one time
+- **document-viewer:** in the full screen, VoiceOver reads Close one time, and before the pages
+- **example:** the haptics also play on an Android phone that asks for the permission, and the README tells it
+- **feed-video:** a screen reader tells the name of a long information that has the focus
+- **feed-video:** with a large text, the label of the data saver is below the heading
+- **file-upload:** a full field keeps the focus while the app disables it, and a failed upload is told also while the user moves a file with a held key
+- **file-upload:** with a large text, the label on a picture becomes smaller and is not cut
+- **form:** a field in a closed section, a tab, or a long list stays in the form, and a late answer shows no error for a value that changed
+- **form:** a form in a sheet or in a page that scrolls needs no setting: it has its full height, and it gives no layout error
+- **form:** on a phone, the actions at the bottom edge have the width of the fields, also when the form has a padding
+- **form:** an action with its own label keeps this label during the send, and only the default label Save changes to Saving
+- **form:** in a sheet or a dialog, the form and the address field have the full width, and a form that scrolls there has the space of a sheet
+- **form:** after a send with errors, a screen reader starts at the summary, only the summary speaks, and a section reads its name one time
+- **form:** a change stays when its field goes to a different layout, or when the user selects a different country and back
+- **form:** in a dialog of Flutter with no width of its own, the fields and an address are 560 px wide or less
+- **form:** on a phone, a screen reader gets the name of a form that no heading shows
+- **form:** after a send with errors, a locale picker, a code entry, and a field outside of its form do not speak with the summary
+- **gallery:** a screen reader also knows that the row of the photos in the viewer has the focus
+- **gallery:** on a phone, the photo goes over the margin of a `MonoPageBody` to the two edges, and its full width takes a press and a swipe
+- **gallery:** on a phone, a screen reader does not stop at the row of the photos when it has nothing to read
+- **list-row:** in a list with `flush`, a control next to a row stays in the list, thus its full target operates
+- **list-row:** on a phone, a heading in a hidden tab or a closed section does not take the name of a list
+- **list-row:** on a phone, a heading that the app hides does not take the name of a list
+- **locale-picker:** a new region does not change the language, and the list has each language one time
+- **locale-picker:** a screen reader reads the name of a language one time when its two names are equal
+- **menu:** on a phone, each part of the first item takes a press, its focus ring is complete, and a press directly above the sheet closes it
+- **menu:** an option that changes its label at the press keeps the focus, and a group with no item shows no separator
+- **menu:** a screen reader also tells that a trigger opens a menu or a dialog, when the trigger has no description of its own
+- **menu:** a screen reader goes into a menu or a list that opens, and back to its trigger at the close
+- **menu:** when the app removes a row with a menu that is open as a sheet, the next control gets the focus, and Tab goes on
+- **notification-list:** when the list opens from the bell, a screen reader reads the name of the list, because the list has the focus
+- **popover:** after a press that removes a row, also in a sheet or a dialog, the focus goes to the page, and the next Space presses no other row
+- **popover:** with a hidden title, a screen reader also gets the description in the sheet, and with flush the title keeps its padding
+- **popover:** a screen reader still finds an open popover or menu when the page hides its trigger or its row scrolls out of a list
+- **popover:** on macOS, a Tab that an input method sends also goes out of the popover, and the input method gets each Tab in a word first
+- **popover:** an open popover keeps the focus when the app changes the tab, or closes the accordion section, that has its trigger
+- **popover:** with a screen reader, a row of a list that hides the trigger of an open menu or popover gives no error in a debug build
+- **popover:** a select or a menu in a popover opens and stays open while the page hides the trigger of the popover
+- **progress:** a value above the maximum that the app gives shows a full bar, not an error in a debug build
+- **prose:** the first long press selects a word of a text that comes later, for example from a server
+- **rich-text-editor:** a screen reader also reads the word optional in the name of the field and of the full-screen editor
+- **rich-text-editor:** a click directly after a key puts the caret at the letter that the user sees
+- **rich-text-editor:** a phone with no keyboard does not read the text about the Escape key
+- **slider:** a quantity from 1 to 2 has the default step 1, not 0.01
+- **slider:** a value above the maximum that the app gives shows at the maximum, also when the maximum is 1
+- **slider:** in onChanged, the form has the new value also when a fast finger moves two times in one frame
+- **steps:** with a large text, the label of the current step becomes smaller before it is cut
+- **steps:** the number stays in the middle of its mark with the line height of the user
+- **tabs:** a press on an error in the summary of a form moves the focus to the field in a different tab, also after a correction in the first tab
+- **text:** a MonoText keeps the minus sign on the line of its number
+- **text-field:** with more space between letters and lines, no sample number is cut, and a field with a grip keeps its height
+- **text-field:** the button of a password shows its focus ring, and a higher field counts its lines with the text options of the user
+- **text-field:** the key Next goes to the number of a phone field and not to its country, and an empty list of hints turns the autofill off
+- **text-field:** in a browser, a selection with a finger shows the menu with Cut, Copy, and Paste
+- **text-field:** an Escape that an input method uses, for example on Linux, does not close the sheet or the dialog around the text
+- **toast:** on a phone, a toast covers no action of an open dialog, menu, or sheet: it moves above the sheet, or above the footer of a long sheet
+- **toast:** an app with no MonoRoot gets a message that tells where MonoRoot goes
+- **toast:** while an input method composes a word in a text field, the keys Tab and F6 do not move the focus to a toast
+
+## 0.1.0
+
+### New
+
+- add the tokens, the 143 icons, and the moments of design 0.16.0
+- add the fonts of the design as an option
+- add the words of the package, and the formats of numbers, money, and dates
+- add the root of an app with the theme, the motion of a page, and the messages for a screen reader
+- add the haptics and the sounds, which start from the components
+- **accordion:** add the accordion, whose pressed header stays in the window
+- **action-bar:** add the actions of a form or a page, also at the bottom edge above the keyboard
+- **address-field:** add the address field with the parts of each country, suggestions, and a location
+- **alert:** add the message with four tones, the banner, and the stack of alerts
+- **app-bar:** add the app bar for a primary screen, a detail screen, an account, and a wide window
+- **app-shell:** add the app shell with the page head and the page body
+- **audio-player:** add the audio player and the interface for the media library of an app
+- **audio-recorder:** add the recorder for a short sound item
+- **avatar:** add the avatar, the group of avatars, and the button of the account menu
+- **badge:** add the badge for a status and the count of new items
+- **bottom-sheet:** add the bottom sheet, the side sheet, and the persistent sheet
+- **breadcrumb:** add the path from the area to the page
+- **button:** add the button with six variants, three sizes, and a loading state
+- **card:** add the card with its parts, the stat card, and the grid of cards
+- **chart:** add the chart with lines, bars, stacked bars, a table, a share, and the sparkline
+- **checkbox:** add the checkbox, with a parent for a set of options
+- **chip:** add the chip for a filter, a menu, and a value that the user can remove
+- **code-entry:** add the code entry with one text of the system behind its boxes
+- **combobox:** add the field with a search, for a list of the app or of a server
+- **command-menu:** add the menu that finds a page or an action with a search
+- **composer:** add the field that sends a comment or a message
+- **data-table:** add the records in a table with a search, a sort, and a selection, and in a list on a phone
+- **date-picker:** add the date picker with its calendar
+- **date-range-picker:** add the date range picker with presets
+- **deadline-notice:** add the notice that tells the time limit of an action
+- **dialog:** add the dialog that asks before an action
+- **document-row:** add the row of a file with its upload, its state, and its actions
+- **document-viewer:** add the viewer of a document with its zoom, its keys, and its states
+- **empty-state:** add the block that tells why there is no content
+- **feed-video:** add the post with a video and the feed of videos
+- **file-upload:** add the file upload with a progress for each file and a new sequence
+- **form:** add the form with its errors, its summary, its sections, and the send
+- **gallery:** add the photos of an item with the swipe, the thumbnails, and the viewer with zoom
+- **icon-button:** add the icon button with six variants, a dot, and two states
+- **identity-line:** add the identity line with the verified sign
+- **image-frame:** add the image frame, with a photo that moves from a card to its page
+- **key-value-list:** add the names and the values of one record
+- **list-row:** add the row with its texts, its value, and its badge, and the list that keeps the focus
+- **locale-picker:** add the choice of the language and the region, with a preview of the formats
+- **menu:** add the menu with sections and choices, and as a sheet on a phone
+- **menu:** add options that the user turns on and off while the menu stays open
+- **meter:** add the meter for a value against a goal
+- **multi-combobox:** add the field with a search for more than one value, each with its chip
+- **navigation-rail:** add the navigation rail, the main navigation of a medium window
+- **notification-list:** add the notification list with its bell
+- **option-group:** add the option group for one value from some short options
+- **pagination:** add the end of a long list, with pages in a wide window and Load more on a phone
+- **phone-field:** add the phone field with its search for a country
+- **popover:** add the popover that opens from a control, and as a sheet on a phone
+- **progress:** add the bar, the spinner, and the skeleton
+- **prose:** add the long text with eight formats
+- **radio-group:** add the radio group, with rows or with option cards
+- **rich-text-editor:** add the rich text editor with eight formats, a Markdown value, and a full-screen editor on a phone
+- **segmented-control:** add the segmented control for one value from two to five options
+- **select:** add the select with a list next to the field and a bottom sheet on a phone
+- **sidebar:** add the sidebar, the main navigation of a wide window, with groups and counts
+- **slider:** add the slider for one value, and for a range of two values
+- **stepper:** add the stepper for a number that changes by a few steps
+- **steps:** add the position in a flow of two to five steps
+- **switch:** add the switch for an option that is on or off
+- **tab-bar:** add the tab bar for the main navigation of a phone, with counts and the bottom safe area
+- **tabs:** add the tabs with counts, a list that scrolls, and panels that keep their state
+- **text:** add the text, the heading, and the link, with the type scale and links in a sentence
+- **text-field:** add the text field for one line, more lines, a search, a password, and an amount of money
+- **timeline:** add the steps of a status with their dates
+- **toast:** add the toasts with their queue and their layer
+- **tooltip:** add the tooltip for one short fact about a control, or its key
+- **video-player:** add the video player with the full screen and the captions
