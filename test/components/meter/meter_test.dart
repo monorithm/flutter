@@ -57,7 +57,7 @@ void main() {
       await tester.pumpMono(MonoMeter(label: 'Balance', value: zero, max: 500));
       expect(find.text('0 of 500'), findsOneWidget, reason: '$zero');
     }
-    await tester.pumpMono(MonoMeter(label: 'Balance', value: -1, max: 5, formatValue: (value) => '- $value'));
+    await tester.pumpMono(MonoMeter(label: 'Balance', value: -1, max: 5, format: (value) => '- $value'));
     expect(find.text('- -1.0 of - 5.0'), findsOneWidget);
   });
 
