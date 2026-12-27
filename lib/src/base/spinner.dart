@@ -11,7 +11,7 @@ import 'motion.dart';
 /// It has no semantics. The control tells its busy state in words.
 class Spinner extends StatefulWidget {
   /// Makes a spinner in the color of the text around it.
-  const Spinner({super.key, this.size, this.color, this.stroke = 2, this.delayed = true});
+  const Spinner({super.key, this.size, this.color, this.stroke = 2, this.delayed = true, this.onShown});
 
   /// The size. The default is the icon size of the density.
   final double? size;
@@ -24,6 +24,9 @@ class Spinner extends StatefulWidget {
 
   /// False shows the spinner at once, for example after a wait that the parent already did.
   final bool delayed;
+
+  /// Called when the spinner shows after its delay.
+  final VoidCallback? onShown;
 
   @override
   State<Spinner> createState() => _SpinnerState();
@@ -50,7 +53,9 @@ class _SpinnerState extends State<Spinner> with TickerProviderStateMixin {
         _wait
           ..duration = duration.spinnerDelay
           ..forward().whenComplete(() {
-            if (mounted) setState(() {});
+            if (!mounted) return;
+            setState(() {});
+            widget.onShown?.call();
           });
       } else {
         _wait.value = 1;
@@ -83,7 +88,7 @@ class _SpinnerState extends State<Spinner> with TickerProviderStateMixin {
           animation: _turn,
           child: CustomPaint(size: Size.square(size), painter: _SpinnerPainter(color, widget.stroke)),
           builder: (context, child) => _reduced!
-              ? Opacity(opacity: low + (1 - low) * (0.5 + 0.5 * math.cos(2 * math.pi * _turn.value)), child: child)
+              ? Opacity(opacity: low + (1 - low) * (2 * _turn.value - 1).abs(), child: child)
               : Transform.rotate(angle: 2 * math.pi * _turn.value, child: child),
         ),
       ),
@@ -99,13 +104,14 @@ class _SpinnerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final box = (Offset.zero & size).deflate(stroke / 2);
+    // The ring has the size of the other icons: a radius of 6.5 in a grid of 16.
+    final box = Rect.fromCircle(center: size.center(Offset.zero), radius: size.shortestSide * 6.5 / 16);
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
     canvas
-      ..drawArc(box, 0, 2 * math.pi, false, paint..color = color.withValues(alpha: color.a * 0.25))
+      ..drawArc(box, 0, 2 * math.pi, false, paint..color = color.withValues(alpha: color.a * 0.3))
       ..drawArc(box, -math.pi / 2, math.pi / 2, false, paint..color = color);
   }
 
