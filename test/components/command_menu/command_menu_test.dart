@@ -447,12 +447,40 @@ void main() {
       expect(tester.semanticsOf(find.byType(MonoButton)).hint, contains('Command K'));
     });
 
+    testWidgets('command-menu/trigger: a change of the keys keeps the button and its focus', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.tab();
+      final focus = FocusManager.instance.primaryFocus;
+      expect(focus?.context?.findAncestorWidgetOfExactType<MonoButton>(), isNotNull);
+      await tester.pumpMono(const Sample(keys: MonoCommandKeys.none), around: desktop);
+      expect(FocusManager.instance.primaryFocus, focus);
+      final node = tester.semanticsOf(find.byType(MonoButton));
+      expect((node.label, node.hint, node.flagsCollection.isButton), ('Search', '', true));
+    });
+
     testWidgets('command-menu/escape: Escape closes the menu, also with a text', (tester) async {
       await tester.pumpMono(const Sample(), around: desktop);
       await tester.controlK();
       await tester.query('ord');
       await tester.key(LogicalKeyboardKey.escape);
       expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/escape: Escape in a composition is for the input method, and the menu stays', (
+      tester,
+    ) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      for (final (composing, stays) in const [(TextRange(start: 0, end: 1), true), (TextRange.empty, false)]) {
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(text: '\u304a', selection: const TextSelection.collapsed(offset: 1), composing: composing),
+        );
+        await tester.pump();
+        // The platform gets only a key that the app does not handle.
+        expect(await tester.sendKeyEvent(LogicalKeyboardKey.escape), !stays);
+        await tester.pumpAndSettle();
+        expect(panel, stays ? findsOneWidget : findsNothing);
+      }
     });
 
     fingerAndMouse('command-menu/pointer: a press on the scrim closes the menu', (tester, press) async {
@@ -563,6 +591,94 @@ void main() {
       controller.close();
       await tester.pumpAndSettle();
       expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/moment: with a new controller, the app gets each open and each close', (tester) async {
+      final [a, b, c] = [for (var i = 0; i < 3; i++) MonoOverlayController()];
+      for (final controller in [a, b, c]) {
+        addTearDown(controller.dispose);
+      }
+      final states = <bool>[];
+      Future<void> show(MonoOverlayController controller) => tester.pumpMono(
+        Sample(controller: controller, onOpenChanged: states.add),
+        around: desktop,
+      );
+      await show(a);
+      a.open();
+      await tester.pumpAndSettle();
+      await show(b);
+      expect(
+        [panel.evaluate().length, states],
+        [
+          0,
+          [true, false],
+        ],
+      );
+      b.open();
+      await tester.pumpAndSettle();
+      expect(
+        [panel.evaluate().length, states],
+        [
+          1,
+          [true, false, true],
+        ],
+      );
+      c.open();
+      await show(c);
+      expect(
+        [panel.evaluate().length, states],
+        [
+          1,
+          [true, false, true],
+        ],
+      );
+      c.close();
+      await tester.pumpAndSettle();
+      expect(
+        [panel.evaluate().length, states],
+        [
+          0,
+          [true, false, true, false],
+        ],
+      );
+    });
+
+    testWidgets('command-menu/focus: a new controller that is open keeps the place of the focus', (tester) async {
+      final open = MonoOverlayController()..open();
+      addTearDown(open.dispose);
+      final field = FocusNode();
+      addTearDown(field.dispose);
+      final states = <bool>[];
+      Future<void> show(MonoOverlayController? controller) => tester.pumpMono(
+        Sample(
+          controller: controller,
+          onOpenChanged: states.add,
+          hasTrigger: false,
+          before: [Focus(focusNode: field, child: const Text('Heading'))],
+        ),
+        around: desktop,
+      );
+      await show(null);
+      field.requestFocus();
+      await tester.pump();
+      await show(open);
+      expect(
+        [panel.evaluate().length, states, field.hasPrimaryFocus],
+        [
+          1,
+          [true],
+          false,
+        ],
+      );
+      await tester.key(LogicalKeyboardKey.escape);
+      expect(
+        [panel.evaluate().length, states, field.hasPrimaryFocus],
+        [
+          0,
+          [true, false],
+          true,
+        ],
+      );
     });
 
     testWidgets('the menu goes away with its page', (tester) async {
@@ -759,7 +875,7 @@ void main() {
       expect(list.contains(active.center), isTrue);
     });
 
-    testWidgets('command-menu/keyboard: Enter during the input of a character does no command', (tester) async {
+    testWidgets('command-menu/keyboard: the keys in a composition are for the input method', (tester) async {
       await tester.pumpMono(const Sample(), around: desktop);
       await tester.controlK();
       tester.testTextInput.updateEditingValue(
@@ -770,7 +886,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.key(LogicalKeyboardKey.enter);
+      final (active, focus) = (tester.active, FocusManager.instance.primaryFocus);
+      for (final key in [
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.numpadEnter,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.pageDown,
+        LogicalKeyboardKey.pageUp,
+        LogicalKeyboardKey.tab,
+      ]) {
+        expect(await tester.sendKeyEvent(key), isFalse, reason: '$key');
+        await tester.pumpAndSettle();
+        expect((tester.active, FocusManager.instance.primaryFocus), (active, focus), reason: '$key');
+      }
       expect(done, isEmpty);
       expect(panel, findsOneWidget);
     });
