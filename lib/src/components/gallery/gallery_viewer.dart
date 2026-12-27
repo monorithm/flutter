@@ -426,7 +426,11 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
         container: true,
         explicitChildNodes: true,
         role: SemanticsRole.list,
-        value: model.count > 1 && model.photos[model.index].alt != null ? model.positionOf(context, model.index) : null,
+        focusable: true,
+        focused: isFocused,
+        value: model.count > 1 && (isFocused || model.photos[model.index].alt != null)
+            ? model.positionOf(context, model.index)
+            : null,
         onScrollLeft: model.count > 1 ? () => _swipe(isRtl ? -1 : 1) : null,
         onScrollRight: model.count > 1 ? () => _swipe(isRtl ? 1 : -1) : null,
         child: LayoutBuilder(
