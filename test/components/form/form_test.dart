@@ -15,9 +15,11 @@ import 'package:monorithm_ui/src/components/action_bar/action_bar.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/checkbox/checkbox.dart';
+import 'package:monorithm_ui/src/components/code_entry/code_entry.dart';
 import 'package:monorithm_ui/src/components/form/form.dart';
 import 'package:monorithm_ui/src/components/form/form_controller.dart' show engineOf;
 import 'package:monorithm_ui/src/components/form/form_summary.dart';
+import 'package:monorithm_ui/src/components/locale_picker/locale_picker.dart';
 import 'package:monorithm_ui/src/components/radio_group/radio_group.dart';
 import 'package:monorithm_ui/src/components/text/text.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
@@ -427,6 +429,61 @@ void main() {
         for (final row in rows) {
           expect(row.rect.height, greaterThanOrEqualTo(height), reason: row.label);
         }
+      });
+    }
+
+    for (final (name, page) in [
+      (
+        'a locale picker',
+        () => MonoForm(
+          onSubmit: (_) => {'language': 'Select a different language'},
+          children: const [
+            MonoLocalePicker(
+              label: 'Language',
+              name: 'language',
+              languages: [Locale('en'), Locale('fr')],
+              regions: ['DE', 'US'],
+              systemLocales: [Locale('en', 'US')],
+            ),
+          ],
+        ),
+      ),
+      (
+        'a code entry',
+        () => MonoForm(
+          onSubmit: (_) => {'code': 'This code is old'},
+          children: const [MonoCodeEntry(label: 'Code', name: 'code')],
+        ),
+      ),
+      (
+        'a field at a different place of the page',
+        () {
+          final controller = MonoFormController();
+          addTearDown(controller.dispose);
+          return Column(
+            children: [
+              MonoTextField(label: 'Coupon', name: 'coupon', form: controller, validator: need),
+              Expanded(
+                child: MonoForm(
+                  controller: controller,
+                  onSubmit: (_) => null,
+                  children: const [MonoTextField(label: 'Name', name: 'name')],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ]) {
+      testWidgets('form/summary: only the summary speaks after a send with an error in $name', (tester) async {
+        await tester.pumpMono(page(), alignment: null, around: computer);
+        await tester.tap(save());
+        await tester.pumpAndSettle();
+        expect(summary(), findsOneWidget);
+        expect(
+          find.semantics.byPredicate((node) => node.flagsCollection.isLiveRegion && node.label.isNotEmpty),
+          findsNothing,
+        );
       });
     }
 

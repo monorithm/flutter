@@ -159,7 +159,7 @@ class _NewErrorState extends State<NewError> {
     super.didUpdateWidget(oldWidget);
     final error = widget.error;
     // After a send with errors, only the summary of the form speaks.
-    if (error == null || error == oldWidget.error || (FormScope.read(context)?.isQuiet ?? false)) return;
+    if (error == null || error == oldWidget.error || isFormQuiet(context)) return;
     // The region of the messages is above this widget, and it cannot change during a build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.error == error) announce(context, error);

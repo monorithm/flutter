@@ -99,6 +99,18 @@ class FormScope extends InheritedNotifier<FormRegistry> {
   static bool isAround(BuildContext context) => read(context) != null;
 }
 
+/// True while the form of the field around [context] examines all its fields. Then only the summary of the form speaks.
+///
+/// A field can be at a different place of the page than its form, and a part of a larger field has the form of the larger field.
+bool isFormQuiet(BuildContext context) {
+  FormRegistry? form;
+  context.visitAncestorElements((element) {
+    if (element case StatefulElement(state: final FieldValue<dynamic, StatefulWidget> field)) form = field.form;
+    return form == null;
+  });
+  return (form ?? FormScope.read(context))?.isQuiet ?? false;
+}
+
 /// Asks the lazy lists of a form to keep the row of a field. The form stops it, thus a list of the page around the form can
 /// let the form go while the user changed nothing in it.
 class FormKeepAlive extends KeepAliveNotification {

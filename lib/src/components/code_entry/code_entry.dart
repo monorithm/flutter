@@ -498,11 +498,8 @@ class _MonoCodeEntryState extends State<MonoCodeEntry>
     if (!isError) return ExcludeSemantics(child: DirectedText(text, style: style));
     return FadeInOnce(
       active: !reducedMotionOf(context),
-      child: Semantics(
-        container: true,
-        liveRegion: true,
-        label: text,
-        excludeSemantics: true,
+      child: StatusText(
+        text: text,
         child: DirectedText(text, style: style.copyWith(color: context.mono.color.dangerText)),
       ),
     );
