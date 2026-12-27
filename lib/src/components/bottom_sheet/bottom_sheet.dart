@@ -18,7 +18,8 @@ export 'sheet_snap.dart' show MonoSheetSnap;
 export 'side_space.dart' show MonoSideSheetSpace;
 
 /// Opens a sheet for a short task on top of the screen, for example comments, filters, or the options of a product. It
-/// completes with the result of `Navigator.pop`.
+/// completes with the result of `Navigator.pop`. For a question about an action that the user cannot undo, use
+/// `showMonoDialog`. For a short message that confirms a result, use a toast: `MonoToasts.of(context).show(title: 'Saved')`.
 ///
 /// On a phone, and on a tablet in portrait, it is a bottom sheet with a scrim. The user drags it between Half and Full. On a
 /// computer, and on a tablet in landscape, the same content is in a side sheet: the page next to it continues to operate.

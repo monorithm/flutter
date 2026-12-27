@@ -635,6 +635,28 @@ void main() {
     expect(messages.skip(1), ['Uploading 3 photos.', '3 photos uploaded.']);
   });
 
+  testWidgets('toast/loading-result toast/icon: with no tone, a toast confirms a result, also after a loading toast', (
+    tester,
+  ) async {
+    final sign = find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.success);
+    final moments = await page(tester);
+    toasts().show(title: 'Product hidden');
+    await tester.pump();
+    expect(moments, [moment(MonoMoment.success, 'toast')]);
+    await tester.pumpAndSettle();
+    expect(sign, findsOneWidget);
+    toasts().closeAll();
+    await tester.pumpAndSettle();
+    moments.clear();
+    final upload = await show(tester, tone: MonoToastTone.loading, title: 'Uploading 3 photos');
+    upload.update(title: '3 photos uploaded');
+    await tester.pump();
+    expect(moments, [moment(MonoMoment.success, 'toast')]);
+    await tester.pumpAndSettle();
+    expect(sign, findsOneWidget);
+    expect(find.byType(Spinner), findsNothing);
+  });
+
   testWidgets('toast/moment toast/no-open-close toast/button-moment: each tone has its moment', (tester) async {
     final moments = await page(tester);
     for (final (tone, expected) in [

@@ -355,7 +355,7 @@ class _Discover extends StatelessWidget {
         builder: (context) => SignInScreen(
           product: product,
           onSignedIn: (context) {
-            MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'You are signed in');
+            MonoToasts.of(context).show(title: 'You are signed in');
             Navigator.popUntil(context, (route) => route == page);
           },
         ),

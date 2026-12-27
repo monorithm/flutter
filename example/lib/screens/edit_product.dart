@@ -48,7 +48,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
   Future<MonoFormErrors?> _save(MonoFormData data) async {
     await Future<void>.delayed(const Duration(milliseconds: 600));
     if (!mounted) return null;
-    MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Changes saved');
+    MonoToasts.of(context).show(title: 'Changes saved');
     // The user can go back while the changes are on their way.
     if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context);
     return null;

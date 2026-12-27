@@ -39,7 +39,8 @@ enum MonoDialogVariant {
 /// On a tablet and on a computer, the dialog is in the center of the window. On a phone, and in a window less than 768 px
 /// wide, it is a bottom sheet: there, a drag down and a press on the scrim also close it. Escape and Back close each dialog
 /// with no change. When the size of the window changes, an open dialog changes its form and keeps its focus. For detail or for
-/// a short task, use `showMonoSheet`.
+/// a short task, use `showMonoSheet`. For a short message that confirms a result, use a toast:
+/// `MonoToasts.of(context).show(title: 'File deleted')`.
 ///
 /// - [title] names the action and the item: "Delete this product?", and not "Are you sure?".
 /// - [description] tells the result: "The file goes to the trash."
