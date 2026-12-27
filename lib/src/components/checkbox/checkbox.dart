@@ -54,7 +54,8 @@ class MonoCheckbox extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
-  }) : assert(mixed == null || value != null, 'A parent of more options has a value from the app');
+  }) : assert(label != '', 'The label is not empty: it is the name of the control for a screen reader'),
+       assert(mixed == null || value != null, 'A parent of more options has a value from the app');
 
   /// The name of the option.
   final String label;
