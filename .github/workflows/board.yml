@@ -1,0 +1,38 @@
+# The board bot. It keeps the issues of this repository in agreement with the lifecycle (CONTRIBUTING.md of monorithm/design):
+#   a sub-issue that starts also starts its parent, and an epic with only closed stories goes to In review
+#   the labels "needs triage" and "blocked", and a comment when nothing blocks an issue any more
+#   the progress comment of each epic, in story points
+# Each run reads all issues and corrects what does not agree. Thus the next run also does the work of a run that failed.
+name: Board
+
+on:
+  issues:
+    types: [status_changed, typed, untyped, field_added, field_removed]
+  # A change in a different repository sends no event here, and a new sub-issue or a new blocker sends no event at all.
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  issues:
+    name: Follow the lifecycle
+    # The close of a sub-task changes nothing here, if the sub-task blocked no other issue.
+    if: >-
+      github.event_name != 'issues' || github.event.issue.state == 'open' || github.event.issue.type.name != 'Sub-task' ||
+      github.event.issue.issue_dependencies_summary.total_blocking > 0
+    # The runs go one after the other. The first one does the work of all events that wait, because it reads all issues.
+    # "queue: max" keeps the runs that wait. Without it, GitHub cancels them, and a canceled run can send an email.
+    concurrency:
+      group: board
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Correct the statuses, the labels, and the progress of the epics
+        uses: monorithm/design/.github/actions/board@e3ac7ef0c8a52372bff31ca26918abc32336d3e5 # main, 27 December 2026
+        with:
+          task: issues
