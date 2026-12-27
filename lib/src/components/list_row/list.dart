@@ -1,11 +1,8 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../base/kept_focus.dart';
-import '../../theme/mono_theme.dart';
-import '../../tokens/geometry.g.dart';
-import 'list_row.dart';
-import 'list_scope.dart';
+import 'list_frame.dart';
+import 'list_item.dart';
 
 /// Two rows or more, as the items of a list with a name.
 ///
@@ -22,47 +19,161 @@ import 'list_scope.dart';
 /// Give each row a key. When the row with the focus goes away after a key, the next row or the previous one gets the focus.
 /// After a press, the list gets it.
 ///
-/// Plain rows have no line and no gap between them, and they go from edge to edge of the list. Rows with an outline that are
-/// direct children have a gap of 8 px.
+/// Plain rows have no line and no gap between them, and they go from edge to edge of the list. Rows with an outline have a gap
+/// of 8 px, also when each one is in a widget of the app.
 ///
-/// This list builds all its rows. For many rows, put [MonoListRow]s in a `ListView.builder` or a `SliverList`.
+/// This list builds all its rows. For many rows, use [MonoList.builder], or [MonoSliverList] in a `CustomScrollView`.
 class MonoList extends StatelessWidget {
   /// Makes a list of [children].
-  const MonoList({super.key, required this.label, required this.children});
+  const MonoList({super.key, required this.label, this.flush = false, required this.children});
+
+  /// Makes a scroll view with a list that builds only the rows near its view.
+  ///
+  /// ```dart
+  /// MonoList.builder(
+  ///   label: 'Orders',
+  ///   itemCount: orders.length,
+  ///   idOf: (index) => orders[index].id,
+  ///   itemBuilder: (context, index) => OrderRow(orders[index]),
+  /// )
+  /// ```
+  ///
+  /// [idOf] gives a value that only this item has, for example the number of an order. With it, a row keeps its focus and its
+  /// state when the app adds, removes, or moves items. The row needs no key.
+  ///
+  /// [controller] and [padding] are for the scroll view. With no [padding], the content stays out of the safe areas at the top
+  /// and at the bottom.
+  const factory MonoList.builder({
+    Key? key,
+    required String label,
+    required int itemCount,
+    required Object Function(int index) idOf,
+    required IndexedWidgetBuilder itemBuilder,
+    bool flush,
+    ScrollController? controller,
+    EdgeInsetsGeometry? padding,
+  }) = _LazyList;
 
   /// The name of the list for a screen reader.
   final String label;
 
+  /// True puts the content of each plain row at the edge of the list, thus it is in line with a heading above it. The fill of a
+  /// press and the focus ring go out of the list by 16 px, or by the space that is there.
+  final bool flush;
+
   /// The rows.
   final List<Widget> children;
 
-  static bool _hasOutline(Widget row) => row is MonoListRow && row.variant == MonoListRowVariant.outline;
-
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    role: SemanticsRole.list,
-    label: label,
-    child: FocusHome(
-      child: FirstNewRow(
-        child: ListScope(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, row) in children.indexed)
-                Padding(
-                  key: row.key == null ? null : ValueKey(row.key),
-                  padding: EdgeInsets.only(
-                    top: index > 0 && _hasOutline(row) ? ListRowGeometry(context.mono).listGap : 0,
-                  ),
-                  child: Semantics(container: true, explicitChildNodes: true, role: SemanticsRole.listItem, child: row),
-                ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => ListFrame(
+    flush: flush,
+    child: Semantics(
+      container: true,
+      explicitChildNodes: true,
+      role: SemanticsRole.list,
+      label: label,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, row) in children.indexed)
+            ListItem(key: row.key == null ? null : ValueKey(row.key), isFirst: index == 0, child: row),
+        ],
       ),
     ),
   );
+}
+
+class _LazyList extends MonoList {
+  const _LazyList({
+    super.key,
+    required super.label,
+    required this.itemCount,
+    required this.idOf,
+    required this.itemBuilder,
+    super.flush,
+    this.controller,
+    this.padding,
+  }) : super(children: const []);
+
+  final int itemCount;
+  final Object Function(int index) idOf;
+  final IndexedWidgetBuilder itemBuilder;
+  final ScrollController? controller;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final list = MonoSliverList(label: label, itemCount: itemCount, idOf: idOf, itemBuilder: itemBuilder, flush: flush);
+    final padding = this.padding;
+    return CustomScrollView(
+      controller: controller,
+      slivers: [if (padding == null) SliverSafeArea(sliver: list) else SliverPadding(padding: padding, sliver: list)],
+    );
+  }
+}
+
+/// The list of [MonoList.builder] for a `CustomScrollView`, for example below a heading that scrolls too.
+///
+/// ```dart
+/// CustomScrollView(
+///   slivers: [
+///     const SliverToBoxAdapter(child: MonoHeading('Orders', level: 1)),
+///     MonoSliverList(
+///       label: 'Orders',
+///       itemCount: orders.length,
+///       idOf: (index) => orders[index].id,
+///       itemBuilder: (context, index) => OrderRow(orders[index]),
+///     ),
+///   ],
+/// )
+/// ```
+class MonoSliverList extends StatelessWidget {
+  /// Makes a list of [itemCount] rows.
+  const MonoSliverList({
+    super.key,
+    required this.label,
+    required this.itemCount,
+    required this.idOf,
+    required this.itemBuilder,
+    this.flush = false,
+  });
+
+  /// The name of the list for a screen reader.
+  final String label;
+
+  /// The number of rows.
+  final int itemCount;
+
+  /// A value that only this item has, for example the number of an order.
+  final Object Function(int index) idOf;
+
+  /// Makes the row of an item.
+  final IndexedWidgetBuilder itemBuilder;
+
+  /// True puts the content of each plain row at the edge of the list, as [MonoList.flush] does it.
+  final bool flush;
+
+  @override
+  Widget build(BuildContext context) {
+    // Only a change of the list needs the places of all items.
+    late final places = {for (var index = 0; index < itemCount; index++) idOf(index): index};
+    return ListFrame(
+      flush: flush,
+      child: SliverSemantics(
+        container: true,
+        explicitChildNodes: true,
+        role: SemanticsRole.list,
+        label: label,
+        sliver: SliverList.builder(
+          itemCount: itemCount,
+          // Each index would be a node between the list and its item.
+          addSemanticIndexes: false,
+          findChildIndexCallback: (key) => places[(key as ValueKey<Object>).value],
+          itemBuilder: (context, index) =>
+              ListItem(key: ValueKey(idOf(index)), isFirst: index == 0, child: itemBuilder(context, index)),
+        ),
+      ),
+    );
+  }
 }
