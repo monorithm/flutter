@@ -54,7 +54,28 @@ final class LastInput extends ChangeNotifier implements ValueListenable<InputKin
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
   }
 
-  static final Set<LogicalKeyboardKey> _modifiers = {
+  // Android also sends the Back button and the buttons on the side of the phone as keys. They do not operate the page, thus
+  // they must not show a focus ring.
+  static final Set<LogicalKeyboardKey> _others = {
+    LogicalKeyboardKey.goBack,
+    LogicalKeyboardKey.goHome,
+    LogicalKeyboardKey.appSwitch,
+    LogicalKeyboardKey.audioVolumeUp,
+    LogicalKeyboardKey.audioVolumeDown,
+    LogicalKeyboardKey.audioVolumeMute,
+    LogicalKeyboardKey.power,
+    LogicalKeyboardKey.sleep,
+    LogicalKeyboardKey.wakeUp,
+    LogicalKeyboardKey.camera,
+    LogicalKeyboardKey.headsetHook,
+    LogicalKeyboardKey.mediaPlay,
+    LogicalKeyboardKey.mediaPause,
+    LogicalKeyboardKey.mediaPlayPause,
+    LogicalKeyboardKey.mediaStop,
+    LogicalKeyboardKey.mediaTrackNext,
+    LogicalKeyboardKey.mediaTrackPrevious,
+    LogicalKeyboardKey.fn,
+    LogicalKeyboardKey.capsLock,
     LogicalKeyboardKey.shiftLeft,
     LogicalKeyboardKey.shiftRight,
     LogicalKeyboardKey.controlLeft,
@@ -66,7 +87,7 @@ final class LastInput extends ChangeNotifier implements ValueListenable<InputKin
   };
 
   bool _onKey(KeyEvent event) {
-    if (event is KeyDownEvent && !_modifiers.contains(event.logicalKey)) _set(InputKind.key);
+    if (event is KeyDownEvent && !_others.contains(event.logicalKey)) _set(InputKind.key);
     return false;
   }
 

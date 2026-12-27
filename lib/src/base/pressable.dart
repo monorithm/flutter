@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -60,7 +61,9 @@ enum PressRole {
 ///
 /// - The pressed look starts at pointer down. In a list that scrolls, it waits 100 ms, and a scroll cancels the press. After
 ///   a quick press, the look stays until its time ends, thus the user sees it.
-/// - The action and the moment start at the release, or at Enter or Space. A key that the user holds down does nothing more.
+/// - The action and the moment start at a release on the control, or at Enter or Space. A pointer can move on the control
+///   before the release. A key that the user holds down does nothing more.
+/// - A press on a control in a different control goes only to the inner one, also a long press.
 /// - Hover shows only for a mouse or a trackpad.
 /// - A disabled or a busy control keeps the focus, tells its state, and does not start its action. A press on it does not go
 ///   to a control around it.
@@ -214,6 +217,8 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   bool _hovered = false;
   bool _down = false;
   LogicalKeyboardKey? _key;
+  Offset _start = Offset.zero;
+  bool _byFinger = false;
   Timer? _shortest;
   bool _released = false;
 
@@ -225,6 +230,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
     super.didUpdateWidget(oldWidget);
     if (!_acts) {
       _shortest?.cancel();
+      _shortest = null;
       _down = false;
       _key = null;
     }
@@ -259,11 +265,23 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       });
       _setDown(true);
     }
-    final byFinger = (details.kind ?? PointerDeviceKind.touch) == PointerDeviceKind.touch;
-    if (widget.focusOnPress && widget.canRequestFocus && !byFinger) _node.requestFocus();
+    _start = details.globalPosition;
+    _byFinger = (details.kind ?? PointerDeviceKind.touch) == PointerDeviceKind.touch;
+    if (widget.focusOnPress && widget.canRequestFocus && !_byFinger) _node.requestFocus();
+  }
+
+  // A finger is not exact: a small movement at the edge is still a press.
+  bool _isOn(Offset local, Offset global) {
+    final box = _node.context?.findRenderObject();
+    return box is! RenderBox || box.size.contains(local) || (_byFinger && (global - _start).distance <= kTouchSlop);
+  }
+
+  void _onTapMove(TapMoveDetails details) {
+    if (_acts && _shortest == null) _setDown(_isOn(details.localPosition, details.globalPosition));
   }
 
   void _onTapUp(TapUpDetails details) {
+    if (!_isOn(details.localPosition, details.globalPosition)) return _onTapCancel();
     _released = true;
     if (_shortest == null) _setDown(false);
     _press();
@@ -341,6 +359,8 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       focused: isFocused,
       onTap: _acts ? _press : null,
       onLongPress: _acts ? widget.onLongPress : null,
+      // The same rule as the Focus widget of Flutter: iOS sends this action also for the focus of VoiceOver.
+      onFocus: widget.canRequestFocus && defaultTargetPlatform != TargetPlatform.iOS ? _node.requestFocus : null,
       child: MouseRegion(
         cursor:
             widget.cursor ??
@@ -363,13 +383,26 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
             widget.onFocusChange?.call(focused);
           },
           onKeyEvent: _onKey,
-          child: GestureDetector(
+          child: RawGestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onTapDown: _onTapDown,
-            onTapUp: _onTapUp,
-            onTapCancel: _onTapCancel,
-            onLongPress: _acts ? widget.onLongPress : null,
+            gestures: {
+              _Press: GestureRecognizerFactoryWithHandlers<_Press>(
+                () => _Press(debugOwner: this),
+                (press) => press
+                  ..onTapDown = _onTapDown
+                  ..onTapMove = _onTapMove
+                  ..onTapUp = _onTapUp
+                  ..onTapCancel = _onTapCancel,
+              ),
+              if (_acts && widget.onLongPress != null)
+                _LongPress: GestureRecognizerFactoryWithHandlers<_LongPress>(
+                  () => _LongPress(debugOwner: this),
+                  (press) => press
+                    ..onLongPress = widget.onLongPress
+                    ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context),
+                ),
+            },
             child: look,
           ),
         ),
@@ -386,4 +419,40 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
     setState(() => _hovered = hovered);
     widget.onHoverChange?.call(hovered);
   }
+}
+
+/// The control that has a pointer. The innermost control gets the pointer first, and the controls around it do not get it.
+/// Without this rule, each control around it also shows the pressed look when the user holds the pointer down.
+abstract final class _Pointers {
+  static PointerEvent? _event;
+  static Object? _control;
+
+  static bool isFree(PointerDownEvent event, Object? control) =>
+      !identical(_event, event.original ?? event) || identical(_control, control);
+
+  static void take(PointerDownEvent event, Object? control) {
+    _event = event.original ?? event;
+    _control = control;
+  }
+}
+
+/// A press that ends at the release and not after a movement of 18 px. A scroll or a drag around it cancels it.
+class _Press extends TapGestureRecognizer {
+  _Press({super.debugOwner}) : super(preAcceptSlopTolerance: null, postAcceptSlopTolerance: null);
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) => _Pointers.isFree(event, debugOwner) && super.isPointerAllowed(event);
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _Pointers.take(event, debugOwner);
+    super.addAllowedPointer(event);
+  }
+}
+
+class _LongPress extends LongPressGestureRecognizer {
+  _LongPress({super.debugOwner});
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) => _Pointers.isFree(event, debugOwner) && super.isPointerAllowed(event);
 }

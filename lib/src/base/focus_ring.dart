@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
@@ -47,8 +49,8 @@ class FocusRing extends StatelessWidget {
     return CustomPaint(
       foregroundPainter: show
           ? _RingPainter(
-              color: form == FocusRingForm.media ? const Color(0xffffffff) : mono.color.ring,
-              gap: form == FocusRingForm.media ? const Color(0xff000000) : null,
+              color: form == FocusRingForm.media ? mono.color.mediaFg : mono.color.ring,
+              gap: form == FocusRingForm.media ? mono.color.mediaGround : null,
               width: mono.focus.ringWidth,
               offset: form == FocusRingForm.inside ? -mono.focus.ringWidth : mono.focus.ringOffset,
               corners: corners ?? BorderRadius.circular(radius),
@@ -74,12 +76,25 @@ class _RingPainter extends CustomPainter {
   final double offset;
   final BorderRadius corners;
 
+  // A square corner stays square, as on the web.
+  static RRect _grow(RRect edge, double by) {
+    Radius corner(Radius radius) => radius.x <= 0 ? Radius.zero : Radius.circular(math.max(0, radius.x + by));
+    return RRect.fromRectAndCorners(
+      edge.outerRect.inflate(by),
+      topLeft: corner(edge.tlRadius),
+      topRight: corner(edge.trRadius),
+      bottomLeft: corner(edge.blRadius),
+      bottomRight: corner(edge.brRadius),
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final edge = corners.toRRect(Offset.zero & size);
-    final inner = edge.inflate(offset);
+    // A radius that is larger than the box, for example of a round control, first gets the size of the box.
+    final edge = corners.toRRect(Offset.zero & size).scaleRadii();
+    final inner = _grow(edge, offset);
     if (gap case final gap?) canvas.drawDRRect(inner, edge, Paint()..color = gap);
-    canvas.drawDRRect(inner.inflate(width), inner, Paint()..color = color);
+    canvas.drawDRRect(_grow(edge, offset + width), inner, Paint()..color = color);
   }
 
   @override
