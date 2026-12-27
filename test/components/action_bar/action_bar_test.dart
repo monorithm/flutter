@@ -239,6 +239,41 @@ void main() {
       expect(primaryFocus, focused);
     });
 
+    testWidgets('action-bar/flush: in a wide page, the fill has the full width, and a column has no fill', (
+      tester,
+    ) async {
+      final view = find.byType(MonoActionBarView);
+      RenderObject paint() =>
+          tester.renderObject(find.ancestor(of: find.byType(MonoActionBar), matching: find.byType(CustomPaint)).first);
+      const around = Around(size: Windows.landscape);
+      MonoActionBarView narrow(double? maxWidth) => MonoActionBarView(
+        flush: true,
+        maxWidth: maxWidth,
+        bar: MonoActionBar(
+          primary: MonoButton(onPressed: () {}, child: const Text('Save')),
+        ),
+        child: const SizedBox(key: ValueKey('content'), height: 900, width: double.infinity),
+      );
+      const margin = EdgeInsets.symmetric(horizontal: 24);
+      await tester.pumpMono(
+        Padding(padding: margin, child: narrow(560)),
+        around: around,
+        alignment: null,
+      );
+      expect(tester.getRect(find.byKey(const ValueKey('content'))).width, 560);
+      expect(tester.getRect(find.byType(MonoActionBar)).width, 560);
+      final color = tester.monoAt(view).color;
+      final height = fill(tester).height;
+      expect(paint(), paints..rect(rect: Rect.fromLTRB(-24, 0, 820, height), color: color.surface));
+      await tester.pumpMono(
+        Center(child: SizedBox(width: 560, child: narrow(null))),
+        around: around,
+        alignment: null,
+      );
+      expect(paint(), paints..rect(rect: const Rect.fromLTRB(0, 0, 560, 1), color: color.lineSubtle));
+      expect(paint(), isNot(paints..rect(color: color.surface)));
+    });
+
     testWidgets('action-bar/flush: the actions align with the content, and the fill goes over the margin', (
       tester,
     ) async {
