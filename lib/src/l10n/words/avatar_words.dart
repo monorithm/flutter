@@ -3,6 +3,7 @@ import 'common_words.dart';
 /// The words of the avatar.
 mixin AvatarWords on CommonWords {
   /// The name of the avatar button.
+  /// English: `Account`.
   String get avatarAccount => 'Account';
 
   /// The persons that a group does not show. The default gives "3 more".
