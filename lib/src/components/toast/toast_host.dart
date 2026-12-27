@@ -14,6 +14,7 @@ import '../../base/anchored_surface.dart';
 import '../../base/kept_focus.dart';
 import '../../base/motion.dart';
 import '../../base/visible_part.dart';
+import '../../base/written_text.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -289,6 +290,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     final keys = HardwareKeyboard.instance;
     if (key != LogicalKeyboardKey.tab && key != LogicalKeyboardKey.f6 ||
         event is KeyUpEvent ||
+        WrittenText.isForMethod ||
         keys.isControlPressed ||
         keys.isAltPressed ||
         keys.isMetaPressed) {
