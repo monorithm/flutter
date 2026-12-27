@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/bottom_edge.dart';
+import '../../base/written_text.dart';
 import '../../l10n/direction.dart';
 import '../../theme/mono_theme.dart';
 import '../prose/prose_look.dart';
@@ -116,7 +117,7 @@ class EditorText extends StatefulWidget {
 /// The state of [EditorText]. The toolbar and the menus use it.
 class EditorTextState extends State<EditorText>
     with EditorInput<EditorText>, AutomaticKeepAliveClientMixin
-    implements UndoManagerClient {
+    implements UndoManagerClient, WrittenText {
   static const Duration _blink = Duration(milliseconds: 500); // ignore-rule: the caret of the systems, not a motion
   static const double _caretWidth = 2;
 
@@ -154,6 +155,22 @@ class EditorTextState extends State<EditorText>
 
   @override
   Rect get caretLine => textBox.caretAt(selection.isValid ? selection.extent : const TextPosition(offset: 0));
+
+  @override
+  bool get isReadOnly => !canWrite;
+
+  @override
+  RenderBox? get box => _boxKey.currentContext?.findRenderObject() as RenderBox?;
+
+  @override
+  Rect? get lineOfCaret {
+    final view = box;
+    if (view == null || !view.hasSize) return null;
+    final line = MatrixUtils.transformRect(textBox.getTransformTo(view), caretLine);
+    // The box shows the line only after its scroll.
+    final bottom = math.max(0.0, view.size.height - line.height);
+    return Offset(line.left, line.top.clamp(0, bottom)) & line.size;
+  }
 
   /// True when the user can change the text.
   bool get canWrite => widget.enabled && !widget.readOnly;
@@ -413,7 +430,7 @@ class EditorTextState extends State<EditorText>
     final keyboard = HardwareKeyboard.instance;
     final isCommand = keyboard.isControlPressed || keyboard.isMetaPressed;
     // The input method uses the plain keys while it composes a word. A phone can compose each word, thus a shortcut operates.
-    if (composing.isValid && !composing.isCollapsed && !isCommand) return KeyEventResult.ignored;
+    if (isComposing && !isCommand) return KeyEventResult.ignored;
     final isPlain = !isCommand && !keyboard.isAltPressed;
     if (event.logicalKey == LogicalKeyboardKey.escape && isPlain) {
       if (_touch.hideMenu()) return KeyEventResult.handled;
@@ -794,30 +811,33 @@ class EditorTextState extends State<EditorText>
       onTapOutside: hasFocus ? _onTapOutside : null,
       child: Actions(
         actions: canSelect ? _actions : const {},
-        child: Focus(
-          focusNode: widget.focusNode,
-          autofocus: widget.autofocus,
-          canRequestFocus: widget.enabled,
-          includeSemantics: false,
-          onKeyEvent: _onKey,
-          child: MouseRegion(
-            cursor: widget.enabled ? SystemMouseCursors.text : MouseCursor.defer,
-            child: Listener(
-              onPointerSignal: _scrollCode,
-              onPointerDown: (event) => widget.onPointer?.call(event.kind),
-              child: _touch.gestures(
-                enabled: widget.enabled,
-                child: CompositedTransformTarget(
-                  link: _touch.boxLink,
-                  child: ConstrainedBox(
-                    key: _boxKey,
-                    constraints: BoxConstraints(
-                      minHeight: widget.minHeight,
-                      maxHeight: math.max(widget.minHeight, widget.maxHeight),
+        child: TextMark(
+          text: this,
+          child: Focus(
+            focusNode: widget.focusNode,
+            autofocus: widget.autofocus,
+            canRequestFocus: widget.enabled,
+            includeSemantics: false,
+            onKeyEvent: _onKey,
+            child: MouseRegion(
+              cursor: widget.enabled ? SystemMouseCursors.text : MouseCursor.defer,
+              child: Listener(
+                onPointerSignal: _scrollCode,
+                onPointerDown: (event) => widget.onPointer?.call(event.kind),
+                child: _touch.gestures(
+                  enabled: widget.enabled,
+                  child: CompositedTransformTarget(
+                    link: _touch.boxLink,
+                    child: ConstrainedBox(
+                      key: _boxKey,
+                      constraints: BoxConstraints(
+                        minHeight: widget.minHeight,
+                        maxHeight: math.max(widget.minHeight, widget.maxHeight),
+                      ),
+                      child: widget.fills
+                          ? SizedBox.expand(child: _scroller(text))
+                          : Align(alignment: Alignment.topCenter, heightFactor: 1, child: _scroller(text)),
                     ),
-                    child: widget.fills
-                        ? SizedBox.expand(child: _scroller(text))
-                        : Align(alignment: Alignment.topCenter, heightFactor: 1, child: _scroller(text)),
                   ),
                 ),
               ),

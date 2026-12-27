@@ -44,6 +44,9 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
   /// The part of the text that the input method composes.
   TextRange get composing => _composing;
 
+  /// True while the input method composes a word.
+  bool get isComposing => _composing.isValid && !_composing.isCollapsed;
+
   /// True while the input method is connected.
   bool get isConnected => _connection?.attached ?? false;
 
@@ -258,7 +261,7 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
     final lead = _lead;
     final isStart = lead > 0 && from < lead && to > from;
     _remote = next;
-    final hadComposing = _composing.isValid && !_composing.isCollapsed;
+    final hadComposing = isComposing;
     final isTyped =
         (from != to || text.isNotEmpty) &&
         _change(math.max(0, from - lead), math.max(0, to - lead), text, isStart: isStart);
@@ -281,7 +284,6 @@ mixin EditorInput<W extends StatefulWidget> on State<W> implements DeltaTextInpu
           ? TextRange(start: place(next.composing.start), end: place(next.composing.end))
           : TextRange.empty;
     }
-    final isComposing = _composing.isValid && !_composing.isCollapsed;
     if (isComposing) {
       _waitsForWord = _waitsForWord || isTyped;
     } else if (isTyped || (hadComposing && _waitsForWord)) {

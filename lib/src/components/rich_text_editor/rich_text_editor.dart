@@ -80,6 +80,7 @@ final class MonoRichTextEditorMessages {
     this.cancel,
     this.done,
     this.discardTitle,
+    this.discardDetail,
     this.discard,
     this.keepEditing,
   });
@@ -117,8 +118,8 @@ final class MonoRichTextEditorMessages {
   /// The actions of the full-screen editor.
   final String? cancel, done;
 
-  /// The question before a changed text goes away, and its two answers.
-  final String? discardTitle, discard, keepEditing;
+  /// The question before a changed text goes away, what occurs then, and the two answers.
+  final String? discardTitle, discardDetail, discard, keepEditing;
 }
 
 /// A field for a long text with eight formats: bold, italic, strikethrough, inline code, two lists, quote, and code block.

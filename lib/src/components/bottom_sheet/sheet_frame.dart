@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/bottom_edge.dart';
 import 'sheet_engine.dart';
 import 'sheet_scroll.dart';
 import 'sheet_snap.dart';
@@ -215,7 +216,9 @@ class SheetFrame extends SlottedMultiChildRenderObjectWidget<SheetPart, RenderBo
 }
 
 /// The layout and the paint of [SheetFrame].
-class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<SheetPart, RenderBox> {
+class RenderSheetFrame extends RenderBox
+    with SlottedContainerRenderObjectMixin<SheetPart, RenderBox>
+    implements SurfaceOnItsWay {
   /// Makes the render object.
   RenderSheetFrame({
     required this.engine,
@@ -417,6 +420,9 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   // The places. Each one is from the start corner of the area.
 
   double get _x => engine.x;
+
+  @override
+  double get wayUp => _isSide || engine.isClosing || engine.isDragged ? 0 : engine.rest - _x;
 
   double get _left {
     if (!_isSide) return _edge;

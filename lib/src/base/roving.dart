@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'written_text.dart';
+
 /// A group of controls with one Tab stop. The arrow keys move the focus in the direction on the screen.
 ///
 /// While the focus is in the group, its item is the Tab stop. Else the Tab stop is the selected item, else the item that had
@@ -206,8 +208,7 @@ class RovingGroupState extends State<RovingGroup> {
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
     // In a text, the arrow keys move the caret.
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (focused?.findAncestorStateOfType<EditableTextState>() != null) return KeyEventResult.ignored;
+    if (WrittenText.focused != null) return KeyEventResult.ignored;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final horizontal = widget.axis != Axis.vertical;
     final vertical = widget.axis != Axis.horizontal;

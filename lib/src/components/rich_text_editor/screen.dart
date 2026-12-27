@@ -4,14 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
-import '../../base/directed_text.dart';
 import '../../base/modal_surface.dart';
 import '../../base/spoken.dart';
-import '../../base/text_style.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
-import '../button/button.dart';
+import '../dialog/dialog.dart';
 import '../prose/prose_write.dart';
 import 'document.dart';
 import 'editor_model.dart';
@@ -169,7 +167,15 @@ class _ScreenState extends State<_Screen> {
     if (!_hasChange) return _close();
     if (_asks) return;
     _asks = true;
-    final discards = await _askDiscard(context, _texts);
+    final texts = _texts;
+    final discards = await showMonoDialog(
+      context: context,
+      variant: MonoDialogVariant.destructive,
+      title: texts.discardTitle,
+      description: texts.discardDetail,
+      confirmLabel: texts.discard,
+      cancelLabel: texts.keep,
+    );
     _asks = false;
     if (mounted && discards) _close();
   }
@@ -268,113 +274,4 @@ class _ScreenState extends State<_Screen> {
       ),
     );
   }
-}
-
-/// Asks before a changed text goes away. True: the text goes away.
-Future<bool> _askDiscard(BuildContext context, EditorTexts texts) async {
-  final mono = context.mono;
-  final keep = FocusNode(debugLabel: 'keep editing');
-  final result = await showModalSurface<bool>(
-    context: context,
-    source: 'dialog',
-    initialFocusNode: keep,
-    motion: ModalMotion(
-      enter: mono.duration.fast,
-      exit: mono.duration.press,
-      enterCurve: mono.easing.easeOut,
-      exitCurve: mono.easing.easeIn,
-    ),
-    builder: (context, animation) {
-      final mono = context.mono;
-      return _NodeOwner(
-        node: keep,
-        child: FadeTransition(
-          opacity: animation,
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.all(mono.space.x4) + MediaQuery.viewInsetsOf(context),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: DialogGeometry(mono).containerWidth),
-                child: Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  scopesRoute: true,
-                  namesRoute: true,
-                  label: texts.discardTitle,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: mono.color.raised,
-                      borderRadius: BorderRadius.circular(mono.radius.lg),
-                      boxShadow: mono.shadow.overlay,
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.all(mono.space.x5),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: DialogGeometry(mono).phoneFooterGap,
-                          children: [
-                            ExcludeSemantics(
-                              child: Padding(
-                                padding: EdgeInsets.only(bottom: mono.space.x2),
-                                child: DirectedText(
-                                  texts.discardTitle,
-                                  style: textStyleOf(
-                                    context,
-                                    MonoTextSize.title3,
-                                    color: mono.color.fgStrong,
-                                    weight: mono.fontWeight.strong,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            MonoButton(
-                              block: true,
-                              variant: MonoButtonVariant.destructive,
-                              onPressed: () => Navigator.of(context).pop(true),
-                              child: Text(texts.discard),
-                            ),
-                            MonoButton(
-                              block: true,
-                              focusNode: keep,
-                              onPressed: () => Navigator.of(context).pop(false),
-                              child: Text(texts.keep),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
-  return result ?? false;
-}
-
-/// Disposes of [node] when the question is out of the tree, after its exit motion.
-class _NodeOwner extends StatefulWidget {
-  const _NodeOwner({required this.node, required this.child});
-
-  final FocusNode node;
-  final Widget child;
-
-  @override
-  State<_NodeOwner> createState() => _NodeOwnerState();
-}
-
-class _NodeOwnerState extends State<_NodeOwner> {
-  @override
-  void dispose() {
-    widget.node.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
