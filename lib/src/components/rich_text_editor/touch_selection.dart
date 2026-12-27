@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/text_selection.dart';
+import 'document.dart';
 import 'editor_text.dart';
 
 /// The selection with a pointer: the taps and the drags, the handles, the magnifier, and the edit menu.
@@ -72,7 +73,15 @@ class TouchSelection {
     _clipboard.dispose();
   }
 
-  TextPosition _positionAt(Offset global) => _editor.textBox.positionAt(_editor.textBox.globalToLocal(global));
+  /// The place of the text at [global]. A press can come after a key and before the next frame. The user then sees the text
+  /// before the change, thus the place moves with the letters after the change.
+  TextPosition _positionAt(Offset global) {
+    final box = _editor.textBox;
+    final at = box.positionAt(box.globalToLocal(global));
+    final (shown, next) = (box.document, _editor.model.value.document);
+    if (identical(shown, next)) return at;
+    return TextPosition(offset: movedOffset(at.offset, shown.text, next.text), affinity: at.affinity);
+  }
 
   Rect _global(Rect rect) => MatrixUtils.transformRect(_editor.textBox.getTransformTo(null), rect);
 
