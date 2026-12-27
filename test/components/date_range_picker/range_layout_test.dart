@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/date_picker/calendar.dart';
 
 import '../../common/common_tests.dart';
@@ -98,4 +99,30 @@ void main() {
       }
     }
   }
+
+  testWidgets(
+    'date-range-picker/summary, date-range-picker/presets: a line does not take a part of the space next to it',
+    (tester) async {
+      await _open(tester, const Around(size: Size(1280, 900), density: MonoDensity.pointer), isGerman: false);
+      Rect around(Finder content, bool Function(BoxBorder? border) isLine) => tester.getRect(
+        find
+            .ancestor(
+              of: content,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is DecoratedBox && isLine((widget.decoration as BoxDecoration).border),
+              ),
+            )
+            .first,
+      );
+      // The line above the footer has 1 px, and the space has 10 px.
+      final footer = around(_apply, (border) => border is Border && border.top.width == 1 && border.bottom.width == 0);
+      final content = tester.getRect(_apply).expandToInclude(tester.getRect(_summary));
+      expect([content.top - footer.top, footer.bottom - content.bottom], [11, 10]);
+      // The line next to the presets has 1 px, and the space has 8 px.
+      final preset = find.ancestor(of: find.text('Yesterday'), matching: find.byType(Pressable));
+      final presets = around(preset, (border) => border is BorderDirectional && border.end.width == 1);
+      final button = tester.getRect(preset);
+      expect([presets.width, button.left - presets.left, presets.right - button.right], [160, 8, 9]);
+    },
+  );
 }

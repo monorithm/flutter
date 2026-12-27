@@ -547,6 +547,11 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     final presets = _presets(words, today);
     final width = Calendar.widthOf(mono, months: months) + inner.calendarPaddingInline * 2;
     final divider = BorderSide(color: mono.color.lineSubtle, width: geometry.dividerWidth);
+    // Each line has its own space, and the padding of the content starts after it.
+    Widget lined(BoxBorder line, Widget content) => DecoratedBox(
+      decoration: BoxDecoration(border: line),
+      child: Padding(padding: line.dimensions, child: content),
+    );
     final main = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: width),
       child: LayoutBuilder(
@@ -570,9 +575,9 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
             // With a large text in a low window, the footer scrolls also, and the calendar keeps half of the height.
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: space.maxHeight / 2),
-              child: DecoratedBox(
-                decoration: BoxDecoration(border: Border(top: divider)),
-                child: SingleChildScrollView(
+              child: lined(
+                Border(top: divider),
+                SingleChildScrollView(
                   primary: false,
                   // The end of the footer is in view first, because Apply is there.
                   reverse: true,
@@ -615,9 +620,9 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
           top: 0,
           bottom: 0,
           width: geometry.presetsWidth,
-          child: DecoratedBox(
-            decoration: BoxDecoration(border: BorderDirectional(end: divider)),
-            child: SingleChildScrollView(
+          child: lined(
+            BorderDirectional(end: divider),
+            SingleChildScrollView(
               primary: false,
               padding: EdgeInsets.all(geometry.presetsPadding),
               child: _group(
