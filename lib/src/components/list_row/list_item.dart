@@ -51,42 +51,58 @@ class _RenderItemPlace extends RenderShiftedBox {
     markNeedsLayout();
   }
 
-  /// The row can be in a widget of the app. Thus the layout looks for it.
-  bool get _isOutline {
-    bool? found;
-    void visit(RenderObject child) {
-      if (found != null) return;
-      if (child is RenderRowMark) {
-        found = child.isOutline;
-      } else {
-        child.visitChildren(visit);
+  /// The row can be in a widget of the app. Thus the layout looks for it. A side of the row that has a control of the app next to
+  /// it, for example a menu, stays in the list.
+  ({bool isOutline, EdgeInsets out}) get _row {
+    bool? isOutline;
+    var out = _out;
+    bool visit(RenderObject object) {
+      if (object is RenderRowMark) {
+        isOutline = object.isOutline;
+        return true;
       }
+      int? place;
+      var count = 0;
+      object.visitChildren((child) {
+        if (place == null && visit(child)) place = count;
+        count++;
+      });
+      if (place == null) return false;
+      if (object is RenderFlex && object.direction == Axis.horizontal) {
+        final isLtr = object.textDirection != TextDirection.rtl;
+        final (hasStart, hasEnd) = (place! > 0, place! < count - 1);
+        if (isLtr ? hasStart : hasEnd) out = out.copyWith(left: 0);
+        if (isLtr ? hasEnd : hasStart) out = out.copyWith(right: 0);
+      }
+      return true;
     }
 
     visitChildren(visit);
-    return found ?? false;
+    return (isOutline: isOutline ?? false, out: out);
   }
 
-  (BoxConstraints, EdgeInsets) _placeIn(BoxConstraints constraints, {required bool isOutline}) => isOutline
+  (BoxConstraints, EdgeInsets) _placeIn(BoxConstraints constraints, ({bool isOutline, EdgeInsets out}) row) =>
+      row.isOutline
       ? (constraints.deflate(EdgeInsets.only(top: _gap)), EdgeInsets.only(top: _gap))
       : (
           constraints.copyWith(
-            minWidth: constraints.minWidth + _out.horizontal,
-            maxWidth: constraints.maxWidth + _out.horizontal,
+            minWidth: constraints.minWidth + row.out.horizontal,
+            maxWidth: constraints.maxWidth + row.out.horizontal,
           ),
-          -_out,
+          -row.out,
         );
 
   @override
   void performLayout() {
-    final isOutline = _isOutline;
-    _layoutChild(isOutline: isOutline);
+    final row = _row;
+    _layoutChild(row);
     // A `LayoutBuilder` makes the row only in its layout.
-    if (_isOutline != isOutline) _layoutChild(isOutline: !isOutline);
+    final now = _row;
+    if (now != row) _layoutChild(now);
   }
 
-  void _layoutChild({required bool isOutline}) {
-    final (inner, space) = _placeIn(constraints, isOutline: isOutline);
+  void _layoutChild(({bool isOutline, EdgeInsets out}) row) {
+    final (inner, space) = _placeIn(constraints, row);
     final child = this.child!..layout(inner, parentUsesSize: true);
     (child.parentData! as BoxParentData).offset = space.topLeft;
     size = constraints.constrain(space.inflateSize(child.size));
@@ -94,22 +110,26 @@ class _RenderItemPlace extends RenderShiftedBox {
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) {
-    final (inner, space) = _placeIn(constraints, isOutline: _isOutline);
+    final (inner, space) = _placeIn(constraints, _row);
     return constraints.constrain(space.inflateSize(child!.getDryLayout(inner)));
   }
 
   @override
   double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) {
-    final (inner, space) = _placeIn(constraints, isOutline: _isOutline);
+    final (inner, space) = _placeIn(constraints, _row);
     final line = child!.getDryBaseline(inner, baseline);
     return line == null ? null : line + space.top;
   }
 
-  double _widthOf(double Function(double height) widthOf, double height) =>
-      widthOf(height) - (_isOutline ? 0 : _out.horizontal);
+  double _widthOf(double Function(double height) widthOf, double height) {
+    final row = _row;
+    return widthOf(height) - (row.isOutline ? 0 : row.out.horizontal);
+  }
 
-  double _heightOf(double Function(double width) heightOf, double width) =>
-      _isOutline ? heightOf(width) + _gap : heightOf(width + _out.horizontal);
+  double _heightOf(double Function(double width) heightOf, double width) {
+    final row = _row;
+    return row.isOutline ? heightOf(width) + _gap : heightOf(width + row.out.horizontal);
+  }
 
   @override
   double computeMinIntrinsicWidth(double height) => _widthOf(child!.getMinIntrinsicWidth, height);

@@ -2,8 +2,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monorithm_ui/src/components/button/button.dart';
-import 'package:monorithm_ui/src/components/card/card.dart';
 import 'package:monorithm_ui/src/base/fit_row.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
@@ -11,6 +9,9 @@ import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/base/tone.dart';
 import 'package:monorithm_ui/src/components/avatar/avatar.dart';
 import 'package:monorithm_ui/src/components/badge/badge.dart';
+import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/card/card.dart';
+import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/list_row/list_row.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
@@ -733,6 +734,65 @@ void main() {
           expect(tester.takeException(), isNull);
         });
       }
+    }
+
+    for (final direction in TextDirection.values) {
+      testWidgets('a control next to a row stays in the list, ${direction.name}', (tester) async {
+        final presses = <String>[];
+        Widget control(String name) =>
+            MonoIconButton(label: name, icon: const MonoIcon(MonoIcons.more), onPressed: () => presses.add(name));
+        for (final (isBefore, isAfter) in [(false, true), (true, false), (true, true)]) {
+          await tester.pumpMono(
+            ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              children: [
+                MonoList(
+                  label: 'Orders',
+                  flush: true,
+                  children: [
+                    Row(
+                      children: [
+                        if (isBefore) control('Before'),
+                        Expanded(child: plain('Alpha')),
+                        if (isAfter) control('After'),
+                      ],
+                    ),
+                    plain('Beta'),
+                  ],
+                ),
+              ],
+            ),
+            around: Around(direction: direction),
+            alignment: null,
+          );
+          await tester.pumpAndSettle();
+          final list = tester.getRect(find.byType(MonoList));
+          final look = tester.getRect(find.descendant(of: row('Alpha'), matching: find.byType(FocusRing)));
+          final isLtr = direction == TextDirection.ltr;
+          Rect place(String name) =>
+              tester.getRect(find.byWidgetPredicate((widget) => widget is MonoIconButton && widget.label == name));
+          // The side with no control goes out of the list, as in a row with no control.
+          final (start, end) = isLtr ? (look.left, look.right) : (look.right, look.left);
+          final out = isLtr ? 16 : -16;
+          if (isBefore) {
+            expect(isLtr ? place('Before').left : place('Before').right, isLtr ? list.left : list.right);
+          } else {
+            expect(start, (isLtr ? list.left : list.right) - out);
+          }
+          if (isAfter) {
+            expect(isLtr ? place('After').right : place('After').left, isLtr ? list.right : list.left);
+          } else {
+            expect(end, (isLtr ? list.right : list.left) + out);
+          }
+          // A press at the outer edge of the control operates.
+          for (final name in [if (isBefore) 'Before', if (isAfter) 'After']) {
+            final box = place(name);
+            final isLeft = (name == 'Before') == isLtr;
+            await tester.tapAt(Offset(isLeft ? box.left + 1 : box.right - 1, box.center.dy));
+            expect(presses.removeLast(), name);
+          }
+        }
+      });
     }
 
     testWidgets('the page of a transition does not change the space', (tester) async {
