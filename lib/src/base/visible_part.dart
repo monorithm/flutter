@@ -35,3 +35,24 @@ Rect visiblePartOf(RenderBox box) {
   if (!(visible.width > 0 && visible.height > 0)) return Rect.zero;
   return MatrixUtils.inverseTransformRect(way, visible);
 }
+
+/// True when the page cuts all of [box], for example in a closed part with a height of 0. A screen reader does not find such a
+/// box. It finds a box near the visible part of a scroll view, and this box is not cut.
+///
+/// It reads the last layout, as [visiblePartOf] does.
+bool isCut(RenderBox box) {
+  if (!box.hasSize || box.size.isEmpty) return false;
+  var rest = Offset.zero & box.size;
+  RenderObject node = box;
+  for (var above = node.parent; above != null && above is! RenderView; node = above, above = node.parent) {
+    final step = Matrix4.identity();
+    above.applyPaintTransform(node, step);
+    final scrollable = above.describeSemanticsClip(node);
+    rest = MatrixUtils.transformRect(step, rest);
+    if (scrollable ?? above.describeApproximatePaintClip(node) case final clip?) rest = rest.intersect(clip);
+    if (!(rest.width > 0 && rest.height > 0)) return true;
+    // The user can scroll to the box. From here, the place of the scroll view is important.
+    if (scrollable != null && above is RenderBox) rest = Offset.zero & above.size;
+  }
+  return false;
+}

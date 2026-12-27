@@ -485,6 +485,106 @@ void main() {
       semanticsEnabled: false,
     );
 
+    testWidgets('a screen reader finds a trigger that the user scrolls out of view, and then its surface', (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        SingleChildScrollView(
+          controller: scroll,
+          child: Column(
+            children: [
+              surfaceOf(controller, content: const Text('Inside')),
+              const SizedBox(height: 3000),
+              const Text('End'),
+            ],
+          ),
+        ),
+        alignment: null,
+      );
+      await open(tester);
+      scroll.jumpTo(2000);
+      await tester.pump();
+      expect(tester.spoken(), ['Trigger', 'Inside', 'End']);
+      controller.close();
+      await tester.pumpAndSettle();
+      expect(tester.spoken(), ['Trigger', 'End']);
+    });
+
+    group('a screen reader finds the surface one time in each frame, while the page opens and closes', () {
+      Widget part(double height, Widget child) => ClipRect(
+        child: Align(alignment: Alignment.topCenter, heightFactor: height, child: child),
+      );
+      for (final (name, Widget Function(double height, Widget trigger) build) in [
+        ('a part with only the trigger', part),
+        (
+          'a part with a name and a space around the trigger',
+          (height, trigger) => part(
+            height,
+            Semantics(
+              container: true,
+              label: 'Part',
+              child: Padding(padding: const EdgeInsets.all(40), child: trigger),
+            ),
+          ),
+        ),
+        (
+          'a part with a text next to the trigger',
+          (height, trigger) => part(
+            height,
+            Padding(
+              padding: const EdgeInsets.all(40),
+              child: Column(children: [const Text('Text'), trigger]),
+            ),
+          ),
+        ),
+        (
+          'a part that reads as one text',
+          (height, trigger) => part(height, MergeSemantics(child: Column(children: [const Text('Text'), trigger]))),
+        ),
+        (
+          'a part with a list',
+          (height, trigger) => part(height, SizedBox(height: 200, child: ListView(children: [trigger]))),
+        ),
+        (
+          'a part whose name changes',
+          (height, trigger) => part(
+            height,
+            Semantics(
+              container: height == 1,
+              label: height == 0 ? null : 'Part',
+              child: Padding(padding: const EdgeInsets.all(40), child: trigger),
+            ),
+          ),
+        ),
+      ]) {
+        testWidgets(name, (tester) async {
+          Widget page(double height) => build(
+            height,
+            AnchoredSurface(
+              controller: controller,
+              source: 'popover',
+              staysWhenHidden: true,
+              surface: (context) => _button('Inside', () {}),
+              child: _button('Trigger', controller.toggle),
+            ),
+          );
+          await tester.pumpMono(page(1));
+          controller.open();
+          await tester.pumpAndSettle();
+          final errors = <String>[];
+          for (final height in [1.0, 0.0, 0.01, 0.3, 1.0, 0.3, 0.01, 0.0, 0.0, 1.0, 0.0, 1.0]) {
+            await tester.pumpMono(page(height), settle: false);
+            final error = tester.takeException();
+            final times = tester.spoken().where((text) => text.contains('Inside')).length;
+            if (error != null || times != 1) errors.add('$height: ${error == null ? '$times' : 'error'}');
+          }
+          expect(errors, isEmpty);
+        });
+      }
+    });
+
     testWidgets('a trigger with a size of zero in a motion does not move the surface', (tester) async {
       Widget page(double scale) => Transform.scale(scale: scale, child: surfaceOf(controller));
       await tester.pumpMono(page(1));
