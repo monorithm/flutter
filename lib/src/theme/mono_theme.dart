@@ -3,11 +3,17 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../tokens/tokens.g.dart';
+import 'platform_density.dart';
+import 'theme_defaults.dart';
 
 /// Gives the tokens of the design to the widgets below it.
 ///
 /// A null value keeps the value of the [MonoTheme] above. With no [MonoTheme] above, the settings of the platform apply:
-/// the brightness, the density (see [platformDensity]), the option for more contrast, and the option for reduced motion.
+/// the brightness, the density (touch on Android and iOS, and pointer on a computer), the option for more contrast, and the
+/// option for reduced motion.
+///
+/// The colors, the sizes, and the other tokens come only from the design. An app cannot set them, thus each combination has
+/// sufficient contrast.
 class MonoTheme extends StatefulWidget {
   /// Applies the values to [child].
   const MonoTheme({
@@ -77,7 +83,12 @@ class _MonoThemeState extends State<MonoTheme> {
         if (mounted) _live.value = values;
       });
     }
-    return ThemeScope(values: values, live: _live, child: widget.child);
+    return ThemeScope(
+      values: values,
+      live: _live,
+      // A part with a different theme does not keep the color of the text around it.
+      child: ThemeDefaults(applies: values.tokens != above.tokens, child: widget.child),
+    );
   }
 }
 
@@ -144,12 +155,6 @@ class ThemeScope extends InheritedTheme {
   @override
   bool updateShouldNotify(ThemeScope oldWidget) => values != oldWidget.values || live != oldWidget.live;
 }
-
-/// The density of [platform]: touch on Android, iOS, and Fuchsia, and pointer on the desktop platforms.
-MonoDensity platformDensity(TargetPlatform platform) => switch (platform) {
-  TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => MonoDensity.touch,
-  TargetPlatform.linux || TargetPlatform.macOS || TargetPlatform.windows => MonoDensity.pointer,
-};
 
 /// The tokens of the design for a [BuildContext].
 extension MonoContext on BuildContext {

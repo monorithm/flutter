@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../base/motion.dart';
 import '../theme/mono_theme.dart';
+import '../tokens/tokens.g.dart';
 
 /// The look of the change to a page.
 enum PageLook {
@@ -26,6 +27,42 @@ enum PageLook {
 const double _belowTravel = 0.3;
 const double _belowShade = 0.3;
 
+/// The two steps of a change of the content, as parts of its full time: the old content goes out, then the new content comes
+/// in. With reduced motion, the second step is shorter and nothing moves.
+final class FadeSteps {
+  /// The steps for a change of the content only.
+  const FadeSteps(this._mono, {required this.reduced}) : _isPage = false;
+
+  /// The steps for a page. Its full time is longer than the two steps, because a photo that is on the two pages needs it.
+  const FadeSteps.page(this._mono, {required this.reduced}) : _isPage = true;
+
+  final MonoTokens _mono;
+
+  final bool _isPage;
+
+  /// True when nothing must move.
+  final bool reduced;
+
+  Duration get _out => _mono.duration.pageOut;
+
+  Duration get _in => reduced ? _mono.timing.reducedIn : _mono.duration.pageIn;
+
+  /// The full time.
+  Duration get duration => _isPage && !reduced ? _mono.duration.page : _out + _in;
+
+  /// The progress of the first step at [time], from 0 to 1. The opacity of the old content is 1 minus this value.
+  double stepOut(double time) => _mono.easing.easeIn.transform(_part(time, Duration.zero, _out));
+
+  /// The progress of the second step: the opacity of the new content.
+  double stepIn(double time) => _mono.easing.easeOut.transform(_part(time, _out, _in));
+
+  /// The distance of the new content to its place.
+  double down(double time) => reduced ? 0 : _mono.space.x2 * (1 - stepIn(time));
+
+  double _part(double time, Duration start, Duration length) =>
+      ((time * duration.inMicroseconds - start.inMicroseconds) / length.inMicroseconds).clamp(0.0, 1.0);
+}
+
 /// The motion of a page of a different library that is below a page of the package.
 Widget? moveBelow(
   BuildContext context,
@@ -33,21 +70,60 @@ Widget? moveBelow(
   Animation<double> secondaryAnimation,
   bool allowSnapshotting,
   Widget? child,
-) {
-  if (reducedMotionOf(context)) return child;
-  final sign = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
-  final linear = Navigator.maybeOf(context)?.userGestureInProgress ?? false;
-  final curve = linear ? Curves.linear : context.mono.easing.easeOut;
-  return AnimatedBuilder(
-    animation: secondaryAnimation,
-    builder: (context, child) => ClipRect(
-      child: FractionalTranslation(
-        translation: Offset(-_belowTravel * sign * curve.transform(secondaryAnimation.value), 0),
-        child: child,
+) => _MoveBelow(animation: secondaryAnimation, child: child);
+
+class _MoveBelow extends StatefulWidget {
+  const _MoveBelow({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget? child;
+
+  @override
+  State<_MoveBelow> createState() => _MoveBelowState();
+}
+
+class _MoveBelowState extends State<_MoveBelow> {
+  final _Side _above = _Side();
+
+  @override
+  void initState() {
+    super.initState();
+    _above.follow(widget.animation);
+  }
+
+  @override
+  void didUpdateWidget(_MoveBelow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _above.follow(widget.animation);
+  }
+
+  @override
+  void dispose() {
+    _above.stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sign = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    final travel = reducedMotionOf(context) ? 0.0 : _belowTravel;
+    final easeOut = context.mono.easing.easeOut;
+    return AnimatedBuilder(
+      animation: widget.animation,
+      builder: (context, child) => ClipRect(
+        child: FractionalTranslation(
+          translation: Offset(
+            -travel *
+                sign *
+                _above.progress(easeOut, linear: Navigator.maybeOf(context)?.userGestureInProgress ?? false),
+            0,
+          ),
+          child: child,
+        ),
       ),
-    ),
-    child: child,
-  );
+      child: widget.child,
+    );
+  }
 }
 
 /// Draws a page for each value of its two animations. The route builds it for each frame.
@@ -110,6 +186,13 @@ class _Side {
 
   /// True while a page comes in, and false while it goes out.
   bool get comesIn => _entered ?? true;
+
+  /// The progress of a page that moves: [easeOut] in the two directions, and [linear] below a finger.
+  double progress(Curve easeOut, {required bool linear}) => linear
+      ? value
+      : comesIn
+      ? easeOut.transform(value)
+      : 1 - easeOut.transform(1 - value);
 }
 
 class _PageLookViewState extends State<PageLookView> {
@@ -147,19 +230,8 @@ class _PageLookViewState extends State<PageLookView> {
     final reduced = reducedMotionOf(context);
     final sign = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
 
-    /// The progress of a page that moves: ease-out in the two directions.
-    double progress(_Side side) => widget.followsFinger
-        ? side.value
-        : side.comesIn
-        ? easing.easeOut.transform(side.value)
-        : 1 - easing.easeOut.transform(1 - side.value);
-
-    // The two steps of a fade as parts of its full time.
-    final out = mono.duration.pageOut.inMicroseconds;
-    final total = reduced ? out + mono.timing.reducedIn.inMicroseconds : mono.duration.page.inMicroseconds;
-    final end = reduced ? total : out + mono.duration.pageIn.inMicroseconds;
-    double stepOut(double time) => easing.easeIn.transform((time * total / out).clamp(0, 1));
-    double stepIn(double time) => easing.easeOut.transform(((time * total - out) / (end - out)).clamp(0, 1));
+    double progress(_Side side) => side.progress(easing.easeOut, linear: widget.followsFinger);
+    final steps = FadeSteps.page(mono, reduced: reduced);
 
     var move = Offset.zero;
     var down = 0.0;
@@ -177,12 +249,12 @@ class _PageLookViewState extends State<PageLookView> {
       case PageLook.fade:
         fills = false;
         if (_own.comesIn) {
-          veil = stepOut(value);
-          opacity = stepIn(value);
-          if (!reduced) down = mono.space.x2 * (1 - opacity);
+          veil = steps.stepOut(value);
+          opacity = steps.stepIn(value);
+          down = steps.down(value);
         } else {
-          veil = 1 - stepIn(1 - value);
-          opacity = 1 - stepOut(1 - value);
+          veil = 1 - steps.stepIn(1 - value);
+          opacity = 1 - steps.stepOut(1 - value);
         }
       case PageLook.push || PageLook.cover || PageLook.crossFade when reduced:
       case PageLook.crossFade:
@@ -198,10 +270,12 @@ class _PageLookViewState extends State<PageLookView> {
 
     if (!reduced && _above.value > 0) {
       if (widget.above == PageLook.push) move -= Offset(_belowTravel * sign * progress(_above), 0);
-      if (widget.above == PageLook.fade && !_above.comesIn) down += mono.space.x2 * (1 - stepIn(1 - _above.value));
+      if (widget.above == PageLook.fade && !_above.comesIn) down += steps.down(1 - _above.value);
     }
 
     return PageCanvas(
+      animation: widget.animation,
+      moves: !reduced && (widget.look == PageLook.push || widget.look == PageLook.cover),
       move: move,
       down: down,
       opacity: opacity,
@@ -217,6 +291,8 @@ class PageCanvas extends SingleChildRenderObjectWidget {
   /// Paints [child].
   const PageCanvas({
     super.key,
+    required this.animation,
+    required this.moves,
     required this.move,
     required this.down,
     required this.opacity,
@@ -224,6 +300,12 @@ class PageCanvas extends SingleChildRenderObjectWidget {
     required this.fill,
     super.child,
   });
+
+  /// The animation of the page. While the page goes away, a press operates the page below.
+  final Animation<double> animation;
+
+  /// True for a page that comes from an edge, and false for a page that fades.
+  final bool moves;
 
   /// The distance as a part of the size of the page.
   final Offset move;
@@ -325,9 +407,11 @@ class RenderPageCanvas extends RenderProxyBox {
     hitTest: (result, position) => super.hitTestChildren(result, position: position),
   );
 
-  // A press on the page never goes to the page below.
+  // A press on the page does not go to the page below. While this page goes away, the user is already on the page below: only
+  // a page that moves takes a press, at the place where the user sees it.
   @override
-  bool hitTestSelf(Offset position) => true;
+  bool hitTestSelf(Offset position) =>
+      page.animation.status != AnimationStatus.reverse || (page.moves && (_place & size).contains(position));
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {

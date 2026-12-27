@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import '../base/kept_focus.dart';
 import '../base/motion.dart';
 import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
+import 'mono_window.dart';
 import 'open_surfaces.dart';
 import 'page_back.dart';
 import 'page_look.dart';
@@ -17,7 +19,8 @@ enum MonoPageMotion {
   /// The page of a stack. A phone and a tablet push it, and a computer changes the content with a fade in two steps.
   page,
 
-  /// A different destination of the main navigation. Its content changes with a cross-fade of 150 ms.
+  /// A different destination of the main navigation. With a tab bar, its content changes with a cross-fade of 150 ms. Next to
+  /// a rail or a sidebar, it changes with the fade in two steps.
   destination,
 
   /// The page changes immediately.
@@ -121,16 +124,23 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
   PageLook _above = PageLook.push;
   bool _watches = false;
 
+  /// True after a pop that the app permitted.
+  bool _goes = false;
+
   BuildContext? get _context => navigator?.context;
 
   bool get _isReduced => _context != null && reducedMotionOf(_context!);
 
   /// The look of the motion on this device.
+  @internal
   PageLook get look {
     final context = _context;
     return switch (motion) {
       MonoPageMotion.none => PageLook.none,
-      MonoPageMotion.destination => PageLook.crossFade,
+      // Only a tab bar has the cross-fade.
+      MonoPageMotion.destination when context == null || MonoWindow.of(context).layout == MonoLayout.phone =>
+        PageLook.crossFade,
+      MonoPageMotion.destination => PageLook.fade,
       MonoPageMotion.page when context == null => PageLook.push,
       MonoPageMotion.page when context!.mono.density == MonoDensity.pointer => PageLook.fade,
       MonoPageMotion.page when fullscreenDialog => PageLook.cover,
@@ -158,7 +168,7 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
     if (mono == null || _isCovered) return Duration.zero;
     return switch (look) {
       PageLook.none => Duration.zero,
-      PageLook.fade => _isReduced ? mono.duration.pageOut + mono.timing.reducedIn : mono.duration.page,
+      PageLook.fade => FadeSteps.page(mono, reduced: _isReduced).duration,
       _ when _isReduced => mono.timing.reducedIn,
       PageLook.crossFade => mono.duration.fast,
       PageLook.cover => mono.timing.max,
@@ -206,7 +216,10 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
     // The window, the density, and the setting for reduced motion can be different now.
     controller?.reverseDuration = reverseTransitionDuration;
     final pops = super.didPop(result);
-    if (pops) _watch();
+    if (pops) {
+      _goes = true;
+      _watch();
+    }
     return pops;
   }
 
@@ -277,9 +290,11 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
 
   // The back gesture.
 
+  @internal
   @override
   PageRoute<dynamic> get route => this;
 
+  @internal
   @override
   bool get followsFinger => look == PageLook.push && popGestureEnabled;
 
@@ -289,14 +304,17 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
   @override
   void handleCommitBackGesture() => endBackGesture(pops: true);
 
+  @internal
   @override
   void endBackGesture({required bool pops, double velocity = 0}) {
     final navigator = this.navigator;
     final controller = this.controller;
     if (navigator == null || controller == null) return;
     // A page that the app covered during the gesture goes back to its place. A page that the app closed continues to close.
-    final back = isCurrent && pops && popDisposition != RoutePopDisposition.doNotPop;
-    if (back) navigator.pop();
+    final isGone = _goes;
+    if (isCurrent && pops && popDisposition != RoutePopDisposition.doNotPop) navigator.pop();
+    // A router can refuse the pop, for example to ask a question first. The page then goes back to its place.
+    final back = _goes && !isGone;
     if (back || isActive) _settle(controller, navigator.context, back: back, velocity: velocity);
     if (!controller.isAnimating) {
       navigator.didStopUserGesture();

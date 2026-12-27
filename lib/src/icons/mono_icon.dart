@@ -34,18 +34,38 @@ class MonoIcon extends StatelessWidget {
 }
 
 /// Gives the size of the icons to the widgets below it. A control uses it for the icons that an app gives.
-class IconSize extends InheritedWidget {
+///
+/// An [Icon] of Flutter also gets the size, and the color of the text at this place.
+class IconSize extends StatelessWidget {
   /// Gives [size] to [child].
-  const IconSize({super.key, required this.size, required super.child});
+  const IconSize({super.key, required this.size, required this.child});
 
   /// The size of an icon with no size of its own.
   final double size;
 
+  /// The widgets that get the size.
+  final Widget child;
+
   /// The size at [context], or null.
-  static double? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<IconSize>()?.size;
+  static double? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_IconSizeScope>()?.size;
 
   @override
-  bool updateShouldNotify(IconSize oldWidget) => size != oldWidget.size;
+  Widget build(BuildContext context) => _IconSizeScope(
+    size: size,
+    child: IconTheme(
+      data: IconThemeData(size: size, color: DefaultTextStyle.of(context).style.color ?? context.mono.color.fg),
+      child: child,
+    ),
+  );
+}
+
+class _IconSizeScope extends InheritedWidget {
+  const _IconSizeScope({required this.size, required super.child});
+
+  final double size;
+
+  @override
+  bool updateShouldNotify(_IconSizeScope oldWidget) => size != oldWidget.size;
 }
 
 class _IconPainter extends CustomPainter {

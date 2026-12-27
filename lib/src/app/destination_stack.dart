@@ -2,14 +2,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../base/motion.dart';
 import '../theme/mono_theme.dart';
+import 'mono_window.dart';
 import 'open_surfaces.dart';
+import 'page_look.dart';
 import 'status_bar_tap.dart';
 
 /// The contents of the main destinations, one at a time. Each content keeps its state and its scroll position.
 ///
-/// A different destination does not slide: its content changes with a cross-fade of 150 ms (clause tab-bar/motion). A press
-/// or a key ends the fade. A hidden content has no focus, no semantics, and no animation, and `Visibility.of` is false in it.
+/// A different destination does not slide. With a tab bar, its content changes with a cross-fade of 150 ms (clause
+/// tab-bar/motion). Next to a rail or a sidebar, the old content goes out and then the new content comes in (clause
+/// app-shell/page-motion). A press or a key ends the motion. A hidden content has no focus, no semantics, and no animation, and `Visibility.of` is false in it.
 class DestinationStack extends StatefulWidget {
   /// Shows the content [index] of [count] contents.
   const DestinationStack({super.key, required this.index, required this.count, required this.builder});
@@ -36,6 +40,9 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
   late final Set<int> _visited = {widget.index};
   int? _old;
 
+  /// The two steps of the motion, or null for a cross-fade.
+  FadeSteps? _steps;
+
   @override
   void initState() {
     super.initState();
@@ -50,15 +57,20 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
     _visited
       ..add(widget.index)
       ..removeWhere((index) => index >= widget.count);
+    if (_old case final old? when old >= widget.count) _old = null;
     if (oldWidget.index == widget.index) return;
-    if (OpenSurfaces.any) {
+    // A destination that the app removed has no content that can go out.
+    if (OpenSurfaces.any || oldWidget.index >= widget.count) {
       _old = null;
       _fade.value = 1;
       return;
     }
     _old = oldWidget.index;
+    final mono = context.mono;
+    final hasTabBar = MonoWindow.of(context).layout == MonoLayout.phone;
+    _steps = hasTabBar ? null : FadeSteps(mono, reduced: reducedMotionOf(context));
     _fade
-      ..duration = context.mono.duration.fast
+      ..duration = _steps?.duration ?? mono.duration.fast
       ..forward(from: 0);
   }
 
@@ -106,7 +118,8 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
             maintainState: true,
             child: _Content(
               current: index == widget.index,
-              fade: index == widget.index ? _fade : kAlwaysCompleteAnimation,
+              fade: _fade,
+              steps: _steps,
               child: Builder(builder: (context) => widget.builder(context, index)),
             ),
           ),
@@ -116,10 +129,11 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
 }
 
 class _Content extends StatefulWidget {
-  const _Content({required this.current, required this.fade, required this.child});
+  const _Content({required this.current, required this.fade, required this.steps, required this.child});
 
   final bool current;
   final Animation<double> fade;
+  final FadeSteps? steps;
   final Widget child;
 
   @override
@@ -136,6 +150,12 @@ class _ContentState extends State<_Content> {
     super.dispose();
   }
 
+  /// The opacity of this content at a time of the motion.
+  double _opacity(double time) => switch (widget.steps) {
+    final steps? => widget.current ? steps.stepIn(time) : 1 - steps.stepOut(time),
+    null => widget.current ? context.mono.easing.standard.transform(time) : 1,
+  };
+
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
@@ -146,12 +166,19 @@ class _ContentState extends State<_Content> {
         child: ExcludeFocus(
           excluding: !widget.current,
           child: FadeTransition(
-            opacity: widget.fade.drive(CurveTween(curve: mono.easing.standard)),
-            child: ColoredBox(
-              color: mono.color.bg,
-              child: PrimaryScrollController(
-                controller: _scroll,
-                child: StatusBarTap(child: widget.child),
+            opacity: widget.fade.drive(Animatable.fromCallback(_opacity)),
+            child: AnimatedBuilder(
+              animation: widget.fade,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(0, widget.current ? widget.steps?.down(widget.fade.value) ?? 0 : 0),
+                child: child,
+              ),
+              child: ColoredBox(
+                color: mono.color.bg,
+                child: PrimaryScrollController(
+                  controller: _scroll,
+                  child: StatusBarTap(child: widget.child),
+                ),
               ),
             ),
           ),

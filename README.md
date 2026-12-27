@@ -60,7 +60,7 @@ class HomePage extends StatelessWidget {
 - An app with a router uses `MonoApp.router`.
 - An app with a different root, for example `MaterialApp`, puts a `MonoRoot` in the `builder` of that root.
 
-The settings of the device apply: the dark or the light theme, more contrast, and reduced motion. The density is touch on Android and iOS, and pointer on a computer. To set a value for the full app, give it to `MonoApp`. To set a value for a part of the app, put a `MonoTheme` above that part. A `MonoTheme` keeps each value that it does not set:
+The colors and the other tokens come only from the design: an app cannot set its own accent color. The settings of the device apply: the dark or the light theme, more contrast, and reduced motion. The density is touch on Android and iOS, and pointer on a computer. To set a value for the full app, give it to `MonoApp`. To set a value for a part of the app, put a `MonoTheme` above that part. A `MonoTheme` keeps each value that it does not set:
 
 ```dart
 MonoTheme(

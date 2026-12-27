@@ -192,10 +192,14 @@ class MonoWords extends StatelessWidget {
   Widget build(BuildContext context) => _WordsScope(words: words, child: child);
 }
 
-class _WordsScope extends InheritedWidget {
+/// It is an [InheritedTheme], thus a surface that its widgets open has the same words.
+class _WordsScope extends InheritedTheme {
   const _WordsScope({required this.words, required super.child});
 
   final MonoLocalizations words;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) => _WordsScope(words: words, child: child);
 
   @override
   bool updateShouldNotify(_WordsScope oldWidget) => words != oldWidget.words;

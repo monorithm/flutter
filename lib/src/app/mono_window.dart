@@ -41,14 +41,14 @@ final class MonoWindow {
   final MonoTokens _mono;
 
   /// The layout for a width, for example the width of a part of the window.
-  static MonoLayout layoutFor(double width, MonoTokens mono) => width < mono.breakpoint.tablet
+  static MonoLayout layoutFor(double width) => width < MonoBreakpoint.tokens.tablet
       ? MonoLayout.phone
-      : width < mono.breakpoint.desktop
+      : width < MonoBreakpoint.tokens.desktop
       ? MonoLayout.tablet
       : MonoLayout.desktop;
 
   /// The layout from the width. A phone in landscape can have the layout of a tablet.
-  MonoLayout get layout => layoutFor(size.width, _mono);
+  MonoLayout get layout => layoutFor(size.width);
 
   /// True for a phone in portrait and in landscape: a touch screen whose shortest side is less than 600 px.
   bool get isPhone => _mono.density == MonoDensity.touch && size.shortestSide < 600;
