@@ -1017,6 +1017,30 @@ void main() {
       await sheet;
     });
 
+    testWidgets(
+      'with the largest text, the placeholder of the search has two lines, and the text of the user has all',
+      (tester) async {
+        const around = Around(size: Size(320, 640), textSize: 3);
+        final words = const MonoLocalizations().phoneFieldSearch;
+        await tester.pumpMono(const MonoPhoneField(label: 'Phone'), around: around);
+        await open(tester);
+        final placeholder = find.descendant(of: find.byType(SearchBar), matching: find.text(words));
+        final text = tester.renderObject<RenderParagraph>(
+          find.descendant(of: placeholder, matching: find.byType(RichText)),
+        );
+        final line = text.getFullHeightForCaret(const TextPosition(offset: 0));
+        expect((text.didExceedMaxLines, (text.size.height / line).round()), (true, 2));
+        final bar = tester.getRect(find.byType(SearchBar));
+        final shown = tester.getRect(placeholder);
+        expect(bar.expandToInclude(shown), bar, reason: 'Each line shows');
+        expect(tester.semanticsOf(_search).label, words, reason: 'A screen reader gets the full text');
+        await tester.enterText(_search, words);
+        await tester.pumpAndSettle();
+        expect(tester.renderObject<RenderBox>(_search).size.height, greaterThan(2.5 * line));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('phone-field/screen: a search of the full window, or a list of 320 px', (tester) async {
       const phone = Around(padding: EdgeInsets.only(top: 40, bottom: 20));
       await tester.pumpMono(_phone(), around: phone);
