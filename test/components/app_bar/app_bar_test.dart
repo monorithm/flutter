@@ -148,19 +148,21 @@ void main() {
     expect(end.left - 8 - content.left, greaterThanOrEqualTo((320 - 24) / 4 - 0.01));
   });
 
-  testWidgets('app-bar/text-size: each text stops at 130 %, and the height does not change', (tester) async {
+  testWidgets('app-bar/text-size text/user-size: a title takes 60 % of the change, each text stops at 130 %, and the '
+      'height does not change', (tester) async {
     late TextScaler inPopup;
-    for (final (widget, height) in [
-      (const MonoAppBar.primary(title: 'Gy Orders'), 52.0),
-      (const MonoAppBar.detail(title: 'Gy Orders'), 52.0),
-      (account(name: 'Gy Orders'), 52.0),
-      (header(brand: const Text('Gy Orders'), end: 0), 56.0),
+    for (final (widget, height, size, larger) in [
+      (const MonoAppBar.primary(title: 'Gy Orders'), 52.0, 22.0, 22 * 1.12),
+      // A title is never smaller than the body text.
+      (const MonoAppBar.detail(title: 'Gy Orders'), 52.0, 17.0, 16 * 1.2),
+      (account(name: 'Gy Orders'), 52.0, 16.0, 16 * 1.2),
+      (header(brand: const Text('Gy Orders'), end: 0), 56.0, 16.0, 16 * 1.2),
     ]) {
-      for (final size in [1.0, 1.2, 2.0, 3.1]) {
-        await tester.pumpMono(widget, around: Around(textSize: size));
+      for (final (textSize, shown) in [(1.0, size), (1.2, larger), (2.0, size * 1.3), (3.1, size * 1.3)]) {
+        await tester.pumpMono(widget, around: Around(textSize: textSize));
         expect(tester.getSize(bar).height, height);
         final title = text(tester, 'Gy Orders');
-        expect(title.textScaler.scale(10), closeTo(size > 1.3 ? 13 : size * 10, 0.001));
+        expect(title.textScaler.scale(title.text.style!.fontSize!), closeTo(shown, 0.001), reason: '$textSize');
         final box = tester.getRect(bar), place = tester.getRect(find.text('Gy Orders'));
         expect(place.top, greaterThanOrEqualTo(box.top));
         expect(place.bottom, lessThanOrEqualTo(box.bottom));
