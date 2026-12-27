@@ -11,6 +11,7 @@ import '../../tokens/geometry.g.dart';
 import '../action_bar/action_bar.dart';
 import '../action_bar/action_bar_view.dart';
 import '../app_bar/app_bar.dart';
+import 'fixed_head.dart';
 import 'page_head.dart';
 
 /// The content of a screen: it scrolls, it has the margins of the window, and it is never wider than 1200 px.
@@ -85,6 +86,9 @@ class MonoPageBody extends StatefulWidget {
 
   /// The head of the page: the title, one line of text, and the actions. It scrolls with the content, and the content starts
   /// below it with the correct space. When the app bar of a phone has the title, a head with only a title takes no space.
+  ///
+  /// With [scrolls] set to false, the head stays at the top edge. While the on-screen keyboard leaves too little space for a
+  /// text field below it, the head does not show.
   final MonoPageHead? head;
 
   /// The actions of the page. They stay at the bottom edge, above the on-screen keyboard, in line with the content.
@@ -94,8 +98,10 @@ class MonoPageBody extends StatefulWidget {
   /// column is in the middle of a wide window. The default is 1200 px.
   final double? maxWidth;
 
-  /// False: [child] has its own scroll view, for example a `MonoForm`. The page then gives only the app bar and the margins at the
-  /// sides.
+  /// False: [child] has its own scroll view, for example a `MonoForm`. The page then gives only the app bar, a [head] that stays,
+  /// and the margins at the sides.
+  ///
+  /// For a form with a [head] that scrolls, keep the default, and give the page a `MonoForm` with `scrolls: false`.
   final bool scrolls;
 
   /// The controller of the scroll. The default is the one of the page, thus a press on the status bar of an iPhone goes to the
@@ -166,15 +172,12 @@ class _MonoPageBodyState extends State<MonoPageBody> {
           padding: sides,
           child: head == null
               ? content
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(top: block.top),
-                      child: head,
-                    ),
-                    Expanded(child: content!),
-                  ],
+              : FixedHead(
+                  head: Padding(
+                    padding: EdgeInsets.only(top: block.top),
+                    child: head,
+                  ),
+                  child: content!,
                 ),
         );
       }
