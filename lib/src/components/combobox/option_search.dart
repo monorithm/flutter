@@ -265,10 +265,13 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
   bool get isMovedByKey => _isMovedByKey;
   bool _isMovedByKey = false;
 
-  /// Moves the active option with the arrow keys and the page keys. The other keys are for the text.
-  KeyEventResult onKey(KeyEvent event) {
+  /// Moves the active option with the arrow keys and the page keys. The other keys are for the text. With no active option,
+  /// the first key goes to the option [start].
+  KeyEventResult onKey(KeyEvent event, {int? start}) {
     _isMovedByKey = true;
+    final from = list.active;
     final result = list.onKey(event, homeAndEnd: false);
+    if (from == null && start != null && start >= 0 && result == KeyEventResult.handled) list.active = start;
     _isMovedByKey = false;
     return result;
   }

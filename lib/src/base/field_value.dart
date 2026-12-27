@@ -69,6 +69,9 @@ class FormScope extends InheritedNotifier<FormRegistry> {
   /// Gives [registry] to [child].
   const FormScope({super.key, required FormRegistry registry, required super.child}) : super(notifier: registry);
 
+  /// Hides the form from [child]. The parts of a larger field are not fields of the form: the larger field is.
+  const FormScope.none({super.key, required super.child}) : super(notifier: null);
+
   /// The registry of the nearest form, or null.
   static FormRegistry? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FormScope>()?.notifier;

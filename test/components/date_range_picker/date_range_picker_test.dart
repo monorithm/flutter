@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/announcer.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
 import 'package:monorithm_ui/src/base/field_surface.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
@@ -127,6 +128,26 @@ Future<void> _press(WidgetTester tester, LogicalKeyboardKey key, {bool shift = f
   await tester.pumpAndSettle();
 }
 
+/// The texts that a screen reader hears, each one time. Call it before the change.
+List<String> _heard(WidgetTester tester) {
+  final heard = <String>[];
+  var last = '';
+  void read(Duration _) {
+    final live = tester
+        .widgetList<Semantics>(find.descendant(of: find.byType(AnnouncerHost), matching: find.byType(Semantics)))
+        .where((widget) => widget.properties.liveRegion ?? false)
+        .map((widget) => widget.properties.label ?? '')
+        .firstOrNull;
+    if (live != null && live != last) {
+      last = live;
+      if (live.isNotEmpty) heard.add(live);
+    }
+  }
+
+  WidgetsBinding.instance.addPersistentFrameCallback(read);
+  return heard;
+}
+
 final Finder _apply = find.widgetWithText(MonoButton, 'Apply');
 
 void main() {
@@ -230,27 +251,26 @@ void main() {
     });
 
     testWidgets('date-range-picker/summary: a screen reader hears each change', (tester) async {
-      final said = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, (
-        message,
-      ) async {
-        final data = message! as Map<Object?, Object?>;
-        if (data['type'] == 'announce') said.add((data['data']! as Map<Object?, Object?>)['message']! as String);
-        return null;
-      });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
-          SystemChannels.accessibility,
-          null,
-        ),
-      );
-      final semantics = tester.ensureSemantics();
       await tester.pumpMono(_picker(), around: _desktop);
+      final heard = _heard(tester);
       await _open(tester);
-      await _tap(tester, _day('5 October 2026'));
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.bySemanticsLabel(RegExp('5 Oct 2026 \u00b7 1 day')).evaluate().isNotEmpty || said.isNotEmpty, isTrue);
-      semantics.dispose();
+      await tester.pump(const Duration(seconds: 3));
+      expect(heard, isEmpty);
+      for (final day in ['5 October 2026', '9 October 2026']) {
+        await _tap(tester, _day(day));
+        await tester.pump(const Duration(seconds: 3));
+      }
+      await _tap(tester, find.widgetWithText(MonoButton, 'Clear'));
+      await tester.pump(const Duration(seconds: 3));
+      expect(heard, [
+        '5 Oct 2026 \u00b7 1 day. Select the end day',
+        '5\u20139 Oct 2026 \u00b7 5 days',
+        'Select the first day',
+      ]);
+      heard.clear();
+      await _tap(tester, find.byWidgetPredicate((widget) => widget is MonoIconButton && widget.label == 'Next month'));
+      await tester.pump(const Duration(seconds: 3));
+      expect(heard, ['October 2026, November 2026']);
     });
 
     testWidgets('date-range-picker/swap: a second day before the first day changes places with it', (tester) async {

@@ -20,7 +20,7 @@ final fieldCase = FieldCase<String>(
   enter: (tester, field) async {
     await tester.tap(find.descendant(of: field, matching: find.byType(Pressable)).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(OptionRow).at(1));
+    await tester.tap(find.ancestor(of: find.text('Garden', findRichText: true), matching: find.byType(OptionRow)));
     await tester.pumpAndSettle();
   },
   other: (tester, field) async {

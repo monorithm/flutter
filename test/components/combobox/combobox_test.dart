@@ -888,6 +888,16 @@ void main() {
       expect([node.hint, node.flagsCollection.isEnabled], ['Approval needed', Tristate.isFalse]);
     });
 
+    testWidgets('combobox/field: the box makes space for a placeholder with two lines', (tester) async {
+      await tester.pumpMono(
+        const MonoCombobox<String>(label: 'Category', placeholder: 'Search for a category', options: []),
+        around: const Around(size: Size(320, 700), textSize: 2, density: MonoDensity.pointer),
+      );
+      final box = tester.getRect(find.byType(SearchBox));
+      final text = tester.getRect(find.text('Search for a category'));
+      expect([text.height > 60, box.top <= text.top, box.bottom >= text.bottom], [true, true, true]);
+    });
+
     testWidgets('combobox/count: a screen reader gets the number of results after the user stops', (tester) async {
       await tester.pumpMono(_combobox(), around: _desktop);
       await open(tester);
