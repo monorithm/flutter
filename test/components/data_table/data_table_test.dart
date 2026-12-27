@@ -32,6 +32,7 @@ import 'package:monorithm_ui/src/theme/mono_theme.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/lost_signs.dart';
 
 // n/a data-table/forced-colors: Flutter has no forced colors.
 // n/a data-table/same-view: The package has no address of a page. The app keeps the view with `view` and `onViewChanged`.
@@ -1186,6 +1187,66 @@ void main() {
       expect(texts, contains('+5'));
       expect(texts, isNot(contains('\u22120 ')));
       expect(texts, isNot(contains('+0')));
+    });
+
+    testWidgets('data-table/minus in the details of a phone and a tablet, the sign is on the line of its amount', (
+      tester,
+    ) async {
+      const clients = [
+        'Sam Rivera',
+        'Garden Center of the North',
+        'Hotel Bellevue, reception desk',
+        'Museum of Modern Art and Design',
+        'The Green Kitchen of Accra Central',
+        'Library of the University of Legon',
+        'International School of the Lakes',
+        'Riverside Primary School and Nursery',
+      ];
+      const below = MonoDataTableTabletPlace.below;
+      for (final (size, textSize) in [
+        (Windows.phone, 1.0),
+        (Windows.phone, 1.3),
+        (Windows.tablet, 1.0),
+        (Windows.tablet, 2.0),
+      ]) {
+        for (final client in clients) {
+          await tester.pumpMono(
+            _inPage(
+              MonoDataTable<String>(
+                label: 'Orders',
+                rows: [client],
+                rowId: (row) => row,
+                clock: () => _now,
+                columns: [
+                  MonoDataTableColumn.text(id: 'id', header: 'Order', value: (row) => '1042'),
+                  MonoDataTableColumn.text(id: 'client', header: 'Client', value: (row) => row, tabletPlace: below),
+                  MonoDataTableColumn.amount(
+                    id: 'total',
+                    header: 'Total',
+                    value: (row) => const MonoDataTableAmount(120000, 'USD'),
+                  ),
+                  MonoDataTableColumn.amount(
+                    id: 'refund',
+                    header: 'Refund',
+                    value: (row) => const MonoDataTableAmount(-30000, 'USD'),
+                    tabletPlace: below,
+                  ),
+                  MonoDataTableColumn.date(
+                    id: 'day',
+                    header: 'Day',
+                    value: (row) => DateTime(2026, 3, 4),
+                    tabletPlace: below,
+                  ),
+                ],
+                empty: _empty,
+              ),
+            ),
+            around: Around(size: size, textSize: textSize),
+          );
+          expect(find.textContaining(client, findRichText: true), findsOneWidget);
+          expect(lostSigns(tester), isEmpty, reason: '$size, text $textSize');
+        }
+      }
     });
 
     testWidgets('data-table/minus the sign is on the line of its number at each width', (tester) async {

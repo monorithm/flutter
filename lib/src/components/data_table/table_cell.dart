@@ -9,6 +9,7 @@ import '../../l10n/direction.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../l10n/text_match.dart';
+import '../../l10n/true_minus.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
@@ -261,9 +262,13 @@ class ValueLine<T> extends StatelessWidget {
       } else {
         // A number with its sign and a date are one piece: the line does not break in them. A date in a format of the app can be
         // long, for example with a time, thus it breaks at its spaces.
-        final piece = column.formatDate == null ? text.replaceAll(' ', '\u00a0') : text;
+        final piece = column.formatDate == null ? keptTogether(text).replaceAll(' ', '\u00a0') : text;
         final isLtr = directionOf(text, Directionality.of(context)) == TextDirection.ltr;
-        add(TextSpan(text: '${isLtr ? '\u2066' : '\u2067'}$piece\u2069', style: sized(value.styleOf(context))));
+        final whole = '${isLtr ? '\u2066' : '\u2067'}$piece\u2069';
+        final spoken = whole.replaceAll('\u2060', '');
+        add(
+          TextSpan(text: whole, style: sized(value.styleOf(context)), semanticsLabel: spoken == whole ? null : spoken),
+        );
       }
     }
     final line = MarkedText(
