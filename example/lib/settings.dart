@@ -21,11 +21,17 @@ final class GallerySettings extends ChangeNotifier {
   bool _isOpen = false;
 
   Brightness? get brightness => _brightness;
+  set brightness(Brightness? value) => change(() => _brightness = value);
+
   MonoDensity? get density => _density;
+
   TextDirection get direction => _direction;
+  set direction(TextDirection value) => change(() => _direction = value);
 
   /// The text size as a factor, for example 1.3.
   double? get textSize => _textSize;
+  set textSize(double? value) => change(() => _textSize = value);
+
   bool? get moreContrast => _moreContrast;
   bool? get reducedMotion => _reducedMotion;
 
