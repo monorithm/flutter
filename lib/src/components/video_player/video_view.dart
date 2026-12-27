@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -97,6 +98,7 @@ class VideoViewState extends State<VideoView> {
   final FocusNode _play = FocusNode(debugLabel: 'video play');
   final FocusNode _timeline = FocusNode(debugLabel: 'video timeline');
   final FocusNode _retry = FocusNode(debugLabel: 'video retry');
+  final GlobalKey _spinner = GlobalKey(debugLabel: 'video spinner');
 
   /// The controls show for a short time after each action of the user.
   Timer? _rest;
@@ -135,6 +137,8 @@ class VideoViewState extends State<VideoView> {
     _hasPicture = false;
     _wasOn = _session.isOn;
     _wasFailed = _session.isFailed;
+    // The new video can be at a time after its start.
+    _look();
   }
 
   @override
@@ -258,7 +262,12 @@ class VideoViewState extends State<VideoView> {
       if (event is KeyDownEvent) widget.onFull?.call();
       return KeyEventResult.handled;
     }
-    if (_session.isFailed) return KeyEventResult.ignored;
+    if (_session.isFailed) {
+      // Only the control that closes the full screen shows.
+      if (key != LogicalKeyboardKey.keyF || !widget.isFull) return KeyEventResult.ignored;
+      if (event is KeyDownEvent) _press(widget.onFull!);
+      return KeyEventResult.handled;
+    }
     // The timeline goes from left to right in each language, thus the right arrow key is always forward.
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
       _seek(_session.position + (key == LogicalKeyboardKey.arrowRight ? Scrubber.step : -Scrubber.step));
@@ -351,21 +360,28 @@ class VideoViewState extends State<VideoView> {
     );
     final barHeight =
         geometry.timelineHeight + geometry.barGap + time.above + _side(mono) + geometry.barPaddingEnd + insets.bottom;
+    // A larger text needs more space. In a small player, the captions and the part at the center are one on the other.
+    final isTight = size.width < geometry.compactBelowWidth * math.max(1, textFactorOf(context));
     // Some players also give the text of the start before the first play. It would be on the poster.
-    final caption = (widget.captionsOn ?? false) && (session.isOn || session.position > Duration.zero)
+    final caption =
+        (widget.captionsOn ?? false) &&
+            (session.isOn || session.position > Duration.zero) &&
+            !(isTight && session.isEnded)
         ? session.caption
         : '';
-    Widget fade(Widget child) => IgnorePointer(
-      ignoring: !shows,
+    // The controls that do not show stay in the semantics: most systems do not tell the app that a screen reader is on. An
+    // action on a control shows them again.
+    Widget fade(Widget child) => PointerGate(
+      isOpen: shows,
       child: SmoothOpacity(
         opacity: shows ? 1 : 0,
+        keepsSemantics: true,
         duration: reducedMotionOf(context) ? Duration.zero : null,
         child: child,
       ),
     );
-    // A larger text needs more space.
-    final hidesCenter =
-        caption.isNotEmpty && size.width < geometry.compactBelowWidth * math.max(1, textFactorOf(context));
+    final hidesCenter = isTight && caption.isNotEmpty;
+    final spinner = session.isWaiting ? VideoCenterSpinner(key: _spinner, label: words.videoPlayerLoading) : null;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -392,18 +408,22 @@ class VideoViewState extends State<VideoView> {
               top: insets.top,
               below: shows ? barHeight : insets.bottom,
               locale: widget.captionsLocale,
+              above: hidesCenter ? spinner : null,
             ),
           ),
         Positioned(
           left: insets.left,
           top: insets.top,
           right: insets.right,
-          bottom: isCompact ? barHeight : insets.bottom,
+          // The timeline is higher when the time is above the controls.
+          bottom: isCompact || time.isAbove ? barHeight : insets.bottom,
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: session.isWaiting
-                  ? VideoCenterSpinner(label: words.videoPlayerLoading)
+              child: spinner != null
+                  ? hidesCenter
+                        ? const SizedBox.shrink()
+                        : spinner
                   : session.isEnded
                   ? VideoReplay(label: words.videoPlayerReplay, onPressed: _pressCenter)
                   : (!session.isOn || _byFinger) && !hidesCenter
@@ -432,7 +452,7 @@ class VideoViewState extends State<VideoView> {
           if (playback != null)
             Center(
               child: AspectRatio(
-                aspectRatio: playback.aspectRatio ?? mono.ratio.wide,
+                aspectRatio: pictureRatioOf(playback) ?? mono.ratio.wide,
                 child: RepaintBoundary(child: playback.buildPicture(context)),
               ),
             ),
@@ -455,37 +475,91 @@ class VideoViewState extends State<VideoView> {
   Widget _failure(BuildContext context, MonoLocalizations words) {
     final mono = context.mono;
     final geometry = VideoPlayerGeometry(mono);
+    final insets = widget.isFull ? MediaQuery.paddingOf(context) : EdgeInsets.zero;
+    final onFull = widget.isFull ? widget.onFull : null;
+    final exit = _side(mono) + geometry.barPaddingEnd;
+    final message = Center(
+      child: SingleChildScrollView(
+        padding:
+            EdgeInsets.all(geometry.failurePadding) +
+            insets +
+            EdgeInsets.symmetric(vertical: onFull == null ? 0 : exit),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: geometry.centerGap,
+          children: [
+            DirectedText(
+              words.videoPlayerFailed,
+              align: TextAlign.center,
+              style: textStyleOf(context, MonoTextSize.caption, color: mono.color.mediaFg),
+            ),
+            MonoButton(
+              size: MonoButtonSize.sm,
+              focusNode: _retry,
+              onPressed: _session.retry,
+              child: Text(words.videoPlayerRetry),
+            ),
+          ],
+        ),
+      ),
+    );
     return ColoredBox(
       color: mono.color.mediaGround,
       child: ColoredBox(
         color: mono.color.dangerSoft,
-        child: Center(
-          child: SingleChildScrollView(
-            padding:
-                EdgeInsets.all(geometry.failurePadding) +
-                (widget.isFull ? MediaQuery.paddingOf(context) : EdgeInsets.zero),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: geometry.centerGap,
-              children: [
-                DirectedText(
-                  words.videoPlayerFailed,
-                  align: TextAlign.center,
-                  style: textStyleOf(context, MonoTextSize.caption, color: mono.color.mediaFg),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            message,
+            // An iPhone has no Back button, thus the control of the full screen must show here too.
+            if (onFull != null)
+              Padding(
+                padding:
+                    insets +
+                    EdgeInsets.fromLTRB(
+                      geometry.barPaddingInline,
+                      0,
+                      geometry.barPaddingInline,
+                      geometry.barPaddingEnd,
+                    ),
+                child: Align(
+                  alignment: AlignmentDirectional.bottomEnd,
+                  child: _button(
+                    mono,
+                    label: words.videoPlayerExitFull,
+                    onPressed: onFull,
+                    icon: const MonoIcon(MonoIcons.fullscreen),
+                  ),
                 ),
-                MonoButton(
-                  size: MonoButtonSize.sm,
-                  focusNode: _retry,
-                  onPressed: _session.retry,
-                  child: Text(words.videoPlayerRetry),
-                ),
-              ],
-            ),
-          ),
+              ),
+          ],
         ),
       ),
     );
   }
+
+  /// A control of the bar.
+  Widget _button(
+    MonoTokens mono, {
+    required String label,
+    required VoidCallback onPressed,
+    required Widget icon,
+    FocusNode? focusNode,
+    bool? toggled,
+    bool isSwitch = false,
+  }) => MediaButton(
+    source: 'video-player',
+    look: MediaButtonLook.flat,
+    size: _side(mono),
+    iconSize: VideoPlayerGeometry(mono).controlIcon,
+    label: label,
+    focusNode: focusNode,
+    toggled: toggled,
+    // The sound and the captions emit their own moment.
+    moment: isSwitch ? null : MonoMoment.press,
+    onPressed: onPressed,
+    icon: icon,
+  );
 
   static double _side(MonoTokens mono) => math.max(VideoPlayerGeometry(mono).controlSize, mono.size.targetMin);
 
@@ -517,26 +591,6 @@ class VideoViewState extends State<VideoView> {
     final isPlaying = session.isOn;
     final isEnded = session.isEnded;
     final length = duration?.inMicroseconds ?? 0;
-    Widget button({
-      required String label,
-      required VoidCallback onPressed,
-      required Widget icon,
-      FocusNode? focusNode,
-      bool? toggled,
-      bool isSwitch = false,
-    }) => MediaButton(
-      source: 'video-player',
-      look: MediaButtonLook.flat,
-      size: _side(mono),
-      iconSize: geometry.controlIcon,
-      label: label,
-      focusNode: focusNode,
-      toggled: toggled,
-      // The sound and the captions emit their own moment.
-      moment: isSwitch ? null : MonoMoment.press,
-      onPressed: onPressed,
-      icon: icon,
-    );
     final timeText = _TimeText(layout: time, shown: shown, duration: duration);
     return Focus(
       focusNode: _bar,
@@ -616,7 +670,8 @@ class VideoViewState extends State<VideoView> {
                 Row(
                   spacing: geometry.controlGap,
                   children: [
-                    button(
+                    _button(
+                      mono,
                       label: isEnded
                           ? words.videoPlayerReplay
                           : isPlaying
@@ -635,7 +690,8 @@ class VideoViewState extends State<VideoView> {
                         ),
                       ),
                     ),
-                    button(
+                    _button(
+                      mono,
                       label: widget.isMuted ? words.videoPlayerUnmute : words.videoPlayerMute,
                       isSwitch: true,
                       onPressed: _toggleSound,
@@ -653,7 +709,8 @@ class VideoViewState extends State<VideoView> {
                             ),
                     ),
                     if (widget.captionsOn case final isOn?)
-                      button(
+                      _button(
+                        mono,
                         label: words.videoPlayerCaptions,
                         toggled: isOn,
                         isSwitch: true,
@@ -661,7 +718,8 @@ class VideoViewState extends State<VideoView> {
                         icon: const MonoIcon(MonoIcons.captions),
                       ),
                     if (widget.onFloat case final onFloat? when !isCompact)
-                      button(
+                      _button(
+                        mono,
                         label: words.videoPlayerFloat,
                         onPressed: () {
                           _wake();
@@ -670,7 +728,8 @@ class VideoViewState extends State<VideoView> {
                         icon: const MonoIcon(MonoIcons.pip),
                       ),
                     if (widget.onFull case final onFull?)
-                      button(
+                      _button(
+                        mono,
                         label: widget.isFull ? words.videoPlayerExitFull : words.videoPlayerFull,
                         onPressed: () {
                           _wake();
@@ -687,6 +746,32 @@ class VideoViewState extends State<VideoView> {
       ),
     );
   }
+}
+
+/// Lets no pointer through when it is not open. As a difference to [IgnorePointer], a screen reader can still press the controls.
+class PointerGate extends SingleChildRenderObjectWidget {
+  /// Opens or closes [child] for the pointers.
+  const PointerGate({super.key, required this.isOpen, super.child});
+
+  /// True: the pointers operate the child.
+  final bool isOpen;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPointerGate(isOpen: isOpen);
+
+  @override
+  void updateRenderObject(BuildContext context, covariant RenderObject renderObject) =>
+      (renderObject as _RenderPointerGate).isOpen = isOpen;
+}
+
+class _RenderPointerGate extends RenderProxyBox {
+  _RenderPointerGate({required this.isOpen});
+
+  bool isOpen;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      isOpen && super.hitTest(result, position: position);
 }
 
 /// The place of the time and the length: on one line next to the controls, on two lines next to the controls, or above the

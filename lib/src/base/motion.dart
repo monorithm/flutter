@@ -224,7 +224,14 @@ class _SmoothState<T> extends State<Smooth<T>> with SingleTickerProviderStateMix
 /// An opacity that changes over a time, also with reduced motion.
 class SmoothOpacity extends StatelessWidget {
   /// Fades [child] to [opacity].
-  const SmoothOpacity({super.key, required this.opacity, this.duration, this.curve, required this.child});
+  const SmoothOpacity({
+    super.key,
+    required this.opacity,
+    this.duration,
+    this.curve,
+    this.keepsSemantics = false,
+    required this.child,
+  });
 
   /// The target, from 0 to 1.
   final double opacity;
@@ -235,6 +242,9 @@ class SmoothOpacity extends StatelessWidget {
   /// The curve. The default is `easing.standard`.
   final Curve? curve;
 
+  /// True: a screen reader also finds [child] when nobody can see it, for example controls that hide after a time.
+  final bool keepsSemantics;
+
   /// The widget that fades.
   final Widget child;
 
@@ -244,7 +254,8 @@ class SmoothOpacity extends StatelessWidget {
     lerp: (a, b, t) => a! + (b! - a) * t,
     duration: duration,
     curve: curve,
-    builder: (context, value, child) => Opacity(opacity: value.clamp(0, 1), child: child),
+    builder: (context, value, child) =>
+        Opacity(opacity: value.clamp(0, 1), alwaysIncludeSemantics: keepsSemantics, child: child),
     child: child,
   );
 }
