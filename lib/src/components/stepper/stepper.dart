@@ -1,0 +1,398 @@
+import 'dart:math' as math;
+
+import 'package:flutter/semantics.dart' show SemanticsValidationResult;
+import 'package:flutter/widgets.dart';
+
+import '../../base/directed_text.dart';
+import '../../base/field_value.dart';
+import '../../base/focus_ring.dart';
+import '../../base/message_line.dart';
+import '../../base/motion.dart';
+import '../../base/press_scale.dart';
+import '../../base/pressable.dart';
+import '../../base/spoken.dart';
+import '../../base/text_style.dart';
+import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
+import '../../icons/icon_data.dart';
+import '../../icons/icons.g.dart';
+import '../../icons/mono_icon.dart';
+import '../../l10n/direction.dart';
+import '../../l10n/formats.dart';
+import '../../l10n/localizations.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
+
+/// Changes a number by a few steps, for example 1 to 9.
+///
+/// For a large number, use a field with a text. For a value on a scale, use a `MonoSlider`.
+///
+/// ```dart
+/// MonoStepper(label: 'Guests', min: 1, max: 4, value: guests, onChanged: (next) => setState(() => guests = next))
+/// ```
+class MonoStepper<T extends num> extends StatefulWidget {
+  /// Makes a stepper from [min] to [max].
+  const MonoStepper({
+    super.key,
+    required this.label,
+    this.value,
+    this.initialValue,
+    this.onChanged,
+    this.min,
+    this.max,
+    this.step,
+    this.format,
+    this.locale,
+    this.decreaseLabel,
+    this.increaseLabel,
+    this.help,
+    this.error,
+    this.validator,
+    this.enabled = true,
+    this.disabledReason,
+    this.name,
+  });
+
+  /// The label at the start side.
+  final String label;
+
+  /// The number, when the app keeps it. A number out of the limits stays until the next press.
+  final T? value;
+
+  /// The number at the start and after a reset of the form. The default is the minimum.
+  final T? initialValue;
+
+  /// Called for each change: a press, a new limit, and a reset of the form.
+  final ValueChanged<T>? onChanged;
+
+  /// The minimum. The default is 0.
+  final T? min;
+
+  /// The maximum. Null: no maximum.
+  final T? max;
+
+  /// The change of one press. The default is 1.
+  final T? step;
+
+  /// Writes the number, for example "2 nights". The default is the number in the format of the locale.
+  final String Function(T value)? format;
+
+  /// The locale of the number, when it is not the locale of the app.
+  final Locale? locale;
+
+  /// The name of the button that decreases the number. The default is "Decrease" and the label.
+  final String? decreaseLabel;
+
+  /// The name of the button that increases the number. The default is "Increase" and the label.
+  final String? increaseLabel;
+
+  /// The help text.
+  final String? help;
+
+  /// The error. A form with an error does not send its data.
+  final String? error;
+
+  /// Examines the number when the form sends its data. A text is the error.
+  final String? Function(T value)? validator;
+
+  /// False disables the stepper.
+  final bool enabled;
+
+  /// The cause of the disabled state. It replaces the help text.
+  final String? disabledReason;
+
+  /// The name of the number in the data of the form.
+  final String? name;
+
+  T get _min => min ?? _typed(0);
+  T get _step => step ?? _typed(1);
+
+  T _limit(num number) => _typed(math.max(_min, max == null ? number : math.min(max!, number)));
+
+  /// The number one step after [from], in the limits.
+  T _next(T from, int direction) {
+    final num sum = from + _step * direction;
+    // A sum of decimal numbers has an error, for example 0.1 + 0.2.
+    return _limit(sum is int ? sum : double.parse(sum.toStringAsPrecision(12)));
+  }
+
+  static T _typed<T extends num>(num number) =>
+      (number is T ? number : (<T>[] is List<double> ? number.toDouble() : number.toInt())) as T;
+
+  @override
+  State<MonoStepper<T>> createState() => _MonoStepperState<T>();
+}
+
+class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldValue<T, MonoStepper<T>> {
+  static const String _source = 'stepper';
+
+  final FocusNode _decrease = FocusNode(debugLabel: 'MonoStepper decrease');
+  final FocusNode _increase = FocusNode(debugLabel: 'MonoStepper increase');
+
+  @override
+  FieldConfig<T> configOf(MonoStepper<T> widget) => FieldConfig(
+    source: _source,
+    label: widget.label,
+    empty: widget._min,
+    value: widget.value,
+    initialValue: widget.initialValue,
+    onChanged: widget.onChanged,
+    name: widget.name,
+    enabled: widget.enabled,
+    error: widget.error,
+    validator: widget.validator,
+  );
+
+  bool get _isAtMin => value <= widget._min;
+  bool get _isAtMax => widget.max != null && value >= widget.max!;
+
+  /// The first button that operates.
+  @override
+  FocusNode get fieldFocusNode => _isAtMin && !_isAtMax ? _increase : _decrease;
+
+  /// The first number in the limits of now.
+  @override
+  T get firstValue => widget._limit(super.firstValue);
+
+  @override
+  void didUpdateWidget(MonoStepper<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget._min != widget._min || oldWidget.max != widget.max) correctValue(widget._limit(value));
+  }
+
+  @override
+  void dispose() {
+    _decrease.dispose();
+    _increase.dispose();
+    super.dispose();
+  }
+
+  void _press(int direction) {
+    if (!isEnabled || (direction > 0 ? _isAtMax : _isAtMin)) return;
+    final next = widget._next(value, direction);
+    if (next == value) return;
+    emitMoment(context, MonoMoment.select, source: _source);
+    change(next);
+  }
+
+  @override
+  void reset() {
+    super.reset();
+    final back = firstValue;
+    // A different field of the form can bring the limit back in the same reset, for example a size with more items.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || value != back || firstValue == back) return;
+      setState(() => correctValue(firstValue));
+    });
+  }
+
+  String _write(BuildContext context, T number) =>
+      widget.format?.call(number) ?? MonoFormats.of(context, locale: widget.locale).number(number, maxDecimals: 12);
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = StepperGeometry(mono);
+    final error = shownError;
+    final spoken = spokenField(
+      context,
+      label: widget.label,
+      enabled: isEnabled,
+      error: error,
+      help: widget.help,
+      disabledReason: widget.disabledReason,
+    );
+    final label = ExcludeSemantics(
+      child: DirectedText(
+        widget.label,
+        style: textStyleOf(context, MonoTextSize.small, color: mono.color.fg2, weight: mono.fontWeight.strong),
+      ),
+    );
+    final control = _control(context, hasError: error != null);
+    final hasMessage = error != null || widget.help != null || (!isEnabled && widget.disabledReason != null);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: spoken.label,
+      hint: spoken.hint,
+      validationResult: error == null ? SemanticsValidationResult.none : SemanticsValidationResult.invalid,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: geometry.helpGap,
+        children: [
+          // A large text has no space for the label at the side of the control.
+          if (isLargeText(context)) ...[
+            label,
+            control,
+          ] else
+            Row(
+              spacing: geometry.labelGap,
+              children: [
+                Expanded(child: label),
+                control,
+              ],
+            ),
+          if (hasMessage)
+            MessageLine(error: error, help: widget.help, disabledReason: widget.disabledReason, enabled: isEnabled),
+        ],
+      ),
+    );
+  }
+
+  Widget _control(BuildContext context, {required bool hasError}) {
+    final mono = context.mono;
+    final words = MonoLocalizations.of(context);
+    return SmoothOpacity(
+      opacity: isEnabled ? 1 : mono.opacity.disabled,
+      child: SelectionContainer.disabled(
+        // The line is above the fills of the buttons.
+        child: SmoothBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(mono.radius.md),
+            border: Border.all(
+              color: hasError ? mono.color.danger : mono.color.line,
+              width: StepperGeometry(mono).controlBorder,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _button(
+                context,
+                widget.decreaseLabel ?? words.stepperDecrease(widget.label),
+                MonoIcons.minus,
+                node: _decrease,
+                isAtLimit: _isAtMin,
+                direction: -1,
+              ),
+              Flexible(child: _number(context)),
+              _button(
+                context,
+                widget.increaseLabel ?? words.stepperIncrease(widget.label),
+                MonoIcons.plus,
+                node: _increase,
+                isAtLimit: _isAtMax,
+                direction: 1,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _number(BuildContext context) {
+    final mono = context.mono;
+    final style = textStyleOf(
+      context,
+      MonoTextSize.body,
+      color: mono.color.fgStrong,
+      weight: mono.fontWeight.strong,
+      tabular: true,
+      locale: widget.locale,
+    );
+    final text = _write(context, value);
+    // The text starts after the focus ring of the button.
+    final inset = mono.focus.ringOffset + mono.focus.ringWidth;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: text,
+      excludeSemantics: true,
+      onIncrease: isEnabled && !_isAtMax ? () => _press(1) : null,
+      onDecrease: isEnabled && !_isAtMin ? () => _press(-1) : null,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: math.max(StepperGeometry(mono).valueMinWidth, _widest(context, style))),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          child: Text(
+            text,
+            style: style,
+            textAlign: TextAlign.center,
+            // A number with no letter goes from left to right in each layout.
+            textDirection: directionOf(text, TextDirection.ltr),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The space of the widest number near a limit, for example "14 nights". Thus the buttons do not move at a step.
+  double _widest(BuildContext context, TextStyle style) {
+    final max = widget.max;
+    final numbers = {
+      widget._min,
+      widget._next(widget._min, 1),
+      if (max != null) ...[widget._next(max, -1), max],
+    };
+    var width = 0.0;
+    for (final number in numbers) {
+      final text = _write(context, number);
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: partStyleOf(context, style)),
+        textDirection: directionOf(text, TextDirection.ltr),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: widget.locale ?? Localizations.maybeLocaleOf(context),
+      )..layout();
+      width = math.max(width, painter.width);
+      painter.dispose();
+    }
+    final mono = context.mono;
+    return width.ceilToDouble() + 2 * (mono.focus.ringOffset + mono.focus.ringWidth);
+  }
+
+  Widget _button(
+    BuildContext context,
+    String name,
+    MonoIconData icon, {
+    required FocusNode node,
+    required bool isAtLimit,
+    required int direction,
+  }) {
+    final mono = context.mono;
+    final border = StepperGeometry(mono).controlBorder;
+    return Pressable(
+      source: _source,
+      label: name,
+      tip: name,
+      focusNode: node,
+      // The number can stay the same, thus the stepper gives the moment itself.
+      moment: null,
+      onPressed: isEnabled && !isAtLimit ? () => _press(direction) : null,
+      builder: (context, state) => PressScale(
+        pressed: state.pressed,
+        scale: mono.scale.pressIcon,
+        child: FocusRing(
+          show: state.ring,
+          radius: mono.radius.md,
+          child: SmoothOpacity(
+            opacity: isEnabled && isAtLimit ? mono.opacity.disabled : 1,
+            child: SizedBox.square(
+              dimension: mono.size.controlMd,
+              child: Padding(
+                // The fill stays inside the line.
+                padding: EdgeInsets.all(border),
+                child: SmoothBox(
+                  decoration: BoxDecoration(
+                    color: state.pressed
+                        ? mono.color.pressed
+                        : state.hovered && state.enabled
+                        ? mono.color.selected
+                        : mono.color.selected.withValues(alpha: 0),
+                    borderRadius: BorderRadius.circular(mono.radius.md - border),
+                  ),
+                  child: Center(
+                    child: MonoIcon(icon, size: mono.size.icon, color: mono.color.fg),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

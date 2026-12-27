@@ -64,25 +64,29 @@ class MessageLine extends StatelessWidget {
     };
     final style = textStyleOf(context, size, color: color);
     final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    if (icon == null) {
+      return ExcludeSemantics(
+        key: ValueKey(kind),
+        child: DirectedText(text, style: style),
+      );
+    }
     return FadeInOnce(
       key: ValueKey(kind),
-      active: icon != null,
       child: Semantics(
-        container: icon != null,
-        liveRegion: icon != null,
-        label: icon != null ? text : null,
+        container: true,
+        liveRegion: true,
+        label: text,
         excludeSemantics: true,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: geometry.errorIconGap,
           children: [
-            if (icon != null)
-              SizedBox(
-                height: line,
-                child: Center(
-                  child: MonoIcon(icon, size: geometry.errorIcon, color: color),
-                ),
+            SizedBox(
+              height: line,
+              child: Center(
+                child: MonoIcon(icon, size: geometry.errorIcon, color: color),
               ),
+            ),
             Flexible(child: DirectedText(text, style: style)),
           ],
         ),
