@@ -102,7 +102,8 @@ class MonoForm extends StatefulWidget {
   /// The label of the primary action, as a verb. The default is "Save".
   final String? submitLabel;
 
-  /// The activity in the loading state. The default is "Saving".
+  /// The activity in the loading state, for example "Sending". The default is the [submitLabel], or "Saving" for the default
+  /// label "Save".
   final String? loadingLabel;
 
   /// The other actions, for example a ghost button "Cancel".
@@ -282,6 +283,7 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
+    final words = MonoLocalizations.of(context);
     final gap = mono.space.fieldGap;
     final fields = MonoFeedback(
       key: _fields,
@@ -316,8 +318,8 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
       secondary: widget.secondary,
       primary: MonoButton.submit(
         loading: _engine.isSending,
-        loadingLabel: widget.loadingLabel ?? MonoLocalizations.of(context).formSubmitting,
-        child: Text(widget.submitLabel ?? MonoLocalizations.of(context).formSubmit),
+        loadingLabel: widget.loadingLabel ?? widget.submitLabel ?? words.formSubmitting,
+        child: Text(widget.submitLabel ?? words.formSubmit),
       ),
     );
     final label = widget.semanticLabel;

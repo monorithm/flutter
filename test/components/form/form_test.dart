@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/reveal.dart';
+import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/action_bar/action_bar.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -949,6 +950,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<MonoButton>(button).loading, isFalse);
       expect(moments, [moment(MonoMoment.success, 'form')]);
+    });
+
+    testWidgets('form/loading: an action with its own label keeps it, or it shows the activity of the app', (
+      tester,
+    ) async {
+      for (final (label, activity, shown) in const [
+        (null, null, 'Saving'),
+        (null, 'Sending', 'Sending'),
+        ('Reserve', null, 'Reserve'),
+        ('Reserve', 'Sending', 'Sending'),
+      ]) {
+        final answer = Completer<MonoFormErrors?>();
+        await show(
+          tester,
+          MonoForm(
+            key: UniqueKey(),
+            submitLabel: label,
+            loadingLabel: activity,
+            onSubmit: (_) => answer.future,
+            children: const [MonoTextField(label: 'Name', name: 'name')],
+          ),
+        );
+        final button = find.byType(MonoButton);
+        final width = tester.getSize(button).width;
+        await tester.click(button);
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.byType(Spinner), findsOneWidget);
+        final texts = tester.widgetList<Text>(find.descendant(of: button, matching: find.byType(Text).hitTestable()));
+        expect([for (final text in texts) text.data], [shown], reason: '$label, $activity');
+        expect(tester.semanticsOf(button).label, shown);
+        expect(tester.semanticsOf(button).value, 'Busy');
+        expect(tester.getSize(button).width, width);
+        answer.complete(null);
+        await tester.pumpAndSettle();
+        expect(find.byType(Spinner), findsNothing);
+      }
     });
 
     testWidgets('form/failure: the data stays, and the summary tells the user to try again', (tester) async {
