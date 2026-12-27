@@ -30,7 +30,13 @@ class MonoScrollBehavior extends ScrollBehavior {
 /// the horizontal one.
 class ThinScrollbar extends StatelessWidget {
   /// Shows a scrollbar for [axis] at the edge of [child].
-  const ThinScrollbar({super.key, this.controller, this.axis = Axis.vertical, required this.child});
+  const ThinScrollbar({
+    super.key,
+    this.controller,
+    this.axis = Axis.vertical,
+    this.always = false,
+    required this.child,
+  });
 
   /// The controller of the scroll view.
   final ScrollController? controller;
@@ -38,12 +44,16 @@ class ThinScrollbar extends StatelessWidget {
   /// The direction of the scroll.
   final Axis axis;
 
+  /// True: the scrollbar also shows at rest, while the content does not fit. It then needs the [controller].
+  final bool always;
+
   /// The scroll view.
   final Widget child;
 
   @override
   Widget build(BuildContext context) => RawScrollbar(
     controller: controller,
+    thumbVisibility: always,
     notificationPredicate: (message) => message.depth == 0 && message.metrics.axis == axis,
     thumbColor: context.mono.color.lineStrong,
     thickness: 6,
