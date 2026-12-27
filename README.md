@@ -249,7 +249,7 @@ testWidgets('the customer saves the name', (tester) async {
 ```
 
 - A tab, a destination, an option, and a step also have their text: `find.text('Orders')`.
-- The label of a necessary field also has the word "Required", and the label of a money field has the currency. Thus search for the start of the label, as in the example.
+- The label of a necessary field also has the word "Required", the label of an optional field has "(optional)", and the label of a money field has the currency. Thus search for the start of the label, as in the example.
 - An icon button has its name only for a screen reader: `find.bySemanticsLabel('Close')`.
 - A combobox with `onSearch` starts the search 200 ms after the last letter: `await tester.pump(const Duration(milliseconds: 200))`.
 - `pumpAndSettle` does not come to an end while a spinner turns. For a component that loads, use `pump` with a time.
