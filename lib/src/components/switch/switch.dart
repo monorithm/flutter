@@ -36,7 +36,7 @@ class MonoSwitch extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
-  });
+  }) : assert(label != '', 'The label is not empty: it is the name of the control for a screen reader');
 
   /// The item that is on, not an action: "Alerts", not "Disable alerts".
   final String label;
