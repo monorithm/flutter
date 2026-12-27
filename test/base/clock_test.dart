@@ -52,4 +52,23 @@ void main() {
     await tester.pump(const Duration(minutes: 3));
     expect(seen, given);
   });
+
+  testWidgets('the clock of the app gives the time, also at each full minute', (tester) async {
+    var time = DateTime(2026, 11, 15, 10, 30, 20);
+    late DateTime seen;
+    await tester.pumpMono(
+      NowBuilder(
+        clock: () => time,
+        builder: (context, now) {
+          seen = now;
+          return const SizedBox();
+        },
+      ),
+      settle: false,
+    );
+    expect(seen, time);
+    time = DateTime(2026, 11, 15, 10, 31);
+    await tester.pump(const Duration(seconds: 40));
+    expect(seen, time);
+  });
 }

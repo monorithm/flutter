@@ -40,7 +40,7 @@ class NotificationContent extends StatefulWidget {
     required this.onMarkRead,
     required this.onMarkAllRead,
     required this.onFilterChanged,
-    required this.now,
+    required this.clock,
     required this.headingLevel,
     this.onSeeAll,
     this.close,
@@ -70,8 +70,8 @@ class NotificationContent extends StatefulWidget {
   /// Tells the new filter.
   final ValueChanged<MonoNotificationFilter>? onFilterChanged;
 
-  /// The current time of the app, or null for the clock of the device.
-  final DateTime? now;
+  /// Gives the current time of the app, or null for the clock of the device.
+  final DateTime Function()? clock;
 
   /// The level of the title.
   final int headingLevel;
@@ -232,7 +232,7 @@ class _NotificationContentState extends State<NotificationContent> {
         groups: shown,
         empty: shown == null ? _shapes(context, words) : _empty(context, words),
         rows: _rows,
-        now: widget.now,
+        clock: widget.clock,
         headingLevel: _nextLevel,
         onOpen: _open,
         onMarkRead: widget.onMarkRead == null ? null : _markRead,
@@ -405,7 +405,7 @@ class _Area extends StatefulWidget {
     required this.groups,
     required this.empty,
     required this.rows,
-    required this.now,
+    required this.clock,
     required this.headingLevel,
     required this.onOpen,
     required this.onMarkRead,
@@ -419,7 +419,7 @@ class _Area extends StatefulWidget {
 
   /// The rows by the id of their notification.
   final Map<String, _RowState> rows;
-  final DateTime? now;
+  final DateTime Function()? clock;
   final int headingLevel;
   final ValueChanged<MonoNotification> onOpen;
   final ValueChanged<MonoNotification>? onMarkRead;
@@ -481,7 +481,7 @@ class _AreaState extends State<_Area> {
         child: groups == null || groups.isEmpty
             ? widget.empty
             : NowBuilder(
-                now: widget.now,
+                clock: widget.clock,
                 builder: (context, now) => ListMotion(
                   scroll: () => widget.scroll.list,
                   distance: geometry.arrivalDistance,

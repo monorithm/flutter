@@ -50,7 +50,7 @@ class MonoNotificationBell extends StatefulWidget {
     this.unreadCount,
     this.onFilterChanged,
     this.title,
-    this.now,
+    this.clock,
     this.controller,
     this.onOpenChanged,
     this.focusNode,
@@ -81,8 +81,9 @@ class MonoNotificationBell extends StatefulWidget {
   /// The name of the list and of the bell. The default is "Notifications" in the language of the app.
   final String? title;
 
-  /// The current time, if it is not the time of the device. The list then does not change its times by itself.
-  final DateTime? now;
+  /// Gives the current time, for example the time of your server. The list reads it at each full minute. Null reads the clock of
+  /// the device. A test gives a time that does not change: `() => DateTime(2026, 10, 24, 12)`.
+  final DateTime Function()? clock;
 
   /// Opens and closes the list from a different place.
   final MonoOverlayController? controller;
@@ -194,7 +195,7 @@ class _MonoNotificationBellState extends State<MonoNotificationBell> {
         onMarkAllRead: widget.onMarkAllRead,
         onSeeAll: widget.onSeeAll == null ? null : () => _closeThen(() => widget.onSeeAll?.call()),
         onFilterChanged: widget.onFilterChanged,
-        now: widget.now,
+        clock: widget.clock,
         headingLevel: 2,
         fills: fills,
         blockFilter: fills,

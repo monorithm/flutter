@@ -94,7 +94,7 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     for (final list in [three, const <MonoNotificationGroup>[]]) {
-      await tester.pumpMono(MonoNotificationList(groups: list, onOpen: (_) {}, headingLevel: 6, now: now));
+      await tester.pumpMono(MonoNotificationList(groups: list, onOpen: (_) {}, headingLevel: 6, clock: () => now));
       expect(tester.takeException(), isNull);
       for (final title in ['Notifications', list.isEmpty ? 'No notifications' : 'Today']) {
         expect(tester.semanticsOf(find.text(title)).headingLevel, 6, reason: title);
@@ -308,9 +308,9 @@ void main() {
           valueListenable: list,
           builder: (context, value, _) => Column(
             children: [
-              MonoNotificationBell(groups: value, onOpen: (_) {}, now: now),
+              MonoNotificationBell(groups: value, onOpen: (_) {}, clock: () => now),
               Expanded(
-                child: MonoNotificationList(groups: value, onOpen: (_) {}, now: now),
+                child: MonoNotificationList(groups: value, onOpen: (_) {}, clock: () => now),
               ),
             ],
           ),

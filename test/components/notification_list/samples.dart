@@ -122,7 +122,7 @@ class SampleState extends State<Sample> {
     if (widget.bell) {
       return MonoNotificationBell(
         groups: list,
-        now: now,
+        clock: () => now,
         onOpen: _open,
         onMarkRead: mark,
         onMarkAllRead: markAll,
@@ -138,7 +138,7 @@ class SampleState extends State<Sample> {
       height: widget.height,
       child: MonoNotificationList(
         groups: list,
-        now: now,
+        clock: () => now,
         onOpen: _open,
         onMarkRead: mark,
         onMarkAllRead: markAll,
