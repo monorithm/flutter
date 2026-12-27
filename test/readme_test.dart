@@ -408,6 +408,49 @@ void main() {
     expect(find.text('Lyon'), findsOneWidget);
   });
 
+  testWidgets('a test finds a row of a data table after a search, and the controls of the row', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MonoApp(
+        home: SingleChildScrollView(
+          child: Column(
+            children: [
+              MonoChip.menu(label: 'Size', value: 'Medium', onPressed: () {}),
+              MonoDataTable<(int, String)>(
+                label: 'Orders',
+                rows: const [(1042, 'Sam Rivera'), (1043, 'Kofi Boateng')],
+                rowId: (row) => '${row.$1}',
+                selectable: true,
+                searchable: true,
+                columns: [
+                  MonoDataTableColumn.text(id: 'id', header: 'Order', value: (row) => '${row.$1}'),
+                  MonoDataTableColumn.text(id: 'name', header: 'Client', value: (row) => row.$2),
+                ],
+                rowActions: (row) => MonoDataTableRowActions(
+                  items: [MonoMenuItem(label: 'Open', onSelected: () {})],
+                ),
+                empty: const MonoDataTableMessage(title: 'No orders'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect([find.text('Size: Medium').evaluate(), find.textContaining('Medium').evaluate()], [isEmpty, hasLength(1)]);
+    await tester.enterText(find.byType(EditableText), 'Riv');
+    await tester.pumpAndSettle();
+    expect(find.text('Kofi Boateng'), findsNothing);
+    expect(find.text('Sam Rivera'), findsNothing);
+    expect(find.text('Sam Rivera', findRichText: true), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Select 1042'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 selected', findRichText: true), findsWidgets);
+    expect(find.bySemanticsLabel('Actions for 1042'), findsOneWidget);
+  });
+
   testWidgets('the code of README.md loads the fonts of an app', (tester) async {
     var isStarted = false;
     await tester.runAsync(() => testExecutable(() => isStarted = true));
