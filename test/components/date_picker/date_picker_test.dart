@@ -13,6 +13,7 @@ import 'package:monorithm_ui/src/base/field_surface.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/combobox/search_box.dart';
 import 'package:monorithm_ui/src/components/date_picker/calendar.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
@@ -188,6 +189,49 @@ void main() {
   contrastTests('date-picker', {...samples}..remove('disabled'));
   backTests('date-picker', page: (_) => _picker(), open: _open, surface: () => _calendar);
   endTests('date-picker', build: (_) => _picker(), act: (tester) => tester.tap(_button), around: _desktop);
+
+  testWidgets('date-picker: a day builds again only when its look changes', (tester) async {
+    int daysIn(List<Element> built) => built.where((element) {
+      final widget = element.widget;
+      return widget is Pressable && widget.source == 'date-picker' && !widget.canRequestFocus && !widget.target;
+    }).length;
+    await tester.pumpMono(_picker(initialValue: _saved));
+    await tester.tap(_button);
+    expect(daysIn(await tester.buildsAfter(() {})), 31);
+    for (var frame = 0; frame < 6; frame++) {
+      expect(daysIn(await tester.buildsAfter(() {})), lessThanOrEqualTo(1), reason: 'frame $frame');
+    }
+    await tester.pumpAndSettle();
+    // The day before and the day after the key.
+    await tester.sendKeyEvent(_right);
+    expect(daysIn(await tester.buildsAfter(() {})), 2);
+    // A different month has different days.
+    await tester.tap(_turnButton('Next month'));
+    expect(daysIn(await tester.buildsAfter(() {})), 30);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(_escape);
+    for (var frame = 0; frame < 3; frame++) {
+      expect(daysIn(await tester.buildsAfter(() {})), lessThanOrEqualTo(1), reason: 'close, frame $frame');
+    }
+    await tester.pumpAndSettle();
+    expect(_calendar, findsNothing);
+  });
+
+  testWidgets('date-picker: an open calendar follows a change of the theme', (tester) async {
+    Color? colorOf(String day) =>
+        tester.widget<Text>(find.descendant(of: _calendar, matching: find.text(day)).first).style?.color;
+    await tester.pumpMono(_picker(initialValue: _saved), around: _desktop);
+    await _open(tester);
+    final before = colorOf('9');
+    await tester.pumpMono(
+      _picker(initialValue: _saved),
+      around: _desktop.copyWith(brightness: Brightness.light),
+    );
+    await tester.pumpAndSettle();
+    expect(_calendar, findsOneWidget);
+    expect(colorOf('9'), isNot(before));
+    expect(colorOf('9'), tester.monoAt(_calendar).color.fg);
+  });
 
   group('date-picker: the value', () {
     testWidgets('date-picker/value: one date in ISO 8601 for the form', (tester) async {

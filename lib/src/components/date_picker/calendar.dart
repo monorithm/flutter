@@ -98,6 +98,17 @@ typedef _Names = ({
   TextScaler numberScaler,
 });
 
+/// What a day shows. Its number, its name, and the styles are the same for all days with the same common values.
+typedef _DayLook = ({
+  bool isStart,
+  bool isEnd,
+  bool isInRange,
+  bool isPermitted,
+  bool isToday,
+  bool? hasFocus,
+  bool showsRing,
+});
+
 class _CalendarState extends State<Calendar> with FocusRingState {
   /// The day of the last key or press. A new selection of the owner, for example a preset, removes it.
   MonoDate? _active;
@@ -105,6 +116,13 @@ class _CalendarState extends State<Calendar> with FocusRingState {
   double _swipe = 0;
 
   (Object, _Names)? _names;
+
+  /// The widgets of the days in view, each with the look that it shows. The calendar builds again when its sheet opens, when the focus
+  /// comes or goes, and at each key. A day with the same look then keeps its widget, and Flutter does not build it.
+  final Map<MonoDate, (Object, Widget)> _days = {};
+
+  /// What all days have in common. After a change, each day gets a new widget.
+  Object? _common;
 
   @override
   void didUpdateWidget(Calendar oldWidget) {
@@ -315,6 +333,11 @@ class _CalendarState extends State<Calendar> with FocusRingState {
           final width = (constraints.maxWidth - geometry.calendarGap * (widget.months - 1)) / widget.months;
           final names = _fit(context, width);
           final starts = _starts;
+          final common = (starts.first, mono, widget.texts, MonoLocalizations.of(context), names, _dayStyle(context));
+          if (common != _common) {
+            _common = common;
+            _days.clear();
+          }
           return RawGestureDetector(
             gestures: {
               HorizontalDragGestureRecognizer: GestureRecognizerFactoryWithHandlers<HorizontalDragGestureRecognizer>(
@@ -467,11 +490,27 @@ class _CalendarState extends State<Calendar> with FocusRingState {
   );
 
   Widget _day(BuildContext context, MonoDate day, _Names names, {required MonoDate active}) {
+    final Calendar(:limits, :start, :end, :today) = widget;
+    final look = (
+      isStart: day == start,
+      isEnd: day == end,
+      isInRange: start != null && end != null && start != end && day >= start && day <= end,
+      isPermitted: limits.permits(day),
+      isToday: day == today,
+      hasFocus: day == active ? isFocused : null,
+      showsRing: showsRing && day == active,
+    );
+    if (_days[day] case (final last, final widget) when last == look) return widget;
+    final built = _buildDay(context, day, names, look);
+    _days[day] = (look, built);
+    return built;
+  }
+
+  Widget _buildDay(BuildContext context, MonoDate day, _Names names, _DayLook look) {
     final mono = context.mono;
-    final Calendar(:texts, :limits, :start, :end, :today) = widget;
-    final isSelected = day == start || day == end;
-    final isInRange = start != null && end != null && start != end && day >= start && day <= end;
-    final isPermitted = limits.permits(day);
+    final texts = widget.texts;
+    final _DayLook(:isStart, :isEnd, :isInRange, :isPermitted, :isToday, :hasFocus, :showsRing) = look;
+    final isSelected = isStart || isEnd;
     final radius = mono.radius.md;
     final style = _dayStyle(
       context,
@@ -486,8 +525,8 @@ class _CalendarState extends State<Calendar> with FocusRingState {
       container: true,
       button: true,
       enabled: isPermitted,
-      selected: _isSelected(day),
-      focused: day == active ? isFocused : null,
+      selected: isSelected || isInRange,
+      focused: hasFocus,
       label: _nameOf(day),
       onTap: isPermitted ? () => _select(day) : null,
       excludeSemantics: true,
@@ -507,7 +546,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: Calendar._dayOf(mono)),
             child: FocusRing(
-              show: showsRing && day == active,
+              show: showsRing,
               radius: radius,
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -521,7 +560,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
                       ? mono.color.hover
                       : null,
                   borderRadius: BorderRadius.circular(radius),
-                  border: day == today
+                  border: isToday
                       ? Border.all(color: mono.color.fgMuted, width: DatePickerGeometry(mono).dayLine)
                       : null,
                 ),
@@ -555,8 +594,8 @@ class _CalendarState extends State<Calendar> with FocusRingState {
             PositionedDirectional(
               top: 0,
               bottom: 0,
-              start: day == start ? half : 0,
-              end: day == end ? half : 0,
+              start: isStart ? half : 0,
+              end: isEnd ? half : 0,
               child: ColoredBox(color: mono.color.accentSoft),
             ),
             button,
