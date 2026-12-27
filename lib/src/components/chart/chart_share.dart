@@ -114,74 +114,77 @@ class MonoChartShare extends StatelessWidget {
       return part > 0 && part < 0.005 ? '<${formats.percent(0.01)}' : formats.percent(part);
     }
 
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: listName(context, label),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: geometry.shareListGap,
-        children: [
-          SizedBox(
-            height: geometry.shareHeight,
-            child: CustomPaint(
-              painter: ShareBarPainter(
-                parts: [
-                  for (final part in shown)
-                    if (part.value > 0) (value: part.value / total, color: look.series(part.slot)),
-                ],
-                empty: mono.color.selected,
-                gap: geometry.shareGap,
-                radius: mono.radius.xs,
-                direction: look.direction,
+    return ListName(
+      label,
+      builder: (context, listName) => Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: listName,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: geometry.shareListGap,
+          children: [
+            SizedBox(
+              height: geometry.shareHeight,
+              child: CustomPaint(
+                painter: ShareBarPainter(
+                  parts: [
+                    for (final part in shown)
+                      if (part.value > 0) (value: part.value / total, color: look.series(part.slot)),
+                  ],
+                  empty: mono.color.selected,
+                  gap: geometry.shareGap,
+                  radius: mono.radius.xs,
+                  direction: look.direction,
+                ),
               ),
             ),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: geometry.shareRowGap,
-            children: [
-              for (final part in shown)
-                MergeSemantics(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: geometry.shareRowHeight),
-                    child: Center(
-                      heightFactor: 1,
-                      // A long value goes below the name, with the percentage.
-                      child: FitRow(
-                        gap: geometry.shareKeyGap,
-                        endAlignment: AlignmentDirectional.centerEnd,
-                        text: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: geometry.shareKeyGap,
-                          children: [
-                            CustomPaint(
-                              size: Size.square(geometry.legendKeySize),
-                              painter: _KeyPainter(look, part.slot),
-                            ),
-                            Flexible(child: DirectedText(part.label, style: name)),
-                          ],
-                        ),
-                        end: Wrap(
-                          spacing: geometry.shareKeyGap,
-                          alignment: WrapAlignment.end,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            ValueText(texts.value(writeValue(formats, format, part.value), unit), style: value),
-                            ConstrainedBox(
-                              constraints: BoxConstraints(minWidth: geometry.sharePercentWidth),
-                              child: ValueText(percentOf(part.value), style: percent),
-                            ),
-                          ],
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: geometry.shareRowGap,
+              children: [
+                for (final part in shown)
+                  MergeSemantics(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: geometry.shareRowHeight),
+                      child: Center(
+                        heightFactor: 1,
+                        // A long value goes below the name, with the percentage.
+                        child: FitRow(
+                          gap: geometry.shareKeyGap,
+                          endAlignment: AlignmentDirectional.centerEnd,
+                          text: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: geometry.shareKeyGap,
+                            children: [
+                              CustomPaint(
+                                size: Size.square(geometry.legendKeySize),
+                                painter: _KeyPainter(look, part.slot),
+                              ),
+                              Flexible(child: DirectedText(part.label, style: name)),
+                            ],
+                          ),
+                          end: Wrap(
+                            spacing: geometry.shareKeyGap,
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              ValueText(texts.value(writeValue(formats, format, part.value), unit), style: value),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(minWidth: geometry.sharePercentWidth),
+                                child: ValueText(percentOf(part.value), style: percent),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
