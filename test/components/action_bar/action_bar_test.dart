@@ -239,9 +239,7 @@ void main() {
       expect(primaryFocus, focused);
     });
 
-    testWidgets('action-bar/flush: in a wide page, the fill has the full width, and a column has no fill', (
-      tester,
-    ) async {
+    testWidgets('action-bar/flush: in a wide page, the fill and the line have the full width', (tester) async {
       final view = find.byType(MonoActionBarView);
       RenderObject paint() =>
           tester.renderObject(find.ancestor(of: find.byType(MonoActionBar), matching: find.byType(CustomPaint)).first);
@@ -270,8 +268,29 @@ void main() {
         around: around,
         alignment: null,
       );
-      expect(paint(), paints..rect(rect: const Rect.fromLTRB(0, 0, 560, 1), color: color.lineSubtle));
-      expect(paint(), isNot(paints..rect(color: color.surface)));
+      expect(
+        paint(),
+        paints
+          ..rect(rect: Rect.fromLTRB(-142, 0, 702, height), color: color.surface)
+          ..rect(rect: const Rect.fromLTRB(-142, 0, 702, 1), color: color.lineSubtle),
+        reason: 'A column in the middle',
+      );
+      await tester.pumpMono(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: margin,
+            child: SizedBox(width: 400, child: narrow(null)),
+          ),
+        ),
+        around: around,
+        alignment: null,
+      );
+      expect(
+        paint(),
+        paints..rect(rect: Rect.fromLTRB(-24, 0, 424, height)),
+        reason: 'A column with a different one next to it',
+      );
     });
 
     testWidgets('action-bar/flush: the actions align with the content, and the fill goes over the margin', (
