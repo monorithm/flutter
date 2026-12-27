@@ -5,6 +5,8 @@ import 'pages/avatar.dart' as avatar_page;
 import 'pages/badge.dart' as badge_page;
 import 'pages/button.dart' as button_page;
 import 'pages/checkbox.dart' as checkbox_page;
+import 'pages/chip.dart' as chip_page;
+import 'pages/empty_state.dart' as empty_state_page;
 import 'pages/icon_button.dart' as icon_button_page;
 import 'pages/icons.dart' as icons_page;
 import 'pages/identity_line.dart' as identity_line_page;
@@ -14,6 +16,7 @@ import 'pages/switch.dart' as switch_page;
 import 'pages/tab_bar.dart' as tab_bar_page;
 import 'pages/tabs.dart' as tabs_page;
 import 'pages/text.dart' as text_page;
+import 'pages/timeline.dart' as timeline_page;
 import 'pages/tokens.dart' as tokens_page;
 import 'pages/tooltip.dart' as tooltip_page;
 
@@ -23,6 +26,8 @@ final List<GalleryPage> pages = [
   badge_page.page,
   button_page.page,
   checkbox_page.page,
+  chip_page.page,
+  empty_state_page.page,
   icon_button_page.page,
   icons_page.page,
   identity_line_page.page,
@@ -32,6 +37,7 @@ final List<GalleryPage> pages = [
   tab_bar_page.page,
   tabs_page.page,
   text_page.page,
+  timeline_page.page,
   tokens_page.page,
   tooltip_page.page,
 ];
