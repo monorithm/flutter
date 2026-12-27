@@ -994,6 +994,52 @@ void main() {
       expect(tester.getSize(find.byType(MonoChart)).height, closeTo(height, 90));
     });
 
+    testWidgets('the first load has the size of the chart that comes', (tester) async {
+      for (final density in MonoDensity.values) {
+        for (final textSize in [1.0, 2.0]) {
+          final heights = <double>[];
+          for (final state in [MonoChartState.loading, MonoChartState.ready]) {
+            await tester.pumpMono(const SizedBox());
+            await tester.pumpChart(
+              trips(summary: 'Short', state: state),
+              around: Around(size: Windows.desktop, density: density, textSize: textSize),
+              settle: false,
+            );
+            await tester.pump();
+            heights.add(tester.getSize(find.byType(MonoChart)).height);
+          }
+          expect(heights.first, closeTo(heights.last, 0.5), reason: '$density, $textSize');
+        }
+      }
+    });
+
+    testWidgets('chart/states: a chart with no title of the axis keeps its size during a load', (tester) async {
+      for (final density in MonoDensity.values) {
+        for (final textSize in [1.0, 2.0, 3.0]) {
+          final heights = <double>[];
+          await tester.pumpMono(const SizedBox());
+          for (final state in [MonoChartState.loading, MonoChartState.ready, MonoChartState.loading]) {
+            await tester.pumpChart(
+              MonoChart(
+                title: 'Trips by month',
+                summary: 'Short',
+                categories: MonoChartCategories.dates(months(10)),
+                categoryLabel: 'Month',
+                series: const [bus],
+                state: state,
+              ),
+              around: Around(size: Windows.desktop, density: density, textSize: textSize),
+              settle: false,
+            );
+            await tester.pump();
+            heights.add(tester.getSize(find.byType(MonoChart)).height);
+          }
+          expect(heights[0], closeTo(heights[1], 0.5), reason: '$density, $textSize');
+          expect(heights[2], closeTo(heights[1], 0.5), reason: '$density, $textSize');
+        }
+      }
+    });
+
     testWidgets('no data, and an error', (tester) async {
       await tester.pumpChart(trips(series: const []));
       expect(tester.heard, contains('No data at this time'));

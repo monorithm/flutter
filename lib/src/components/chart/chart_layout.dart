@@ -54,10 +54,16 @@ class PlotLayout {
       this.axisTitle = (text: title, rect: Offset(0, top) & title.size);
       top += title.height;
     }
-    // The highest label of the value axis goes half of its height over the plot.
+    // The highest label of the value axis goes half of its height over the plot. The label of the projected values has its own
+    // line between the title and the plot, thus the title then needs no more space.
     final half = look.axisLine / 2;
-    top += top > 0 ? math.max(geometry.axisGap, half) : math.max(half - geometry.framePadding, 0);
-    if (model.projectedFrom < count) {
+    final hasProjected = model.projectedFrom < count;
+    if (this.axisTitle != null && !hasProjected) {
+      top += half + geometry.axisGap;
+    } else {
+      top += top > 0 ? math.max(geometry.axisGap, half) : math.max(half - geometry.framePadding, 0);
+    }
+    if (hasProjected) {
       projected = _text(model.texts.projected, look.axis, maxLines: 1, maxWidth: view);
       projectedTop = top;
       top += look.axisLine + geometry.axisGap;
