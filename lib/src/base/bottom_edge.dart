@@ -34,7 +34,7 @@ class BottomEdge extends StatelessWidget {
     MediaQuery.paddingOf(context),
   );
 
-  // A sheet gives the safe area to its content only as padding.
+  // A bar of a different package can give its height only as padding, for example with `extendBody` of a `Scaffold`.
   static double _sum(_BottomEdgeScope? edge, EdgeInsets keyboard, EdgeInsets safe, EdgeInsets padding) =>
       math.max(keyboard.bottom, math.max(edge?.bars ?? 0, math.max(safe.bottom, padding.bottom))) +
       (edge?.barsAboveKeyboard ?? 0);

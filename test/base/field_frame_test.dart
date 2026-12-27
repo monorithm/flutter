@@ -393,29 +393,57 @@ void main() {
         expect(list.offset, 0);
       });
 
-      testWidgets('the page does not scroll for a list in a layer above it', (tester) async {
-        final layer = OverlayPortalController();
+      testWidgets('the page does not scroll for a part of the widget that the list hides', (tester) async {
         await tester.pumpMono(
           around1000(
             scroll,
-            OverlayPortal(
-              controller: layer,
-              overlayChildBuilder: (context) => Positioned(
-                top: 100,
-                left: 0,
-                width: 200,
-                height: 120,
-                child: ListView(
-                  controller: list,
-                  children: [
-                    const SizedBox(height: 200),
-                    SizedBox(key: key, height: 40),
-                    const SizedBox(height: 400),
-                  ],
+            ListView(
+              controller: list,
+              children: [
+                SizedBox(key: key, height: 500),
+                const SizedBox(height: 400),
+              ],
+            ),
+            height: 300,
+          ),
+          alignment: null,
+        );
+        scroll.jumpTo(900);
+        list.jumpTo(150);
+        await tester.pump();
+        await bring(tester);
+        expect((scroll.offset, list.offset), (900, 150));
+      });
+
+      testWidgets('the page does not scroll for a list in a layer above it', (tester) async {
+        final layer = OverlayPortalController();
+        await tester.pumpMono(
+          PageView(
+            children: [
+              Overlay.wrap(
+                child: around1000(
+                  scroll,
+                  OverlayPortal(
+                    controller: layer,
+                    overlayChildBuilder: (context) => Positioned(
+                      top: 100,
+                      left: 0,
+                      width: 200,
+                      height: 120,
+                      child: ListView(
+                        controller: list,
+                        children: [
+                          const SizedBox(height: 200),
+                          SizedBox(key: key, height: 40),
+                          const SizedBox(height: 400),
+                        ],
+                      ),
+                    ),
+                    child: const SizedBox(height: 80),
+                  ),
                 ),
               ),
-              child: const SizedBox(height: 80),
-            ),
+            ],
           ),
           alignment: null,
         );

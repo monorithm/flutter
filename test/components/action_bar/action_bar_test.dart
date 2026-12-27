@@ -292,6 +292,19 @@ void main() {
       );
     });
 
+    testWidgets('action-bar/bottom: a scroll of the content does not measure the bar', (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpMono(
+        MonoActionBarView(controller: controller, bar: actions(), child: const SizedBox(height: 3000)),
+        alignment: null,
+      );
+      controller.jumpTo(500);
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      // Each scroll view with semantics needs one more frame after a scroll.
+    }, semanticsEnabled: false);
+
     group('action-bar/bottom: a toast is 16 px above the bar:', () {
       Finder surface() => find.descendant(
         of: find.byType(ToastItem),
@@ -574,9 +587,11 @@ void main() {
           alignment: null,
         );
         expect(isAtEnd(tester), isFalse);
+        focusIn(tester, button('Save'));
         lines.value = 5;
         await tester.pumpAndSettle();
         expect(isAtEnd(tester), isTrue);
+        expect(box(tester, 'Save').bottom, lessThanOrEqualTo(140), reason: 'The action with the focus stays in view');
       });
 
       testWidgets('it is not there in the first frame of a page', (tester) async {
@@ -683,6 +698,19 @@ void main() {
             ),
           );
         }
+        await tester.pumpMono(
+          SafeArea(
+            child: Center(child: SizedBox(width: 560, child: page(flush: true))),
+          ),
+          alignment: null,
+          around: oneSide,
+        );
+        const left = 59 + (844 - 59 - 560) / 2;
+        expect(
+          paint(tester),
+          paints..rect(rect: Rect.fromLTRB(-left, 0, 844 - left, fill(tester).height)),
+          reason: 'A column in the middle of the space next to the camera',
+        );
       });
     });
 
@@ -885,6 +913,19 @@ void main() {
         navigator.currentState!.pop();
         await tester.pumpAndSettle();
       }
+    });
+
+    testWidgets('action-bar/tab-bar: above a bar that gives its height only as padding', (tester) async {
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(bottom: 90)),
+            child: page(),
+          ),
+        ),
+        alignment: null,
+      );
+      expect((bar(tester).bottom, fill(tester).bottom), (844 - 90 - 16, 844));
     });
 
     testWidgets('action-bar/tab-bar: above the tab bar, also in a panel that moves with the page', (tester) async {
