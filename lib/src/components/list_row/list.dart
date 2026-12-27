@@ -1,6 +1,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/group_name.dart';
 import 'list_frame.dart';
 import 'list_item.dart';
 import 'row_sliver.dart';
@@ -72,7 +73,7 @@ class MonoList extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       role: SemanticsRole.list,
-      label: label,
+      label: listName(context, label),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -182,7 +183,7 @@ class _MonoSliverListState extends State<MonoSliverList> {
         container: true,
         explicitChildNodes: true,
         role: SemanticsRole.list,
-        label: widget.label,
+        label: listName(context, widget.label),
         sliver: RowSliver(
           delegate: SliverChildBuilderDelegate(
             childCount: itemCount,

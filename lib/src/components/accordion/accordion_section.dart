@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
+import '../../base/group_name.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
 import '../../base/reveal.dart';
@@ -226,11 +227,11 @@ class _AccordionSectionViewState extends State<AccordionSectionView> {
   }
 
   Widget _content(BuildContext context, AccordionGeometry geometry, String name) => Semantics(
-    // A region must have a name.
-    role: name.isEmpty ? null : SemanticsRole.region,
+    // A region must have a name. On a phone, the header directly before the content has it.
+    role: name.isEmpty || stopsAtGroups ? null : SemanticsRole.region,
     container: true,
     explicitChildNodes: true,
-    label: name.isEmpty ? null : name,
+    label: name.isEmpty ? null : shownBefore(name),
     child: Listener(
       onPointerDown: (_) => widget.onTouched(),
       child: Padding(

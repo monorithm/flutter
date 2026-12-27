@@ -145,7 +145,6 @@ class _ComposerState extends State<_Composer> {
       child: MonoAudioRecorder(
         device: _microphone,
         form: widget.form,
-        label: 'Message',
         onSend: (_) {},
         field: ListenableBuilder(
           listenable: Listenable.merge([_text, _node]),

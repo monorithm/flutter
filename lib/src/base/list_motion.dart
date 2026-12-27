@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
+import 'group_name.dart';
 import 'motion.dart';
 import 'visible_part.dart';
 
@@ -717,7 +718,8 @@ class _RenderRooms extends RenderBox
         ..updateWith(
           config: SemanticsConfiguration()
             ..role = SemanticsRole.list
-            ..label = _values.tags[tag]!
+            // The name of the group is the text directly before its list.
+            ..label = shownBefore(_values.tags[tag]) ?? ''
             ..textDirection = _values.direction
             ..isHidden = list.every((item) => item.flagsCollection.isHidden),
           childrenInInversePaintOrder: list,

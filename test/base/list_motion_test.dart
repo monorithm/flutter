@@ -53,6 +53,9 @@ double _opacity(WidgetTester tester, String text) => tester
     .widgetList<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)))
     .fold(1, (all, one) => all * one.opacity);
 
+/// On a phone, the text directly before a group has the name of the group.
+const _computer = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows});
+
 void main() {
   const five = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   late ScrollController scroll;
@@ -332,7 +335,9 @@ void main() {
     expect((top(tester, 'a'), find.text('new').evaluate().length), (20, 0));
   });
 
-  testWidgets('a screen reader finds the items of a group as a list with the name of the group', (tester) async {
+  testWidgets('a screen reader finds the items of a group as a list with the name of the group', variant: _computer, (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     await show(tester, {
       'Today': ['a', 'b'],
@@ -349,6 +354,26 @@ void main() {
 
     look(tester.getSemantics(find.byType(ListMotion)));
     expect(lists, {'Today': 2, 'Earlier': 1});
+    semantics.dispose();
+  });
+
+  testWidgets('on a phone, a screen reader does not read the name of a group again at its list', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester, {
+      'Today': ['a', 'b'],
+    });
+    expect(find.bySemanticsLabel('Today'), findsOneWidget);
+    final lists = <String>[];
+    void look(SemanticsNode node) {
+      if (node.role == SemanticsRole.list) lists.add(node.label);
+      node.visitChildren((child) {
+        look(child);
+        return true;
+      });
+    }
+
+    look(tester.getSemantics(find.byType(ListMotion)));
+    expect(lists, ['']);
     semantics.dispose();
   });
 }

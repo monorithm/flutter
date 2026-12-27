@@ -12,6 +12,7 @@ import '../../base/check_mark.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
+import '../../base/group_name.dart';
 import '../../base/last_input.dart';
 import '../../base/option_autofill.dart';
 import '../../base/press_keys.dart';
@@ -606,7 +607,8 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     return SearchPanel<T>(
       search: _search,
       source: 'multi-combobox',
-      label: widget.label,
+      // The field above the list has the same name.
+      label: shownBefore(widget.label),
       isSelected: values.contains,
       onChosen: _toggle,
       markOf: (option) => CheckMark(value: values.contains(option.value), enabled: option.enabled),

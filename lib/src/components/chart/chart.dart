@@ -6,6 +6,7 @@ import '../../app/mono_window.dart';
 import '../../base/announcer.dart';
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
+import '../../base/group_name.dart';
 import '../../base/last_input.dart';
 import '../../base/message_line.dart';
 import '../../base/text_style.dart';
@@ -666,7 +667,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
       child: Semantics(
         container: true,
         explicitChildNodes: !isLoading,
-        label: widget.title,
+        label: shownBefore(widget.title),
         value: isLoading ? texts.loading : null,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: math.max(usual, kept)),

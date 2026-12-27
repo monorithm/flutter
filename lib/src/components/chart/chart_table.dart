@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
+import '../../base/group_name.dart';
 import '../../base/last_input.dart';
 import '../../base/text_style.dart';
 import '../../l10n/direction.dart';
@@ -102,10 +103,11 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
     child: Semantics(
       container: true,
       explicitChildNodes: true,
-      label: widget.title,
+      // On a phone, a screen reader reads the title above the table, and it stops here only when the table has the focus.
+      label: isFocused ? widget.title : shownBefore(widget.title),
       // The chart can also give the focus to a table that is not wide.
-      focusable: _isWide || isFocused ? true : null,
-      focused: _isWide || isFocused ? isFocused : null,
+      focusable: isFocused || _isWide && !stopsAtGroups ? true : null,
+      focused: isFocused || _isWide && !stopsAtGroups ? isFocused : null,
       child: Focus(
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,

@@ -24,6 +24,9 @@ import 'samples.dart';
 
 const _pointer = Around(size: Windows.desktop, density: MonoDensity.pointer);
 
+/// On a phone, the text directly before a group has the name of the group.
+const _computer = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows});
+
 void main() {
   SampleState app(WidgetTester tester) => tester.state(find.byType(Sample));
   Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(NotificationRow));
@@ -56,38 +59,40 @@ void main() {
   targetTests('notification-list', samples);
   contrastTests('notification-list', samples);
 
-  testWidgets('notification-list/role: the notifications of a group are a list of buttons with its name', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await tester.pumpMono(Sample(start: three));
-    final lists = <String, List<String>>{};
-    bool look(SemanticsNode node) {
-      if (node.role == SemanticsRole.list) {
-        final items = lists[node.label] = <String>[];
-        node.visitChildren((child) {
-          expect(child.role, SemanticsRole.listItem);
-          child.visitChildren((button) {
-            final data = button.getSemanticsData();
-            expect(data.flagsCollection.isButton, isTrue);
-            items.add(data.label);
+  testWidgets(
+    'notification-list/role: the notifications of a group are a list of buttons with its name',
+    variant: _computer,
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpMono(Sample(start: three));
+      final lists = <String, List<String>>{};
+      bool look(SemanticsNode node) {
+        if (node.role == SemanticsRole.list) {
+          final items = lists[node.label] = <String>[];
+          node.visitChildren((child) {
+            expect(child.role, SemanticsRole.listItem);
+            child.visitChildren((button) {
+              final data = button.getSemanticsData();
+              expect(data.flagsCollection.isButton, isTrue);
+              items.add(data.label);
+              return true;
+            });
             return true;
           });
-          return true;
-        });
+        }
+        node.visitChildren(look);
+        return true;
       }
-      node.visitChildren(look);
-      return true;
-    }
 
-    look(tester.getSemantics(find.byType(ListMotion)));
-    expect(lists.keys, ['Today', 'Earlier']);
-    expect(lists['Today'], hasLength(2));
-    expect(tester.semanticsOf(find.text('Today')).flagsCollection.isHeader, isTrue);
-    expect(tester.semanticsOf(find.text('Notifications')).headingLevel, 2);
-    expect(tester.semanticsOf(find.text('Today')).headingLevel, 3);
-    semantics.dispose();
-  });
+      look(tester.getSemantics(find.byType(ListMotion)));
+      expect(lists.keys, ['Today', 'Earlier']);
+      expect(lists['Today'], hasLength(2));
+      expect(tester.semanticsOf(find.text('Today')).flagsCollection.isHeader, isTrue);
+      expect(tester.semanticsOf(find.text('Notifications')).headingLevel, 2);
+      expect(tester.semanticsOf(find.text('Today')).headingLevel, 3);
+      semantics.dispose();
+    },
+  );
 
   testWidgets('notification-list/groups: below a title of level 6, each other title also has the level 6', (
     tester,

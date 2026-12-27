@@ -19,9 +19,12 @@ import 'chart_samples.dart';
 const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
 final _select = moment(MonoMoment.select, 'chart');
 
+/// On a phone, the text directly before a group has the name of the group.
+const _computer = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows});
+
 void main() {
   group('for a screen reader', () {
-    testWidgets('chart/role: the chart is a group with its title and its summary', (tester) async {
+    testWidgets('chart/role: the chart is a group with its title and its summary', variant: _computer, (tester) async {
       await tester.pumpChart(
         trips(
           goal: const MonoChartGoal(label: 'Goal', value: 50000),
@@ -40,6 +43,14 @@ void main() {
       expect(heard, isNot(contains('60,000')));
       expect(heard, isNot(contains('Jan')));
       expect(heard.where((text) => text.endsWith('trips')).length, 21);
+    });
+
+    testWidgets('chart/role: on a phone, a screen reader reads the title and the summary one time', (tester) async {
+      await tester.pumpChart(trips(summary: 'The bus has the most trips.'));
+      final heard = tester.heard;
+      expect(heard.where((text) => text.contains('Trips by month')), ['Trips by month']);
+      expect(heard.where((text) => text.contains('The bus has the most trips.')), hasLength(1));
+      expect(heard, contains('Bus, January 2026, 32,000 trips'));
     });
 
     testWidgets('chart/point-name: the series, the category, the value, the unit, and projected', (tester) async {
@@ -130,7 +141,9 @@ void main() {
       expect(tester.valueLabel, isNotEmpty);
     });
 
-    testWidgets('two charts in one row: a screen reader reads one chart after the other', (tester) async {
+    testWidgets('two charts in one row: a screen reader reads one chart after the other', variant: _computer, (
+      tester,
+    ) async {
       Widget chart(String name) => Expanded(
         child: trips(title: 'Chart $name', summary: 'Summary $name', count: 1, series: const [bus]),
       );
@@ -179,7 +192,7 @@ void main() {
       return text.split(' | ').last;
     }
 
-    testWidgets('dates tell the trend, the highest value, and the lowest value', (tester) async {
+    testWidgets('dates tell the trend, the highest value, and the lowest value', variant: _computer, (tester) async {
       expect(
         await summaryOf(tester, trips()),
         'Bus increased from 32,000 trips (January 2026) to 56,000 trips (October 2026). '
@@ -188,7 +201,7 @@ void main() {
       );
     });
 
-    testWidgets('names have no trend, and the goal has a sentence', (tester) async {
+    testWidgets('names have no trend, and the goal has a sentence', variant: _computer, (tester) async {
       expect(
         await summaryOf(
           tester,
@@ -228,7 +241,7 @@ void main() {
       expect(tester.spoken().where((text) => text.contains('highest value') && text.contains(marks)), isEmpty);
     });
 
-    testWidgets('chart/stacked-total: stacked bars tell the totals', (tester) async {
+    testWidgets('chart/stacked-total: stacked bars tell the totals', variant: _computer, (tester) async {
       expect(
         await summaryOf(tester, stacks()),
         'The total increased from 36 GB (January 2026) to 82 GB (June 2026). '
@@ -877,7 +890,7 @@ void main() {
   });
 
   group('chart/states:', () {
-    testWidgets('a load keeps the size of the frame', (tester) async {
+    testWidgets('a load keeps the size of the frame', variant: _computer, (tester) async {
       await tester.pumpChart(stacks());
       final height = tester.getSize(find.byType(MonoChart)).height;
       await tester.pumpChart(

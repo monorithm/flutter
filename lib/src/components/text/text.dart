@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
+import '../../base/group_name.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
@@ -262,12 +263,15 @@ class MonoHeading extends StatelessWidget {
       container: true,
       header: true,
       headingLevel: level,
-      child: MonoText(
+      child: HeadingName(
         data,
-        size: size ?? (level == 1 ? MonoTextSize.title1 : MonoTextSize.title3),
-        textAlign: textAlign,
-        maxLines: maxLines,
-        locale: locale,
+        child: MonoText(
+          data,
+          size: size ?? (level == 1 ? MonoTextSize.title1 : MonoTextSize.title3),
+          textAlign: textAlign,
+          maxLines: maxLines,
+          locale: locale,
+        ),
       ),
     );
     final focusNode = this.focusNode;
