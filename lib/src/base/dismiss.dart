@@ -215,8 +215,28 @@ class _BackRoute extends OverlayRoute<void> {
   final BackGuard guard;
   Route<Object?>? _below;
 
+  /// The number of the fingers that are down.
+  int _fingers = 0;
+
   @override
-  Iterable<OverlayEntry> createOverlayEntries() => [OverlayEntry(builder: (context) => const SizedBox.shrink())];
+  Iterable<OverlayEntry> createOverlayEntries() => [
+    OverlayEntry(
+      // Above the page, thus it gets the end of a press before the control of the page.
+      builder: (context) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _fingers++,
+        onPointerUp: (_) => _lift(),
+        onPointerCancel: (_) => _fingers--,
+        child: const SizedBox.expand(),
+      ),
+    ),
+  ];
+
+  /// A press on the page closed the surface at its start. The control of this press can now close its page, or put a different
+  /// page in its place: this route must not be above the page at that time. The press of a different finger continues.
+  void _lift() {
+    if (--_fingers == 0 && isActive && guard._route != this) navigator?.removeRoute(this);
+  }
 
   @override
   void didChangePrevious(Route<dynamic>? previousRoute) {
