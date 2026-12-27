@@ -29,6 +29,7 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
+import '../form/form_controller.dart';
 import 'upload_grid.dart';
 import 'upload_model.dart';
 import 'upload_queue.dart';
@@ -88,6 +89,7 @@ class MonoFileUpload extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.form,
     this.focusNode,
     this.onFocusChange,
   });
@@ -173,6 +175,9 @@ class MonoFileUpload extends StatefulWidget {
 
   /// The name in the data of the form.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// The focus of the action that adds files.
   final FocusNode? focusNode;
@@ -280,6 +285,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,

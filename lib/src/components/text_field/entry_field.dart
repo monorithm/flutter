@@ -17,6 +17,7 @@ import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/mono_icon.dart';
+import '../form/form_controller.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../l10n/scripts.dart';
@@ -54,6 +55,7 @@ class EntryField<T> extends StatefulWidget {
     this.readOnly = false,
     this.isRequired = false,
     this.name,
+    this.form,
     this.validator,
     this.warningValidator,
     this.onSave,
@@ -149,6 +151,9 @@ class EntryField<T> extends StatefulWidget {
 
   /// The name in the data of a form.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// Examines the value at the end of the edit. A text is the error.
   final String? Function(T value)? validator;
@@ -344,6 +349,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     initialValue: widget.initialValue ?? _controllerStart,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     readOnly: widget.readOnly,
     error: widget.error,

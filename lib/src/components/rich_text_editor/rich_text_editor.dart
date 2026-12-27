@@ -14,6 +14,7 @@ import '../../base/spoken.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../form/form_controller.dart';
 import '../prose/prose_look.dart';
 import '../prose/prose_model.dart';
 import '../prose/prose_read.dart';
@@ -161,6 +162,7 @@ class MonoRichTextEditor extends StatefulWidget {
     this.limit,
     this.validator,
     this.name,
+    this.form,
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
@@ -222,6 +224,9 @@ class MonoRichTextEditor extends StatefulWidget {
   /// The name of the Markdown in the data of the form.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
   /// The focus of the text. On a phone, it is the focus of the button that opens the full-screen editor.
   final FocusNode? focusNode;
 
@@ -282,6 +287,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     readOnly: widget.readOnly,
     error: widget.error,

@@ -17,6 +17,7 @@ import '../../base/text_selection.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
+import '../form/form_controller.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
@@ -61,6 +62,7 @@ class MonoCodeEntry extends StatefulWidget {
     this.disabledReason,
     this.isRequired = false,
     this.name,
+    this.form,
     this.focusNode,
     this.autofocus = false,
   }) : assert(length > 1, 'A code has two digits or more');
@@ -115,6 +117,9 @@ class MonoCodeEntry extends StatefulWidget {
 
   /// The name of the code in the data of the form. For a code that is not complete, the form gets an empty text.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// The focus of the group.
   final FocusNode? focusNode;
@@ -178,6 +183,7 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     error: widget.error,
     validator: (value) => widget.validator?.call(_codeOf(value)),

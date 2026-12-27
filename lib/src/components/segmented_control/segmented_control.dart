@@ -17,6 +17,7 @@ import '../../icons/mono_icon.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../form/form_controller.dart';
 import 'segment_layout.dart';
 
 /// The height of a segmented control.
@@ -88,6 +89,7 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
     this.initialValue,
     this.onChanged,
     this.name,
+    this.form,
     this.size = MonoSegmentedControlSize.md,
     this.block,
     this.enabled = true,
@@ -114,6 +116,9 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
 
   /// The name in the data of the form.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// The height.
   final MonoSegmentedControlSize size;
@@ -161,6 +166,7 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
   );
 

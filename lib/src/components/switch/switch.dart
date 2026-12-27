@@ -10,6 +10,7 @@ import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../form/form_controller.dart';
 
 /// A switch turns one item on or off, and the change applies immediately.
 ///
@@ -32,6 +33,7 @@ class MonoSwitch extends StatefulWidget {
     this.onChanged,
     this.enabled = true,
     this.name,
+    this.form,
     this.formValue = true,
     this.focusNode,
     this.autofocus = false,
@@ -65,6 +67,9 @@ class MonoSwitch extends StatefulWidget {
   /// The name of the value in the data of the form.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
   /// The value that the form sends while the switch is on. While it is off, the form sends no value.
   final Object formValue;
 
@@ -96,6 +101,7 @@ class _MonoSwitchState extends State<MonoSwitch> with FieldValue<bool, MonoSwitc
     initialValue: widget.value == null ? widget.initialValue : null,
     onChanged: widget.onChanged,
     name: widget.name,
+    form: engineOf(widget.form),
     enabled: widget.enabled,
     error: widget.error,
   );

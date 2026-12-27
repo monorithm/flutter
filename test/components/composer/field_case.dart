@@ -24,6 +24,7 @@ MonoComposer _composer(
   initialValue: controller == null ? props.initialValue : null,
   onChanged: onChanged ?? props.onChanged,
   name: props.name,
+  form: props.form,
   enabled: props.enabled,
   error: props.error,
   onSend: (_) {},
