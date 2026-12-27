@@ -48,6 +48,10 @@ class MonoApp extends StatelessWidget {
     this.density,
     this.moreContrast,
     this.reducedMotion,
+    this.haptics = true,
+    this.sound = MonoSoundLevel.alerts,
+    this.soundPlayer,
+    this.isRecording = false,
     this.onMoment,
   }) : routerConfig = null;
 
@@ -70,6 +74,10 @@ class MonoApp extends StatelessWidget {
     this.density,
     this.moreContrast,
     this.reducedMotion,
+    this.haptics = true,
+    this.sound = MonoSoundLevel.alerts,
+    this.soundPlayer,
+    this.isRecording = false,
     this.onMoment,
   }) : navigatorKey = null,
        home = null,
@@ -152,7 +160,19 @@ class MonoApp extends StatelessWidget {
   /// Reduced motion. Null: the setting of the system.
   final bool? reducedMotion;
 
-  /// Gets each moment of the components, for example for a haptic or a sound.
+  /// False is the setting of the user for no haptics.
+  final bool haptics;
+
+  /// The setting of the user for the sounds.
+  final MonoSoundLevel sound;
+
+  /// Plays the sounds. Null: the app has no sounds.
+  final MonoSoundPlayer? soundPlayer;
+
+  /// True while the app records with its own microphone or camera, and in a call: no haptic and no sound starts.
+  final bool isRecording;
+
+  /// Gets each moment of the components, for example to count them. The haptics and the sounds do not need it.
   final MonoMomentHandler? onMoment;
 
   Widget _wrap(BuildContext context, Widget? child) => MonoRoot(
@@ -160,6 +180,10 @@ class MonoApp extends StatelessWidget {
     density: density,
     moreContrast: moreContrast,
     reducedMotion: reducedMotion,
+    haptics: haptics,
+    sound: sound,
+    soundPlayer: soundPlayer,
+    isRecording: isRecording,
     onMoment: onMoment,
     child: Builder(
       builder: (context) {
@@ -252,6 +276,10 @@ class MonoRoot extends StatefulWidget {
     this.density,
     this.moreContrast,
     this.reducedMotion,
+    this.haptics = true,
+    this.sound = MonoSoundLevel.alerts,
+    this.soundPlayer,
+    this.isRecording = false,
     this.onMoment,
     required this.child,
   });
@@ -267,6 +295,18 @@ class MonoRoot extends StatefulWidget {
 
   /// See [MonoTheme.reducedMotion].
   final bool? reducedMotion;
+
+  /// See [MonoApp.haptics].
+  final bool haptics;
+
+  /// See [MonoApp.sound].
+  final MonoSoundLevel sound;
+
+  /// See [MonoApp.soundPlayer].
+  final MonoSoundPlayer? soundPlayer;
+
+  /// See [MonoApp.isRecording].
+  final bool isRecording;
 
   /// Gets each moment of the components.
   final MonoMomentHandler? onMoment;
@@ -303,21 +343,27 @@ class _MonoRootState extends State<MonoRoot> {
     density: widget.density,
     moreContrast: widget.moreContrast,
     reducedMotion: widget.reducedMotion,
-    child: MonoFeedback(
-      onMoment: widget.onMoment,
-      child: ScrollConfiguration(
-        behavior: const MonoScrollBehavior(),
-        child: ThemeDefaults(
-          child: Builder(
-            builder: (context) => PageStatusBar(
-              // A page with no app bar has the correct signs in the status bar.
-              theme: context.mono.brightness,
-              child: ColoredBox(
-                color: context.mono.color.bg,
-                child: AnnouncerHost(
-                  child: TipLayer(
-                    child: ToastLayer(
-                      child: FocusTraversalGroup(policy: _tabOrder, child: _photos(context)),
+    child: MonoFeedbackOutput(
+      haptics: widget.haptics,
+      sound: widget.sound,
+      player: widget.soundPlayer,
+      isRecording: widget.isRecording,
+      child: MonoFeedback(
+        onMoment: widget.onMoment,
+        child: ScrollConfiguration(
+          behavior: const MonoScrollBehavior(),
+          child: ThemeDefaults(
+            child: Builder(
+              builder: (context) => PageStatusBar(
+                // A page with no app bar has the correct signs in the status bar.
+                theme: context.mono.brightness,
+                child: ColoredBox(
+                  color: context.mono.color.bg,
+                  child: AnnouncerHost(
+                    child: TipLayer(
+                      child: ToastLayer(
+                        child: FocusTraversalGroup(policy: _tabOrder, child: _photos(context)),
+                      ),
                     ),
                   ),
                 ),

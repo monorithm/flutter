@@ -23,10 +23,6 @@ enum PageLook {
   none,
 }
 
-// The language gives the time of a push, but not its distance: the page below moves by 30 % and becomes 30 % darker.
-const double _belowTravel = 0.3;
-const double _belowShade = 0.3;
-
 /// The two steps of a change of the content, as parts of its full time: the old content goes out, then the new content comes
 /// in. With reduced motion, the second step is shorter and nothing moves.
 final class FadeSteps {
@@ -106,7 +102,7 @@ class _MoveBelowState extends State<_MoveBelow> {
   @override
   Widget build(BuildContext context) {
     final sign = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
-    final travel = reducedMotionOf(context) ? 0.0 : _belowTravel;
+    final travel = reducedMotionOf(context) ? 0.0 : MonoRatio.tokens.pageBelow;
     final easeOut = context.mono.easing.easeOut;
     return AnimatedBuilder(
       animation: widget.animation,
@@ -262,14 +258,14 @@ class _PageLookViewState extends State<PageLookView> {
       case PageLook.push:
         final place = progress(_own);
         move = Offset((1 - place) * sign, 0);
-        veil = value == 1 ? 0 : _belowShade * place;
+        veil = value == 1 ? 0 : MonoOpacity.tokens.pageBelow * place;
         veilColor = const Color(0xFF000000); // ignore-rule: a shade is black in the two themes
       case PageLook.cover:
         move = Offset(0, 1 - progress(_own));
     }
 
     if (!reduced && _above.value > 0) {
-      if (widget.above == PageLook.push) move -= Offset(_belowTravel * sign * progress(_above), 0);
+      if (widget.above == PageLook.push) move -= Offset(MonoRatio.tokens.pageBelow * sign * progress(_above), 0);
       if (widget.above == PageLook.fade && !_above.comesIn) down += steps.down(1 - _above.value);
     }
 
