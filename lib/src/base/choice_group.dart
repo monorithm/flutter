@@ -19,6 +19,7 @@ class ChoiceGroup extends StatefulWidget {
   const ChoiceGroup({
     super.key,
     required this.label,
+    this.labelHidden = false,
     this.optional = false,
     this.optionalLabel,
     this.isRequired = false,
@@ -36,6 +37,9 @@ class ChoiceGroup extends StatefulWidget {
 
   /// The name of the group.
   final String label;
+
+  /// True: only a screen reader gets the name.
+  final bool labelHidden;
 
   /// True shows the mark for a group that is not necessary.
   final bool optional;
@@ -165,30 +169,31 @@ class _ChoiceGroupState extends State<ChoiceGroup> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: EdgeInsets.only(bottom: labelGap),
-              child: ExcludeSemantics(
-                child: Wrap(
-                  spacing: mono.space.x1,
-                  children: [
-                    DirectedText(
-                      label,
-                      style: textStyleOf(
-                        context,
-                        MonoTextSize.small,
-                        color: mono.color.fg2,
-                        weight: mono.fontWeight.strong,
-                      ),
-                    ),
-                    if (optional)
+            if (!widget.labelHidden)
+              Padding(
+                padding: EdgeInsets.only(bottom: labelGap),
+                child: ExcludeSemantics(
+                  child: Wrap(
+                    spacing: mono.space.x1,
+                    children: [
                       DirectedText(
-                        _optional(context),
-                        style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted),
+                        label,
+                        style: textStyleOf(
+                          context,
+                          MonoTextSize.small,
+                          color: mono.color.fg2,
+                          weight: mono.fontWeight.strong,
+                        ),
                       ),
-                  ],
+                      if (optional)
+                        DirectedText(
+                          _optional(context),
+                          style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
             RovingGroup(homeAndEnd: false, visitsDisabled: !enabled, remembersLast: false, child: child),
             if (hasMessage)
               Padding(

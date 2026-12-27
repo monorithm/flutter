@@ -88,6 +88,20 @@ final page = GalleryPage(
         ],
       ),
       GallerySection(
+        title: 'Delivery (the title is the name of the group)',
+        children: [
+          MonoRadioGroup(
+            label: 'Delivery',
+            labelHidden: true,
+            initialValue: 'home',
+            options: [
+              MonoRadioGroupOption(value: 'home', label: 'Home'),
+              MonoRadioGroupOption(value: 'shop', label: 'Shop'),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
         title: 'Disabled',
         children: [
           MonoRadioGroup(

@@ -79,6 +79,7 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
   const MonoRadioGroup({
     super.key,
     required this.label,
+    this.labelHidden = false,
     required this.options,
     this.variant = MonoRadioGroupVariant.list,
     this.help,
@@ -101,6 +102,10 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
 
   /// The name of the group, for example "Delivery method".
   final String label;
+
+  /// True: the title of the page or of the sheet shows the name of the group. [label] stays the name for a screen reader. The
+  /// word optional is also hidden, thus put it into that title.
+  final bool labelHidden;
 
   /// The options, each one with a different value.
   final List<MonoRadioGroupOption<T>> options;
@@ -214,6 +219,7 @@ class _MonoRadioGroupState<T extends Object> extends State<MonoRadioGroup<T>> wi
     final error = shownError;
     return ChoiceGroup(
       label: label,
+      labelHidden: widget.labelHidden,
       optional: widget.optional,
       optionalLabel: widget.optionalLabel,
       isRequired: widget.isRequired,

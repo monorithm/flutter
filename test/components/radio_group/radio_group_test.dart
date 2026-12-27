@@ -67,6 +67,35 @@ void main() {
   );
   final select = moment(MonoMoment.select, 'radio-group');
 
+  testWidgets('radio-group/name: a hidden label takes no space, and it stays the name of the group', (tester) async {
+    Future<double> heightWith({required bool labelHidden}) async {
+      await tester.pumpMono(
+        MonoRadioGroup(
+          label: 'Delivery',
+          labelHidden: labelHidden,
+          optional: true,
+          help: 'Two days or less',
+          options: const [
+            MonoRadioGroupOption(value: 'a', label: 'Home'),
+            MonoRadioGroupOption(value: 'b', label: 'Shop'),
+          ],
+        ),
+      );
+      expect(find.text('Delivery'), labelHidden ? findsNothing : findsOneWidget);
+      expect(find.text('(optional)'), labelHidden ? findsNothing : findsOneWidget);
+      expect(find.text('Two days or less'), findsOneWidget);
+      final node = tester.semanticsOf(
+        find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.role == SemanticsRole.radioGroup),
+      );
+      expect((node.label, node.hint), ('Delivery (optional)', 'Two days or less'));
+      return tester.getSize(find.byType(MonoRadioGroup<String>)).height;
+    }
+
+    final shown = await heightWith(labelHidden: false);
+    final label = tester.getSize(find.text('Delivery')).height;
+    expect(await heightWith(labelHidden: true), shown - label - 6);
+  });
+
   testWidgets('radio-group/role radio-group/name: a screen reader gets the group, and a radio button for each option', (
     tester,
   ) async {
