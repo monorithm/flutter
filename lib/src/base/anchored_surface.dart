@@ -22,6 +22,7 @@ import 'kept_focus.dart';
 import 'motion.dart';
 import 'name_tip.dart';
 import 'tab_order.dart';
+import 'trigger_node.dart';
 
 /// Opens and closes a surface next to its trigger, for example a popover, a menu, or a list.
 class MonoOverlayController extends ChangeNotifier {
@@ -263,6 +264,9 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
 
   /// The size of the window at the open.
   Size? _openSize;
+
+  /// The part of the overlay that takes the place of a hidden trigger for a screen reader.
+  OverlayEntry? _node;
   VoidCallback? _endTip;
   MonoMomentHandler? _moments;
   bool _open = false;
@@ -336,6 +340,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
     // The app removes the trigger of an open surface.
     if (_open) _moments?.call(MonoMomentEvent(MonoMoment.close, source: widget.source));
     OpenSurfaces.instance.remove(this);
+    _removeNode();
     _leavePage();
     _back.release();
     PressWatch.release();
@@ -390,6 +395,24 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
     OpenSurfaces.instance.remove(this);
   }
 
+  void _addNode() {
+    // A browser reads the surface at its place in the overlay.
+    if (kIsWeb) return;
+    final portal = _trigger.context!.findAncestorStateOfType<State<OverlayPortal>>()!;
+    final trigger = context.findRenderObject()!;
+    _node = OverlayEntry(
+      builder: (_) => TriggerNode(portal: portal, trigger: trigger),
+    );
+    Overlay.of(context, rootOverlay: true).insert(_node!);
+  }
+
+  void _removeNode() {
+    _node
+      ?..remove()
+      ..dispose();
+    _node = null;
+  }
+
   void _onController() {
     if (!mounted || _open == widget.controller.isOpen) return;
     // The app can give an open controller during a build. An overlay does not change then.
@@ -416,12 +439,14 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
         _openSize = _windowSize;
       }
       _portal.show();
+      _addNode();
       updateKeepAlive();
       _show
         ..duration = mono.duration.fast
         ..forward();
       if (widget.movesFocus) WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
     } else {
+      _removeNode();
       _back.release();
       _leavePage();
       _endTip?.call();

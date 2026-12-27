@@ -726,6 +726,25 @@ void main() {
         expect(find.text(_title, skipOffstage: false), findsNothing);
         expect(FocusManager.instance.primaryFocus!.debugLabel, 'focus home');
       });
+
+      testWidgets('popover/trigger-hidden popover/role: $name, and a screen reader finds the popover after the page', (
+        tester,
+      ) async {
+        final share = popover();
+        await tester.pumpMono(build(share, shows: true), around: _tablet);
+        await openByPress(tester);
+        final parts = [_title, _description, 'First', 'Done'];
+        List<String> read() => tester.spoken().where((text) => parts.contains(text) || text == 'After').toList();
+        expect(read(), [...parts, 'After']);
+        for (final shows in [false, true, false]) {
+          await tester.pumpMono(build(share, shows: shows), around: _tablet);
+          expect(read(), shows ? [...parts, 'After'] : ['After', ...parts]);
+          expect(tester.takeException(), isNull);
+        }
+        tester.semantics.tap(find.semantics.byLabel('Done'));
+        await tester.pumpAndSettle();
+        expect(read(), ['After']);
+      });
     }
 
     testWidgets('popover/trigger-hidden: the app can open and close the popover of a hidden trigger', (tester) async {
@@ -859,6 +878,7 @@ void main() {
             expect(shown('Task 3'), findsOne);
             final box = find.ancestor(of: shown('Task 3'), matching: find.byType(DecoratedBox, skipOffstage: false));
             expect(window.expandToInclude(tester.getRect(box.first)), window);
+            expect(tester.spoken().where((text) => text == 'Task 3'), hasLength(1), reason: 'A screen reader finds it');
           }
           if (hasField) {
             expect(shown('typed'), findsOne);
