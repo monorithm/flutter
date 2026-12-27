@@ -302,9 +302,11 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
                   key: const ValueKey('placeholder'),
                   child: IgnorePointer(
                     child: ExcludeSemantics(
-                      child: DirectedText(
+                      child: Text(
                         widget.placeholder!,
                         style: style.copyWith(color: mono.color.fgMuted),
+                        textDirection: widget.textDirection ?? directionOf(widget.placeholder!, layout),
+                        textAlign: sideOf(TextAlign.start, layout),
                         locale: widget.locale,
                         maxLines: widget.maxLines == 1 ? 1 : null,
                         overflow: widget.maxLines == 1 ? TextOverflow.ellipsis : null,

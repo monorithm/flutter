@@ -8,7 +8,7 @@ import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
 import 'anchored_surface.dart';
 import 'field_value.dart';
-import 'screen_surface.dart';
+import 'full_screen.dart';
 
 /// The surface of a field, for example the list of a select: next to the field, or a bottom sheet on a phone.
 ///

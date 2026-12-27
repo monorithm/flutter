@@ -15,6 +15,15 @@ typedef FoundGroup<T extends Object> = ({String? label, List<FoundOption<T>> opt
 
 enum _Phase { rest, waits, isSlow, failed }
 
+/// The options that match [query], in the sequence of their rank.
+List<FoundOption<T>> findOptions<T extends Object>(List<MonoComboboxOption<T>> options, String query) => [
+  for (final (option, match) in rankedMatches(
+    options,
+    (option) => matchText(option.label, query, others: [?option.path, ?option.detail], names: option.keywords),
+  ))
+    (option: option, marks: match.ranges),
+];
+
 /// The query of a search list, its options, and its active option. The combobox and each other field with a search list use
 /// it. A `SearchPanel` shows it.
 class OptionSearch<T extends Object> extends ChangeNotifier {
@@ -24,6 +33,7 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
   List<MonoComboboxOption<T>> _options = const [];
   List<MonoComboboxGroup<T>> _suggestions = const [];
   MonoComboboxSearch<T>? _ask;
+  List<FoundOption<T>> Function(List<MonoComboboxOption<T>> options, String query) _findOptions = findOptions;
   MonoDuration? _times;
 
   String _query = '';
@@ -93,11 +103,7 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
     } else if (_query.isEmpty) {
       options = [for (final option in _options) (option: option, marks: const [])];
     } else {
-      final results = rankedMatches(
-        _options,
-        (option) => matchText(option.label, _query, others: [?option.path, ?option.detail], names: option.keywords),
-      );
-      options = [for (final (option, match) in results) (option: option, marks: match.ranges)];
+      options = _findOptions(_options, _query);
     }
     return [(label: null, options: options)];
   }
@@ -107,11 +113,13 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
     required List<MonoComboboxOption<T>> options,
     List<MonoComboboxGroup<T>>? suggestions,
     MonoComboboxSearch<T>? onSearch,
+    List<FoundOption<T>> Function(List<MonoComboboxOption<T>> options, String query)? find,
     required MonoDuration times,
   }) {
     _options = options;
     _suggestions = suggestions ?? const [];
     _ask = onSearch;
+    _findOptions = find ?? findOptions;
     _times = times;
     if (!_isOpen) {
       _groups = null;

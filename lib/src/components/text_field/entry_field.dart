@@ -62,6 +62,7 @@ class EntryField<T> extends StatefulWidget {
     this.valueLocale,
     this.numbersLocale,
     this.isLeftToRight = false,
+    this.isTabular = false,
     this.keyboardType,
     this.textInputAction,
     this.textCapitalization = TextCapitalization.none,
@@ -69,6 +70,9 @@ class EntryField<T> extends StatefulWidget {
     this.autofillHints,
     this.inputFormatters,
     this.obscureText = false,
+    this.focusSource,
+    this.leading,
+    this.boxBuilder,
     this.start,
     this.prefix,
     this.suffix,
@@ -168,6 +172,9 @@ class EntryField<T> extends StatefulWidget {
   /// True: the value goes from left to right in each layout, for example a phone number.
   final bool isLeftToRight;
 
+  /// True: each digit has the same width.
+  final bool isTabular;
+
   /// The keyboard.
   final TextInputType? keyboardType;
 
@@ -188,6 +195,16 @@ class EntryField<T> extends StatefulWidget {
 
   /// True hides the characters.
   final bool obscureText;
+
+  /// The focus of a field that has more than one control, for example a button and the text. Null: the focus of the text.
+  final ValueListenable<bool>? focusSource;
+
+  /// A control at the start edge of the box, for example the button of the country. It has the full height, and a line is
+  /// after it.
+  final Widget? leading;
+
+  /// Puts the box in a different widget, for example in one that opens a list next to it.
+  final Widget Function(BuildContext context, Widget box)? boxBuilder;
 
   /// The part at the start, for example an icon.
   final Widget? start;
@@ -325,6 +342,9 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     validator: widget.validator,
   );
 
+  @override
+  Object? get formValue => widget.format.formValue(value);
+
   /// The error on the screen. An error of the app can wait until the end of the edit.
   @override
   String? get shownError => isEnabled && (_shown?.isError ?? false) ? _shown!.text : null;
@@ -345,6 +365,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (widget.focusNode == null) _ownNode = FocusNode(debugLabel: widget.label);
     _controller.addListener(_onController);
     _node.addListener(_onFocus);
+    widget.focusSource?.addListener(_onFocus);
     _saves = SaveState(value);
     _last = value;
     _setFocusable();
@@ -370,6 +391,10 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     super.didUpdateWidget(oldWidget);
     final isNewText = oldWidget.controller != widget.controller && _changeController(oldWidget.controller);
     if (oldWidget.focusNode != widget.focusNode) _changeNode(oldWidget.focusNode);
+    if (oldWidget.focusSource != widget.focusSource) {
+      oldWidget.focusSource?.removeListener(_onFocus);
+      widget.focusSource?.addListener(_onFocus);
+    }
     if (oldWidget.enabled != widget.enabled) _setFocusable();
     if (oldWidget.format != widget.format) _changeFormat(oldWidget.format);
     if (!isNewText) _followApp();
@@ -382,6 +407,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   void dispose() {
     _controller.removeListener(_onController);
     _node.removeListener(_onFocus);
+    widget.focusSource?.removeListener(_onFocus);
     FieldFocus.forget(_onFocus);
     _ownController?.dispose();
     _ownNode?.dispose();
@@ -457,6 +483,17 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     });
   }
 
+  /// Reads the text again after a change of the rule, for example a different country. The text stays.
+  void readAgain() {
+    final now = widget.format.read(_text, _from);
+    _draft = now;
+    if (now != value) {
+      _typed = (now,);
+      change(now);
+    }
+    setState(_recheck);
+  }
+
   /// Compares the field with the value of the app: the app can refuse or change the value of a key, also later.
   void _followApp() {
     final now = value;
@@ -504,8 +541,14 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   }
 
   /// The user changed the text.
-  void _onText(String text) {
-    _text = text;
+  void _onText(String typed) {
+    final now = _controller.value;
+    final edited = widget.format.edit(_text, now);
+    final text = _text = edited.text;
+    if (edited != now) {
+      _userText = text;
+      _controller.value = edited;
+    }
     if (!_isTyping) {
       _from = value;
       _isTyping = true;
@@ -583,6 +626,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (isEnabled) _checked = _examine();
     _isEdited = false;
     _isTyping = false;
+    if (isEnabled) _write(widget.format.leave(_text));
     final keeps = widget.format.isWrong(_text, _draft ?? value) && value == widget.empty;
     if (!keeps) {
       _draft = null;
@@ -609,6 +653,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _typed = null;
     _draft = null;
     _controller.clearComposing();
+    widget.format.reset();
     super.reset();
     _write(widget.format.write(value));
     _saves.reset(value);
@@ -618,9 +663,13 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   // The focus, the keyboard, and the save.
 
   void _onFocus() {
-    if (_node.hasFocus == _isFocused) return;
-    if (_node.hasFocus) FieldFocus.comes(_onFocus);
-    setState(() => _isFocused = _node.hasFocus);
+    final source = widget.focusSource;
+    final isFocused = source?.value ?? _node.hasFocus;
+    // The ring shows where the focus is.
+    if (isFocused == _isFocused) return source == null ? null : setState(() {});
+    // The source gives its messages in the correct sequence.
+    if (isFocused && source == null) FieldFocus.comes(_onFocus);
+    setState(() => _isFocused = isFocused);
     if (_isFocused) {
       _afterFrame(() => bringIntoView(context));
     } else {
@@ -767,6 +816,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
         child: entry,
       );
     }
+    if (widget.boxBuilder case final builder?) entry = builder(context, entry);
     return FieldFrame(
       label: widget.label,
       optional: widget.optional,
@@ -807,7 +857,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   Widget _textPart(BuildContext context) {
     final mono = context.mono;
     final geometry = TextFieldGeometry(mono);
-    var style = textStyleOf(context, MonoTextSize.body, locale: widget.valueLocale);
+    var style = textStyleOf(context, MonoTextSize.body, locale: widget.valueLocale, tabular: widget.isLeftToRight);
     if (widget.isMultiline) {
       final size = style.fontSize!;
       style = style.copyWith(height: math.max(style.height!, geometry.multiLineLineHeight / size));
@@ -859,7 +909,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final box = Directionality(
       textDirection: Directionality.of(this.context),
       child: FieldBox(
-        focused: _isFocused,
+        focused: widget.focusSource == null ? _isFocused : _node.hasFocus,
         hovered: _isHovered,
         invalid: shownError != null,
         enabled: isEnabled,
@@ -876,6 +926,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
                     ? geometry.addOnGap
                     : inset,
               ),
+        leading: widget.leading,
         start: widget.start == null
             ? null
             : ExcludeSemantics(

@@ -1,3 +1,4 @@
+import '../country_names.dart';
 import 'common_words.dart';
 
 /// The words of the phone field. Its list has the words of the combobox.
@@ -38,4 +39,14 @@ mixin PhoneFieldWords on CommonWords {
   /// The error of a number of a country that is not in the list.
   String get phoneFieldOtherCountry =>
       'This field does not accept a number of this country. Select a country in the list.';
+
+  /// The name of a country or an area. [region] is its code, for example "DE". The address field also uses it.
+  String phoneFieldCountryName(String region) => countryNames[region] ?? region;
+
+  /// A shorter name that the search also finds, for example "UK". Null: there is no shorter name.
+  String? phoneFieldCountryShortName(String region) => switch (region) {
+    'US' => 'USA',
+    'AE' => 'UAE',
+    _ => countryShortNames[region],
+  };
 }
