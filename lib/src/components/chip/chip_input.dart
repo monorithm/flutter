@@ -20,7 +20,7 @@ import 'chip_button.dart';
 import 'chip_set.dart';
 
 /// A value of a field with a button that removes it. Only the button is a control.
-class ChipInput extends StatelessWidget {
+class ChipInput extends StatefulWidget {
   /// Makes the chip.
   const ChipInput({
     super.key,
@@ -50,8 +50,31 @@ class ChipInput extends StatelessWidget {
   /// True takes the focus at the start.
   final bool autofocus;
 
+  @override
+  State<ChipInput> createState() => _ChipInputState();
+}
+
+class _ChipInputState extends State<ChipInput> {
+  RenderChipLines? _lines;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final lines = RenderChipLines.of(context);
+    if (lines == _lines) return;
+    _lines?.countInputs(-1);
+    _lines = lines?..countInputs(1);
+  }
+
+  @override
+  void deactivate() {
+    _lines?.countInputs(-1);
+    _lines = null;
+    super.deactivate();
+  }
+
   /// The next chip gets the focus after a key, but only the button of an input chip in the same set.
-  bool Function(FocusNode node)? _accepts(BuildContext context) {
+  bool Function(FocusNode node)? get _accepts {
     final set = ChipSet.placeOf(context);
     if (set == null) return null;
     return (node) {
@@ -62,14 +85,14 @@ class ChipInput extends StatelessWidget {
 
   void _remove(BuildContext context) {
     emitMoment(context, MonoMoment.select, variant: 'off', source: 'chip');
-    onRemove!();
+    widget.onRemove!();
   }
 
   KeyEventResult _onKey(BuildContext context, KeyEvent event) {
     if (event.logicalKey != LogicalKeyboardKey.delete && event.logicalKey != LogicalKeyboardKey.backspace) {
       return KeyEventResult.ignored;
     }
-    if (event is KeyDownEvent && onRemove != null) _remove(context);
+    if (event is KeyDownEvent && widget.onRemove != null) _remove(context);
     return KeyEventResult.handled;
   }
 
@@ -81,7 +104,8 @@ class ChipInput extends StatelessWidget {
     final look = DecoratedBox(
       decoration: BoxDecoration(color: mono.color.selected, borderRadius: BorderRadius.circular(mono.radius.sm)),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: geometry.inputHeight),
+        // The target of a very short label has its full width.
+        constraints: BoxConstraints(minHeight: geometry.inputHeight, minWidth: target),
         child: Padding(
           padding: EdgeInsetsDirectional.only(
             start: geometry.inputPaddingStart,
@@ -91,17 +115,20 @@ class ChipInput extends StatelessWidget {
           child: Center(
             widthFactor: 1,
             heightFactor: 1,
-            child: DirectedText(label, style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgStrong)),
+            child: DirectedText(
+              widget.label,
+              style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgStrong),
+            ),
           ),
         ),
       ),
     );
     return FocusAfter(
-      accepts: _accepts(context),
+      accepts: _accepts,
       child: SmoothOpacity(
         duration: chipColorTime(context),
-        opacity: onRemove == null ? mono.opacity.disabled : 1,
-        // Only the height needs more space for the target. In the width, the target goes over the label.
+        opacity: widget.onRemove == null ? mono.opacity.disabled : 1,
+        // Only the height needs more space for the target. In the width, the target goes over the widget.label.
         child: Stack(
           alignment: Alignment.center,
           children: [
@@ -128,13 +155,13 @@ class ChipInput extends StatelessWidget {
     final time = chipColorTime(context);
     return Pressable(
       source: 'chip',
-      onPressed: onRemove == null ? null : () => _remove(context),
+      onPressed: widget.onRemove == null ? null : () => _remove(context),
       moment: null,
-      label: removeLabel,
-      hint: reason,
-      tip: reason ?? removeLabel,
-      focusNode: focusNode,
-      autofocus: autofocus,
+      label: widget.removeLabel,
+      hint: widget.reason,
+      tip: widget.reason ?? widget.removeLabel,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
       onKeyEvent: (_, event) => _onKey(context, event),
       target: false,
       builder: (context, state) {
