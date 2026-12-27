@@ -46,7 +46,7 @@ class DestinationNodes extends InheritedWidget {
 ///
 /// It must be in a `RovingGroup` with `movesByKey: false`: a destination that goes away then gives its focus to the current
 /// one.
-class DestinationControl extends StatelessWidget {
+class DestinationControl extends StatefulWidget {
   /// Makes the link.
   const DestinationControl({
     super.key,
@@ -81,7 +81,27 @@ class DestinationControl extends StatelessWidget {
   final Widget Function(BuildContext context, PressState state) builder;
 
   @override
+  State<DestinationControl> createState() => _DestinationControlState();
+}
+
+class _DestinationControlState extends State<DestinationControl> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.scrolls) return;
+    // A bar comes into the tree, for example the rail in place of the sidebar. The user must see the destination with the
+    // focus, else the current one.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final hasFocus = DestinationNodes.maybeOf(context, widget.destination.id)?.hasFocus ?? false;
+      final barHasFocus = Focus.maybeOf(context, createDependency: false)?.hasFocus ?? false;
+      if (hasFocus || widget.current && !barHasFocus) _show();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final DestinationControl(:source, :destination, :current, :value, :scrolls, :onPressed, :builder) = widget;
     final words = MonoLocalizations.of(context);
     final items = destination.count ?? 0;
     final badge = items > 0
@@ -100,7 +120,7 @@ class DestinationControl extends StatelessWidget {
         // A press on the current destination changes nothing, thus it has no moment.
         moment: current ? null : MonoMoment.select,
         onPressed: destination.enabled ? onPressed : null,
-        onFocusChange: scrolls ? (hasFocus) => _showRing(context, hasFocus: hasFocus) : null,
+        onFocusChange: scrolls ? (hasFocus) => _focusChanged(hasFocus: hasFocus) : null,
         label: joinSpoken(context, [destination.label, badge]),
         value: value,
         hint: destination.enabled ? null : destination.disabledReason ?? words.commonDisabled,
@@ -110,10 +130,14 @@ class DestinationControl extends StatelessWidget {
     );
   }
 
-  void _showRing(BuildContext context, {required bool hasFocus}) {
+  void _focusChanged({required bool hasFocus}) {
     if (!hasFocus || !LastInput.isKey) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (context.mounted) bringIntoView(context, margin: context.mono.space.x2, animate: false);
+      if (mounted) _show();
     });
   }
+
+  /// Scrolls the bar with no motion until the control and its focus ring show, out of the safe areas.
+  void _show() =>
+      bringIntoView(context, margin: context.mono.space.x2 + MediaQuery.viewPaddingOf(context).top, animate: false);
 }

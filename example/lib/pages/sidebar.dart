@@ -8,11 +8,11 @@ final page = GalleryPage(
   title: 'Sidebar',
   group: GalleryGroup.navigation,
   builder: (context) => const GallerySection(
-    title: 'Two groups',
+    title: 'Two groups and a part at the bottom edge',
     children: [
       Align(
         alignment: AlignmentDirectional.topStart,
-        child: SizedBox(height: 480, child: _Sidebar()),
+        child: SizedBox(height: 560, child: _Sidebar()),
       ),
     ],
   ),
@@ -33,6 +33,7 @@ class _SidebarState extends State<_Sidebar> {
     label: 'Sample',
     currentIndex: _index,
     onSelected: (index) => setState(() => _index = index),
+    footer: const MonoText('Version 2.4', size: MonoTextSize.caption, color: MonoTextColor.muted),
     groups: const [
       MonoDestinationGroup(
         label: 'Sell',

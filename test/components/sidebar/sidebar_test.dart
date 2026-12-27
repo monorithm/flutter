@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/destination.dart';
 import 'package:monorithm_ui/src/base/destination_control.dart';
+import 'package:monorithm_ui/src/components/app_shell/app_shell.dart';
+import 'package:monorithm_ui/src/base/navigation_bar.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/badge/badge.dart';
@@ -568,6 +570,139 @@ void main() {
       if (height == 200) expect(place.top - tester.getRect(item(own[1].label)).bottom, 12, reason: from);
       expect(ring(tester, 'Orders'), isTrue, reason: 'The focus stays');
     }
+  });
+
+  testWidgets('sidebar/destination: one line has the same height in each script', (tester) async {
+    // Hebrew, Arabic, Hindi, and Chinese have a larger line height.
+    for (final (language, label) in [
+      ('en', 'Orders'),
+      ('he', '\u05d4\u05d6\u05de\u05e0\u05d5\u05ea'),
+      ('ar', '\u0627\u0644\u0637\u0644\u0628\u0627\u062a'),
+      ('hi', '\u0911\u0930\u094d\u0921\u0930'),
+      ('zh', '\u8ba2\u5355'),
+    ]) {
+      for (final (density, height) in [(MonoDensity.pointer, 36), (MonoDensity.touch, 48)]) {
+        await tester.pumpMono(
+          bar(
+            groups: [
+              some(null, [label, '$label $label $label $label $label $label $label $label']),
+            ],
+          ),
+          around: Around(size: _computer.size, density: density, locale: Locale(language)),
+        );
+        expect(tester.getSize(find.byType(SidebarItem).first).height, height, reason: '$language, ${density.name}');
+        // Each more line adds only its own height.
+        final long = find.byType(SidebarItem).last;
+        final text = tester.renderObject<RenderParagraph>(
+          find.descendant(of: long, matching: find.byType(RichText)).last,
+        );
+        final line = text.getMaxIntrinsicHeight(double.infinity);
+        expect(text.size.height, greaterThan(line));
+        expect(tester.getSize(long).height, closeTo(height + text.size.height - line, 0.01), reason: language);
+      }
+    }
+  });
+
+  testWidgets('sidebar/keyboard: a safe area does not cover the destination with the focus', (tester) async {
+    for (final direction in TextDirection.values) {
+      for (final (height, textSize) in [(700.0, 1.0), (300.0, 2.0)]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          bar(
+            groups: [
+              for (var group = 0; group < 4; group++)
+                some('Group $group', [for (var place = 0; place < 10; place++) 'Item $group$place']),
+            ],
+            current: 39,
+            height: height,
+          ),
+          around: Around(
+            size: Size(1200, height),
+            direction: direction,
+            textSize: textSize,
+            padding: const EdgeInsets.only(top: 24, bottom: 20),
+          ),
+        );
+        final area = tester.getRect(find.byType(MonoSidebar));
+        final free = Rect.fromLTRB(area.left, area.top + 24, area.right, area.bottom - 20);
+        for (final back in [true, false]) {
+          for (var step = 0; step < 40; step++) {
+            if (step > 0 || back) await tester.tab(back: back);
+            await tester.pumpAndSettle();
+            final place = back ? 39 - step : step;
+            final name = 'Item ${place ~/ 10}${place % 10}';
+            expect(ring(tester, name), isTrue, reason: name);
+            // The ring is 2 px wide, 2 px from the row.
+            final row = tester.getRect(item(name)).inflate(4);
+            expect(free.expandToInclude(row), free, reason: '$name, height $height, back: $back');
+          }
+        }
+      }
+    }
+  });
+
+  group('a bar with more destinations than its height shows', () {
+    final many = [
+      some('Sell', [for (var place = 0; place < 40; place++) 'Item $place']),
+    ];
+    // The bar shows its full row.
+    void expectShows(WidgetTester tester, String name) {
+      final row = find.byWidgetPredicate((w) => w is DestinationControl && w.destination.label == name);
+      final area = tester.getRect(find.byType(NavigationSide));
+      expect(area.expandToInclude(tester.getRect(row)), area, reason: name);
+    }
+
+    testWidgets('the current destination, when the bar comes into the tree', (tester) async {
+      Widget shell({required bool collapsed, int current = 35}) => MonoAppShell(
+        label: 'Main',
+        groups: many,
+        currentIndex: current,
+        onSelected: (_) {},
+        collapsed: collapsed,
+        onCollapsedChanged: (_) {},
+        builder: (context, index) => const SizedBox(),
+      );
+      for (final current in [35, 39, 0]) {
+        await tester.pumpMono(const SizedBox(), around: _computer);
+        for (final collapsed in [false, true, false]) {
+          await tester.pumpMono(
+            shell(collapsed: collapsed, current: current),
+            around: _computer,
+            alignment: null,
+          );
+          expect(find.byType(MonoSidebar), collapsed ? findsNothing : findsOneWidget);
+          expectShows(tester, 'Item $current');
+        }
+      }
+      // The next part of the bar stays where the user put it.
+      await tester.drag(find.byType(MonoSidebar), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      final place = tester.getRect(item('Item 20'));
+      await tester.pumpMono(shell(collapsed: false, current: 1), around: _computer, alignment: null);
+      expect(tester.getRect(item('Item 20')), place);
+    });
+
+    testWidgets('sidebar/focus-stays: the destination with the focus comes before the current one', (tester) async {
+      Widget shell({required bool collapsed}) => MonoAppShell(
+        label: 'Main',
+        groups: many,
+        currentIndex: 0,
+        onSelected: (_) {},
+        collapsed: collapsed,
+        onCollapsedChanged: (_) {},
+        builder: (context, index) => const SizedBox(),
+      );
+      await tester.pumpMono(shell(collapsed: false), around: _computer, alignment: null);
+      // The first Tab stop is the link to the content.
+      await tester.tab(times: 1 + 31);
+      expect(ring(tester, 'Item 30'), isTrue);
+      await tester.pumpMono(shell(collapsed: true), around: _computer, alignment: null);
+      expectShows(tester, 'Item 30');
+      await tester.pumpMono(shell(collapsed: false), around: _computer, alignment: null);
+      expectShows(tester, 'Item 30');
+      await tester.tab();
+      expect(ring(tester, 'Item 31'), isTrue);
+    });
   });
 
   testWidgets('the bar stays out of the safe areas', (tester) async {

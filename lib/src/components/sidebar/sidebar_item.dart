@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../base/destination.dart';
@@ -57,6 +59,13 @@ class SidebarItem extends StatelessWidget {
         : state.hovered
         ? mono.color.hover
         : mono.color.hover.withValues(alpha: 0);
+    final style = textStyleOf(
+      context,
+      MonoTextSize.body,
+      weight: current ? mono.fontWeight.strong : mono.fontWeight.regular,
+    );
+    // A script such as Arabic has higher lines, and the row of one line has the same height.
+    final line = style.fontSize! * style.height!;
     return FocusRing(
       show: state.ring,
       radius: mono.radius.md,
@@ -68,7 +77,7 @@ class SidebarItem extends StatelessWidget {
             padding: EdgeInsets.symmetric(
               horizontal: geometry.destinationPadding,
               // The same space above and below a label with one line and with two lines.
-              vertical: (mono.size.navItem - mono.lineHeight.body) / 2,
+              vertical: math.max(0, (mono.size.navItem - line) / 2),
             ),
             // The fill of the current destination and the focus ring stay strong.
             child: SmoothOpacity(
@@ -87,15 +96,7 @@ class SidebarItem extends StatelessWidget {
                       ),
                     ),
                     Expanded(
-                      child: DirectedText(
-                        destination.label,
-                        style: textStyleOf(
-                          context,
-                          MonoTextSize.body,
-                          color: color,
-                          weight: current ? mono.fontWeight.strong : mono.fontWeight.regular,
-                        ),
-                      ),
+                      child: DirectedText(destination.label, style: style.copyWith(color: color)),
                     ),
                     if (items > 0)
                       MonoBadgeCount(items, max: maxCount, variant: MonoBadgeCountVariant.accent, decorative: true)
