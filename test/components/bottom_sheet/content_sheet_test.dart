@@ -11,8 +11,8 @@ import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import '../../common/common_tests.dart';
 import 'sheet_tester.dart';
 
-/// A sheet of 200 px with the handle, for a menu.
-Widget _menu({double height = 188, VoidCallback? onItem, bool canPop = true, List<String>? log}) => Builder(
+/// A sheet of 200 px with the handle and the space around the content, for a menu.
+Widget _menu({double height = 164, VoidCallback? onItem, bool canPop = true, List<String>? log}) => Builder(
   builder: (context) => MonoButton(
     onPressed: () => showContentSheet<String>(
       context: context,
@@ -166,7 +166,7 @@ void main() {
     await tester.fling(find.text('Question'), const Offset(0, 120), 1500);
     await tester.pumpAndSettle();
     expect(find.text('Question'), findsOneWidget);
-    expect(tester.sheetX, 212);
+    expect(tester.sheetX, 212 + spaceAbove + spaceBelow);
     expect(log, ['pop false'], reason: 'Back tells the app that the user wants to close');
     // An own step of the content still goes back.
     var steps = 1;

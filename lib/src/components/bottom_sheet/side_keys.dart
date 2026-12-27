@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/tab_order.dart';
+
 /// The keys of a side sheet and of the page next to it.
 ///
 /// Each of the two has its own focus scope. Tab goes from the last control of the one to the first control of the other one.
@@ -63,7 +65,7 @@ final class SideKeys {
     final there = isInPage ? sheet() : page;
     final next = _edge(there, first: !keys.isShiftPressed) ?? _edge(here, first: !keys.isShiftPressed);
     if (next == null) return KeyEventResult.ignored;
-    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(next);
+    showFocused(next);
     return KeyEventResult.handled;
   }
 

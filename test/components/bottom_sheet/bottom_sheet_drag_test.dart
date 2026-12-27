@@ -93,7 +93,7 @@ void main() {
       expect(tester.sheetX, half + 53.5);
       expect(tester.getTopLeft(find.byType(SheetFrame)).dy, 0);
       await tester.pump();
-      expect(rowTop(tester), 844 - half - 53.5 + headerHeight);
+      expect(rowTop(tester), 844 - half - 53.5 + headerHeight + spaceAbove);
       await finger.moveBy(const Offset(0, 73.5));
       expect(tester.sheetX, half - 20);
       await finger.up();

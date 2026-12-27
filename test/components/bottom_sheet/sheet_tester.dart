@@ -92,6 +92,9 @@ extension SheetTester on WidgetTester {
 /// The height of the handle and the header with one line, for touch.
 const double headerHeight = 72;
 
+/// The space above the content and below it.
+const double spaceAbove = 8, spaceBelow = 16;
+
 /// Rows of 50 px with the names Row 1, Row 2, and so on.
 class Rows extends StatelessWidget {
   /// Makes [count] rows.
