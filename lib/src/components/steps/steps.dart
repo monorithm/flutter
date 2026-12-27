@@ -54,7 +54,7 @@ class MonoSteps extends StatelessWidget {
         lineLength: geometry.lineMinLength,
         lineLengthNarrow: geometry.lineMinLengthNarrow,
         // Four or five steps need a wider place for all their labels.
-        wideFrom: MediaQuery.textScalerOf(context).scale(steps.length > 3 ? 608 : 448),
+        wideFrom: (steps.length > 3 ? 608 : 448) * textFactorOf(context),
         steps: [
           for (final (index, name) in steps.indexed)
             _Step(name: name, number: index + 1, state: _StepState.values[(index - current).sign + 1]),
