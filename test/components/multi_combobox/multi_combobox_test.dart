@@ -487,6 +487,30 @@ void main() {
       expect(_chips(tester), ['Lima, Peru']);
     });
 
+    testWidgets('multi-combobox/chip: a field with only a server shows its first values and makes new chips', (
+      tester,
+    ) async {
+      for (final around in [_desktop, const Around()]) {
+        final server = _Server();
+        await tester.pumpMono(const SizedBox());
+        // The app does not give the parameter options.
+        await tester.pumpMono(
+          MonoMultiCombobox<String>(label: 'Regions', onSearch: server.search, initialValue: const ['a', 'b']),
+          around: around,
+        );
+        expect(_chips(tester), ['a', 'b']);
+        await _open(tester);
+        await tester.enterText(_input.last, 'li');
+        await tester.pump(const Duration(milliseconds: 250));
+        server.asks['li']!.complete(const [MonoComboboxOption(value: 'l1', label: 'Lima')]);
+        await tester.pumpAndSettle();
+        await tester.tap(_option('Lima'));
+        await tester.pumpAndSettle();
+        expect(_chips(tester), ['a', 'b', 'Lima']);
+        await _press(tester, _escape);
+      }
+    });
+
     testWidgets('multi-combobox/layer: above a sheet, a press outside closes only the list', (tester) async {
       final key = GlobalKey<NavigatorState>();
       await tester.pumpMono(const SizedBox(), around: _desktop, navigatorKey: key);
