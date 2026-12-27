@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
+import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -414,6 +416,17 @@ void main() {
       expect(open.canRequestFocus, isTrue, reason: 'The app can use its node at a different place');
     });
 
+    testWidgets('the button of a password shows its focus ring for a key', (tester) async {
+      await tester.pumpMono(const MonoTextField(label: 'Password', type: MonoTextFieldType.password));
+      bool ring() => tester
+          .widget<FocusRing>(find.ancestor(of: find.byType(MonoIcon), matching: find.byType(FocusRing)).first)
+          .show;
+      await tester.tab();
+      expect(ring(), isFalse, reason: 'The text has the focus');
+      await tester.tab();
+      expect(ring(), isTrue);
+    });
+
     testWidgets('the key for the field before goes there, and it does not send the form', (tester) async {
       final form = TestForm();
       await tester.pumpMono(
@@ -521,6 +534,23 @@ void main() {
         await tester.pump();
         expect(tester.getSize(input).height, before, reason: 'The maximum of the app stays');
       }
+    });
+
+    testWidgets('text-field/multi-line: the grip counts the lines with the text options of the user', (tester) async {
+      tester.useTextOptions();
+      await tester.pumpMono(
+        MonoTextField.multiline(label: 'Text', maxLines: 4, initialValue: List.filled(20, 'line').join('\n')),
+        around: const Around(density: MonoDensity.pointer, size: Windows.desktop),
+      );
+      final box = tester.getRect(find.byType(FieldBox));
+      final line = tester.getSize(input).height / 4;
+      final grip = await tester.startGesture(box.bottomRight - const Offset(6, 6), kind: PointerDeviceKind.mouse);
+      await grip.moveBy(const Offset(0, 50));
+      await grip.moveBy(Offset(0, 3 * line - 40));
+      await grip.up();
+      await tester.pump();
+      expect(tester.getSize(find.byType(FieldBox)).height, moreOrLessEquals(box.height + 3 * line + 10, epsilon: 1));
+      expect(tester.getSize(input).height, moreOrLessEquals(7 * line, epsilon: 1));
     });
 
     test('a password with more lines tells the developer the cause', () {

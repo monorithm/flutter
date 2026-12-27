@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/focus_ring.dart';
 import '../../base/pressable.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
@@ -420,9 +421,13 @@ class _MonoTextFieldState extends State<MonoTextField> {
       // The user continues to type.
       focusOnPress: false,
       onPressed: widget.enabled ? () => setState(() => _showsPassword = !_showsPassword) : null,
-      builder: (context, state) => MonoIcon(
-        _showsPassword ? MonoIcons.hide : MonoIcons.view,
-        color: state.hovered || state.pressed ? mono.color.fg : mono.color.fgMuted,
+      builder: (context, state) => FocusRing(
+        show: state.ring,
+        radius: mono.radius.sm,
+        child: MonoIcon(
+          _showsPassword ? MonoIcons.hide : MonoIcons.view,
+          color: state.hovered || state.pressed ? mono.color.fg : mono.color.fgMuted,
+        ),
       ),
     );
   }
