@@ -45,6 +45,27 @@ void keepFocusNear(BuildContext leaving) {
 
 bool _isAround(FocusNode node, FocusNode focused) => focused.ancestors.contains(node);
 
+/// Gives the focus to [scope] and to no control in it. The scope also forgets its last control: Flutter does not give the focus
+/// back to it, and the next Tab goes to the first control.
+void leaveControls(FocusScopeNode scope) {
+  var last = lastFocused(scope);
+  // A scope forgets only a control with the focus.
+  last.requestFocus();
+  for (; last != scope; last = last.enclosingScope!) {
+    last.unfocus();
+  }
+  scope.requestScopeFocus();
+}
+
+/// The control in [scope] that had the focus last, or a scope that has no such control.
+FocusNode lastFocused(FocusScopeNode scope) {
+  FocusNode last = scope;
+  for (var next = scope.focusedChild; next != null; next = next is FocusScopeNode ? next.focusedChild : null) {
+    last = next;
+  }
+  return last;
+}
+
 /// True when [node] can have the focus, and no parent hides its widget. An `Offstage` with no `Visibility` hides the widget, but
 /// it does not keep the focus out.
 bool isFocusable(FocusNode node) {

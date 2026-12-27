@@ -345,6 +345,57 @@ void main() {
     );
   }
 
+  for (final (place, around) in [('page', const Around()), ('sheet', const Around()), ('side sheet', pointer)]) {
+    testWidgets('bottom-sheet/lost-origin: after a press in a $place that has no home, no other row gets the focus', (
+      tester,
+    ) async {
+      final rows = ValueNotifier(['One', 'Two', 'Three']);
+      addTearDown(rows.dispose);
+      final list = ValueListenableBuilder(
+        valueListenable: rows,
+        builder: (_, names, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SampleField(),
+            for (final row in names)
+              button(row, (context) async {
+                if (await ask(context) ?? false) rows.value = [...rows.value]..remove(row);
+              }, ValueKey(row)),
+          ],
+        ),
+      );
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpMono(const SizedBox(), around: around, navigatorKey: navigator);
+      unawaited(
+        place == 'page'
+            // The route of a different package.
+            ? navigator.currentState!.push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => Center(child: list)))
+            : showMonoSheet<void>(context: navigator.currentContext!, title: 'Files', builder: (_) => list),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      expect(focus(), 'field');
+      for (final name in ['Two', 'Yes']) {
+        await tester.pressButton(name, byKey: false);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Two'), findsNothing);
+      // Also not the text field that had the focus before: a phone then opens its keyboard.
+      expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(find.text('Yes'), findsNothing);
+      // Tab starts at the first control.
+      final names = <String>[];
+      for (var i = 0; i < 4; i++) {
+        await tester.tab();
+        names.add(focus());
+      }
+      expect(names, containsAllInOrder(['field', 'One']));
+    });
+  }
+
   testWidgets('bottom-sheet/lost-origin: with a screen reader, the focus goes to the next row', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
       accessibleNavigation: true,

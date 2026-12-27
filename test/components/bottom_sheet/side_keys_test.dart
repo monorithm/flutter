@@ -129,6 +129,7 @@ void main() {
     await tester.openSheet(page(), around: pointer);
     await focusOn(tester, 'Search');
     await tester.enterText(find.byType(EditableText).first, 'Shoes');
+    await tester.pumpAndSettle();
     await tester.tapAt(
       tester.getRect(find.text('Shoes')).centerLeft + const Offset(8, 0),
       buttons: kSecondaryButton,

@@ -16,6 +16,7 @@ import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/chip/chip.dart';
 import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/menu/menu.dart';
 import 'package:monorithm_ui/src/components/menu/menu_list.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
@@ -699,44 +700,55 @@ void main() {
       }
     });
 
-    for (final container in MonoOverlayContainer.values) {
+    for (final (container, place) in [
+      for (final container in MonoOverlayContainer.values)
+        for (final place in ['page', 'sheet']) (container, place),
+    ]) {
       testWidgets(
         'menu/confirm: after a press, a dialog removes the row of the menu, and Space presses no other control '
-        '(${container.name})',
+        '(${container.name}, in a $place)',
         (tester) async {
           final rows = ['One', 'Two', 'Three'];
-          await tester.pumpMono(
-            StatefulBuilder(
-              builder: (context, setState) => Column(
-                children: [
-                  for (final row in rows)
-                    MonoMenu(
-                      key: ValueKey(row),
-                      label: row,
-                      container: container,
-                      items: [
-                        MonoMenuItem(
-                          label: 'Remove',
-                          onSelected: () async {
-                            final isSure = await showMonoDialog(
-                              context: context,
-                              title: 'Remove the item?',
-                              description: 'You cannot undo it.',
-                              confirmLabel: 'Yes',
-                              cancelLabel: 'No',
-                            );
-                            if (isSure) setState(() => rows.remove(row));
-                          },
-                        ),
-                      ],
-                      builder: (context, menu) => MonoButton(onPressed: menu.toggle, child: Text(row)),
-                    ),
-                ],
-              ),
+          final list = StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                for (final row in rows)
+                  MonoMenu(
+                    key: ValueKey(row),
+                    label: row,
+                    container: container,
+                    items: [
+                      MonoMenuItem(
+                        label: 'Remove',
+                        onSelected: () async {
+                          final isSure = await showMonoDialog(
+                            context: context,
+                            title: 'Remove the item?',
+                            description: 'You cannot undo it.',
+                            confirmLabel: 'Yes',
+                            cancelLabel: 'No',
+                          );
+                          if (isSure) setState(() => rows.remove(row));
+                        },
+                      ),
+                    ],
+                    builder: (context, menu) => MonoButton(onPressed: menu.toggle, child: Text(row)),
+                  ),
+              ],
             ),
+          );
+          await tester.pumpMono(
+            place == 'page'
+                ? list
+                : Builder(
+                    builder: (context) => MonoButton(
+                      onPressed: () => showMonoSheet<void>(context: context, title: 'Cart', builder: (_) => list),
+                      child: const Text('Open'),
+                    ),
+                  ),
             around: _tablet,
           );
-          for (final name in ['Two', 'Remove', 'Yes']) {
+          for (final name in [if (place == 'sheet') 'Open', 'Two', 'Remove', 'Yes']) {
             await tester.tap(find.text(name).last);
             await tester.pumpAndSettle();
           }
