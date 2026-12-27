@@ -3,14 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/announcer.dart';
-import 'package:monorithm_ui/src/base/chart_sparkline.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/base/skeleton.dart';
 import 'package:monorithm_ui/src/components/badge/badge.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/card/card.dart';
+import 'package:monorithm_ui/src/components/chart/chart.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/components/list_row/list_row.dart';
 import 'package:monorithm_ui/src/components/text/text.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
@@ -924,6 +925,174 @@ void main() {
     expect(await isOneColumn('EUR 148'), isFalse);
     expect(await isOneColumn('18,420,120.00'), isTrue);
     expect(await isOneColumn('EUR 148'), isFalse);
+  });
+
+  group('none: a grid with minWidth', () {
+    Widget stat(String label) => MonoCard(
+      children: [MonoCardStat(label: label, headingLevel: 3, value: '148')],
+    );
+
+    /// The number of cards in the first row.
+    Future<int> columnsIn(WidgetTester tester, double width, {int columns = 4, double textSize = 1}) async {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: MonoCardGrid(
+            columns: columns,
+            minWidth: 200,
+            children: [
+              for (final label in ['A', 'B', 'C', 'D', 'E']) stat(label),
+            ],
+          ),
+        ),
+        around: Around(size: Windows.desktop, textSize: textSize),
+      );
+      expect(tester.takeException(), isNull);
+      final tops = [for (var i = 0; i < 5; i++) tester.getTopLeft(find.byType(MonoCard).at(i)).dy];
+      return tops.where((top) => top == tops.first).length;
+    }
+
+    testWidgets('has as many columns as its own width has space for', (tester) async {
+      // Two cards of 200 px and their gap of 16 px.
+      expect(await columnsIn(tester, 415), 1);
+      expect(await columnsIn(tester, 416), 2);
+      expect(await columnsIn(tester, 632), 3);
+      expect(await columnsIn(tester, 900), 4);
+      expect(await columnsIn(tester, 1200), 4, reason: 'columns is the largest number');
+      expect(await columnsIn(tester, 1200, columns: 3), 3);
+      expect(await columnsIn(tester, 150), 1, reason: 'one column is always possible');
+      expect(await columnsIn(tester, 900, textSize: 1.6), 1);
+    });
+
+    testWidgets('with no number of columns, has as many columns as it has space for and cards for', (tester) async {
+      for (final (cards, width, expected) in [(5, 1080.0, 5), (5, 1000.0, 4), (3, 1080.0, 3), (1, 1080.0, 1)]) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: MonoCardGrid(minWidth: 200, children: [for (var i = 0; i < cards; i++) stat('$i')]),
+          ),
+          around: const Around(size: Windows.desktop),
+        );
+        final card = tester.getSize(find.byType(MonoCard).first).width;
+        expect(card, moreOrLessEquals((width - 16 * (expected - 1)) / expected), reason: '$cards cards in $width px');
+      }
+    });
+
+    testWidgets('has the height of its rows in an IntrinsicHeight', (tester) async {
+      Widget grid() => MonoCardGrid(columns: 4, minWidth: 200, children: [stat('A'), stat('B'), stat('C')]);
+      await tester.pumpMono(
+        SizedBox(width: 440, child: grid()),
+        around: const Around(size: Windows.desktop),
+      );
+      final height = tester.getSize(find.byType(MonoCardGrid)).height;
+      await tester.pumpMono(
+        SizedBox(width: 440, child: IntrinsicHeight(child: grid())),
+        around: const Around(size: Windows.desktop),
+      );
+      expect(tester.getSize(find.byType(MonoCardGrid)).height, height);
+    });
+  });
+
+  testWidgets('card/padding: the rows of a list in a card start at the line of the header', (tester) async {
+    for (final (size, padding) in [(MonoCardSize.md, 16.0), (MonoCardSize.lg, 20.0)]) {
+      for (final direction in TextDirection.values) {
+        await tester.pumpMono(
+          MonoCard(
+            size: size,
+            children: [
+              const MonoCardHeader(title: 'Orders', headingLevel: 3),
+              MonoList(
+                label: 'Orders',
+                flush: true,
+                children: [MonoListRow.link(title: 'Sam Rivera', onPressed: () {})],
+              ),
+            ],
+          ),
+          around: Around(direction: direction),
+        );
+        final card = tester.getRect(find.byType(MonoCard));
+        final header = tester.getRect(find.text('Orders'));
+        final row = tester.getRect(find.text('Sam Rivera'));
+        if (direction == TextDirection.ltr) {
+          expect((header.left, row.left), (card.left + padding, card.left + padding));
+        } else {
+          expect((header.right, row.right), (card.right - padding, card.right - padding));
+        }
+        final target = tester.getRect(find.byType(MonoListRow));
+        expect(target.left, greaterThanOrEqualTo(card.left));
+        expect(target.right, lessThanOrEqualTo(card.right));
+      }
+    }
+  });
+
+  testWidgets('card/static: a screen reader reads two cards in one row one after the other', (tester) async {
+    Widget card(String name) => MonoCard(
+      children: [
+        MonoCardHeader(title: 'Title $name', headingLevel: 3),
+        MonoCardBody(child: Text('Body $name')),
+        MonoCardStat(label: 'Label $name', headingLevel: 3, value: name == 'A' ? '1' : '2'),
+      ],
+    );
+    await tester.pumpMono(
+      MonoCardGrid(children: [card('A'), card('B')]),
+      around: const Around(size: Windows.tablet),
+    );
+    expect(tester.spoken(), ['Title A', 'Body A', 'Label A', '1', 'Title B', 'Body B', 'Label B', '2']);
+  });
+
+  group('none: a card with less content than the other card of its row', () {
+    Future<(Rect card, Rect last)> show(WidgetTester tester, List<Widget> children, Finder last) async {
+      await tester.pumpMono(
+        MonoCardGrid(
+          children: [
+            const MonoCard(children: [MonoCardBody(child: SizedBox(height: 400))]),
+            MonoCard(children: children),
+          ],
+        ),
+        around: const Around(size: Windows.tablet),
+      );
+      expect(tester.getSize(find.byType(MonoCard).first).height, tester.getSize(find.byType(MonoCard).last).height);
+      return (tester.getRect(find.byType(MonoCard).last), tester.getRect(last));
+    }
+
+    testWidgets('has its chart up to the bottom', (tester) async {
+      const header = MonoCardHeader(title: 'Trips', headingLevel: 3);
+      const plot = ColoredBox(key: ValueKey('plot'), color: Color(0xff336699), child: SizedBox(height: 100));
+      final (chartCard, chart) = await show(tester, const [
+        header,
+        MonoCardChart(alternative: 'Trips', child: plot),
+      ], find.byKey(const ValueKey('plot')));
+      expect(chart.bottom, chartCard.bottom - 16);
+      expect(chart.height, greaterThan(300));
+
+      final (card, trips) = await show(tester, const [
+        MonoChart(
+          title: 'Trips',
+          headingLevel: 3,
+          categories: MonoChartCategories.names(['Bus', 'Train']),
+          categoryLabel: 'Vehicle',
+          series: [
+            MonoChartSeries(label: 'Trips', values: [12, 18]),
+          ],
+        ),
+      ], find.byType(MonoChart));
+      expect(trips.bottom, card.bottom - 16);
+    });
+
+    testWidgets('does not make a different part higher', (tester) async {
+      final button = MonoButton(onPressed: () {}, child: const Text('Open'));
+      for (final last in [
+        button,
+        MonoCardFooter(children: [button]),
+      ]) {
+        final (card, rect) = await show(tester, [
+          const MonoCardHeader(title: 'Trips', headingLevel: 3),
+          last,
+        ], find.byType(MonoButton));
+        expect(rect.height, 44);
+        expect(rect.top, lessThan(card.top + 100));
+      }
+    });
   });
 
   testWidgets('card/focus: autofocus gives the focus to a card with an action', (tester) async {

@@ -1,9 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
-// The library for charts gives this name when the chart is complete.
-// ignore: implementation_imports
-import 'package:monorithm_ui/src/base/chart_sparkline.dart';
 
 import '../gallery.dart';
 import '../samples.dart';
@@ -61,9 +59,18 @@ class _PageState extends State<_Page> {
     ),
     MonoCard(
       loading: loading,
-      children: const [
-        MonoCardHeader(title: 'Visits each month', headingLevel: 3),
-        MonoCardChart(alternative: 'The visits go from 40 in January to 95 in June.', child: _Bars()),
+      children: [
+        MonoChart(
+          title: 'Visits each month',
+          headingLevel: 3,
+          variant: MonoChartVariant.bar,
+          categories: MonoChartCategories.dates([for (var month = 1; month <= 6; month++) DateTime(2026, month)]),
+          categoryLabel: 'Month',
+          unit: 'visits',
+          series: const [
+            MonoChartSeries(label: 'Visits', values: [40, 65, 50, 80, 72, 95]),
+          ],
+        ),
       ],
     ),
   ];
@@ -90,6 +97,33 @@ class _PageState extends State<_Page> {
                 children: [
                   MonoCardStat(label: 'Orders', headingLevel: 3, value: '64', change: '+3%', period: 'this week'),
                 ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'As many columns as the grid has space for, with a list',
+        children: [
+          MonoCardGrid(
+            minWidth: 220,
+            children: [
+              MonoCard(
+                children: [
+                  const MonoCardHeader(title: 'Orders', headingLevel: 3),
+                  MonoList(
+                    label: 'Orders',
+                    flush: true,
+                    children: [
+                      for (final name in const ['Sam Rivera', 'Alex Kim'])
+                        MonoListRow.link(key: ValueKey(name), title: name, onPressed: () {}),
+                    ],
+                  ),
+                ],
+              ),
+              _storage(),
+              const MonoCard(
+                children: [MonoCardStat(label: 'Visits', headingLevel: 3, value: '18,420')],
               ),
             ],
           ),
@@ -190,28 +224,6 @@ class _Item extends StatelessWidget {
             ],
           ),
         ),
-      ],
-    ),
-  );
-}
-
-class _Bars extends StatelessWidget {
-  const _Bars();
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 96,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      spacing: 8,
-      children: [
-        for (final value in const [40, 65, 50, 80, 72, 95])
-          Expanded(
-            child: FractionallySizedBox(
-              heightFactor: value / 100,
-              child: ColoredBox(color: context.mono.color.chartC1, child: const SizedBox.expand()),
-            ),
-          ),
       ],
     ),
   );

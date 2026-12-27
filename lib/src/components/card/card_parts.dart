@@ -62,7 +62,7 @@ class MonoCardHeader extends StatelessWidget {
   /// The icon after the title of a chart that tells what the chart shows, for example a `MonoIconButton`.
   final Widget? info;
 
-  /// The legend of a chart.
+  /// The legend of a chart. A `MonoChart` has its own title and legend, and needs no header.
   final Widget? legend;
 
   /// The buttons at the end side. Each one is a separate target.
@@ -199,7 +199,9 @@ class MonoCardMedia extends StatelessWidget {
   }
 }
 
-/// A chart in a card. Its title and its legend are in the [MonoCardHeader].
+/// A chart of the app in a card. Its title and its legend are in the [MonoCardHeader].
+///
+/// A `MonoChart` needs none of the two: give it directly to the card. As the last part of a card, the chart gets the free height.
 class MonoCardChart extends StatelessWidget {
   /// Shows [child].
   const MonoCardChart({super.key, this.alternative, required this.child});
