@@ -1,9 +1,10 @@
-import 'dart:ui' show CheckedState;
+import 'dart:ui' show CheckedState, Tristate;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/components/segmented_control/segment_layout.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
@@ -489,22 +490,70 @@ void main() {
     expect(focus, [true], reason: 'The focus moved in the control');
   });
 
-  testWidgets('two equal values and an unknown value tell the developer', (tester) async {
-    for (final (value, values, text) in [
-      ('a', const ['a', 'a'], 'have the same value'),
-      ('c', const ['a', 'b'], 'is not in the segments'),
+  testWidgets('segmented-control/count: wrong segments and an unknown value tell the developer', (tester) async {
+    Widget control(List<String> values, {String? value, String? initialValue}) => MonoSegmentedControl<String>(
+      label: 'Period',
+      segments: [for (final value in values) MonoSegment(value: value, label: value)],
+      value: value,
+      initialValue: initialValue,
+      onChanged: (_) {},
+    );
+    for (final (page, text) in [
+      (control(const []), 'two to five segments'),
+      (control(const ['a']), 'two to five segments'),
+      (control(const ['a', 'a']), 'have the same value'),
+      (control(const ['a', 'b'], value: 'c'), 'is not in the segments'),
+      (control(const ['a', 'b'], initialValue: 'c'), 'is not in the segments'),
     ]) {
-      await tester.pumpMono(
-        MonoSegmentedControl<String>(
-          key: UniqueKey(),
-          label: 'Period',
-          segments: [for (final value in values) MonoSegment(value: value, label: value)],
-          value: value,
-          onChanged: (_) {},
-        ),
-      );
+      await tester.pumpMono(KeyedSubtree(key: UniqueKey(), child: page), settle: false);
       expect('${tester.takeException()}', contains(text));
     }
+  });
+
+  testWidgets('segmented-control/count segmented-control/form: an own value goes to a segment that is there', (
+    tester,
+  ) async {
+    final form = TestForm();
+    addTearDown(form.dispose);
+    final changes = <String>[];
+    Widget page(List<String> values) => FormScope(
+      registry: form,
+      child: MonoSegmentedControl<String>(
+        label: 'Period',
+        name: 'period',
+        segments: [for (final value in values) MonoSegment(value: value, label: value, enabled: value != 'a')],
+        initialValue: 'c',
+        onChanged: changes.add,
+      ),
+    );
+    final moments = await tester.pumpMono(page(['a', 'b', 'c']));
+    await tester.pumpMono(page(['a', 'b']));
+    await tester.pumpAndSettle();
+    expect(find.byType(SegmentPill), findsOne);
+    expect(form.fields.single.formValue, 'b');
+    expect(changes, ['b']);
+    expect(moments, isEmpty);
+    form.fields.single.reset();
+    await tester.pumpAndSettle();
+    expect((form.fields.single.formValue, find.byType(SegmentPill).evaluate().length), ('b', 1));
+    expect(changes, ['b']);
+  });
+
+  testWidgets('segmented-control/focus: with autofocus, the selected segment has the focus at the start', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      const MonoSegmentedControl<String>(
+        label: 'Period',
+        autofocus: true,
+        initialValue: 'b',
+        segments: [
+          MonoSegment(value: 'a', label: 'Day'),
+          MonoSegment(value: 'b', label: 'Week'),
+        ],
+      ),
+    );
+    expect(tester.semanticsOf(find.bySemanticsLabel('Week')).flagsCollection.isFocused, Tristate.isTrue);
   });
 
   testWidgets('the end in the middle of the motion gives no error', (tester) async {
