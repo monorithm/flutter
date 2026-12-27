@@ -17,6 +17,7 @@ import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
+import '../../l10n/text_script.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
@@ -212,11 +213,15 @@ class _AddressLocationFieldState extends State<AddressLocationField> implements 
     } catch (error) {
       if (request != _request || !mounted) return;
       _timer?.cancel();
-      _end(switch (error) {
+      final hasEnded = _state != _LocateState.locating;
+      final problem = switch (error) {
         MonoAddressFieldLocationException(problem: MonoAddressFieldLocationProblem.refused) => _LocateState.refused,
         MonoAddressFieldLocationException(problem: MonoAddressFieldLocationProblem.blocked) => _LocateState.blocked,
         _ => _LocateState.notAvailable,
-      });
+      };
+      if (!hasEnded) return _end(problem);
+      // The user got the error of this press after 30 s. Now only the text tells the exact cause.
+      if (problem != _state) _setState(problem, _statusText(problem));
     }
   }
 
@@ -341,7 +346,14 @@ class _AddressLocationFieldState extends State<AddressLocationField> implements 
     child: MonoRadioGroup<String>(
       label: words.addressFieldAreas,
       help: words.addressFieldAreaHelp,
-      options: [for (final option in areas) MonoRadioGroupOption(value: option.value, label: option.label)],
+      options: [
+        for (final option in areas)
+          MonoRadioGroupOption(
+            value: option.value,
+            label: option.label,
+            locale: localeOfText(_address.format?.locale, option.label),
+          ),
+      ],
       value: area,
       isRequired: widget.spec.isRequired,
       enabled: isEnabled,

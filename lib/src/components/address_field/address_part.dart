@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/field_group.dart';
 import '../../base/focus_ring.dart';
+import '../../base/in_view.dart';
 import '../../base/pressable.dart';
 import '../../base/text_style.dart';
 import '../../l10n/text_script.dart';
@@ -177,7 +181,8 @@ class AddressPartField extends StatelessWidget {
     final text = address.value.textOf(id);
     final usual = usualPartOf(id);
     final error = address.errorOf(id);
-    final hints = field.autofill ? part.autofillHints ?? usual.hints : const <String>[];
+    // An empty list turns the autofill off. With null, the system finds the meaning by itself.
+    final hints = !field.autofill ? const <String>[] : part.autofillHints ?? (usual.hints.isEmpty ? null : usual.hints);
     void change(String next) => address.changePart(id, next);
     void focus(bool focused) => address.onPartFocus(id, focused);
 
@@ -217,7 +222,7 @@ class AddressPartField extends StatelessWidget {
         error: error,
         optional: part.optional,
         isRequired: !part.optional,
-        autofillHints: hints,
+        autofillHints: hints ?? const [],
         enabled: field.enabled,
         name: id,
       );
@@ -276,6 +281,8 @@ class AddressPartField extends StatelessWidget {
               address.search(id);
             },
             onLost: () => address.parts.fieldOf(id)?.takeFocus(),
+            part: id,
+            address: address,
           ),
         ],
       ),
@@ -292,8 +299,12 @@ class _Suggestions extends StatefulWidget {
     required this.enabled,
     required this.onPressed,
     required this.onLost,
+    required this.part,
+    required this.address,
   });
 
+  final String part;
+  final AddressState address;
   final String label;
   final List<String> suggestions;
   final Locale? locale;
@@ -307,8 +318,37 @@ class _Suggestions extends StatefulWidget {
   State<_Suggestions> createState() => _SuggestionsState();
 }
 
-class _SuggestionsState extends State<_Suggestions> {
+class _SuggestionsState extends State<_Suggestions> with WidgetsBindingObserver {
   String? _focused;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.address.inside.addListener(_show);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.address.inside.removeListener(_show);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() => _show();
+
+  /// Brings the suggestions above the on-screen keyboard. The text stays in view when the two are too high.
+  void _show() {
+    if (widget.address.inside.value != widget.part) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.address.inside.value != widget.part || _visible.isEmpty) return;
+      if (View.of(context).viewInsets.bottom == 0) return;
+      unawaited(bringIntoView(context, animate: false));
+      final text = widget.address.parts.fieldOf(widget.part)?.context;
+      if (text != null) unawaited(bringIntoView(text, animate: false));
+    });
+  }
 
   // In a disabled address, the suggestions go away, but not while one of them has the focus.
   List<String> get _visible => widget.enabled || _focused != null ? widget.suggestions : const [];
@@ -316,6 +356,7 @@ class _SuggestionsState extends State<_Suggestions> {
   @override
   void didUpdateWidget(_Suggestions oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.suggestions, widget.suggestions)) _show();
     if (_focused == null || widget.suggestions.contains(_focused)) return;
     _focused = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
