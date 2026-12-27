@@ -21,6 +21,9 @@ class Zoom {
   /// One step of an action or of a key.
   static const double _step = 1.5;
 
+  /// Below this scale, the photo looks complete.
+  static const double _near = 1.05;
+
   /// The scale, from 1 to [max].
   final double scale;
 
@@ -37,36 +40,48 @@ class Zoom {
     return limit + (value - limit) / 3;
   }
 
-  /// The largest distance at which the photo has no gap to the edge of the stage.
-  static Offset _room(double scale, Size fitted, Size stage) => Offset(
-    math.max(0, (fitted.width * scale - stage.width) / 2),
-    math.max(0, (fitted.height * scale - stage.height) / 2),
-  );
+  /// The value of a finger from the value that [band] gives.
+  static double unband(double value, double min, double max) {
+    final limit = value.clamp(min, max);
+    return limit + (value - limit) * 3;
+  }
+
+  /// This zoom with [change] on each side of its movement. The limit is the largest distance at which the photo has no gap to
+  /// the edge of the stage.
+  Zoom _moved(Size fitted, Size stage, double Function(double value, double min, double max) change) {
+    final x = math.max(0.0, (fitted.width * scale - stage.width) / 2);
+    final y = math.max(0.0, (fitted.height * scale - stage.height) / 2);
+    return Zoom(scale: scale, move: Offset(change(move.dx, -x, x), change(move.dy, -y, y)));
+  }
 
   /// This zoom in its limits: from 1 to 4 times, and the photo stays in view. [fitted] is the size of the complete photo.
-  Zoom settled(Size fitted, Size stage) {
-    final limit = scale.clamp(1.0, max);
-    final room = _room(limit, fitted, stage);
-    return Zoom(scale: limit, move: Offset(move.dx.clamp(-room.dx, room.dx), move.dy.clamp(-room.dy, room.dy)));
-  }
+  ///
+  /// A scale past a limit goes back at [point], the point between the fingers. It is a distance from the center of the stage.
+  Zoom settled(Size fitted, Size stage, {Offset point = Offset.zero}) =>
+      at(point, scale.clamp(1.0, max))._moved(fitted, stage, (value, min, max) => value.clamp(min, max));
 
-  /// This zoom while a finger moves the photo past a limit.
-  Zoom stretched(Size fitted, Size stage) {
-    final room = _room(scale.clamp(1, max), fitted, stage);
-    return Zoom(
-      scale: band(scale, 1, max),
-      move: Offset(band(move.dx, -room.dx, room.dx), band(move.dy, -room.dy, room.dy)),
-    );
-  }
+  /// This zoom of the fingers as it shows: past a limit, the photo follows them by a third. The part of the photo at [point],
+  /// the point between the fingers, stays below them.
+  Zoom stretched(Size fitted, Size stage, {Offset point = Offset.zero}) =>
+      at(point, band(scale, 1, max))._moved(fitted, stage, band);
+
+  /// The zoom of fingers that take the photo as it shows. It is the opposite of [stretched].
+  Zoom unstretched(Size fitted, Size stage, {Offset point = Offset.zero}) =>
+      _moved(fitted, stage, unband).at(point, unband(scale, 1, max));
 
   /// A new [scale] at a [point] of the stage, from its center. The part of the photo at this point does not move.
-  Zoom at(Offset point, double scale) => Zoom(scale: scale, move: point - (point - move) * (scale / this.scale));
+  Zoom at(Offset point, double scale) =>
+      scale == this.scale ? this : Zoom(scale: scale, move: point - (point - move) * (scale / this.scale));
+
+  /// True when the photo looks complete. The zoom then goes back to [rest], else a swipe moves the photo by some pixels and
+  /// does not show the next one.
+  bool get isNearRest => scale < _near;
 
   /// The next larger scale.
   Zoom get larger => at(Offset.zero, math.min(max, scale * _step));
 
   /// The next smaller scale. A scale near 1 becomes 1, thus the user can always get the complete photo.
-  Zoom get smaller => at(Offset.zero, scale / _step < 1.05 ? 1 : scale / _step);
+  Zoom get smaller => at(Offset.zero, scale / _step < _near ? 1 : scale / _step);
 
   /// The zoom between [a] and [b].
   static Zoom lerp(Zoom a, Zoom b, double t) =>

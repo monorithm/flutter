@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -28,13 +29,15 @@ import 'gallery_parts.dart';
 import 'photo_gesture.dart';
 import 'photo_track.dart';
 
-/// Opens the photos on the full screen. [shown] is the width in pixels of the photo in the gallery, and [tap] is the place of the
-/// tap that opened the viewer.
-Future<void> showGalleryViewer(BuildContext context, GalleryModel model, {required double shown, Offset? tap}) {
+/// Opens the photos on the full screen, and completes after the end of its exit. [shown] is the width in pixels of the photo in
+/// the gallery, and [tap] is the place of the tap that opened the viewer.
+Future<void> showGalleryViewer(BuildContext context, GalleryModel model, {required double shown, Offset? tap}) async {
   final mono = context.mono;
   final close = FocusNode(debugLabel: 'close the viewer');
-  return showModalSurface<void>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = modalSurfaceRoute<void>(
     context: context,
+    navigator: navigator,
     source: 'gallery',
     initialFocusNode: close,
     motion: ModalMotion(
@@ -54,7 +57,11 @@ Future<void> showGalleryViewer(BuildContext context, GalleryModel model, {requir
         ),
       ),
     ),
-  ).whenComplete(() => WidgetsBinding.instance.addPostFrameCallback((_) => close.dispose()));
+  );
+  unawaited(navigator.push(route));
+  // The result comes at the start of the exit. The viewer still shows then, and a press already goes to the page.
+  await route.completed;
+  close.dispose();
 }
 
 /// The photos on the full screen, each one complete, with a zoom from 1 to 4 times.
@@ -86,8 +93,13 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
   /// The change of the scale for one pixel of the wheel.
   static const double _wheel = 0.01;
 
+  /// The smallest scale of a pinch. Two fingers can be at the same point.
+  static const double _smallest = 0.1;
+
   final GlobalKey<PhotoTrackState> _track = GlobalKey();
-  final Map<Object, GlobalKey> _photos = {};
+
+  /// Two photos can have the same image, thus the index is in the key.
+  final Map<(int, Object), GlobalKey<_ViewerPhotoState>> _photos = {};
   final FocusNode _row = FocusNode(debugLabel: 'photos of the viewer');
 
   /// The way from the zoom at the start of a motion to the new zoom.
@@ -102,10 +114,15 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
   Zoom _from = Zoom.rest;
   final ValueNotifier<Zoom> _drawn = ValueNotifier(Zoom.rest);
 
-  /// The fingers and the zoom at the start of this part of the gesture.
-  ({Hands hands, Zoom zoom})? _start;
+  /// The fingers, the zoom, and [_point] at the start of this part of the gesture.
+  ({Hands hands, Zoom zoom, Offset point})? _start;
   Hands? _last;
+
+  /// True from the first change of the zoom until the last finger goes away. The gesture is then not a swipe.
   bool _zooms = false;
+
+  /// The point between the two fingers, from the center of the stage. When one of them goes away, it moves with the other one.
+  Offset _point = Offset.zero;
 
   Offset? _tap;
   Timer? _taps;
@@ -115,6 +132,14 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
 
   GalleryModel get _model => widget.model;
   bool get _hasZoom => _zoom.scale > 1;
+
+  GlobalKey<_ViewerPhotoState> _keyOf(int i) => _photos[(i, _model.photos[i].id)] ??= GlobalKey();
+
+  /// The photo that shows. Null before its first build, and when the app removed each photo.
+  _ViewerPhotoState? get _photo => _model.count == 0 ? null : _keyOf(_model.index).currentState;
+
+  /// A photo that did not load shows a text and an action. They have no zoom.
+  bool get _canZoom => !(_photo?.isFailed ?? false);
 
   static Object? _idOf(GalleryViewer viewer) =>
       viewer.model.count == 0 ? null : (viewer.model.index, viewer.model.photos[viewer.model.index].id);
@@ -138,11 +163,18 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
     final id = _idOf(widget);
     if (id == _shownId) return;
     _shownId = id;
+    _reset();
+  }
+
+  void _reset() {
     _start = null;
     _way.stop();
     _zoom = _from = _drawn.value = Zoom.rest;
     if (mounted) setState(() {});
   }
+
+  /// A photo did not load, or it loads again.
+  void _onPhoto() => _canZoom ? setState(() {}) : _reset();
 
   @override
   void dispose() {
@@ -164,16 +196,16 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
       object.visitChildren(visit);
     }
 
-    if (_photos[_model.photos[_model.index].id]?.currentContext?.findRenderObject() case final object?) visit(object);
+    if (_photo?.context.findRenderObject() case final object?) visit(object);
     return Zoom.fit(found ?? Size.zero, _stage);
   }
 
   Offset _fromCenter(Offset local) => local - _stage.center(Offset.zero);
 
-  /// Goes to a zoom in the limits.
-  void _go(Zoom zoom, {bool moves = true}) {
+  /// Goes to a zoom in the limits. A scale past a limit goes back at [point].
+  void _go(Zoom zoom, {bool moves = true, Offset point = Offset.zero}) {
     final from = _drawn.value;
-    setState(() => _zoom = zoom.settled(_fitted, _stage));
+    setState(() => _zoom = _canZoom ? zoom.settled(_fitted, _stage, point: point) : Zoom.rest);
     if (from == _zoom) return;
     if (!moves || reducedMotionOf(context)) {
       _way.stop();
@@ -187,16 +219,19 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
 
   void _onHold(Hands hands) {
     _way.stop();
-    _zooms = _hasZoom || hands.count > 1;
+    _zooms = _zooms || _hasZoom || hands.count > 1;
     _last = hands;
-    if (_zooms) {
-      _track.currentState?.release();
-      final zoom = _start == null ? _drawn.value : _zoom;
-      _start = (hands: hands, zoom: zoom);
-      setState(() => _zoom = zoom);
-    } else {
+    if (!_zooms) {
       _track.currentState?.hold();
+      return;
     }
+    // A second finger in the middle of a swipe.
+    _track.currentState?.cancel();
+    if (hands.distance > 0) _point = _fromCenter(hands.center);
+    // The fingers take the photo as it shows, thus it does not jump.
+    final zoom = _drawn.value.unstretched(_fitted, _stage, point: _point);
+    _start = (hands: hands, zoom: zoom, point: _point);
+    setState(() => _zoom = zoom);
   }
 
   void _onMove(Hands hands) {
@@ -205,30 +240,38 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
       _last = hands;
       return;
     }
+    if (!_canZoom) return;
     // The app can change the photo in the middle of a gesture.
-    final (hands: first, :zoom) = _start ??= (hands: hands, zoom: _zoom);
+    final (hands: first, :zoom, :point) = _start ??= (hands: hands, zoom: _zoom, point: _point);
     var next = zoom;
-    // The point between two fingers stays below them.
-    if (first.distance > 0) next = next.at(_fromCenter(first.center), zoom.scale * hands.distance / first.distance);
-    next = Zoom(scale: next.scale, move: next.move + hands.center - first.center);
-    _holdAt(next);
+    // The part of the photo between two fingers stays below them.
+    if (first.distance > 0) {
+      next = zoom.at(point, math.max(_smallest, zoom.scale * hands.distance / first.distance));
+    }
+    final moved = hands.center - first.center;
+    _point = point + moved;
+    _holdAt(Zoom(scale: next.scale, move: next.move + moved));
   }
 
   void _holdAt(Zoom zoom) {
     final had = _hasZoom;
     _zoom = zoom;
-    _drawn.value = zoom.stretched(_fitted, _stage);
+    _drawn.value = zoom.stretched(_fitted, _stage, point: _point);
     if (had != _hasZoom) setState(() {});
   }
 
-  void _onRelease(Velocity velocity) {
+  /// The last finger went away. With no [velocity], the system took it away.
+  void _onRelease(Velocity? velocity) {
     if (_zooms) {
       _start = null;
-      _go(_zoom);
+      _go(_zoom.isNearRest ? Zoom.rest : _zoom, point: _point);
+    } else if (velocity == null) {
+      _track.currentState?.cancel();
     } else {
       _track.currentState?.release(velocity.pixelsPerSecond.dx);
     }
     _zooms = false;
+    _last = null;
   }
 
   void _remember(Offset place) {
@@ -247,14 +290,19 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
     _go(_hasZoom ? Zoom.rest : _zoom.at(_fromCenter(details.localPosition), Zoom.tap));
   }
 
+  /// The wheel makes the photo [factor] times as large, at the pointer. At a limit, the photo stays where it is.
+  void _turn(Offset pointer, double factor) {
+    final scale = (_zoom.scale * factor).clamp(1.0, Zoom.max);
+    _go(_zoom.at(_fromCenter(pointer), scale), moves: false);
+  }
+
   void _onSignal(PointerSignalEvent event) {
     switch (event) {
       case PointerScaleEvent(:final scale):
-        _go(_zoom.at(_fromCenter(event.localPosition), _zoom.scale * scale), moves: false);
+        _turn(event.localPosition, scale);
       case PointerScrollEvent(:final scrollDelta):
         if (HardwareKeyboard.instance.isControlPressed) {
-          final scale = _zoom.scale * math.exp(-scrollDelta.dy * _wheel);
-          _go(_zoom.at(_fromCenter(event.localPosition), scale), moves: false);
+          _turn(event.localPosition, math.exp(-scrollDelta.dy * _wheel));
         } else if (_hasZoom) {
           _go(Zoom(scale: _zoom.scale, move: _zoom.move - scrollDelta), moves: false);
         } else if (scrollDelta.dx.abs() > scrollDelta.dy.abs()) {
@@ -288,7 +336,7 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
 
   void _onPadEnd(PointerPanZoomEndEvent event) {
     if (_last != null && _pad != null) _onRelease(_padVelocity?.getVelocity() ?? Velocity.zero);
-    _pad = _last = null;
+    _pad = null;
   }
 
   void _select(int to) {
@@ -345,8 +393,6 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
                 padding: EdgeInsetsDirectional.only(start: gap),
                 child: Text(
                   model.counter(context),
-                  maxLines: 1,
-                  softWrap: false,
                   style: textStyleOf(context, MonoTextSize.small, color: color.fg2, code: true, tabular: true),
                 ),
               ),
@@ -360,7 +406,7 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
           MonoIconButton(
             label: words.galleryZoomIn,
             icon: const MonoIcon(MonoIcons.plus),
-            onPressed: _zoom.scale < Zoom.max ? () => _go(_zoom.larger) : null,
+            onPressed: _canZoom && _zoom.scale < Zoom.max ? () => _go(_zoom.larger) : null,
           ),
           MonoIconButton(
             label: words.galleryClose,
@@ -381,8 +427,8 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
         explicitChildNodes: true,
         role: SemanticsRole.list,
         value: model.count > 1 && model.photos[model.index].alt != null ? model.positionOf(context, model.index) : null,
-        onScrollLeft: model.count > 1 && !isRtl ? () => _swipe(1) : null,
-        onScrollRight: model.count > 1 && !isRtl ? () => _swipe(-1) : null,
+        onScrollLeft: model.count > 1 ? () => _swipe(isRtl ? -1 : 1) : null,
+        onScrollRight: model.count > 1 ? () => _swipe(isRtl ? 1 : -1) : null,
         child: LayoutBuilder(
           builder: (context, box) {
             if (_stage != box.biggest) {
@@ -449,10 +495,8 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
                                     ..slop = geometry.dragSlop
                                     ..onHold = _onHold
                                     ..onMove = _onMove
-                                    ..onRelease = (velocity) {
-                                      _onRelease(velocity);
-                                      _last = null;
-                                    },
+                                    ..onRelease = _onRelease
+                                    ..onCancel = () => _onRelease(null),
                                 ),
                                 TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                                   () => TapGestureRecognizer(debugOwner: this),
@@ -488,16 +532,9 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
   void _swipe(int step) => _model.swipe(context, _model.index + step);
 
   Widget _item(BuildContext context, int i) {
-    final photo = _model.photos[i];
+    // The app removed the photo in this frame. The row gets the new number of photos in the next one.
+    if (i >= _model.count) return const SizedBox.expand();
     final isCurrent = i == _model.index;
-    final view = _ViewerPhoto(
-      photo: photo,
-      shown: widget.shown,
-      stage: _stage,
-      // A photo with zoom needs more pixels.
-      scale: isCurrent ? _zoom.scale.clamp(1, Zoom.max) : 1,
-      onRetry: _row.requestFocus,
-    );
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -508,13 +545,16 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
         image: true,
         label: _model.altOf(context, i),
         child: ClipRect(
-          child: ValueListenableBuilder<Zoom>(
-            valueListenable: isCurrent ? _drawn : const AlwaysStoppedAnimation(Zoom.rest),
-            builder: (context, zoom, child) => Transform.translate(
-              offset: zoom.move,
-              child: Transform.scale(scale: zoom.scale, child: child),
-            ),
-            child: KeyedSubtree(key: _photos[photo.id] ??= GlobalKey(), child: view),
+          child: _ViewerPhoto(
+            key: _keyOf(i),
+            photo: _model.photos[i],
+            shown: widget.shown,
+            stage: _stage,
+            zoom: isCurrent ? _drawn : const AlwaysStoppedAnimation(Zoom.rest),
+            // A photo with zoom needs more pixels.
+            scale: isCurrent ? _zoom.scale.clamp(1, Zoom.max) : 1,
+            onRetry: _row.requestFocus,
+            onChanged: _onPhoto,
           ),
         ),
       ),
@@ -525,18 +565,27 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
 /// One complete photo. The photo of the gallery shows until the larger one is loaded.
 class _ViewerPhoto extends StatefulWidget {
   const _ViewerPhoto({
+    super.key,
     required this.photo,
     required this.shown,
     required this.stage,
+    required this.zoom,
     required this.scale,
     required this.onRetry,
+    required this.onChanged,
   });
 
   final MonoGalleryPhoto photo;
   final double shown;
   final Size stage;
+
+  /// The zoom of the photo. The sign of the load and the text after an error do not have it.
+  final ValueListenable<Zoom> zoom;
   final double scale;
   final VoidCallback onRetry;
+
+  /// Called when [_ViewerPhotoState.isFailed] changes.
+  final VoidCallback onChanged;
 
   @override
   State<_ViewerPhoto> createState() => _ViewerPhotoState();
@@ -551,6 +600,9 @@ class _ViewerPhotoState extends State<_ViewerPhoto> {
   ImageProvider? _good;
   bool _isLargest = false;
 
+  /// True when the photo did not load.
+  bool get isFailed => _state == ImageState.failed;
+
   @override
   void didUpdateWidget(_ViewerPhoto oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -561,15 +613,18 @@ class _ViewerPhotoState extends State<_ViewerPhoto> {
     _pixels = 0;
   }
 
-  void _onState(ImageProvider source, ImageState state) => setState(() {
-    if (state == ImageState.loaded) {
-      _good = source;
-    } else if (state == ImageState.failed && _good != null) {
-      _isLargest = true;
-      return;
-    }
-    _state = state;
-  });
+  void _onState(ImageProvider source, ImageState state) {
+    setState(() {
+      if (state == ImageState.loaded) {
+        _good = source;
+      } else if (state == ImageState.failed && _good != null) {
+        _isLargest = true;
+        return;
+      }
+      _state = state;
+    });
+    if (isFailed) widget.onChanged();
+  }
 
   void _retry() {
     // The action goes away, and the focus must stay in the viewer.
@@ -578,6 +633,7 @@ class _ViewerPhotoState extends State<_ViewerPhoto> {
       _state = ImageState.loading;
       _attempt++;
     });
+    widget.onChanged();
   }
 
   @override
@@ -585,7 +641,7 @@ class _ViewerPhotoState extends State<_ViewerPhoto> {
     final mono = context.mono;
     final words = MonoLocalizations.of(context);
     final photo = widget.photo;
-    if (_state == ImageState.failed) {
+    if (isFailed) {
       return Center(
         child: SingleChildScrollView(
           child: Column(
@@ -612,23 +668,30 @@ class _ViewerPhotoState extends State<_ViewerPhoto> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ImageStates(
-          image: source,
-          fit: BoxFit.contain,
-          resizes: photo.sizes == null,
-          box: box,
-          retryCount: _attempt,
-          fades: small == null && !reducedMotionOf(context),
-          placeholder: (context, state) => small == null
-              ? const SizedBox.expand()
-              : ImageStates(
-                  image: small,
-                  fit: BoxFit.contain,
-                  resizes: false,
-                  fades: false,
-                  placeholder: (context, state) => const SizedBox.expand(),
-                ),
-          onStateChanged: (state) => _onState(source, state),
+        ValueListenableBuilder<Zoom>(
+          valueListenable: widget.zoom,
+          builder: (context, zoom, child) => Transform.translate(
+            offset: zoom.move,
+            child: Transform.scale(scale: zoom.scale, child: child),
+          ),
+          child: ImageStates(
+            image: source,
+            fit: BoxFit.contain,
+            resizes: photo.sizes == null,
+            box: box,
+            retryCount: _attempt,
+            fades: small == null && !reducedMotionOf(context),
+            placeholder: (context, state) => small == null
+                ? const SizedBox.expand()
+                : ImageStates(
+                    image: small,
+                    fit: BoxFit.contain,
+                    resizes: false,
+                    fades: false,
+                    placeholder: (context, state) => const SizedBox.expand(),
+                  ),
+            onStateChanged: (state) => _onState(source, state),
+          ),
         ),
         if (_state == ImageState.loading)
           Center(

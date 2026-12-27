@@ -149,6 +149,7 @@ class _MonoGalleryState extends State<MonoGallery> with FocusRingState {
     // At the close, the focus goes back to the action that opens the viewer.
     _expand.requestFocus();
     final size = _frame.currentContext?.size ?? Size.zero;
+    // During the exit, a press goes through the viewer to the photo. It does not open the viewer again.
     await showGalleryViewer(context, _model, shown: size.width * MediaQuery.devicePixelRatioOf(context), tap: tap);
     _isOpen = false;
   }
@@ -260,10 +261,12 @@ class _MonoGalleryState extends State<MonoGallery> with FocusRingState {
               for (final isNext in const [false, true])
                 if (hasMore) GalleryArrow(model: model, isNext: isNext, visible: _hovered, onGo: _select),
               if (count > 0)
+                // In a narrow window, a press on the photo opens the viewer. The action shows only when it has the focus, and
+                // the counter is in the other corner.
                 PositionedDirectional(
                   top: inset,
-                  end: inset,
-                  // In a narrow window, a press on the photo opens the viewer. The action shows only when it has the focus.
+                  start: _isWide ? null : inset,
+                  end: _isWide ? inset : null,
                   child: OnPhoto(
                     visible: _isWide,
                     child: MediaButton(
@@ -271,7 +274,7 @@ class _MonoGalleryState extends State<MonoGallery> with FocusRingState {
                       label: words.galleryExpand,
                       focusNode: _expand,
                       size: math.max(geometry.controlSize, mono.size.targetMin),
-                      iconSize: _isWide ? geometry.controlIcon : geometry.expandIcon,
+                      iconSize: geometry.expandIcon,
                       onPressed: () => unawaited(_open()),
                       icon: const MonoIcon(MonoIcons.fullscreen),
                     ),

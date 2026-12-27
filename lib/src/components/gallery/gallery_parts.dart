@@ -278,18 +278,29 @@ class PhotoThumbnails extends StatefulWidget {
 /// Moves the focus in the column.
 class PhotoThumbnailsState extends State<PhotoThumbnails> {
   final ScrollController _scroll = ScrollController();
+  late final _ColumnNode _column = _ColumnNode(() => _nodes[widget.model.index]?.parent != null);
   final Map<int, FocusNode> _nodes = {};
   int _shown = -1;
 
-  /// True while a thumbnail has the focus.
-  bool get hasFocus => _nodes.values.any((node) => node.hasFocus);
+  @override
+  void initState() {
+    super.initState();
+    _column.addListener(() {
+      if (_column.hasPrimaryFocus) focusCurrent();
+    });
+  }
 
-  /// Gives the focus to the thumbnail of the photo that shows.
+  /// True while the column or a thumbnail has the focus.
+  bool get hasFocus => _column.hasFocus;
+
+  /// Gives the focus to the thumbnail of the photo that shows, also when the user scrolled it out of view.
   void focusCurrent() {
     _show();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _nodes[widget.model.index]?.requestFocus();
-    });
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) _nodes[widget.model.index]?.requestFocus();
+      })
+      ..ensureVisualUpdate();
   }
 
   double _extent(BuildContext context) {
@@ -320,6 +331,7 @@ class PhotoThumbnailsState extends State<PhotoThumbnails> {
     for (final node in _nodes.values) {
       node.dispose();
     }
+    _column.dispose();
     super.dispose();
   }
 
@@ -338,68 +350,136 @@ class PhotoThumbnailsState extends State<PhotoThumbnails> {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false, overscroll: false),
-        child: ListView.builder(
-          controller: _scroll,
-          primary: false,
-          // The rings of the thumbnails stay in view.
-          padding: EdgeInsets.all(mono.space.x1),
-          itemExtent: _extent(context),
-          itemCount: model.count,
-          itemBuilder: (context, i) {
-            final photo = model.photos[i];
-            final isCurrent = i == model.index;
-            final small = photo.thumbnail ?? photo.source(0);
-            return Align(
-              alignment: Alignment.topCenter,
-              child: Pressable(
-                source: 'gallery',
-                label: model.positionOf(context, i),
-                selected: isCurrent,
-                moment: null,
-                focusNode: _nodes[i] ??= FocusNode(debugLabel: 'thumbnail $i'),
-                skipTraversal: !isCurrent,
-                onPressed: () => widget.onSelect(i),
-                builder: (context, state) => FocusRing(
-                  show: state.ring,
-                  radius: mono.radius.md,
-                  child: SizedBox(
-                    width: geometry.thumbnailWidth,
-                    height: geometry.thumbnailWidth / widget.ratio,
-                    child: DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(mono.radius.md),
-                        border: isCurrent
-                            ? Border.all(
-                                color: color.fgStrong,
-                                width: geometry.thumbnailSelectedRing,
-                                strokeAlign: BorderSide.strokeAlignOutside,
-                              )
-                            : Border.all(color: color.lineSubtle, width: geometry.thumbnailRing),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(mono.radius.md),
-                        child: ColoredBox(
-                          color: color.raised,
-                          // A small photo that did not load shows nothing. The photo has the message.
-                          child: ImageStates(
-                            image: small,
-                            resizes: photo.thumbnail == null && photo.sizes == null,
-                            fades: !reducedMotionOf(context),
-                            placeholder: (context, state) => const SizedBox.expand(),
+      // The usual widget writes its own values to the node.
+      child: Focus.withExternalFocusNode(
+        focusNode: _column,
+        includeSemantics: false,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false, overscroll: false),
+          child: ListView.builder(
+            controller: _scroll,
+            primary: false,
+            // The rings of the thumbnails stay in view.
+            padding: EdgeInsets.all(mono.space.x1),
+            itemExtent: _extent(context),
+            itemCount: model.count,
+            itemBuilder: (context, i) {
+              final photo = model.photos[i];
+              final isCurrent = i == model.index;
+              final small = photo.thumbnail ?? photo.source(0);
+              final node = _nodes[i] ??= _ThumbnailNode(_column, 'thumbnail $i');
+              return _WhileFocused(
+                node: node,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Pressable(
+                    source: 'gallery',
+                    label: model.positionOf(context, i),
+                    selected: isCurrent,
+                    moment: null,
+                    focusNode: node,
+                    skipTraversal: !isCurrent,
+                    onPressed: () => widget.onSelect(i),
+                    builder: (context, state) => FocusRing(
+                      show: state.ring,
+                      radius: mono.radius.md,
+                      child: SizedBox(
+                        width: geometry.thumbnailWidth,
+                        height: geometry.thumbnailWidth / widget.ratio,
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(mono.radius.md),
+                            border: isCurrent
+                                ? Border.all(
+                                    color: color.fgStrong,
+                                    width: geometry.thumbnailSelectedRing,
+                                    strokeAlign: BorderSide.strokeAlignOutside,
+                                  )
+                                : Border.all(color: color.lineSubtle, width: geometry.thumbnailRing),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(mono.radius.md),
+                            child: ColoredBox(
+                              color: color.raised,
+                              // A small photo that did not load shows nothing. The photo has the message.
+                              child: ImageStates(
+                                image: small,
+                                resizes: photo.thumbnail == null && photo.sizes == null,
+                                fades: !reducedMotionOf(context),
+                                placeholder: (context, state) => const SizedBox.expand(),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
+  }
+}
+
+/// The stop of the Tab key while the thumbnail of the photo is not in the tree: the user scrolled the column, and a list has
+/// only the items near its view. The column then gives the focus to the thumbnail.
+class _ColumnNode extends FocusNode {
+  _ColumnNode(this._hasCurrent) : super(debugLabel: 'thumbnails');
+
+  final bool Function() _hasCurrent;
+
+  @override
+  bool get skipTraversal => super.skipTraversal || _hasCurrent();
+}
+
+/// The focus of a thumbnail. A thumbnail that is out of view has no place on the screen. For the sequence of the Tab key, it
+/// has the place of its column.
+class _ThumbnailNode extends FocusNode {
+  _ThumbnailNode(this._column, String name) : super(debugLabel: name);
+
+  final FocusNode _column;
+
+  @override
+  Rect get rect {
+    final own = super.rect;
+    return own.hasNaN ? _column.rect : own;
+  }
+}
+
+/// An item of a list that stays in the tree while it has the focus, also when the user scrolls it out of view.
+class _WhileFocused extends StatefulWidget {
+  const _WhileFocused({required this.node, required this.child});
+
+  final FocusNode node;
+  final Widget child;
+
+  @override
+  State<_WhileFocused> createState() => _WhileFocusedState();
+}
+
+class _WhileFocusedState extends State<_WhileFocused> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => widget.node.hasFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.node.addListener(updateKeepAlive);
+  }
+
+  @override
+  void dispose() {
+    widget.node.removeListener(updateKeepAlive);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

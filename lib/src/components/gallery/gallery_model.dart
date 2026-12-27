@@ -17,7 +17,7 @@ class MonoGalleryPhoto {
   final ImageProvider? image;
 
   /// The same photo in more sizes: the width in pixels, and the image. The gallery loads the smallest one that fills the frame,
-  /// and the viewer loads a larger one.
+  /// and the viewer loads a larger one. With no [image], there is one size or more.
   final Map<int, ImageProvider>? sizes;
 
   /// A small image, 160 px wide. It shows as the thumbnail, and until the photo is there.
@@ -66,6 +66,10 @@ class GalleryModel extends ChangeNotifier {
 
   /// Takes the values of the app.
   void update(String title, List<MonoGalleryPhoto> photos, int? index, ValueChanged<int>? onIndexChanged) {
+    assert(
+      photos.every((photo) => photo.image != null || (photo.sizes?.isNotEmpty ?? false)),
+      'A photo of the gallery has no image and no size. Give it an image, or a map with one size or more.',
+    );
     this.title = title;
     this.photos = photos;
     this.onIndexChanged = onIndexChanged;
