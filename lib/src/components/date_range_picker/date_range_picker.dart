@@ -967,9 +967,12 @@ class _InView extends StatefulWidget {
 }
 
 class _InViewState extends State<_InView> {
+  /// At the start, and when the window or the text gets a different size: the preset then has a different place.
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.sizeOf(context);
+    MediaQuery.textScalerOf(context);
     if (widget.isOn) _show();
   }
 

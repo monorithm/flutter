@@ -521,6 +521,39 @@ void main() {
       expect(_preset('Custom'), findsNothing);
     });
 
+    testWidgets(
+      'date-range-picker/presets: the selected preset is in view after the phone turns two times, and with a large text',
+      (tester) async {
+        final field = Align(
+          alignment: Alignment.topCenter,
+          child: MonoDateRangePicker(
+            label: 'Days',
+            initialValue: MonoDateRange(const MonoDate(2026, 3, 18), const MonoDate(2026, 4, 3)),
+          ),
+        );
+        Future<void> check(Around around) async {
+          await tester.pumpMono(field, around: around, alignment: null);
+          await tester.pumpAndSettle();
+          final chip = tester.getRect(find.text('Custom').last);
+          expect(chip.left, greaterThanOrEqualTo(0), reason: '$around');
+          expect(chip.right, lessThanOrEqualTo(around.size.width), reason: '$around');
+        }
+
+        await tester.pumpMono(field, alignment: null);
+        await tester.tap(find.byType(MonoDateRangePicker));
+        await tester.pumpAndSettle();
+        for (final around in const [
+          Around(),
+          Around(size: Windows.landscape),
+          Around(),
+          Around(textSize: 2),
+          Around(),
+        ]) {
+          await check(around);
+        }
+      },
+    );
+
     testWidgets('date-range-picker/presets: the selected preset is in view', (tester) async {
       await tester.pumpMono(_picker(initialValue: _october));
       await _open(tester);
