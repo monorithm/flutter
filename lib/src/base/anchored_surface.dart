@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/mono_window.dart';
 import '../app/open_surfaces.dart';
+import '../components/bottom_sheet/side_space.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
@@ -383,7 +384,12 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     return element == null ? MediaQuery.of(context) : (context.dependOnInheritedElement(element) as MediaQuery).data;
   }
 
-  Widget _build(BuildContext context, OverlayChildLayoutInfo info) {
+  Widget _build(BuildContext context, OverlayChildLayoutInfo info) => ValueListenableBuilder(
+    valueListenable: SideSpace.of(context).width,
+    builder: (context, sideSheet, _) => _placed(context, info, sideSheet),
+  );
+
+  Widget _placed(BuildContext context, OverlayChildLayoutInfo info, double sideSheet) {
     final mono = context.mono;
     final direction = Directionality.of(context);
     final media = _window(context);
@@ -392,7 +398,15 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     final delegate = AnchorDelegate(
       anchor: anchor,
       direction: direction,
-      window: besideHinge(bars, media.size, MonoWindow.of(context).hinge, anchor) + EdgeInsets.all(widget.margin),
+      window:
+          besideSheet(
+            besideHinge(bars, media.size, MonoWindow.of(context).hinge, anchor),
+            media.size,
+            sideSheet,
+            direction,
+            anchor,
+          ) +
+          EdgeInsets.all(widget.margin),
       side: widget.side,
       align: widget.align,
       gap: widget.gap,
@@ -433,6 +447,19 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       ),
     );
   }
+}
+
+/// Adds the space of a side sheet with a [width] at the end side to [window]. A surface of the page does not go below the
+/// sheet. A surface whose [anchor] is in the sheet has the full window.
+EdgeInsets besideSheet(EdgeInsets window, Size size, double width, TextDirection direction, Rect anchor) {
+  if (width <= 0) return window;
+  return switch (direction) {
+    TextDirection.ltr when anchor.center.dx < size.width - width => window.copyWith(
+      right: math.max(window.right, width),
+    ),
+    TextDirection.rtl when anchor.center.dx > width => window.copyWith(left: math.max(window.left, width)),
+    _ => window,
+  };
 }
 
 /// Adds the part of the window on the other side of [hinge] to [window]. A surface stays on the side of its [anchor].

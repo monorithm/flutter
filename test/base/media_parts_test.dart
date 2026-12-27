@@ -7,8 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/key_sign.dart';
 import 'package:monorithm_ui/src/base/media_button.dart';
+import 'package:monorithm_ui/src/base/text_style.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../common/common_tests.dart';
 
@@ -113,6 +115,23 @@ void main() {
         expect(found, texts);
         expect(tester.getCenter(find.text(texts.first)).dx, lessThan(tester.getCenter(find.text('K')).dx));
       }
+    });
+
+    testWidgets('the key cap has a line at its bottom edge only, and the mono font', (tester) async {
+      await tester.pumpMono(const KeySign(['K']));
+      final color = tester.monoAt(find.byType(KeySign)).color;
+      final cap = tester.widget<DecoratedBox>(
+        find.descendant(of: find.byType(KeySign), matching: find.byType(DecoratedBox)),
+      );
+      final look = cap.decoration as BoxDecoration;
+      final border = look.border! as Border;
+      expect(look.color, isSameColorAs(color.selected));
+      expect((border.top, border.left, border.right), (BorderSide.none, BorderSide.none, BorderSide.none));
+      expect((border.bottom.width, border.bottom.color), (1, color.lineStrong));
+      final style = tester.widget<Text>(find.text('K')).style!;
+      final code = textStyleOf(tester.element(find.text('K')), MonoTextSize.micro, code: true);
+      expect((style.fontSize, style.fontFamily), (10.5, code.fontFamily));
+      expect(tester.getSize(find.byType(KeySign)), const Size(18, 18));
     });
 
     testWidgets('it grows with the text size, and a screen reader reads only its words', (tester) async {

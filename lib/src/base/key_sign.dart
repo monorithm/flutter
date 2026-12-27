@@ -6,7 +6,7 @@ import '../tokens/geometry.g.dart';
 import '../tokens/tokens.g.dart';
 import 'text_style.dart';
 
-/// The sign of a key or of a shortcut, for example in a menu. It grows with its text.
+/// The key cap of a key or of a shortcut, for example in a menu. It has a line at its bottom edge, and it grows with its text.
 class KeySign extends StatelessWidget {
   /// Shows [keys], for example `['mod', 'K']`. The name `mod` is the command key on Apple platforms, else the control key.
   const KeySign(this.keys, {super.key, this.semanticLabel});
@@ -43,7 +43,9 @@ class KeySign extends StatelessWidget {
               decoration: BoxDecoration(
                 color: mono.color.selected,
                 borderRadius: BorderRadius.circular(geometry.shortcutRadius),
-                border: Border.all(color: mono.color.lineStrong, width: geometry.shortcutLine),
+                border: Border(
+                  bottom: BorderSide(color: mono.color.lineStrong, width: geometry.shortcutLine),
+                ),
               ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(minWidth: geometry.shortcutMinWidth, minHeight: geometry.shortcutHeight),
@@ -58,6 +60,7 @@ class KeySign extends StatelessWidget {
                         context,
                         MonoTextSize.micro,
                         color: mono.color.fg2,
+                        code: true,
                       ).copyWith(fontSize: geometry.shortcutText),
                     ),
                   ),

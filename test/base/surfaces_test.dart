@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,10 @@ import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/feedback/moments.dart';
 import 'package:monorithm_ui/src/theme/mono_theme.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/side_space.dart';
+import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
 
 import '../common/common_tests.dart';
 
@@ -24,7 +29,7 @@ Widget _button(String label, VoidCallback onPressed, {FocusNode? node}) => Press
 );
 
 class _Popover extends StatefulWidget {
-  const _Popover({this.side = SurfaceSide.below, this.align = SurfaceAlign.start, this.height = 100});
+  const _Popover({super.key, this.side = SurfaceSide.below, this.align = SurfaceAlign.start, this.height = 100});
 
   final SurfaceSide side;
   final SurfaceAlign align;
@@ -734,6 +739,53 @@ void main() {
       expect(find.text('Open'), findsOneWidget);
     });
 
+    testWidgets('the name tip of a control in a bar has the full text size', (tester) async {
+      await tester.pumpMono(
+        BarText(
+          child: MonoIconButton(label: 'Search', icon: const MonoIcon(MonoIcons.search), onPressed: () {}),
+        ),
+        around: const Around(textSize: 2),
+      );
+      await tester.hover(find.byType(MonoIconButton));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      final text = tester.renderObject<RenderParagraph>(find.text('Search'));
+      expect(text.textScaler.scale(10), 20);
+    });
+
+    testWidgets('a surface of the page does not go below an open side sheet; a surface in the sheet does not move', (
+      tester,
+    ) async {
+      final holder = Object();
+      for (final direction in TextDirection.values) {
+        for (final isInSheet in [false, true]) {
+          await tester.pumpMono(
+            Align(
+              alignment: isInSheet ? AlignmentDirectional.topEnd : const AlignmentDirectional(-0.1, -1),
+              child: _Popover(key: ValueKey((direction, isInSheet)), align: SurfaceAlign.center),
+            ),
+            around: Around(direction: direction),
+          );
+          await tester.tap(find.text('Trigger'));
+          await tester.pumpAndSettle();
+          final before = tester.getRect(find.byKey(const Key('surface')));
+          final space = SideSpace.of(tester.element(find.text('Trigger')))..hold(holder, 150);
+          await tester.pumpAndSettle();
+          final after = tester.getRect(find.byKey(const Key('surface')));
+          if (isInSheet) {
+            expect(after, before);
+          } else if (direction == TextDirection.ltr) {
+            expect(after.right, lessThanOrEqualTo(240));
+          } else {
+            expect(after.left, greaterThanOrEqualTo(150));
+          }
+          space.release(holder);
+          await tester.pumpAndSettle();
+          expect(tester.getRect(find.byKey(const Key('surface'))), before);
+        }
+      }
+    });
+
     testWidgets('a surface of a trigger in a bar has the full text size', (tester) async {
       await tester.pumpMono(const BarText(child: _Popover()), around: const Around(textSize: 2));
       await tester.tap(find.text('Trigger'));
@@ -741,6 +793,63 @@ void main() {
       double scale(String text) => MediaQuery.textScalerOf(tester.element(find.text(text))).scale(10);
       expect(scale('Trigger'), 13);
       expect(scale('Inside'), 20);
+    });
+
+    testWidgets('the control that opened a dialog goes away: the next control gets the focus', (tester) async {
+      late StateSetter update;
+      var isThere = true;
+      late BuildContext page;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isThere)
+                  Builder(
+                    builder: (context) {
+                      page = context;
+                      return _button(
+                        'Delete',
+                        () => showModalSurface<void>(
+                          context: context,
+                          source: 'dialog',
+                          motion: const ModalMotion(
+                            enter: Duration(milliseconds: 200),
+                            exit: Duration(milliseconds: 100),
+                            enterCurve: Curves.easeOut,
+                            exitCurve: Curves.easeIn,
+                          ),
+                          builder: (context, animation) =>
+                              FadeTransition(opacity: animation, child: _button('Yes', () => Navigator.pop(context))),
+                        ),
+                      );
+                    },
+                  ),
+                _button('Next', () {}),
+              ],
+            );
+          },
+        ),
+      );
+      expect(page.mounted, isTrue);
+      await tester.tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      update(() => isThere = false);
+      await tester.tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      // The exit starts slowly.
+      final opacity = tester.widget<FadeTransition>(
+        find.ancestor(of: find.text('Yes'), matching: find.byType(FadeTransition)).first,
+      );
+      expect(opacity.opacity.value, greaterThan(0.8));
+      await tester.pumpAndSettle();
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      expect(find.descendant(of: find.byWidget(focused.widget), matching: find.text('Next')), findsOneWidget);
     });
 
     testWidgets('each surface is in the list of the open surfaces, from its first frame to the end of its exit', (

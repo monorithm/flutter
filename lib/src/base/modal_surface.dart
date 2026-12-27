@@ -7,8 +7,10 @@ import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../l10n/localizations.dart';
 import '../theme/mono_theme.dart';
+import '../components/bottom_sheet/sheet_focus.dart';
 import 'announcer.dart';
 import 'follow_opener.dart';
+import 'last_input.dart';
 import 'motion.dart';
 
 /// The times and the curves of a modal surface.
@@ -86,7 +88,12 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
     required this.label,
     this.initialFocusNode,
     super.settings,
-  });
+  }) : _origin = FocusOrigin.of(opener),
+       _below = ModalRoute.of(opener);
+
+  /// The place of the focus before the surface opened, and the page or the surface below this one.
+  final FocusOrigin _origin;
+  final ModalRoute<Object?>? _below;
 
   /// The place that opened the surface. It gets the moments.
   final BuildContext opener;
@@ -160,7 +167,8 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
   late final CurvedAnimation _curve = CurvedAnimation(
     parent: animation!,
     curve: motion.enterCurve,
-    reverseCurve: motion.exitCurve,
+    // The animation goes back from 1 to 0, thus the start of the exit curve is at its end.
+    reverseCurve: motion.exitCurve.flipped,
   );
 
   @override
@@ -196,7 +204,16 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
   @override
   bool didPop(T? result) {
     final closes = super.didPop(result);
-    if (closes) emitMoment(navigator?.context ?? opener, MonoMoment.close, source: source);
+    if (closes) {
+      emitMoment(navigator?.context ?? opener, MonoMoment.close, source: source);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // The framework gives the focus back to a control that is still there. The app can also open a different page or
+        // dialog at the same time, or move the focus itself. After a press, a part of the page that closes decides.
+        if (!LastInput.isKey || !(_below?.isCurrent ?? true)) return;
+        final now = FocusManager.instance.primaryFocus;
+        if (now == null || now is FocusScopeNode || now.context == null) _origin.restore();
+      });
+    }
     return closes;
   }
 
