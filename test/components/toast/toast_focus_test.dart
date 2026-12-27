@@ -9,6 +9,7 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/components/toast/toast_item.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/mac_text_input.dart';
 import 'toast_tester.dart';
 
 /// The name of the control with the focus.
@@ -72,6 +73,29 @@ void main() {
       expect(await _walk(tester, 4), ['Undo', 'Close', 'Undo', 'Close']);
       expect(await _walk(tester, 3, back: true), ['Undo', 'Close', 'Undo']);
     });
+
+    testWidgets('toast/keyboard: Tab and F6 are for the input method while it composes a word in a text field', (
+      tester,
+    ) async {
+      await page(
+        tester,
+        child: MonoTextField(key: pageKey, label: 'Name'),
+      );
+      await show(tester, tone: MonoToastTone.danger, title: 'Not saved', action: undo);
+      await tester.tap(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      tester.compose();
+      await tester.pump();
+      for (final key in [LogicalKeyboardKey.tab, LogicalKeyboardKey.f6]) {
+        expect(await KeyEventSimulator.simulateKeyDownEvent(key), isFalse, reason: '$key');
+        await KeyEventSimulator.simulateKeyUpEvent(key);
+        await tester.pumpAndSettle();
+        expect(focusedName, 'Name');
+      }
+      tester.testTextInput.enterText('word');
+      await tester.pump();
+      expect(await _walk(tester, 1), ['Undo']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.linux, TargetPlatform.iOS}));
 
     testWidgets('toast/keyboard: with an open side sheet, Tab goes to the page, the sheet, and the toast', (
       tester,
