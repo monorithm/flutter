@@ -590,6 +590,57 @@ void main() {
       }
     });
 
+    testWidgets('prose/inline-code: the fill has its padding at the two sides, and it stays in the text', (
+      tester,
+    ) async {
+      const word = '\u05d0\u05d1';
+      late ProseLook look;
+      for (final text in [
+        'one `CODE` two',
+        '`CODE`',
+        '$word `CODE` $word',
+        '$word `$word` $word',
+        '`${'CODE' * 30}`',
+      ]) {
+        await tester.pumpMono(
+          SizedBox(
+            width: 200,
+            child: Builder(
+              builder: (context) {
+                look = ProseLook.of(context);
+                return MonoProse(text);
+              },
+            ),
+          ),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(texts);
+        final code = text.split('`')[1];
+        final at = paragraph.text.toPlainText(includeSemanticsLabels: false).indexOf(code, text.indexOf('`'));
+        List<Rect> boxes(int from, int to) => [
+          for (final box in paragraph.getBoxesForSelection(TextSelection(baseOffset: from, extentOffset: to)))
+            box.toRect(),
+        ];
+        final fills = codeFills(
+          paragraph.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + code.length)),
+          look,
+          paragraph.size.width,
+        );
+        final letters = boxes(at, at + code.length);
+        expect(fills.length, letters.map((it) => it.top.round()).toSet().length);
+        if (code.length < 9) {
+          final all = letters.reduce((a, b) => a.expandToInclude(b));
+          expect(fills.single.width, closeTo(all.width + 4, 0.1), reason: text);
+          for (final other in boxes(0, at - codeGap.length)) {
+            expect(fills.single.overlaps(other.deflate(0.1)), isFalse, reason: text);
+          }
+        }
+        for (final fill in fills) {
+          expect(fill.left, greaterThanOrEqualTo(0), reason: text);
+          expect(fill.right, lessThanOrEqualTo(paragraph.size.width), reason: text);
+        }
+      }
+    });
+
     testWidgets('prose/inline-code: the code font at 0.9 of the size, on the selected fill, with no other format', (
       tester,
     ) async {
@@ -682,6 +733,21 @@ void main() {
       expect(styleOf(tester, 'one').fontWeight, FontWeight.w400);
       expect(styleOf(tester, 'two').fontStyle, isNot(FontStyle.italic));
       expect(styleOf(tester, 'three').fontStyle, FontStyle.italic);
+    });
+
+    testWidgets('prose/size: the text spacing of the user', (tester) async {
+      tester.platformDispatcher
+        ..lineHeightScaleFactorOverrideTestValue = 2
+        ..letterSpacingOverrideTestValue = 3
+        ..wordSpacingOverrideTestValue = 5;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await tester.pumpMono(const MonoProse('One two\n\n1. Three `CODE`\n\n```\nFour\n```'));
+      expect(place(tester, 'One').height, 32);
+      expect(place(tester, 'Three').height, 32);
+      for (final text in ['One', '1.', 'COD', 'Four']) {
+        final style = styleOf(tester, text);
+        expect((style.letterSpacing, style.wordSpacing), (3, 5), reason: text);
+      }
     });
 
     testWidgets('prose/wrap: a long word breaks at the end of the line', (tester) async {
