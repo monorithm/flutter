@@ -1,7 +1,7 @@
 monorithm_ui: the Flutter package of the Monorithm Experience Language
 Copyright 2026 Harnicode
 
-Harnicode holds the copyright of the code of this repository. The Apache License, Version 2.0 applies to the files of this repository, but not to the fonts below. Read the LICENSE file.
+Harnicode holds the copyright of the code of this repository. The Apache License, Version 2.0 applies to the files of this repository, but not to the fonts and the data below. Read the LICENSE file.
 
 Harnicode is the owner of the name Monorithm, the Monorithm icon, and the related branding. The license gives no permission to use these names and marks, except to tell the origin of the work (section 6 of the license).
 
@@ -14,3 +14,7 @@ The license is in lib/fonts/Inter-OFL.txt.
 JetBrains Mono: lib/fonts/JetBrainsMono.ttf and lib/fonts/JetBrainsMono-Italic.ttf
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 The license is in lib/fonts/JetBrainsMono-OFL.txt.
+
+Some files of the folder lib/src/l10n have small tables that come from the Unicode Common Locale Data Repository (CLDR) and from the International Components for Unicode (ICU): the signs of the numbers, the names and the signs of the currencies, the words of the lists and of the dates, the sequence of names, and the forms of the letters for a search. The Unicode License V3 applies to this data.
+Copyright 1991-2026 Unicode, Inc.
+The license is in lib/src/l10n/Unicode-LICENSE.txt.

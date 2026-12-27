@@ -30,8 +30,9 @@ dev_dependencies:
   crypto: ^3.0.8
 
 flutter:
-  # The licenses of the fonts in lib/fonts/. The license page of an app shows them.
+  # The licenses of the fonts in lib/fonts/ and of the data in lib/src/l10n/. The license page of an app shows them.
   # The package does not declare the fonts: an app that uses them declares them in its own pubspec.yaml (README.md).
   licenses:
     - lib/fonts/Inter-OFL.txt
     - lib/fonts/JetBrainsMono-OFL.txt
+    - lib/src/l10n/Unicode-LICENSE.txt
