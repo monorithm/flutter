@@ -284,6 +284,17 @@ void main() {
       ),
     );
 
+    Widget around1000(ScrollController scroll, Widget child, {double? height}) => SingleChildScrollView(
+      controller: scroll,
+      child: Column(
+        children: [
+          const SizedBox(height: 1000),
+          SizedBox(height: height, child: child),
+          const SizedBox(height: 1000),
+        ],
+      ),
+    );
+
     Future<Rect> bring(WidgetTester tester, {double? alignment, bool animate = true}) async {
       unawaited(bringIntoView(key.currentContext!, alignment: alignment, animate: animate));
       await tester.pumpAndSettle();
@@ -325,6 +336,95 @@ void main() {
       await tester.pumpMono(page(), around: const Around(reducedMotion: true), alignment: null);
       unawaited(bringIntoView(key.currentContext!));
       expect(scroll.offset, greaterThan(0));
+    });
+
+    group('in a list of the page,', () {
+      final list = ScrollController();
+      tearDownAll(list.dispose);
+      Widget nested({bool shrinks = false}) => around1000(
+        scroll,
+        ListView(
+          controller: list,
+          shrinkWrap: shrinks,
+          physics: shrinks ? const NeverScrollableScrollPhysics() : null,
+          children: [
+            const SizedBox(height: 400),
+            SizedBox(key: key, height: 80, width: 50),
+            const SizedBox(height: 400),
+          ],
+        ),
+        height: shrinks ? null : 300,
+      );
+
+      testWidgets('the list scrolls, and then the page as far as necessary', (tester) async {
+        for (final animate in [true, false]) {
+          await tester.pumpMono(nested(), around: const Around(keyboard: 300), alignment: null);
+          scroll.jumpTo(700);
+          list.jumpTo(0);
+          await tester.pump();
+          final place = await bring(tester, animate: animate);
+          expect(list.offset, greaterThan(0));
+          expect(place.bottom, closeTo(844 - 300 - 16, 0.01));
+          final before = (scroll.offset, list.offset);
+          await bring(tester, animate: animate);
+          expect((scroll.offset, list.offset), before, reason: 'It shows already');
+          scroll.jumpTo(1450);
+          await tester.pump();
+          expect((await bring(tester, animate: animate)).top, closeTo(16, 0.01));
+        }
+      });
+
+      testWidgets('a second call in the same frame gives the same place', (tester) async {
+        await tester.pumpMono(nested(), alignment: null);
+        scroll.jumpTo(300);
+        list.jumpTo(0);
+        await tester.pump();
+        unawaited(bringIntoView(key.currentContext!, animate: false));
+        final once = (scroll.offset, list.offset);
+        unawaited(bringIntoView(key.currentContext!, animate: false));
+        expect((scroll.offset, list.offset), once);
+        await tester.pump();
+        expect(tester.getRect(find.byKey(key)).bottom, closeTo(844 - 16, 0.01));
+      });
+
+      testWidgets('a list that does not scroll leaves the scroll to the page', (tester) async {
+        await tester.pumpMono(nested(shrinks: true), alignment: null);
+        expect((await bring(tester)).bottom, closeTo(844 - 16, 0.01));
+        expect(list.offset, 0);
+      });
+
+      testWidgets('the page does not scroll for a list in a layer above it', (tester) async {
+        final layer = OverlayPortalController();
+        await tester.pumpMono(
+          around1000(
+            scroll,
+            OverlayPortal(
+              controller: layer,
+              overlayChildBuilder: (context) => Positioned(
+                top: 100,
+                left: 0,
+                width: 200,
+                height: 120,
+                child: ListView(
+                  controller: list,
+                  children: [
+                    const SizedBox(height: 200),
+                    SizedBox(key: key, height: 40),
+                    const SizedBox(height: 400),
+                  ],
+                ),
+              ),
+              child: const SizedBox(height: 80),
+            ),
+          ),
+          alignment: null,
+        );
+        scroll.jumpTo(500);
+        layer.show();
+        await tester.pumpAndSettle();
+        expect((await bring(tester)).bottom, 100 + 120 - 16);
+        expect(scroll.offset, 500);
+      });
     });
 
     testWidgets('looks for the vertical scroll and not for a horizontal one', (tester) async {
