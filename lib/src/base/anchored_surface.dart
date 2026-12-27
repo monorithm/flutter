@@ -768,8 +768,10 @@ class AnchorDelegate extends SingleChildLayoutDelegate {
       SurfaceAlign.start => isLtr ? anchor.left : anchor.right - childSize.width,
       SurfaceAlign.end => isLtr ? anchor.right - childSize.width : anchor.left,
     };
-    bool fits(SurfaceAlign align) =>
-        xOf(align) >= window.left && xOf(align) + childSize.width <= size.width - window.right;
+    // Only the side that the surface grows to. At its other side, the surface moves into the window and keeps its edge.
+    bool fits(SurfaceAlign align) => isLtr == (align == SurfaceAlign.start)
+        ? xOf(align) + childSize.width <= size.width - window.right
+        : xOf(align) >= window.left;
     final other = switch (align) {
       SurfaceAlign.start => SurfaceAlign.end,
       SurfaceAlign.end => SurfaceAlign.start,
