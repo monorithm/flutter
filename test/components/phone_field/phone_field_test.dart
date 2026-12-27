@@ -1009,6 +1009,42 @@ void main() {
       final field = tester.getRect(find.byType(SmoothBox).first);
       expect([surface.width, surface.top, surface.left], [320, field.bottom + 4, field.left]);
     });
+
+    testWidgets('phone-field/screen: a long text in the search scrolls, and the message stays above the keyboard', (
+      tester,
+    ) async {
+      const small = Around(size: Windows.narrow, textSize: 2, keyboard: 260);
+      for (final (around, half) in [
+        // The free height is 640 - 260 px.
+        (small, 190),
+        (small.copyWith(direction: TextDirection.rtl), 190),
+        // The list is a layer of 400 px at most.
+        (const Around(size: Windows.tablet, textSize: 2), 200),
+        (_desktop.copyWith(textSize: 2), 200),
+      ]) {
+        for (final length in [120, 200]) {
+          final reason = '$length characters, $around';
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpMono(_phone(), around: around, alignment: Alignment.topCenter);
+          await open(tester);
+          await find_(tester, ('$_long ' * 3).substring(0, length));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(tester.getRect(find.byType(SearchBar)).height, lessThanOrEqualTo(half), reason: reason);
+          // The user can read all of the message.
+          final message = find.textContaining('No country matches');
+          await tester.drag(
+            find.ancestor(of: message, matching: find.byType(Scrollable)).first,
+            const Offset(0, -2000),
+          );
+          await tester.pumpAndSettle();
+          final layer = find.byType(RaisedBox);
+          final end = around.keyboard > 0 ? around.size.height - around.keyboard : tester.getRect(layer).bottom;
+          expect(tester.getRect(message).bottom, lessThanOrEqualTo(end), reason: reason);
+          expect(searchHasFocus(tester), isTrue, reason: reason);
+        }
+      }
+    });
   });
 
   group('phone-field: the errors', () {

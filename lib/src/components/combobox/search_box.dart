@@ -393,11 +393,11 @@ class SearchFieldChevron extends StatelessWidget {
   );
 }
 
-/// The layout of a full-screen search: the [bar] at the top, then the [panel]. A long text scrolls in the bar, thus the
-/// panel always has half of the height above the keyboard.
+/// The layout of a search with its own bar, on the full screen or in a layer: the [bar] at the top, then the [panel]. A long
+/// text scrolls in the bar, thus the panel always has half of the height that the keyboard does not cover.
 class SearchScreen extends StatelessWidget {
   /// Puts [bar] above [panel].
-  const SearchScreen({super.key, required this.bar, required this.panel});
+  const SearchScreen({super.key, required this.bar, required this.panel, this.fills = true});
 
   /// The [SearchBar].
   final Widget bar;
@@ -405,20 +405,24 @@ class SearchScreen extends StatelessWidget {
   /// The panel with the options.
   final Widget panel;
 
+  /// False in a layer next to the field: the layer is only as high as its content, and the keyboard does not cover it.
+  final bool fills;
+
   @override
   Widget build(BuildContext context) {
-    final covered = BottomEdge.of(context);
+    final covered = fills ? BottomEdge.of(context) : 0.0;
     // One line of a large text and its box.
     final least = 2 * context.mono.size.targetMin;
     return LayoutBuilder(
       builder: (context, space) => Column(
+        mainAxisSize: fills ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: math.max(least, (space.maxHeight - covered) / 2)),
             child: bar,
           ),
-          Expanded(child: panel),
+          Flexible(fit: fills ? FlexFit.tight : FlexFit.loose, child: panel),
         ],
       ),
     );
