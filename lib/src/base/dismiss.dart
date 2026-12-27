@@ -32,6 +32,27 @@ final class BackGuard {
   /// The route below [route], if [route] belongs to a guard. Such a route has no look: it covers no page. Else null.
   static Route<Object?>? routeBelow(Route<Object?> route) => route is _BackRoute ? route._below : null;
 
+  /// Closes the surfaces that are open in [route] or above it, for example before the action of its close button. A press closes
+  /// them at its start, and an action of a screen reader has no press. A different route above [route] keeps them open.
+  static void closeAbove(HoldsBack<Object?> route) {
+    final guards = [...route._guards];
+    Route<Object?>? above;
+    route.navigator?.popUntil((top) {
+      above = top;
+      return true;
+    });
+    for (; above != route; above = routeBelow(above!)) {
+      if (above case _BackRoute(:final guard)) {
+        guards.insert(route._guards.length, guard);
+      } else {
+        return;
+      }
+    }
+    for (final guard in guards.reversed) {
+      guard.onBack();
+    }
+  }
+
   static PointerDownEvent? _press;
 
   /// True during the callbacks of a pointer down. [PressWatch] knows the press only after them.
