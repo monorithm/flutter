@@ -187,7 +187,7 @@ void main() {
                   child: Pressable(
                     source: 'button',
                     label: 'row ${rows[index]}',
-                    onPressed: () {},
+                    onPressed: () => change(() => rows = [...rows]..removeAt(index)),
                     builder: (_, _) => const SizedBox.square(dimension: 44),
                   ),
                 ),
@@ -219,6 +219,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(focused(), startsWith('row '));
       expect(scroll.offset, 0);
+    });
+
+    testWidgets('after a way far down and back, the focus goes to the next row, which the list made again', (
+      tester,
+    ) async {
+      await show(tester);
+      for (final offset in [4000.0, 0.0]) {
+        scroll.jumpTo(offset);
+        await tester.pumpAndSettle();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(rows.take(2), [0, 2]);
+      expect((scroll.offset, focused()), (0, 'row 2'));
     });
 
     testWidgets('the list does not scroll when a part out of sight goes away', (tester) async {
