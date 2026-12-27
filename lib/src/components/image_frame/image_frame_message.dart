@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/text_style.dart';
@@ -13,79 +14,165 @@ import '../button/button_look.dart';
 import '../icon_button/icon_button.dart';
 import '../progress/spinner.dart';
 
-TextStyle _style(BuildContext context) => textStyleOf(context, MonoTextSize.caption, color: context.mono.color.fgMuted);
+/// The parts of a message that have space in the frame.
+enum _Space {
+  /// Only the action, or only the spinner.
+  small,
 
-/// The style that [Text] makes from [style], with the bold text, the line height, and the spaces of the user.
-TextStyle _shown(BuildContext context, TextStyle style) => partStyleOf(context, style).copyWith(
-  height: MediaQuery.maybeLineHeightScaleFactorOverrideOf(context),
-  letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
-  wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
-);
+  /// The text, and the action with its name.
+  text,
 
-/// The action has its target around it.
-double _actionHeight(MonoTokens mono) => math.max(buttonHeight(mono, MonoButtonSize.sm), mono.size.targetMin);
-
-/// True when [text] and [parts] with their gaps are in [frame]. The parts are the heights of the sign and of the action.
-bool _fits(BuildContext context, Size frame, String text, List<double> parts, {String? action}) {
-  final geometry = ImageFrameGeometry(context.mono);
-  if (frame.width < geometry.compactBelowWidth) return false;
-  final width = frame.width - 2 * geometry.messagePadding;
-  double height(String text, TextStyle style, double width) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: _shown(context, style)),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-    )..layout(maxWidth: math.max(0, width));
-    // A word that is wider than the frame.
-    final result = painter.minIntrinsicWidth > width ? double.infinity : painter.height;
-    painter.dispose();
-    return result;
-  }
-
-  var all = height(text, _style(context), width);
-  if (action != null) {
-    final mono = context.mono;
-    final button = ButtonGeometry(mono);
-    final space = width - 2 * (button.smPadding + button.border);
-    all += math.max(
-      _actionHeight(mono),
-      height(action, textStyleOf(context, MonoTextSize.small, weight: mono.fontWeight.strong), space) + mono.space.x1,
-    );
-  }
-  for (final part in parts) {
-    all += part;
-  }
-  all += geometry.messageGap * (parts.length + (action == null ? 0 : 1)) + 2 * geometry.messagePadding;
-  return all <= frame.height;
+  /// All parts, also the sign.
+  all,
 }
 
-class _Message extends StatelessWidget {
-  const _Message({required this.children});
+/// Brings the result of the layout to the builder of the message.
+class _MessageConstraints extends BoxConstraints {
+  _MessageConstraints(super.size, this.space) : super.tight();
 
-  final List<Widget> children;
+  final _Space space;
 
   @override
-  Widget build(BuildContext context) {
-    final geometry = ImageFrameGeometry(context.mono);
-    return Padding(
-      padding: EdgeInsets.all(children.length > 1 ? geometry.messagePadding : 0),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: geometry.messageGap, children: children),
-    );
-  }
+  bool operator ==(Object other) => super == other && other is _MessageConstraints && other.space == space;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, space);
 }
+
+enum _Slot { text, action, message }
+
+/// Builds a message with the parts that have space in the frame.
+///
+/// Its layout measures a real [text] and a real [action], thus each option of the user for a text has its effect. The two do not
+/// show, and they have no focus and no semantics.
+class _Message extends SlottedMultiChildRenderObjectWidget<_Slot, RenderBox> {
+  const _Message({required this.signSize, this.actionGap = 0, required this.text, this.action, required this.builder});
+
+  /// The height of the sign or of the spinner.
+  final double signSize;
+
+  /// The gap between [text] and [action].
+  final double actionGap;
+
+  final Widget text;
+  final Widget? action;
+
+  /// Makes the parts that show.
+  final List<Widget> Function(_Space space) builder;
+
+  @override
+  Iterable<_Slot> get slots => _Slot.values;
+
+  @override
+  Widget? childForSlot(_Slot slot) {
+    final action = this.action;
+    return switch (slot) {
+      _Slot.text => SelectionContainer.disabled(child: text),
+      _Slot.action => action == null ? null : SelectionContainer.disabled(child: ExcludeFocus(child: action)),
+      _Slot.message => LayoutBuilder(
+        builder: (context, constraints) {
+          final geometry = ImageFrameGeometry(context.mono);
+          final parts = builder((constraints as _MessageConstraints).space);
+          return Padding(
+            padding: EdgeInsets.all(parts.length > 1 ? geometry.messagePadding : 0),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: geometry.messageGap, children: parts),
+          );
+        },
+      ),
+    };
+  }
+
+  @override
+  SlottedRenderObjectElement<_Slot, RenderBox> createElement() => _MessageElement(this);
+
+  @override
+  _RenderMessage createRenderObject(BuildContext context) =>
+      _RenderMessage(ImageFrameGeometry(context.mono), signSize, actionGap);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMessage renderObject) =>
+      renderObject.update(ImageFrameGeometry(context.mono), signSize, actionGap);
+}
+
+class _MessageElement extends SlottedRenderObjectElement<_Slot, RenderBox> {
+  _MessageElement(super.widget);
+
+  /// A test of an app finds only the parts that show.
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) => visitChildren((child) {
+    if (child.slot == _Slot.message) visitor(child);
+  });
+}
+
+class _RenderMessage extends RenderBox with SlottedContainerRenderObjectMixin<_Slot, RenderBox> {
+  _RenderMessage(this._geometry, this._signSize, this._actionGap);
+
+  ImageFrameGeometry _geometry;
+  double _signSize;
+  double _actionGap;
+
+  void update(ImageFrameGeometry geometry, double signSize, double actionGap) {
+    _geometry = geometry;
+    _signSize = signSize;
+    _actionGap = actionGap;
+    markNeedsLayout();
+  }
+
+  RenderBox get _message => childForSlot(_Slot.message)!;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    final padding = 2 * _geometry.messagePadding;
+    final width = math.max(0.0, size.width - padding);
+    double height(RenderBox part) {
+      part.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
+      // A word that is wider than the frame.
+      return part.getMinIntrinsicWidth(double.infinity) > width ? double.infinity : part.size.height;
+    }
+
+    var all = padding + height(childForSlot(_Slot.text)!);
+    if (childForSlot(_Slot.action) case final action?) all += _actionGap + height(action);
+    final space = size.width < _geometry.compactBelowWidth || all > size.height
+        ? _Space.small
+        : all + _geometry.messageGap + _signSize > size.height
+        ? _Space.text
+        : _Space.all;
+    _message.layout(_MessageConstraints(size, space));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => context.paintChild(_message, offset);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) => visitor(_message);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      _message.hitTest(result, position: position);
+}
+
+Widget _text(BuildContext context, String text) => Text(
+  text,
+  textAlign: TextAlign.center,
+  style: textStyleOf(context, MonoTextSize.caption, color: context.mono.color.fgMuted),
+);
 
 /// The message of an image that cannot load: a sign, a text, and an action. A frame with no space for the text shows only
 /// the action, with its name for a screen reader and in a tooltip.
 class FailedMessage extends StatelessWidget {
-  /// Makes the message for a [frame].
+  /// Makes the message.
   const FailedMessage({
     super.key,
     required this.text,
     required this.action,
     required this.onRetry,
     required this.focusNode,
-    required this.frame,
   });
 
   /// The problem.
@@ -100,38 +187,37 @@ class FailedMessage extends StatelessWidget {
   /// The focus of the action.
   final FocusNode focusNode;
 
-  /// The size of the frame.
-  final Size frame;
-
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
     final geometry = ImageFrameGeometry(mono);
-    final sign = geometry.signSize;
-    final hasSign = _fits(context, frame, text, [sign], action: action);
-    if (!hasSign && !_fits(context, frame, text, const [], action: action)) {
-      return Center(
-        child: MonoIconButton(
-          label: action,
-          icon: const MonoIcon(MonoIcons.retry),
-          variant: MonoIconButtonVariant.secondary,
-          size: MonoButtonSize.sm,
-          focusNode: focusNode,
-          onPressed: onRetry,
-        ),
-      );
-    }
+    final height = buttonHeight(mono, MonoButtonSize.sm);
+    // The gap goes to the look of the button, and not to its target.
+    final gap = geometry.messageGap - (math.max(height, mono.size.targetMin) - height) / 2;
+    final message = _text(context, text);
+    MonoButton button([FocusNode? focusNode]) =>
+        MonoButton(size: MonoButtonSize.sm, focusNode: focusNode, onPressed: onRetry, child: Text(action));
     return _Message(
-      children: [
-        if (hasSign) const _FailedSign(),
-        Column(
-          // The gap goes to the look of the button, and not to its target.
-          spacing: geometry.messageGap - (_actionHeight(mono) - buttonHeight(mono, MonoButtonSize.sm)) / 2,
-          children: [
-            Text(text, textAlign: TextAlign.center, style: _style(context)),
-            MonoButton(size: MonoButtonSize.sm, focusNode: focusNode, onPressed: onRetry, child: Text(action)),
-          ],
-        ),
+      signSize: geometry.signSize,
+      actionGap: gap,
+      text: message,
+      action: button(),
+      builder: (space) => [
+        if (space == _Space.all) const _FailedSign(),
+        if (space == _Space.small)
+          // The target of the action can be higher than the frame.
+          Flexible(
+            child: MonoIconButton(
+              label: action,
+              icon: const MonoIcon(MonoIcons.retry),
+              variant: MonoIconButtonVariant.secondary,
+              size: MonoButtonSize.sm,
+              focusNode: focusNode,
+              onPressed: onRetry,
+            ),
+          )
+        else
+          Column(spacing: gap, children: [message, button(focusNode)]),
       ],
     );
   }
@@ -139,25 +225,22 @@ class FailedMessage extends StatelessWidget {
 
 /// The message of an image that the system prepares: a spinner and a text. The spinner tells the text to a screen reader.
 class ProcessingMessage extends StatelessWidget {
-  /// Makes the message for a [frame].
-  const ProcessingMessage({super.key, required this.text, required this.frame});
+  /// Makes the message.
+  const ProcessingMessage({super.key, required this.text});
 
   /// The activity.
   final String text;
 
-  /// The size of the frame.
-  final Size frame;
-
   @override
   Widget build(BuildContext context) {
     final size = ImageFrameGeometry(context.mono).spinnerSize;
+    final message = _text(context, text);
     return _Message(
-      children: [
+      signSize: size,
+      text: message,
+      builder: (space) => [
         MonoSpinner(label: text, size: size, color: context.mono.color.fgMuted),
-        if (_fits(context, frame, text, [size]))
-          ExcludeSemantics(
-            child: Text(text, textAlign: TextAlign.center, style: _style(context)),
-          ),
+        if (space == _Space.all) ExcludeSemantics(child: message),
       ],
     );
   }

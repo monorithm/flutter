@@ -271,29 +271,26 @@ class _MonoImageFrameState extends State<MonoImageFrame> with FocusRingState {
     final tag = widget.heroTag;
     final isFailed = _state == ImageState.failed && _hasImage;
     final hasMessage = widget.processing || isFailed;
-    // A Stack does not ask a positioned child for its size. Thus the frame can be in an `IntrinsicWidth`.
-    final content = Positioned.fill(
-      key: const ValueKey('content'),
-      child: LayoutBuilder(
+    final Widget inner;
+    if (widget.processing) {
+      inner = ProcessingMessage(text: widget.processingLabel ?? words.imageFrameProcessing);
+    } else if (isFailed) {
+      inner = FailedMessage(
+        text: widget.failedLabel ?? words.imageFrameFailed,
+        action: widget.retryLabel ?? words.imageFrameRetry,
+        onRetry: _retry,
+        focusNode: _action,
+      );
+    } else {
+      inner = LayoutBuilder(
         builder: (context, box) {
-          final size = box.biggest;
-          if (widget.processing) {
-            return ProcessingMessage(text: widget.processingLabel ?? words.imageFrameProcessing, frame: size);
-          }
-          if (isFailed) {
-            return FailedMessage(
-              text: widget.failedLabel ?? words.imageFrameFailed,
-              action: widget.retryLabel ?? words.imageFrameRetry,
-              onRetry: _retry,
-              focusNode: _action,
-              frame: size,
-            );
-          }
-          final photo = _photo(context, size, corners);
+          final photo = _photo(context, box.biggest, corners);
           return tag == null ? photo : SharedPhoto(tag: tag, corners: corners, child: photo);
         },
-      ),
-    );
+      );
+    }
+    // A Stack does not ask a positioned child for its size. Thus the frame can be in an `IntrinsicWidth`.
+    final content = Positioned.fill(key: const ValueKey('content'), child: inner);
     final child = widget.child;
     final frame = AspectRatio(
       aspectRatio: widget.ratio.value,

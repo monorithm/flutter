@@ -410,6 +410,36 @@ void main() {
     await examine([1]);
   });
 
+  testWidgets('image-frame/failed: the copies that the layout measures are not there for the user', (tester) async {
+    final region = GlobalKey<SelectableRegionState>();
+    await tester.pumpMono(
+      SelectableRegion(
+        key: region,
+        selectionControls: emptyTextSelectionControls,
+        child: sized(180, const MonoImageFrame(image: BrokenImage(), alt: 'Hills')),
+      ),
+    );
+    const message = 'Cannot show the image';
+    expect(find.text(message), findsOneWidget);
+    expect(retry(), findsOneWidget);
+    expect(find.semantics.byLabel(message), findsOne);
+    expect(find.semantics.byLabel('Try again'), findsOne);
+    final stops = FocusManager.instance.rootScope.traversalDescendants;
+    expect(stops.where((node) => node.context?.findAncestorWidgetOfExactType<MonoButton>() != null), hasLength(1));
+    String? copy;
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copy = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    region.currentState!
+      ..selectAll()
+      ..copySelection(SelectionChangedCause.toolbar); // ignore: deprecated_member_use
+    await tester.pumpAndSettle();
+    expect(message.allMatches(copy!), hasLength(1));
+  });
+
   testWidgets('image-frame/failed image-frame/processing: a long message fits at each width', (tester) async {
     for (final density in MonoDensity.values) {
       for (final textSize in [1.0, 1.3, 2.0, 3.0]) {
