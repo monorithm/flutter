@@ -141,7 +141,9 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
 
   /// The value that the app gave in the last reset. It is the first value from then on.
   (T,)? _resetTo;
-  bool _isResetting = false;
+
+  /// The value of the reset that is in progress.
+  (T,)? _resetting;
 
   /// The value that the app got in this frame. A widget that the app controls has it only after the next build.
   (T,)? _given;
@@ -220,7 +222,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     if (old.value != config.value) {
       _own = config.value ?? config.empty;
       _checkError = null;
-      if (_isResetting && _own != firstValue) _resetTo = (_own,);
+      if (_resetting case (final start,) when _own != start) _resetTo = (_own,);
     }
     _join();
     _followError();
@@ -348,8 +350,8 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     final start = firstValue;
     final changed = start != value;
     _given = null;
-    _isResetting = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _isResetting = false);
+    _resetting = (start,);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resetting = null);
     setState(() {
       _own = start;
       _checkError = null;

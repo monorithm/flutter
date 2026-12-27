@@ -23,6 +23,8 @@ import '../../common/common_tests.dart';
 const _long = 'A text that is much longer than the space, as a translation can have it';
 
 String _nights(num value) => value == 1 ? '1 night' : '$value nights';
+// A word that is longer than the usual space of a number.
+String _longNights(num value) => '$value \u00dcbernachtungen';
 
 void main() {
   final samples = <String, WidgetBuilder>{
@@ -30,6 +32,8 @@ void main() {
     'format': (_) => const MonoStepper(label: 'Nights', min: 1, max: 14, initialValue: 2, format: _nights),
     'error': (_) => const MonoStepper(label: 'Rooms', min: 1, max: 5, initialValue: 3, error: _long),
     'disabled': (_) => const MonoStepper(label: 'Quantity', initialValue: 2, enabled: false, disabledReason: _long),
+    'long number': (_) =>
+        const MonoStepper(label: 'Aufenthalt', max: 14, initialValue: 12, format: _longNights, help: _long),
   };
   sizeTests('stepper', samples);
   targetTests('stepper', samples);
@@ -113,6 +117,66 @@ void main() {
       await tester.tap(plus);
       await tester.pump();
       expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets('stepper/limits: a step on a decimal number is one step, with no error of the sum', (tester) async {
+      final minusOne = minus;
+      for (final (first, step, press, results) in [
+        (1234567890123.0, null, plus, [1234567890124.0, 1234567890125.0]),
+        (1000000.1, 0.1, plus, [1000000.2, 1000000.3, 1000000.4]),
+        (0.0, 1e-7, plus, [1e-7, 2e-7, 3e-7]),
+        (0.0, 1 / 3, plus, [1 / 3, 2 / 3, 1.0]),
+        (0.1 + 0.2, 0.3, minusOne, [0.0]),
+        (0.75, 0.25, minusOne, [0.5, 0.25, 0.0]),
+      ]) {
+        final changes = <double>[];
+        await tester.pumpMono(
+          MonoStepper<double>(
+            key: ValueKey(first),
+            label: 'Hours',
+            initialValue: first,
+            step: step,
+            onChanged: changes.add,
+          ),
+        );
+        for (final _ in results) {
+          await tester.tap(press);
+          await tester.pump();
+        }
+        expect(changes, results);
+        await tester.pumpMono(const SizedBox());
+      }
+    });
+
+    testWidgets('stepper/limits: the maximum wins when it is below the minimum', (tester) async {
+      final form = TestForm();
+      Widget page(int max) => FormScope(
+        registry: form,
+        child: MonoStepper(label: 'Quantity', name: 'quantity', min: 1, max: max, initialValue: 3),
+      );
+      await tester.pumpMono(page(5));
+      await tester.pumpMono(page(0));
+      expect(form.values, {'quantity': 0});
+      expect(find.text('0'), findsOneWidget);
+      await tester.tap(plus);
+      await tester.tap(minus);
+      await tester.pump();
+      expect(form.values, {'quantity': 0});
+      // Also at the start.
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(const MonoStepper(label: 'Quantity', min: 1, max: 0));
+      expect(find.text('0'), findsOneWidget);
+    });
+
+    testWidgets('a step of zero or less is an error, and an infinite maximum is no maximum', (tester) async {
+      expect(() => MonoStepper(label: 'Quantity', step: int.parse('0')), throwsAssertionError);
+      expect(() => MonoStepper(label: 'Quantity', step: double.parse('-1')), throwsAssertionError);
+      await tester.pumpMono(
+        MonoStepper<double>(label: 'Hours', max: double.infinity, format: (value) => '${value.round()} h'),
+      );
+      await tester.tap(plus);
+      await tester.pump();
+      expect(find.text('1 h'), findsOneWidget);
     });
 
     testWidgets('two presses in one frame change the number two times, also when the app controls it', (tester) async {
@@ -281,6 +345,83 @@ void main() {
       expect(find.text('14 nights'), findsOneWidget);
       // The ring of a button covers no digit.
       expect(tester.getRect(find.text('14 nights')).left - before.right, greaterThanOrEqualTo(4));
+    });
+
+    testWidgets('stepper/name stepper/value: a long number puts the label above the control, and no word breaks', (
+      tester,
+    ) async {
+      final label = find.text('Aufenthalt'), number = find.text('12 \u00dcbernachtungen');
+      for (final (width, textSize, isBelow) in [
+        (320.0, 1.0, true),
+        (320.0, 1.3, true),
+        (320.0, 1.5, true),
+        (320.0, 2.0, true),
+        (320.0, 3.1, true),
+        (430.0, 1.0, false),
+      ]) {
+        await tester.pumpMono(
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: MonoStepper(label: 'Aufenthalt', max: 14, initialValue: 12, format: _longNights),
+          ),
+          around: Around(size: Size(width, 700), textSize: textSize),
+        );
+        final reason = '$width px, $textSize';
+        expect(tester.takeException(), isNull, reason: reason);
+        final style = tester.widget<Text>(label).style!;
+        final line = style.fontSize! * style.height! * textSize;
+        expect(tester.getSize(label).height, closeTo(line, 1), reason: reason);
+        expect(tester.getTopLeft(control).dy >= tester.getBottomLeft(label).dy, isBelow, reason: reason);
+        final Rect(:left, :right) = tester.getRect(control);
+        expect(left, greaterThanOrEqualTo(16), reason: reason);
+        expect(right, lessThanOrEqualTo(width - 16 + 0.01), reason: reason);
+        // At the largest sizes, the number has more than one line.
+        expect(tester.getRect(number).left, greaterThan(tester.getRect(minus).right), reason: reason);
+        expect(tester.getRect(number).right, lessThan(tester.getRect(plus).left), reason: reason);
+      }
+    });
+
+    testWidgets('in a row with no limit, the stepper takes the width of its label and its control', (tester) async {
+      Widget page(String? error) => Row(
+        children: [
+          const Expanded(child: Text('Item')),
+          MonoStepper(label: 'Quantity', max: 9, error: error),
+        ],
+      );
+      await tester.pumpMono(page(null));
+      expect(tester.takeException(), isNull);
+      final before = tester.getRect(control);
+      expect(before.left - tester.getRect(find.text('Quantity')).right, greaterThanOrEqualTo(12));
+      expect(before.right, closeTo(tester.view.physicalSize.width, 0.01));
+      // An error wraps below them.
+      await tester.pumpMono(page(_long));
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(control).topLeft.dx, before.left);
+      expect(tester.getRect(find.text(_long)).right, lessThanOrEqualTo(before.right + 0.01));
+      expect(tester.getRect(find.text(_long)).top, greaterThan(tester.getRect(control).bottom));
+      // A short label stays at the side, and a parent can ask for more width.
+      for (final width in [0.0, 600.0]) {
+        await tester.pumpMono(
+          UnconstrainedBox(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: width),
+              child: const MonoStepper(label: 'Qty', max: 9),
+            ),
+          ),
+          around: const Around(size: Windows.desktop),
+        );
+        expect(tester.takeException(), isNull);
+        expect(tester.getCenter(find.text('Qty')).dy, closeTo(tester.getCenter(control).dy, 1));
+        expect(tester.getSize(find.byType(MonoStepper<int>)).width, greaterThanOrEqualTo(width));
+      }
+      await tester.pumpMono(
+        const IntrinsicWidth(
+          child: MonoStepper(label: 'Quantity', max: 9, help: _long),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(MonoStepper<int>)).width, lessThan(before.right));
     });
 
     testWidgets('stepper/direction: right-to-left', (tester) async {
@@ -509,6 +650,62 @@ void main() {
       expect(form.values, {'quantity': 8});
       expect(find.text('8'), findsOneWidget);
       expect(changes.last, 8);
+    });
+
+    testWidgets('stepper/form: an app that keeps the number gets its first number when the limit comes back', (
+      tester,
+    ) async {
+      // After two presses, the app also takes the number of the reset before the limit comes back.
+      for (final (presses, results) in [
+        (1, [2, 8]),
+        (2, [2, 1, 2, 8]),
+      ]) {
+        final form = TestForm();
+        final changes = <int>[];
+        var max = 9, value = 8;
+        late StateSetter update;
+        final moments = await tester.pumpMono(
+          FormScope(
+            registry: form,
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                update = setState;
+                return MonoStepper(
+                  label: 'Quantity',
+                  name: 'quantity',
+                  max: max,
+                  value: value,
+                  onChanged: (next) {
+                    changes.add(next);
+                    setState(() => value = next);
+                  },
+                );
+              },
+            ),
+          ),
+        );
+        update(() => max = 2);
+        await tester.pumpAndSettle();
+        for (var i = 0; i < presses; i++) {
+          await tester.tap(minus);
+          await tester.pumpAndSettle();
+        }
+        moments.clear();
+        form.reset();
+        update(() => max = 9);
+        await tester.pumpAndSettle();
+        expect(changes, results);
+        expect(form.values, {'quantity': 8});
+        expect(find.text('8'), findsOneWidget);
+        expect(moments, isEmpty);
+        // The first number stays the same for the next reset.
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        form.reset();
+        await tester.pumpAndSettle();
+        expect(form.values, {'quantity': 8});
+        await tester.pumpMono(const SizedBox());
+      }
     });
 
     testWidgets('the form moves the focus to the first button that operates', (tester) async {
