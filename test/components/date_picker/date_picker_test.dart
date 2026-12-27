@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -747,6 +749,55 @@ void main() {
         await _open(tester);
         final day = tester.getSize(find.descendant(of: _day('5 October 2026'), matching: find.byType(FocusRing)));
         expect(day, Size(size, size));
+      }
+    });
+
+    testWidgets('date-picker/density: at each text size, the days have one size and a space between them', (
+      tester,
+    ) async {
+      final page = {
+        'a phone': const Around(),
+        'a narrow phone': const Around(size: Windows.narrow),
+        'a folded phone': const Around(size: Size(280, 653)),
+        'a computer': _desktop,
+      };
+      for (final MapEntry(key: name, value: around) in page.entries) {
+        for (final locale in [_british, const Locale('vi'), const Locale('ar', 'EG')]) {
+          for (final textSize in [1.0, 1.6, 2.0, 3.0]) {
+            await tester.pumpMono(const SizedBox());
+            await tester.pumpMono(
+              _picker(initialValue: _saved, locale: locale),
+              around: around.copyWith(textSize: textSize),
+            );
+            await _open(tester);
+            final numbers = <RenderParagraph>[];
+            final names = <RenderParagraph>[];
+            for (final element in find.descendant(of: _calendar, matching: find.byType(Text)).evaluate()) {
+              final text = element.widget as Text;
+              final paragraph = tester.renderObject<RenderParagraph>(
+                find.descendant(of: find.byWidget(text), matching: find.byType(RichText)),
+              );
+              if (text.semanticsLabel != null) names.add(paragraph);
+              if (RegExp(r'^\p{Nd}{1,2}$', unicode: true).hasMatch(text.data!)) numbers.add(paragraph);
+            }
+            final reason = '$name, $locale, $textSize';
+            expect([names.length, numbers.length], [7, 31], reason: reason);
+            final column = tester.getSize(_calendar).width / 7;
+            for (final texts in [names, numbers]) {
+              final sizes = {for (final text in texts) text.textScaler.scale(10)};
+              expect(sizes, hasLength(1), reason: reason);
+              // The text grows to 200 %. In a very narrow column, it stops a small step before that.
+              final right = textSize > 2 ? 20 : textSize * 10;
+              expect(
+                sizes.single,
+                inInclusiveRange(right * (name == 'a folded phone' ? 0.8 : 0.95), right),
+                reason: reason,
+              );
+              final widest = texts.map((text) => text.getMaxIntrinsicWidth(double.infinity)).reduce(math.max);
+              expect(column - widest, greaterThan(widest * 0.05), reason: reason);
+            }
+          }
+        }
       }
     });
 
