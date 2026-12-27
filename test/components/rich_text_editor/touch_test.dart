@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -331,6 +332,42 @@ void main() {
     await tester.send(17, 17, 'two seven');
     expect(tester.editor.model.markdown, 'one **two six** threetwo seven');
   }, variant: iphone);
+
+  testWidgets('when the system takes the finger away, the text and the selection stop, and the magnifier goes away', (
+    tester,
+  ) async {
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    for (final isLongPress in [true, false]) {
+      // On an iPhone, the scroll area of a long text takes the drag, and the caret stays.
+      final lines = isLongPress || isAndroid ? 60 : 1;
+      await open(tester, [for (var i = 0; i < lines; i++) 'line $i of the text'].join('\n\n'));
+      if (!isLongPress) await tapAt(tester, place(tester, 0));
+      final finger = await tester.startGesture(place(tester, isLongPress ? 5 : 0));
+      if (isLongPress) await tester.pump(const Duration(milliseconds: 700));
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(const Offset(6, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(EntryMagnifier), findsOneWidget);
+      // At the edge, a long text scrolls while the finger stays.
+      await finger.moveTo(tester.editor.visibleBox.bottomCenter + const Offset(0, 30));
+      final scroll = Scrollable.of(tester.editor.textContext).position;
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      if (lines > 1) expect(scroll.pixels, greaterThan(0));
+      await finger.cancel();
+      await tester.pump(const Duration(milliseconds: 300));
+      final (stopped, selected) = (scroll.pixels, selection(tester));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(scroll.pixels, closeTo(stopped, 1), reason: 'long press: $isLongPress');
+      expect(selection(tester), selected);
+      expect(find.byType(EntryMagnifier), findsNothing);
+      await tester.pumpMono(const SizedBox());
+    }
+  }, variant: phones);
 
   testWidgets('the edit menu of a mouse opens at the pointer', (tester) async {
     await open(tester, 'one two three');

@@ -94,12 +94,13 @@ class TouchSelection {
           behavior: HitTestBehavior.translucent,
           onTapDown: _onTapDown,
           onSingleTapUp: _onTapUp,
+          onSingleTapCancel: _onCancel,
           onDoubleTapDown: _onDoubleTapDown,
           onTripleTapDown: _onTripleTapDown,
           onSingleLongTapStart: _onLongPress,
           onSingleLongTapMoveUpdate: _onLongPressMove,
           onSingleLongTapEnd: (_) => _endTouchDrag(),
-          onSingleLongTapCancel: _endMagnifier,
+          onSingleLongTapCancel: _onCancel,
           onSecondaryTapDown: _onSecondaryDown,
           onSecondaryTap: _onSecondaryTap,
           onDragSelectionStart: _onDragStart,
@@ -264,6 +265,13 @@ class TouchSelection {
       _showMagnifier(details.globalPosition);
     }
     _scrollAtEdge(details.globalPosition);
+  }
+
+  /// The system takes the finger away, for example for a call. There is no end of the drag then.
+  void _onCancel() {
+    _stopScroll();
+    _endMagnifier();
+    _movesCaret = false;
   }
 
   void _endTouchDrag() {
