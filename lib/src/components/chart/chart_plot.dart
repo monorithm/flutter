@@ -499,7 +499,9 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(
-              child: ExcludeSemantics(child: CustomPaint(painter: AxisPainter(layout))),
+              child: ExcludeSemantics(
+                child: CustomPaint(painter: AxisPainter(layout, showsLast: _active == null)),
+              ),
             ),
             if (layout.legend case final legend?)
               PositionedDirectional(

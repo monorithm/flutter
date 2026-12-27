@@ -14,10 +14,13 @@ import 'chart_motion.dart';
 /// The legend, the title of the axis, the value axis, the grid, and the line of the goal.
 class AxisPainter extends CustomPainter {
   /// Draws the axes of [layout].
-  const AxisPainter(this.layout);
+  const AxisPainter(this.layout, {required this.showsLast});
 
   /// The layout.
   final PlotLayout layout;
+
+  /// The text of the last actual value shows, and a line of the grid has a gap there.
+  final bool showsLast;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -29,18 +32,55 @@ class AxisPainter extends CustomPainter {
     for (final label in layout.ticks) {
       mirror.draw(canvas, label);
     }
-    void line(double y, Color color) => canvas.drawRect(
-      mirror.rect(Rect.fromLTWH(plot.left, plot.top + y / 100 * plot.height, plot.width, look.geometry.gridWidth)),
-      Paint()..color = color,
-    );
+    void line(double y, Color color, {List<Rect> gaps = const []}) {
+      final full = mirror.rect(
+        Rect.fromLTWH(plot.left, plot.top + y / 100 * plot.height, plot.width, look.geometry.gridWidth),
+      );
+      final paint = Paint()..color = color;
+      void part(double left, double right) {
+        if (left < right) canvas.drawRect(Rect.fromLTRB(left, full.top, right, full.bottom), paint);
+      }
+
+      var start = full.left;
+      for (final gap in gaps) {
+        if (!gap.overlaps(full)) continue;
+        part(start, gap.left);
+        start = math.max(start, gap.right);
+      }
+      part(start, full.right);
+    }
+
+    // A line of the grid stops at a text of the plot. Thus no text needs a ground, which could cover a mark.
+    final gaps = [
+      if ((layout.goalText, layout.goalRect) case (final text?, final place?))
+        _gapOf(text, mirror.rect(place.shift(plot.topLeft))),
+      if ((layout.lastText, layout.lastRect) case (final text?, final place?) when showsLast)
+        _gapOf(text, mirror.rect(place.shift(plot.topLeft))),
+    ]..sort((a, b) => a.left.compareTo(b.left));
     for (final tick in model.scale.ticks) {
-      line(model.scale.positionOf(tick), tick == 0 ? color.lineStrong : color.lineSubtle);
+      line(model.scale.positionOf(tick), tick == 0 ? color.lineStrong : color.lineSubtle, gaps: gaps);
     }
     if (model.goal case final goal?) line(goal.y, color.fgMuted);
   }
 
+  /// The letters of [text] at its [place], with a space at the two sides. The space above and below the letters,
+  /// which can be large with the text spacing of the user, is not a part of it.
+  Rect _gapOf(TextPainter text, Rect place) {
+    final boxes = text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.plainText.length));
+    if (boxes.isEmpty) return Rect.zero;
+    final letters = boxes.map((box) => box.toRect()).reduce((a, b) => a.expandToInclude(b));
+    final near = layout.look.mono.space.x1;
+    // From right to left, the letters of a text with two lines go some pixels out of its box. An ellipsis has no box.
+    return Rect.fromLTRB(
+      math.min(letters.left, 0) - near,
+      letters.top,
+      math.max(letters.right, place.width) + near,
+      letters.bottom,
+    ).shift(place.topLeft);
+  }
+
   @override
-  bool shouldRepaint(AxisPainter oldDelegate) => oldDelegate.layout != layout;
+  bool shouldRepaint(AxisPainter oldDelegate) => oldDelegate.layout != layout || oldDelegate.showsLast != showsLast;
 }
 
 /// The point that the user looks at, and the change of its marker.
