@@ -245,6 +245,9 @@ class _PanelFocusState extends State<_PanelFocus> with FocusRingState<_PanelFocu
     container: true,
     explicitChildNodes: true,
     label: widget.label,
+    // Only a panel with no control takes the focus.
+    focusable: isFocused ? true : null,
+    focused: isFocused ? true : null,
     child: Focus(
       focusNode: _node,
       includeSemantics: false,
