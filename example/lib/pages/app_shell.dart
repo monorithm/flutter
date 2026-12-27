@@ -128,13 +128,19 @@ class _ShellState extends State<_Shell> {
         onSelected: select,
         detail: true,
         header: header,
-        phoneHeader: MonoAppBar.detail(
-          title: 'Order 1047',
-          backTo: 'Orders',
-          onBack: () {},
-          end: [MonoIconButton(label: 'More actions', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
+        // The page has its own bar, thus the bar moves with it.
+        child: Builder(
+          builder: (context) => _content(
+            context,
+            _index,
+            appBar: MonoAppBar.detail(
+              title: 'Order 1047',
+              backTo: 'Orders',
+              onBack: () {},
+              end: [MonoIconButton(label: 'More actions', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
+            ),
+          ),
         ),
-        child: Builder(builder: (context) => _content(context, _index)),
       );
     }
     return MonoAppShell(
@@ -149,7 +155,8 @@ class _ShellState extends State<_Shell> {
     );
   }
 
-  Widget _content(BuildContext context, int index) => MonoPageBody(
+  Widget _content(BuildContext context, int index, {Widget? appBar}) => MonoPageBody(
+    appBar: appBar,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.mono.space.x4,

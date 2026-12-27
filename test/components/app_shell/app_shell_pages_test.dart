@@ -550,6 +550,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.binding.handlePopRoute();
+        await tester.idle();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 275));
         expect(detail, findsOneWidget);
@@ -577,6 +578,7 @@ void main() {
       expect((above, below), (1, 0));
 
       await tester.binding.handlePopRoute();
+      await tester.idle();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       expect(dx(tester, detail), greaterThan(20));
