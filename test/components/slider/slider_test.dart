@@ -126,7 +126,7 @@ void main() {
     expect(values(tester), ['\u20ac100', '\u20ac400']);
     expect({for (final node in nodes(tester)) node.hint}, {'Only items in this range show.'});
     await tester.pumpMono(
-      const MonoSliderRange(key: Key('own names'), label: 'Price', startLabel: 'from', endLabel: 'to'),
+      const MonoSliderRange(key: Key('own names'), label: 'Price', max: 100, startLabel: 'from', endLabel: 'to'),
     );
     expect([for (final node in nodes(tester)) node.label]..sort(), ['Price from', 'Price to']);
     expect(values(tester)..sort(), ['0', '100'], reason: 'With no value, a range is full');
@@ -136,9 +136,9 @@ void main() {
     tester,
   ) async {
     for (final (Widget slider, names) in const [
-      (MonoSlider(label: 'Price', help: 'Per night.', error: 'Not possible in July'), ['Price']),
+      (MonoSlider(label: 'Price', max: 100, help: 'Per night.', error: 'Not possible in July'), ['Price']),
       (
-        MonoSliderRange(label: 'Price', help: 'Per night.', error: 'Not possible in July'),
+        MonoSliderRange(label: 'Price', max: 100, help: 'Per night.', error: 'Not possible in July'),
         ['Price Minimum', 'Price Maximum'],
       ),
     ]) {
@@ -162,6 +162,7 @@ void main() {
       final moments = await tester.pumpMono(
         MonoSlider(
           label: 'Zoom',
+          max: 100,
           initialValue: 25,
           step: 10,
           stepped: true,
@@ -242,7 +243,7 @@ void main() {
     (tester) async {
       final changes = <MonoSliderValues>[];
       final moments = await tester.pumpMono(
-        MonoSliderRange(label: 'Price', initialValue: (start: 20, end: 60), step: 10, onChanged: changes.add),
+        MonoSliderRange(label: 'Price', max: 100, initialValue: (start: 20, end: 60), step: 10, onChanged: changes.add),
       );
       final finger = await tester.startGesture(at(tester, 0.2), kind: PointerDeviceKind.mouse);
       for (final place in [0.3, 0.4, 0.6, 0.7, 0.8]) {
@@ -269,7 +270,7 @@ void main() {
   ) async {
     final changes = <MonoSliderValues>[];
     await tester.pumpMono(
-      MonoSliderRange(label: 'Price', initialValue: (start: 20, end: 40), step: 10, onChanged: changes.add),
+      MonoSliderRange(label: 'Price', max: 100, initialValue: (start: 20, end: 40), step: 10, onChanged: changes.add),
     );
     await tester.tab();
     expect(focused(tester), 'Price Minimum');
@@ -296,6 +297,7 @@ void main() {
       StatefulBuilder(
         builder: (context, setState) => MonoSliderRange(
           label: 'Price',
+          max: 100,
           value: range,
           step: 10,
           onChanged: (next) {
@@ -319,7 +321,7 @@ void main() {
     final moments = await tester.pumpMono(
       Column(
         children: [
-          MonoSlider(label: 'Volume', initialValue: 50, onChanged: changes.add, onChangeEnd: ends.add),
+          MonoSlider(label: 'Volume', max: 100, initialValue: 50, onChanged: changes.add, onChangeEnd: ends.add),
           const MonoSwitch(label: 'Alerts'),
         ],
       ),
@@ -355,7 +357,7 @@ void main() {
   testWidgets('slider/keyboard: from a value between two steps, an arrow key goes to the next full step', (
     tester,
   ) async {
-    await tester.pumpMono(const MonoSlider(label: 'Price', initialValue: 25, step: 10));
+    await tester.pumpMono(const MonoSlider(label: 'Price', max: 100, initialValue: 25, step: 10));
     await tester.tab();
     await key(tester, LogicalKeyboardKey.arrowRight);
     expect(values(tester), ['30']);
@@ -422,7 +424,7 @@ void main() {
       await key(tester, LogicalKeyboardKey.arrowUp, shift: true);
       expect(values(tester), [near]);
     }
-    await tester.pumpMono(const MonoSlider(label: 'Volume', initialValue: 50, autofocus: true));
+    await tester.pumpMono(const MonoSlider(label: 'Volume', max: 100, initialValue: 50, autofocus: true));
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.pageDown);
     await key(tester, LogicalKeyboardKey.arrowLeft, shift: true);
@@ -435,7 +437,7 @@ void main() {
   ) async {
     final changes = <double>[], ends = <double>[];
     final moments = await tester.pumpMono(
-      MonoSlider(label: 'Price', initialValue: 50, step: 10, onChanged: changes.add, onChangeEnd: ends.add),
+      MonoSlider(label: 'Price', max: 100, initialValue: 50, step: 10, onChanged: changes.add, onChangeEnd: ends.add),
     );
     await press(band);
     await tester.tapAt(at(tester, 0.5) + const Offset(7, 5));
@@ -459,7 +461,7 @@ void main() {
       Column(
         children: [
           const MonoTextField(label: 'Message'),
-          MonoSlider(label: 'Price', step: 10, onChanged: changes.add),
+          MonoSlider(label: 'Price', max: 100, step: 10, onChanged: changes.add),
         ],
       ),
     );
@@ -497,7 +499,7 @@ void main() {
   ) async {
     final changes = <double>[], ends = <double>[];
     final moments = await tester.pumpMono(
-      MonoSlider(label: 'Volume', initialValue: 50, onChanged: changes.add, onChangeEnd: ends.add),
+      MonoSlider(label: 'Volume', max: 100, initialValue: 50, onChanged: changes.add, onChangeEnd: ends.add),
     );
     final step = at(tester, 0.01).dx - at(tester, 0).dx;
     final finger = await tester.startGesture(at(tester, 0.5) + const Offset(6, 0));
@@ -534,7 +536,7 @@ void main() {
   testWidgets('slider/pointer: the nearest thumb of a range moves', (tester) async {
     final changes = <MonoSliderValues>[];
     await tester.pumpMono(
-      MonoSliderRange(label: 'Price', initialValue: (start: 20, end: 60), step: 10, onChanged: changes.add),
+      MonoSliderRange(label: 'Price', max: 100, initialValue: (start: 20, end: 60), step: 10, onChanged: changes.add),
     );
     await tester.tapAt(at(tester, 0.3));
     await tester.tapAt(at(tester, 0.5));
@@ -543,7 +545,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes.last, (start: 0.0, end: 90.0));
     await tester.pumpMono(
-      const MonoSliderRange(key: Key('same'), label: 'Price', initialValue: (start: 50, end: 50), step: 10),
+      const MonoSliderRange(key: Key('same'), label: 'Price', max: 100, initialValue: (start: 50, end: 50), step: 10),
     );
     for (final (place, next) in [
       (0.2, ['20', '50']),
@@ -562,6 +564,7 @@ void main() {
       StatefulBuilder(
         builder: (context, setState) => MonoSlider(
           label: 'Price',
+          max: 100,
           value: value,
           step: 10,
           onChanged: (next) {
@@ -591,7 +594,7 @@ void main() {
       ListView(
         controller: scroll,
         children: [
-          MonoSlider(label: 'Volume', initialValue: 50, onChanged: changes.add),
+          MonoSlider(label: 'Volume', max: 100, initialValue: 50, onChanged: changes.add),
           const SizedBox(height: 3000),
         ],
       ),
@@ -630,7 +633,7 @@ void main() {
       PageView(
         controller: pages,
         children: [
-          MonoSlider(label: 'Volume', initialValue: 50, onChanged: changes.add),
+          MonoSlider(label: 'Volume', max: 100, initialValue: 50, onChanged: changes.add),
           const SizedBox(),
         ],
       ),
@@ -650,7 +653,13 @@ void main() {
       ListView(
         controller: scroll,
         children: [
-          MonoSliderRange(label: 'Price', initialValue: (start: 20, end: 80), step: 10, onChanged: changes.add),
+          MonoSliderRange(
+            label: 'Price',
+            max: 100,
+            initialValue: (start: 20, end: 80),
+            step: 10,
+            onChanged: changes.add,
+          ),
           const SizedBox(height: 3000),
         ],
       ),
@@ -679,7 +688,7 @@ void main() {
   testWidgets('slider/target slider/density: the sizes of the target, of the thumb, and of the texts', (tester) async {
     for (final (density, target, thumb) in [(MonoDensity.pointer, 24.0, 16.0), (MonoDensity.touch, 44.0, 20.0)]) {
       await tester.pumpMono(
-        const MonoSliderRange(label: 'Price', showLimits: true),
+        const MonoSliderRange(label: 'Price', max: 100, showLimits: true),
         around: Around(size: Windows.narrow, density: density),
       );
       final mono = tester.monoAt(band);
@@ -705,7 +714,7 @@ void main() {
   });
 
   testWidgets('slider/look: the track, the fill, and the line of the thumb', (tester) async {
-    await tester.pumpMono(const MonoSliderRange(label: 'Price', initialValue: (start: 25, end: 75)));
+    await tester.pumpMono(const MonoSliderRange(label: 'Price', max: 100, initialValue: (start: 25, end: 75)));
     final mono = tester.monoAt(band);
     final track = find.descendant(
       of: band,
@@ -723,7 +732,7 @@ void main() {
     expect(circle.color, mono.color.switchKnobOn);
     expect(circle.boxShadow!.last, BoxShadow(color: mono.color.fieldLine, spreadRadius: 1));
     expect(circle.boxShadow!.take(mono.shadow.thumb.length), mono.shadow.thumb);
-    await tester.pumpMono(const MonoSlider(label: 'Price', initialValue: 50));
+    await tester.pumpMono(const MonoSlider(label: 'Price', max: 100, initialValue: 50));
     expect(
       tester.renderObject(track),
       paints
@@ -737,7 +746,7 @@ void main() {
     await tester.pumpMono(
       Column(
         children: [
-          MonoSliderRange(label: 'Price', onFocusChange: focus.add),
+          MonoSliderRange(label: 'Price', max: 100, onFocusChange: focus.add),
           const MonoSwitch(label: 'Alerts'),
         ],
       ),
@@ -759,7 +768,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpMono(
-      const MonoSlider(label: 'Distance', initialValue: 20, step: 10, format: _km, showLimits: true),
+      const MonoSlider(label: 'Distance', max: 100, initialValue: 20, step: 10, format: _km, showLimits: true),
       around: const Around(direction: TextDirection.rtl),
     );
     expect(place(tester, circles(tester).single), closeTo(0.8, 0.001));
@@ -849,6 +858,7 @@ void main() {
             update = setState;
             return MonoSliderRange(
               label: 'Price',
+              max: 100,
               step: 10,
               enabled: enabled,
               onChangeEnd: (_) => setState(() => enabled = false),
@@ -875,7 +885,7 @@ void main() {
   ) async {
     final changes = <double>[];
     Widget sample({required bool enabled}) =>
-        MonoSlider(label: 'Volume', initialValue: 50, enabled: enabled, onChanged: changes.add);
+        MonoSlider(label: 'Volume', max: 100, initialValue: 50, enabled: enabled, onChanged: changes.add);
     final moments = await tester.pumpMono(sample(enabled: true));
     final finger = await tester.startGesture(at(tester, 0.5));
     await finger.moveBy(const Offset(40, 0));
@@ -900,6 +910,7 @@ void main() {
           MonoSlider(label: 'Size', name: 'size', initialValue: 700, max: 95, step: 10, enabled: enabled),
           MonoSliderRange(
             label: 'Price',
+            max: 100,
             name: 'price',
             initialValue: (start: 45, end: 12.5),
             step: 10,
@@ -932,6 +943,7 @@ void main() {
         registry: form,
         child: MonoSlider(
           label: 'Price',
+          max: 100,
           name: 'price',
           initialValue: 40,
           step: 10,
@@ -1006,7 +1018,7 @@ void main() {
       return part;
     }
 
-    await tester.pumpMono(const MonoSlider(label: 'Volume', initialValue: 20, step: 10));
+    await tester.pumpMono(const MonoSlider(label: 'Volume', max: 100, initialValue: 20, step: 10));
     final press = await part(0.2, 0.8, () => tester.tapAt(at(tester, 0.8)));
     await tester.tab();
     final byKey = await part(0.8, 0, () => tester.sendKeyEvent(LogicalKeyboardKey.home));
@@ -1018,13 +1030,13 @@ void main() {
       ValueListenableBuilder(
         key: const Key('app'),
         valueListenable: value,
-        builder: (context, value, _) => MonoSlider(label: 'Volume', value: value, step: 10),
+        builder: (context, value, _) => MonoSlider(label: 'Volume', max: 100, value: value, step: 10),
       ),
     );
     final byApp = await part(0.2, 0.8, () async => value.value = 80);
     expect(byApp, closeTo(press, 0.001));
 
-    await tester.pumpMono(const MonoSlider(key: Key('drag'), label: 'Volume', initialValue: 20, step: 10));
+    await tester.pumpMono(const MonoSlider(key: Key('drag'), label: 'Volume', max: 100, initialValue: 20, step: 10));
     final finger = await tester.startGesture(at(tester, 0.2));
     await finger.moveTo(at(tester, 0.25));
     await finger.moveTo(at(tester, 0.78));
@@ -1148,7 +1160,7 @@ void main() {
   test('slider/name: an empty label gives an assertion with a clear text', () {
     final isNameless = throwsA(isA<AssertionError>().having((error) => '${error.message}', 'text', contains('label')));
     const empty = String.fromEnvironment('nothing');
-    expect(() => MonoSlider(label: empty.trim()), isNameless);
-    expect(() => MonoSliderRange(label: empty.trim()), isNameless);
+    expect(() => MonoSlider(label: empty.trim(), max: 100), isNameless);
+    expect(() => MonoSliderRange(label: empty.trim(), max: 100), isNameless);
   });
 }

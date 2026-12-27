@@ -32,6 +32,9 @@ typedef MonoSliderValues = ({double start, double end});
 
 /// A slider sets one value between a minimum and a maximum. For a range of two values, use a [MonoSliderRange].
 ///
+/// The value is from 0 to 1, for example for a volume with `format: MonoFormats.of(context).percent`. Give [max] for a different
+/// range:
+///
 /// ```dart
 /// MonoSlider(
 ///   label: 'Maximum price',
@@ -164,8 +167,8 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.onChanged,
     this.onChangeEnd,
     this.min = 0,
-    this.max = 100,
-    this.step = 1,
+    this.max = 1,
+    this.step,
     this.largeStep,
     this.stepped = false,
     this.format,
@@ -182,7 +185,7 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.autofocus = false,
     this.onFocusChange,
   }) : assert(label != '', 'The label is not empty: it is the name of the control for a screen reader'),
-       assert(step > 0, 'A step is more than 0'),
+       assert(step == null || step > 0, 'A step is more than 0'),
        assert(min <= max, 'The minimum is not more than the maximum');
 
   /// The name of the value, above the track, for example "Maximum price".
@@ -204,11 +207,11 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
   /// The minimum.
   final double min;
 
-  /// The maximum. It can be between two steps.
+  /// The maximum. The default is 1, as in the slider of Flutter. It can be between two steps.
   final double max;
 
-  /// The distance between two values.
-  final double step;
+  /// The distance between two values. The default is 1, or 0.01 when the maximum is 1 more than the minimum, or less.
+  final double? step;
 
   /// The step of Page Up, Page Down, and Shift with an arrow key. The default is one tenth of the distance from the
   /// minimum to the maximum, and two steps or more.
@@ -339,6 +342,18 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   // The values.
 
+  double get _step => widget.step ?? (widget.max - widget.min > 1 + 1e-9 ? 1 : 0.01);
+
+  /// False for an app that gives a value from 0 to 100 and no maximum. With a different maximum, a value above it is at the
+  /// maximum: the limits can change while the app runs.
+  bool get _hasMax {
+    if (widget.max != 1) return true;
+    return [
+      ?widget.value,
+      ?widget.initialValue,
+    ].every((value) => widget._split(value).every((part) => part < 1 + 1e-6));
+  }
+
   double _limit(double value) => math.min(math.max(value, widget.min), widget.max);
 
   /// The values that show: in the limits, with the start value first.
@@ -349,7 +364,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
   double _placeOf(double value) => widget.max > widget.min ? (value - widget.min) / (widget.max - widget.min) : 0;
 
   /// The number of decimals of the minimum and of the step, for example 1 for 0.1.
-  int get _decimals => math.max(_decimalsOf(widget.min), _decimalsOf(widget.step));
+  int get _decimals => math.max(_decimalsOf(widget.min), _decimalsOf(_step));
 
   static int _decimalsOf(double value) {
     final [digits, ...power] = value.toString().split('e');
@@ -360,25 +375,24 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
   /// 0.1 + 0.2 is 0.3, and -0.3 + 3 * 0.1 is 0.
   double _exact(double value) => double.parse(value.toStringAsFixed(_decimals)) + 0;
 
-  double _count(double value) => double.parse(((value - widget.min) / widget.step).toStringAsFixed(9));
+  double _count(double value) => double.parse(((value - widget.min) / _step).toStringAsFixed(9));
 
   /// The nearest step. The maximum is also a step.
   double _nearest(double value) {
     final to = _limit(value);
-    final before = _exact(widget.min + _count(to).floor() * widget.step);
-    final after = math.min(_exact(before + widget.step), widget.max);
+    final before = _exact(widget.min + _count(to).floor() * _step);
+    final after = math.min(_exact(before + _step), widget.max);
     return to - before < after - to ? before : after;
   }
 
   /// One step from [value]. From a value between two steps, it is the next full step.
   double _nextStep(double value, {required bool up}) {
     final count = _count(value);
-    return _limit(_exact(widget.min + (up ? count.floor() + 1 : count.ceil() - 1) * widget.step));
+    return _limit(_exact(widget.min + (up ? count.floor() + 1 : count.ceil() - 1) * _step));
   }
 
   double _nextLargeStep(double value, {required bool up}) {
-    final distance =
-        widget.largeStep ?? math.max(2, ((widget.max - widget.min) / 10 / widget.step).round()) * widget.step;
+    final distance = widget.largeStep ?? math.max(2, ((widget.max - widget.min) / 10 / _step).round()) * _step;
     final to = _nearest(value + (up ? distance : -distance));
     return to == value ? _nextStep(value, up: up) : to;
   }
@@ -592,6 +606,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   @override
   Widget build(BuildContext context) {
+    assert(_hasMax, 'value is more than max. Give max, for example max: 100');
     _latest = null;
     final mono = context.mono;
     final geometry = SliderGeometry(mono);

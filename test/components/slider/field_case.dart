@@ -25,6 +25,7 @@ final fieldCase = FieldCase<double>(
   other: _endKey,
   build: (props) => MonoSlider(
     label: props.label,
+    max: 100,
     value: props.value,
     initialValue: props.initialValue,
     onChanged: props.onChanged,
@@ -52,6 +53,7 @@ final rangeCase = FieldCase<MonoSliderValues>(
   },
   build: (props) => MonoSliderRange(
     label: props.label,
+    max: 100,
     value: props.value,
     initialValue: props.initialValue,
     onChanged: props.onChanged,

@@ -3,7 +3,6 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 
 import '../gallery.dart';
 
-String _percent(double value) => '${value.round()} %';
 String _km(double value) => '${value.round()} km';
 
 final page = GalleryPage(
@@ -19,8 +18,8 @@ final page = GalleryPage(
           title: 'One value',
           children: [
             MonoSlider(label: 'Maximum price', initialValue: 240, max: 500, step: 10, format: euro, showLimits: true),
-            const MonoSlider(label: 'Volume', initialValue: 60, format: _percent),
-            const MonoSlider(label: 'Volume', format: _percent, showLimits: true),
+            MonoSlider(label: 'Volume', initialValue: 0.6, format: formats.percent),
+            MonoSlider(label: 'Volume', format: formats.percent, showLimits: true),
           ],
         ),
         GallerySection(
