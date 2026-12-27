@@ -137,6 +137,22 @@ void main() {
     expect(haptics, isEmpty);
   });
 
+  testWidgets('each choice for the sounds on the page has its effect', (tester) async {
+    await start(tester);
+    for (final (choice, sounds) in [
+      ('Off', <String>[]),
+      ('All', ['success', 'toggle']),
+      ('Alerts', ['success']),
+    ]) {
+      await tester.tap(find.text(choice).first);
+      await tester.pumpAndSettle();
+      player.log.clear();
+      await press(tester, MonoMoment.success);
+      await press(tester, MonoMoment.toggle);
+      expect(player.log.where((name) => !name.endsWith('stops')), sounds, reason: choice);
+    }
+  });
+
   testWidgets('a moment that plays nothing on this device tells it', (tester) async {
     await start(tester, hasPlayer: false);
     expect(textIn(MonoMoment.press, 'Plays nothing. The motion shows it.'), findsOneWidget);
