@@ -1,0 +1,151 @@
+import 'package:flutter/widgets.dart';
+import 'package:monorithm_ui/icons.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+
+import '../gallery.dart';
+
+final page = GalleryPage(
+  title: 'App shell',
+  group: GalleryGroup.navigation,
+  builder: (context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      GallerySection(
+        title: 'From 1024 px: the sidebar',
+        children: [_Frame(width: 1100, child: _Shell('A window of 1100 px'))],
+      ),
+      GallerySection(
+        title: 'From 768 to 1023 px: the rail',
+        children: [_Frame(width: 800, child: _Shell('A window of 800 px'))],
+      ),
+      GallerySection(
+        title: 'Below 768 px: the tab bar, and a detail screen',
+        children: [
+          _Frame(width: 360, child: _Shell('A window of 360 px')),
+          _Frame(width: 360, child: _Shell('A detail screen of 360 px', detail: true)),
+        ],
+      ),
+    ],
+  ),
+);
+
+const _groups = [
+  MonoDestinationGroup(
+    label: 'Sell',
+    destinations: [
+      MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.chart)),
+      MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.box), count: 12),
+      MonoDestination(label: 'Products', icon: MonoIcon(MonoIcons.tag)),
+      MonoDestination(label: 'Payouts', icon: MonoIcon(MonoIcons.wallet), inTabBar: false),
+    ],
+  ),
+  MonoDestinationGroup(
+    label: 'Page',
+    destinations: [
+      MonoDestination(label: 'Messages', icon: MonoIcon(MonoIcons.message), hasDot: true),
+      MonoDestination(label: 'Home', icon: MonoIcon(MonoIcons.home)),
+      MonoDestination(label: 'Settings', icon: MonoIcon(MonoIcons.settings), inTabBar: false),
+    ],
+  ),
+];
+final _names = [
+  for (final group in _groups)
+    for (final destination in group.destinations) destination.label,
+];
+
+/// A part of the page with its own window, because the width of the window selects the layout.
+class _Frame extends StatelessWidget {
+  const _Frame({required this.width, required this.child});
+
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final size = Size(width, 560);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      primary: false,
+      child: Container(
+        width: size.width + 2,
+        height: size.height + 2,
+        clipBehavior: Clip.antiAlias,
+        padding: const EdgeInsets.all(1),
+        decoration: BoxDecoration(color: mono.color.bg, borderRadius: BorderRadius.circular(mono.radius.md)),
+        // The line is above the content, thus the corners show.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(mono.radius.md),
+          border: Border.all(color: mono.color.line),
+        ),
+        child: MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(size: size, padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _Shell extends StatefulWidget {
+  const _Shell(this.window, {this.detail = false});
+
+  final String window;
+  final bool detail;
+
+  @override
+  State<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<_Shell> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final search = MonoIconButton(label: 'Search', icon: const MonoIcon(MonoIcons.search), onPressed: () {});
+    return MonoAppShell(
+      label: 'Sample',
+      contentLabel: widget.window,
+      groups: _groups,
+      currentIndex: _index,
+      onSelected: (index) => setState(() => _index = index),
+      detail: widget.detail,
+      header: MonoAppBar.header(
+        start: const MonoAppShellToggle(),
+        end: [
+          search,
+          MonoAvatarButton(name: 'Alex Kim', onPressed: () {}),
+        ],
+        child: MonoText(_names[_index]),
+      ),
+      phoneHeader: widget.detail
+          ? MonoAppBar.detail(
+              title: 'Order 1047',
+              backTo: 'Orders',
+              onBack: () {},
+              end: [MonoIconButton(label: 'More actions', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
+            )
+          : MonoAppBar.primary(title: _names[_index], end: [search]),
+      builder: (context, index) => MonoPageBody(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.mono.space.x4,
+          children: [
+            MonoPageHead(
+              title: _names[index],
+              text: 'One line of text about this page.',
+              actions: [MonoButton(variant: MonoButtonVariant.outline, onPressed: () {}, child: const Text('Export'))],
+            ),
+            MonoKeyValueList(
+              items: [
+                for (var row = 0; row < 24; row++) MonoKeyValueItem('Order ${1048 - row}', '${row % 4 + 2} items'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -49,7 +49,10 @@ List<FocusNode> readingOrder(Iterable<FocusNode> nodes) {
 /// page. It is not in the Tab order, and it shows no ring.
 class FocusHome extends StatefulWidget {
   /// Makes a home for the focus of the controls in [child].
-  const FocusHome({super.key, this.label, required this.child});
+  const FocusHome({super.key, this.focusNode, this.label, required this.child});
+
+  /// A node of the parent. It must have `skipTraversal: true`. Null makes one.
+  final FocusNode? focusNode;
 
   /// The name of the part for a screen reader. With no name, the part has no semantics.
   final String? label;
@@ -58,14 +61,16 @@ class FocusHome extends StatefulWidget {
   final Widget child;
 
   /// The focus node of the nearest home, or null.
-  static FocusNode? maybeOf(BuildContext context) => context.findAncestorStateOfType<_FocusHomeState>()?._node;
+  static FocusNode? maybeOf(BuildContext context) => context.findAncestorStateOfType<_FocusHomeState>()?._focus;
 
   @override
   State<FocusHome> createState() => _FocusHomeState();
 }
 
 class _FocusHomeState extends State<FocusHome> {
-  final FocusNode _node = FocusNode(debugLabel: 'focus home', skipTraversal: true);
+  late final FocusNode _node = FocusNode(debugLabel: 'focus home', skipTraversal: true);
+
+  FocusNode get _focus => widget.focusNode ?? _node;
 
   @override
   void dispose() {
@@ -75,7 +80,7 @@ class _FocusHomeState extends State<FocusHome> {
 
   @override
   Widget build(BuildContext context) {
-    final content = Focus(focusNode: _node, includeSemantics: false, child: widget.child);
+    final content = Focus(focusNode: _focus, includeSemantics: false, child: widget.child);
     final label = widget.label;
     return label == null ? content : Semantics(container: true, explicitChildNodes: true, label: label, child: content);
   }

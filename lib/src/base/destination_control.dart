@@ -1,0 +1,90 @@
+import 'package:flutter/widgets.dart';
+
+import '../feedback/feedback.g.dart';
+import '../l10n/formats.dart';
+import '../l10n/localizations.dart';
+import 'destination.dart';
+import 'pressable.dart';
+import 'roving.dart';
+import 'spoken.dart';
+
+/// The focus nodes of the destinations, by their labels. An app shell gives the same nodes to its three bars, thus a
+/// destination keeps the focus when a different bar shows.
+class DestinationNodes extends InheritedWidget {
+  /// Gives the nodes to the bars in [child].
+  const DestinationNodes({super.key, required this.nodeOf, required super.child});
+
+  /// The node for a label.
+  final FocusNode Function(String label) nodeOf;
+
+  /// The node of the app shell for [label], or null with no app shell.
+  static FocusNode? maybeOf(BuildContext context, String label) =>
+      context.dependOnInheritedWidgetOfExactType<DestinationNodes>()?.nodeOf(label);
+
+  @override
+  bool updateShouldNotify(DestinationNodes oldWidget) => false;
+}
+
+/// The behavior of one destination in each bar: a link with its name, its count in words, and its state.
+///
+/// It must be in a `RovingGroup` with `movesByKey: false`: a destination that goes away then gives its focus to the current
+/// one.
+class DestinationControl extends StatelessWidget {
+  /// Makes the link.
+  const DestinationControl({
+    super.key,
+    required this.source,
+    required this.destination,
+    required this.current,
+    this.value,
+    required this.onPressed,
+    required this.builder,
+  });
+
+  /// The id of the contract of the bar.
+  final String source;
+
+  /// The destination.
+  final MonoDestination destination;
+
+  /// True for the current destination.
+  final bool current;
+
+  /// A value for a screen reader, for example the position.
+  final String? value;
+
+  /// The action.
+  final VoidCallback onPressed;
+
+  /// Builds the look.
+  final Widget Function(BuildContext context, PressState state) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = MonoLocalizations.of(context);
+    final items = destination.count ?? 0;
+    final badge = items > 0
+        ? destination.badgeLabel ?? words.commonNew(MonoFormats.of(context).number(items), items)
+        : destination.hasDot
+        ? destination.badgeLabel ?? words.commonNewItems
+        : null;
+    return RovingItem(
+      focusNode: DestinationNodes.maybeOf(context, destination.label),
+      selected: current,
+      builder: (context, node, _) => Pressable(
+        source: source,
+        focusNode: node,
+        role: PressRole.link,
+        target: false,
+        // A press on the current destination changes nothing, thus it has no moment.
+        moment: current ? null : MonoMoment.select,
+        onPressed: destination.enabled ? onPressed : null,
+        label: joinSpoken(context, [destination.label, badge]),
+        value: value,
+        hint: destination.enabled ? null : destination.disabledReason ?? words.commonDisabled,
+        selected: current,
+        builder: builder,
+      ),
+    );
+  }
+}

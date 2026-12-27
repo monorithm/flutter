@@ -45,3 +45,16 @@ class MonoDestination {
   /// The cause of the disabled state.
   final String? disabledReason;
 }
+
+/// A group of destinations in a sidebar.
+@immutable
+class MonoDestinationGroup {
+  /// Makes a group.
+  const MonoDestinationGroup({this.label, required this.destinations});
+
+  /// The name of the group, in one word, for example "Sell". Only the sidebar shows it.
+  final String? label;
+
+  /// The destinations, from the top.
+  final List<MonoDestination> destinations;
+}
