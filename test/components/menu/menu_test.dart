@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -607,6 +608,27 @@ void main() {
       expect(tester.widget<FocusRing>(item('Duplicate')).show, isFalse);
     });
 
+    testWidgets('menu/focus: a list that scrolls does not cut the ring of the item', (tester) async {
+      await tester.pumpMono(
+        page(
+          itemMenu(
+            list: [for (var i = 0; i < 30; i++) MonoMenuItem(label: 'Item $i', onSelected: () {})],
+          ),
+        ),
+        around: const Around(size: Windows.landscape, density: MonoDensity.pointer),
+      );
+      await openByKey(tester);
+      final view = tester.getRect(find.descendant(of: menu(), matching: find.byType(Scrollable)));
+      for (final key in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowUp]) {
+        for (var i = 0; i < 31; i++) {
+          final ring = tester.getRect(item(active(tester)!)).inflate(4);
+          expect(view.expandToInclude(ring), view, reason: active(tester));
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+        }
+      }
+    });
+
     testWidgets('menu/focus menu/pointer: after a press, the menu has the focus and no item is active', (tester) async {
       await tester.pumpMono(page(itemMenu()), around: _tablet);
       await tester.tap(trigger());
@@ -715,6 +737,98 @@ void main() {
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(actions, isEmpty);
+  });
+
+  group('a mouse that does not move', () {
+    List<MonoMenuItem> many(int count) => [
+      for (var i = 0; i < count; i++) MonoMenuItem(label: 'Item $i', onSelected: () => actions.add('$i')),
+    ];
+    // The items with the fill of the active item, and the items with a focus ring.
+    List<List<String>> shown(WidgetTester tester) {
+      final fill = tester.monoAt(menu()).color.selected;
+      final labels = [
+        for (final row in tester.widgetList<Text>(find.descendant(of: menu(), matching: find.byType(Text))))
+          if (row.data case final label? when label.startsWith('Item')) label,
+      ];
+      return [
+        [
+          for (final label in labels)
+            if (look(tester, label).color == fill) label,
+        ],
+        [
+          for (final label in labels)
+            if (tester.widget<FocusRing>(item(label)).show) label,
+        ],
+      ];
+    }
+
+    testWidgets('menu/keyboard menu/hover: an open below it gives the focus to the first item', (tester) async {
+      await tester.pumpMono(page(itemMenu(list: many(8))), around: _desktop);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(100, 200));
+      addTearDown(mouse.removePointer);
+      await openByKey(tester);
+      final below = [
+        for (var i = 0; i < 8; i++)
+          if (tester.getRect(item('Item $i')).contains(const Offset(100, 200))) 'Item $i',
+      ].single;
+      expect(below, isNot('Item 0'));
+      expect(active(tester), 'Item 0');
+      expect(shown(tester), [
+        ['Item 0'],
+        ['Item 0'],
+      ]);
+      // A movement of 1 px gives the focus to the item below the mouse, with no ring.
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.pumpAndSettle();
+      expect(active(tester), below);
+      expect(shown(tester), [
+        [below],
+        <String>[],
+      ]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pumpAndSettle();
+      expect(shown(tester), [
+        ['Item 0'],
+        ['Item 0'],
+      ]);
+      await mouse.moveTo(const Offset(900, 700));
+      await tester.pumpAndSettle();
+      expect(active(tester), 'Item 0', reason: 'The mouse left a different item');
+    });
+
+    testWidgets(
+      'menu/arrow-keys menu/hover: a list that scrolls below it keeps the focus at the item of the keyboard',
+      (tester) async {
+        await tester.pumpMono(
+          page(itemMenu(list: many(30))),
+          around: const Around(size: Windows.landscape, density: MonoDensity.pointer),
+        );
+        await openByKey(tester);
+        final mouse = await tester.hover(item('Item 2'));
+        await tester.pumpAndSettle();
+        expect(active(tester), 'Item 2');
+        for (var i = 3; i < 25; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pumpAndSettle();
+          expect(active(tester), 'Item $i');
+          expect(shown(tester), [
+            ['Item $i'],
+            ['Item $i'],
+          ]);
+        }
+        // A wheel also scrolls the list below a mouse at rest. A press selects the item below it.
+        final at = tester.getCenter(item('Item 24'));
+        await mouse.moveTo(at);
+        await tester.pumpAndSettle();
+        tester.binding.handlePointerEvent(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -320)));
+        await tester.pumpAndSettle();
+        expect(active(tester), 'Item 24');
+        await mouse.moveBy(const Offset(0, 1));
+        await tester.pumpAndSettle();
+        expect(active(tester), 'Item 14');
+      },
+    );
   });
 
   testWidgets('menu/disabled: a disabled item gets the focus, tells its cause, and does nothing', (tester) async {

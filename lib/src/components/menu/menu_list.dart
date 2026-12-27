@@ -97,6 +97,9 @@ class _MenuListState extends State<MenuList> {
   final Map<Object, FocusNode> _nodes = {};
   List<Object> _ids = const [];
   bool _hasStarted = false;
+  // The last place of the mouse, and the item that it moved on after the last key.
+  Offset? _mouse;
+  Object? _pointed;
 
   @override
   void initState() {
@@ -143,15 +146,20 @@ class _MenuListState extends State<MenuList> {
     if (active == null) return;
     final node = _nodes[_ids[active]]!;
     if (node.hasPrimaryFocus) return;
-    for (final policy in [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    ]) {
-      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(node, alignmentPolicy: policy);
+    node.requestFocus();
+    // The list does not cut the focus ring, which is around the item.
+    if (node.context?.findRenderObject() case final RenderBox item?) {
+      final focus = context.mono.focus;
+      item.showOnScreen(rect: (Offset.zero & item.size).inflate(focus.ringOffset + focus.ringWidth));
     }
   }
 
+  void _setPointed(Object? id) {
+    if (_pointed != id) setState(() => _pointed = id);
+  }
+
   KeyEventResult _onKey(KeyEvent event) {
+    if (event is! KeyUpEvent) _setPointed(null);
     if (event.logicalKey == LogicalKeyboardKey.tab && widget.onTab != null) {
       if (event is KeyDownEvent) widget.onTab!(back: HardwareKeyboard.instance.isShiftPressed);
       return KeyEventResult.handled;
@@ -265,11 +273,11 @@ class _MenuListState extends State<MenuList> {
 
   Widget _item(MenuEntry entry, int index, {required bool isDestructive}) {
     final inSheet = widget.inSheet;
-    final node = _nodes[_ids[index]]!;
+    final id = _ids[index];
+    final node = _nodes[id]!;
     final shortcut = widget.showsShortcuts ? entry.shortcut : null;
     final isChoice = entry.checked != null;
-    return Pressable(
-      key: ValueKey(_ids[index]),
+    final control = Pressable(
       source: 'menu',
       onPressed: entry.onSelected == null ? null : () => widget.onSelected(entry),
       moment: null,
@@ -278,15 +286,6 @@ class _MenuListState extends State<MenuList> {
       skipTraversal: !inSheet && _navigator.active != index,
       onFocusChange: (focused) {
         if (focused && index < _ids.length) _navigator.active = index;
-      },
-      // One item is active: the one below the mouse gets the focus.
-      onHoverChange: (hovered) {
-        if (hovered) {
-          node.requestFocus();
-        } else if (node.hasPrimaryFocus) {
-          _navigator.active = null;
-          widget.focusNode.requestFocus();
-        }
       },
       onKeyEvent: (_, event) => _onKey(event),
       target: false,
@@ -305,17 +304,46 @@ class _MenuListState extends State<MenuList> {
       checked: inSheet && !entry.isOption ? null : entry.checked,
       inGroup: inSheet || !isChoice || entry.isOption ? null : true,
       selected: inSheet && !entry.isOption ? entry.checked : null,
-      builder: (context, state) =>
-          _MenuRow(entry: entry, state: state, shortcut: shortcut, isDestructive: isDestructive),
+      builder: (context, state) => _MenuRow(
+        entry: entry,
+        state: state,
+        showsRing: state.ring && _pointed != id,
+        shortcut: shortcut,
+        isDestructive: isDestructive,
+      ),
+    );
+    return MouseRegion(
+      key: ValueKey(id),
+      onEnter: (event) => _mouse = event.position,
+      // One item is active: the one that the mouse moves on gets the focus. A menu that opens or scrolls below a mouse at
+      // rest does not move the focus.
+      onHover: (event) {
+        _mouse = event.position;
+        _setPointed(id);
+        node.requestFocus();
+      },
+      onExit: (event) {
+        if (event.position == _mouse || !node.hasPrimaryFocus) return;
+        _navigator.active = null;
+        widget.focusNode.requestFocus();
+      },
+      child: control,
     );
   }
 }
 
 class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.entry, required this.state, required this.shortcut, required this.isDestructive});
+  const _MenuRow({
+    required this.entry,
+    required this.state,
+    required this.showsRing,
+    required this.shortcut,
+    required this.isDestructive,
+  });
 
   final MenuEntry entry;
   final PressState state;
+  final bool showsRing;
   final String? shortcut;
   final bool isDestructive;
 
@@ -328,7 +356,7 @@ class _MenuRow extends StatelessWidget {
     final active = isDestructive ? color.dangerSoft : color.selected;
     final fill = state.pressed && !isDestructive
         ? color.pressed
-        : state.pressed || state.focused || state.hovered
+        : state.pressed || state.focused
         ? active
         : active.withValues(alpha: 0);
     Widget content = Row(
@@ -381,7 +409,7 @@ class _MenuRow extends StatelessWidget {
     // The fill and the ring of the focus stay clear.
     if (!state.enabled) content = Opacity(opacity: mono.opacity.disabled, child: content);
     return FocusRing(
-      show: state.ring && !state.hovered,
+      show: showsRing,
       radius: mono.radius.sm,
       child: SmoothBox(
         decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(mono.radius.sm)),

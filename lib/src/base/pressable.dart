@@ -89,7 +89,6 @@ class Pressable extends StatefulWidget {
     this.skipTraversal = false,
     this.focusOnPress = true,
     this.onFocusChange,
-    this.onHoverChange,
     this.onKeyEvent,
     this.cursor,
     this.tip,
@@ -151,9 +150,6 @@ class Pressable extends StatefulWidget {
 
   /// Tells a change of the focus.
   final ValueChanged<bool>? onFocusChange;
-
-  /// Tells a change of the hover.
-  final ValueChanged<bool>? onHoverChange;
 
   /// Gets each key before the control.
   final FocusOnKeyEventCallback? onKeyEvent;
@@ -460,9 +456,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   };
 
   void _hover(bool hovered) {
-    if (_hovered == hovered) return;
-    setState(() => _hovered = hovered);
-    widget.onHoverChange?.call(hovered);
+    if (_hovered != hovered) setState(() => _hovered = hovered);
   }
 }
 
