@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'kept_focus.dart';
@@ -40,7 +41,7 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
   /// The control that lost its place, while its replacement is not known.
   static FocusNode? _leaving;
 
-  /// The controls in the reading order, from the time when the focus came in. A scroll does not change it.
+  /// The controls in the reading order, from the time when the focus came in, or from the last key.
   List<FocusNode> _order = const [];
   FocusNode? _focused;
   List<FocusNode> _homes = const [];
@@ -75,8 +76,10 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
     final (before, last) = (_focused, _order);
     _focused = primary != null && _isHere(primary) ? primary : null;
     updateKeepAlive();
+    HardwareKeyboard.instance.removeHandler(_onKey);
     final focused = _focused;
     if (focused == null) return;
+    HardwareKeyboard.instance.addHandler(_onKey);
     _order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
     _homes = FocusHome.allOf(context);
     _places = _Place.around(focused);
@@ -85,6 +88,18 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
     // show come after it. A control that gets the focus there comes into view in the next frame.
     _order = {...last.where(_isThere), focused, ..._order}.toList();
     if (focused != before) _later();
+  }
+
+  /// Takes the order again before a key can remove the control, because a lazy list makes new rows after a scroll. While the
+  /// list keeps the row of the control out of its view, the last sequence stays.
+  bool _onKey(KeyEvent event) {
+    final focused = _focused;
+    if (event is! KeyDownEvent || focused == null || !focused.hasPrimaryFocus) return false;
+    final order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
+    if (!order.contains(focused)) return false;
+    _order = order;
+    _places = _Place.around(focused);
+    return false;
   }
 
   /// True for a control whose page does not have the focus now.
@@ -163,6 +178,7 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
   @override
   void dispose() {
     FocusManager.instance.removeListener(_onFocus);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
 
