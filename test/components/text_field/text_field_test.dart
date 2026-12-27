@@ -455,7 +455,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(text().obscureText, isFalse);
       expect(text().focusNode.hasFocus, isTrue);
-      expect(moments, [moment(MonoMoment.press, 'text-field')]);
+      expect(moments, [moment(MonoMoment.press, 'icon-button')]);
       await tester.tap(find.bySemanticsLabel('Hide the password'));
       await tester.pumpAndSettle();
       expect(text().obscureText, isTrue);

@@ -448,6 +448,45 @@ void main() {
       expect(next.hasFocus, isFalse);
     }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
+    testWidgets('text-field/keyboards: a number with no action of the app gets the bar with Done', (tester) async {
+      for (final field in [
+        const MonoTextField(label: 'Count', keyboardType: TextInputType.number),
+        const MonoTextField(label: 'Price', type: MonoTextFieldType.amount),
+        const MonoMoneyField(label: 'Price', currency: 'EUR'),
+        const MonoTextField(label: 'Code', type: MonoTextFieldType.code),
+      ]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              field,
+              const MonoTextField(label: 'Note'),
+            ],
+          ),
+          around: const Around(keyboard: 300),
+        );
+        final entry = find.byType(EditableText).first;
+        await tester.showKeyboard(entry);
+        await tester.pumpAndSettle();
+        expect(find.text('Next'), findsNothing);
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(entry).focusNode.hasFocus, isFalse);
+        expect(find.text('Done'), findsNothing);
+      }
+      // A keyboard with an action key gets no bar.
+      for (final type in [TextInputType.text, const TextInputType.numberWithOptions(signed: true)]) {
+        await tester.pumpMono(
+          MonoTextField(key: ValueKey(type), label: 'Text', keyboardType: type),
+          around: const Around(keyboard: 300),
+        );
+        await tester.showKeyboard(find.byType(EditableText));
+        await tester.pumpAndSettle();
+        expect([find.text('Next'), find.text('Done')], [findsNothing, findsNothing], reason: '$type');
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
     testWidgets('Go and Search send the form, and Enter on a computer always does', (tester) async {
       final form = TestForm();
       final submitted = <String>[];

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/widgets.dart';
 
 import '../feedback/feedback.g.dart';
@@ -14,7 +16,8 @@ import 'text_style.dart';
 /// A bar with Next or Done above the on-screen keyboard. The number keyboard of an iPhone has no such key.
 ///
 /// It shows only on iOS, while [focusNode] has the focus and the keyboard is open. It is above the bars of the app that stay
-/// above the keyboard, and the scroll to a field in [child] counts it as a part of the bottom edge.
+/// above the keyboard, and the scroll to a field in [child] counts it as a part of the bottom edge. No press goes through it to
+/// the page, also not the second press of a quick double press on its key.
 class KeyboardBar extends StatefulWidget {
   /// Shows the bar for the field in [child].
   const KeyboardBar({super.key, required this.focusNode, this.onNext, required this.onDone, required this.child});
@@ -38,34 +41,54 @@ class KeyboardBar extends StatefulWidget {
 class _KeyboardBarState extends State<KeyboardBar> {
   final OverlayPortalController _portal = OverlayPortalController();
 
+  /// The place of the bar above the bottom edge at the last press on its key, for the time of a double press. The bar goes away
+  /// at the first press, and a control of the page is then at its place.
+  double? _pressedAt;
+  Timer? _pressTimer;
+
+  bool get _isActive => defaultTargetPlatform == TargetPlatform.iOS && widget.focusNode.hasFocus;
+
   @override
   void initState() {
     super.initState();
-    widget.focusNode.addListener(_onFocus);
-    if (widget.focusNode.hasFocus) _onFocus();
+    widget.focusNode.addListener(_follow);
+    if (widget.focusNode.hasFocus) _follow();
   }
 
   @override
   void didUpdateWidget(KeyboardBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode == widget.focusNode) return;
-    oldWidget.focusNode.removeListener(_onFocus);
-    widget.focusNode.addListener(_onFocus);
+    oldWidget.focusNode.removeListener(_follow);
+    widget.focusNode.addListener(_follow);
     // The overlay cannot change during the build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _onFocus();
+      if (mounted) _follow();
     });
   }
 
   @override
   void dispose() {
-    widget.focusNode.removeListener(_onFocus);
+    _pressTimer?.cancel();
+    widget.focusNode.removeListener(_follow);
     super.dispose();
   }
 
-  void _onFocus() {
-    final shows = defaultTargetPlatform == TargetPlatform.iOS && widget.focusNode.hasFocus;
-    if (shows != _portal.isShowing) setState(shows ? _portal.show : _portal.hide);
+  void _follow() {
+    final shows = _isActive || _pressedAt != null;
+    setState(() {
+      if (shows != _portal.isShowing) shows ? _portal.show() : _portal.hide();
+    });
+  }
+
+  void _press(double place, VoidCallback action) {
+    _pressedAt = place;
+    _pressTimer?.cancel();
+    _pressTimer = Timer(kDoubleTapTimeout, () {
+      _pressedAt = null;
+      _follow();
+    });
+    action();
   }
 
   static double _heightOf(BuildContext context) {
@@ -77,7 +100,7 @@ class _KeyboardBarState extends State<KeyboardBar> {
 
   @override
   Widget build(BuildContext context) {
-    final shows = _portal.isShowing && MediaQuery.viewInsetsOf(context).bottom > 0;
+    final shows = _isActive && MediaQuery.viewInsetsOf(context).bottom > 0;
     return BottomEdge(barsAboveKeyboard: shows ? _heightOf(context) : 0, child: _bar(BottomEdge.of(context)));
   }
 
@@ -85,7 +108,17 @@ class _KeyboardBarState extends State<KeyboardBar> {
     controller: _portal,
     overlayLocation: OverlayChildLocation.rootOverlay,
     overlayChildBuilder: (context) {
-      if (MediaQuery.viewInsetsOf(context).bottom == 0) return const SizedBox.shrink();
+      if (!_isActive || MediaQuery.viewInsetsOf(context).bottom == 0) {
+        final place = _pressedAt;
+        if (place == null) return const SizedBox.shrink();
+        return Positioned.fill(
+          top: null,
+          bottom: place,
+          child: TextFieldTapRegion(
+            child: AbsorbPointer(child: SizedBox(height: _heightOf(context))),
+          ),
+        );
+      }
       final mono = context.mono;
       final words = MonoLocalizations.of(context);
       final onNext = widget.onNext;
@@ -106,11 +139,11 @@ class _KeyboardBarState extends State<KeyboardBar> {
                 alignment: AlignmentDirectional.centerEnd,
                 heightFactor: 1,
                 child: Pressable(
-                  source: 'text-field',
+                  source: 'button',
                   moment: MonoMoment.press,
                   focusOnPress: false,
                   skipTraversal: true,
-                  onPressed: onNext ?? widget.onDone,
+                  onPressed: () => _press(covered, onNext ?? widget.onDone),
                   builder: (context, state) => ConstrainedBox(
                     constraints: BoxConstraints(minHeight: _heightOf(context)),
                     child: Padding(

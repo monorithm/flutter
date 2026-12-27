@@ -731,6 +731,123 @@ void main() {
       expect(tester.widget<EditableText>(_number).autofillHints!.first, AutofillHints.telephoneNumber);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+    testWidgets('phone-field/input: the bar of an iPhone goes to the next text, or it closes the keyboard', (
+      tester,
+    ) async {
+      const around = Around(keyboard: 300);
+      const name = MonoTextField(label: 'Name');
+      final form = TestForm();
+      for (final (page, label) in [
+        (const MonoPhoneField(label: 'Phone'), 'Done'),
+        (
+          Column(
+            children: [
+              const MonoPhoneField(label: 'Phone'),
+              MonoButton(onPressed: () {}, child: const Text('Help')),
+              name,
+            ],
+          ),
+          'Next',
+        ),
+        // The text comes before the field.
+        (
+          const Column(
+            children: [
+              name,
+              MonoPhoneField(label: 'Phone'),
+            ],
+          ),
+          'Done',
+        ),
+        (
+          const Column(
+            children: [
+              MonoPhoneField(label: 'Phone'),
+              MonoTextField(label: 'Name', enabled: false),
+            ],
+          ),
+          'Done',
+        ),
+        (
+          const Column(
+            children: [
+              MonoPhoneField(label: 'Phone'),
+              MonoTextField(label: 'Name', readOnly: true),
+            ],
+          ),
+          'Done',
+        ),
+        // The text after the form is not a part of it.
+        (
+          Column(
+            children: [
+              FormScope(
+                registry: form,
+                child: const MonoPhoneField(label: 'Phone'),
+              ),
+              name,
+            ],
+          ),
+          'Done',
+        ),
+        (
+          FormScope(
+            registry: form,
+            child: const Column(
+              children: [
+                MonoPhoneField(label: 'Phone'),
+                name,
+              ],
+            ),
+          ),
+          'Next',
+        ),
+        (
+          const Column(
+            children: [
+              MonoPhoneField(label: 'Phone', textInputAction: TextInputAction.done),
+              name,
+            ],
+          ),
+          'Done',
+        ),
+      ]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(page, around: around);
+        final entry = find.descendant(of: find.byType(MonoPhoneField), matching: find.byType(EditableText));
+        await tester.showKeyboard(entry);
+        await tester.pumpAndSettle();
+        expect(find.text(label), findsOneWidget, reason: '$page');
+        expect(find.text(label == 'Next' ? 'Done' : 'Next'), findsNothing);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(entry).focusNode.hasFocus, isFalse);
+        final other = find.descendant(of: find.byType(MonoTextField), matching: find.byType(EditableText));
+        final next = other.evaluate().isEmpty ? null : tester.widget<EditableText>(other).focusNode;
+        expect(next?.hasFocus ?? false, label == 'Next', reason: '$page');
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('phone-field/input: the bar of an iPhone follows a page that adds or removes the next text', (
+      tester,
+    ) async {
+      Widget page({required bool hasName}) => Column(
+        children: [
+          MonoPhoneField(label: 'Phone', help: hasName ? 'With a name' : 'With no name'),
+          if (hasName) const MonoTextField(label: 'Name'),
+        ],
+      );
+      const around = Around(keyboard: 300);
+      await tester.pumpMono(page(hasName: false), around: around);
+      await tester.showKeyboard(find.byType(EditableText).first);
+      for (final hasName in [false, true, false, true]) {
+        await tester.pumpMono(page(hasName: hasName), around: around);
+        expect(find.text(hasName ? 'Next' : 'Done'), findsOneWidget);
+        expect(find.text(hasName ? 'Done' : 'Next'), findsNothing);
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
     testWidgets('phone-field/role: a text field and a button', (tester) async {
       final semantics = tester.ensureSemantics();
       await tester.pumpMono(_phone(help: 'The courier calls this number'), around: _desktop);

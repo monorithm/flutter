@@ -749,8 +749,9 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     _ => false,
   };
 
-  /// Enter, or the action key of the on-screen keyboard.
-  void _onAction() {
+  /// Enter, or the action key of the on-screen keyboard. [isNext] is true for the key Next of the bar above a keyboard with no
+  /// such key.
+  void _onAction({bool isNext = false}) {
     // Enter confirms the text of an input method editor. The keyboard of a phone has a composition for each word, thus its
     // action key ends the word and acts.
     if (_isComposing && !_isPhone) return;
@@ -762,11 +763,11 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       _save();
     }
     widget.onSubmitted?.call(value);
-    final action = widget.textInputAction ?? TextInputAction.done;
+    final action = isNext ? TextInputAction.next : widget.textInputAction ?? TextInputAction.done;
     if (!_isPhone) return form?.submitFrom(this);
     switch (action) {
       case TextInputAction.next:
-        final next = _nextEntry;
+        final next = _next;
         next == null ? _node.unfocus() : next.requestFocus();
       case TextInputAction.done:
         _node.unfocus();
@@ -779,14 +780,37 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     }
   }
 
-  /// The next field with a text. A button between the two fields does not open a keyboard.
-  FocusNode? get _nextEntry {
+  /// The field that Next goes to, or null. With no action of the app, a phone number goes to the next text of its form, or of
+  /// its page when it is not in a form. Each other number is then the end of the edit.
+  FocusNode? get _next => switch (widget.textInputAction) {
+    TextInputAction.next => _nextEntry(),
+    null when widget.keyboardType?.index == TextInputType.phone.index => _nextEntry(inForm: true),
+    _ => null,
+  };
+
+  /// True: the bar above the keyboard shows Next, and else Done. The other fields can go away during a build, thus the field
+  /// looks for the next one after the frame.
+  bool _hasNext = false;
+
+  void _findNext() {
+    final hasNext = _isFocused && _next != null;
+    if (hasNext != _hasNext) setState(() => _hasNext = hasNext);
+  }
+
+  /// The next field with a text. A button between the two fields does not open a keyboard. With [inForm], the text is in the
+  /// form of this field, if this field has a form.
+  FocusNode? _nextEntry({bool inForm = false}) {
     final scope = _node.enclosingScope;
     if (scope == null) return null;
+    final form = inForm ? this.form : null;
     final entries = readingOrder(
       scope.traversalDescendants.where((node) {
         final entry = node.context?.findAncestorStateOfType<TextEntryState>();
-        return node == _node || (entry != null && entry.widget.enabled && !entry.widget.readOnly);
+        return node == _node ||
+            (entry != null &&
+                entry.widget.enabled &&
+                !entry.widget.readOnly &&
+                (form == null || entry.context.getInheritedWidgetOfExactType<FormScope>()?.notifier == form));
       }),
     );
     return entries.elementAtOrNull(entries.indexOf(_node) + 1);
@@ -836,10 +860,12 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       onFocus: _node.requestFocus,
       child: _textPart(context),
     );
-    if (widget.textInputAction != null && _hasNoActionKey) {
+    if (_hasNoActionKey) {
+      // The app can add or enable the next field while this one has the focus.
+      if (_isFocused && defaultTargetPlatform == TargetPlatform.iOS) _afterFrame(_findNext);
       entry = KeyboardBar(
         focusNode: _node,
-        onNext: widget.textInputAction == TextInputAction.next && _isFocused && _nextEntry != null ? _onAction : null,
+        onNext: _hasNext ? () => _onAction(isNext: true) : null,
         onDone: _onAction,
         child: entry,
       );
