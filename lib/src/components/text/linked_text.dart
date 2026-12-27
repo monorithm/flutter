@@ -192,7 +192,7 @@ class _LinkedTextState extends State<LinkedText> {
     if (links.isNotEmpty && !givesControls) text = _withActions(text);
     final paragraph = Text.rich(
       // The style is on the text widget, which adds the option for bold text of the user.
-      TextSpan(text: text.text, children: text.children),
+      TextSpan(text: text.text, semanticsLabel: text.semanticsLabel, children: text.children),
       style: text.style,
       textDirection: widget.direction,
       textAlign: widget.align,

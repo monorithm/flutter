@@ -13,6 +13,7 @@ import 'package:monorithm_ui/src/components/text/text.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
+import '../../common/lost_signs.dart';
 import '../../common/common_tests.dart';
 
 // n/a text/copy: the clipboard of Flutter has only plain text, thus a copy has no emphasis to keep.
@@ -21,6 +22,34 @@ import '../../common/common_tests.dart';
 const _hebrew = '\u05e9\u05dc\u05d5\u05dd';
 
 void main() {
+  testWidgets('text: the minus sign stays on the line of its number, also next to a link', (tester) async {
+    const text = 'The refund of the order is \u2212\$300.00 today';
+    var presses = 0;
+    for (var width = 200.0; width < 390; width += 5) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: Column(
+            children: [
+              const MonoText(text),
+              MonoText.rich([const MonoSpan('$text. '), MonoSpan.link('The order', onPressed: () => presses++)]),
+            ],
+          ),
+        ),
+        settle: false,
+      );
+      expect(find.textContaining(text, findRichText: true), findsNWidgets(2));
+      expect(lostSigns(tester), isEmpty, reason: '$width px');
+    }
+    expect(find.bySemanticsLabel(text), findsOneWidget);
+    // The mark does not move the place of the link.
+    final box = tester.renderObjectList<RenderParagraph>(find.byType(RichText)).last;
+    final start = box.text.toPlainText(includeSemanticsLabels: false).indexOf('The order');
+    final link = box.getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + 9)).first.toRect();
+    await tester.tapAt(box.localToGlobal(link.center));
+    expect(presses, 1);
+  });
+
   RenderParagraph paragraph(WidgetTester tester, String words) =>
       tester.renderObject(find.text(words, findRichText: true));
   TextStyle style(WidgetTester tester, String words) => paragraph(tester, words).text.style!;
