@@ -2,6 +2,7 @@
 
 - This repository is the Flutter package of the Monorithm Experience Language, `monorithm_ui`. It is greenfield. Do not copy files or history from an archived repository.
 - Write all text in ASD-STE100 Simplified Technical English. Use only ASCII characters. Write each other character as an escape, for example `\u2212`.
+- The work is on the board [Monorithm Experience Language](https://github.com/orgs/monorithm/projects/3). Before you start, find the issue of the work, or make one. Write `Closes #<number>` in the text of the pull request. `CONTRIBUTING.md` of `monorithm/design` tells the lifecycle.
 - The repository is public. Do not add these items:
   - A private name
   - The ID of a decision or of a private process
