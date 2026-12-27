@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'prose_look.dart';
@@ -51,6 +52,15 @@ final RegExp _firstBreaks = RegExp(r'^\n+');
 class _CopyDelegate extends StaticSelectionContainerDelegate {
   String? before;
   String marker = '';
+
+  /// A block is in two containers of the prose. When a new text comes, the second one tells the selection area only after the
+  /// frame. The selection area then waits for the next frame, and Flutter does not ask for one: the first long press of the user
+  /// selects nothing.
+  @override
+  void add(Selectable selectable) {
+    super.add(selectable);
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
 
   @override
   SelectedContent? getSelectedContent() {
