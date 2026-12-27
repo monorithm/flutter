@@ -489,6 +489,24 @@ void main() {
     expect(focus, [true], reason: 'The focus moved in the control');
   });
 
+  testWidgets('two equal values and an unknown value tell the developer', (tester) async {
+    for (final (value, values, text) in [
+      ('a', const ['a', 'a'], 'have the same value'),
+      ('c', const ['a', 'b'], 'is not in the segments'),
+    ]) {
+      await tester.pumpMono(
+        MonoSegmentedControl<String>(
+          key: UniqueKey(),
+          label: 'Period',
+          segments: [for (final value in values) MonoSegment(value: value, label: value)],
+          value: value,
+          onChanged: (_) {},
+        ),
+      );
+      expect('${tester.takeException()}', contains(text));
+    }
+  });
+
   testWidgets('the end in the middle of the motion gives no error', (tester) async {
     await tester.pumpMono(const MonoSegmentedControl(label: 'Period', segments: periods));
     await tester.tap(segment('year'));
