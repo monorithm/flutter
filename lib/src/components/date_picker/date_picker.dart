@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/field_surface.dart';
 import '../../base/last_input.dart';
@@ -380,7 +381,9 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
     _isOfUser = true;
     _isPassed = false;
     _last = date;
-    _entry.currentState?.choose(date);
+    void give() => _entry.currentState?.choose(date);
+    // The app can open a dialog for the new date. The field must have the focus before that, thus it gets it back at the end.
+    MonoWindow.of(context).opensSheets ? afterFocusMoves(give) : give();
     _surface.close();
   }
 
@@ -475,7 +478,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
         ),
         sheet: (context) => SheetParts(
           header: SheetHeader(title: widget.label, closeLabel: words.commonClose, onClose: _surface.close),
-          content: _calendar(context, fills: true),
+          content: Center(heightFactor: 1, child: _calendar(context)),
         ),
         builder: (context, _) =>
             Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false, onKeyEvent: _onKey, child: box),
@@ -486,7 +489,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   void _leaveCalendar({required bool forward}) =>
       forward ? leaveByTab(_surface, _buttonNode, forward: true) : _surface.close();
 
-  Widget _calendar(BuildContext context, {bool fills = false}) => Directionality(
+  Widget _calendar(BuildContext context) => Directionality(
     textDirection: widget.locale == null ? Directionality.of(context) : localeDirection(_texts.locale),
     child: StatefulBuilder(
       builder: (context, setState) => Calendar(
@@ -499,7 +502,6 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
         onViewChanged: (view) => setState(() => _view = view),
         onSelected: _select,
         focusNode: _daysNode,
-        fills: fills,
       ),
     ),
   );

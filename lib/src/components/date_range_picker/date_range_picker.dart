@@ -1,0 +1,899 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../app/mono_window.dart';
+import '../../base/anchored_surface.dart';
+import '../../base/announcer.dart';
+import '../../base/directed_text.dart';
+import '../../base/field_frame.dart';
+import '../../base/field_surface.dart';
+import '../../base/field_value.dart';
+import '../../base/focus_ring.dart';
+import '../../base/last_input.dart';
+import '../../base/pressable.dart';
+import '../../base/spoken.dart';
+import '../../base/text_style.dart';
+import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
+import '../../icons/icons.g.dart';
+import '../../icons/mono_icon.dart';
+import '../../l10n/direction.dart';
+import '../../l10n/formats.dart';
+import '../../l10n/localizations.dart';
+import '../../l10n/scripts.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
+import '../bottom_sheet/sheet_header.dart';
+import '../bottom_sheet/sheet_route.dart';
+import '../button/button.dart';
+import '../chip/chip.dart';
+import '../date_picker/calendar.dart';
+import '../date_picker/date_texts.dart';
+import '../date_picker/mono_calendar.dart';
+import '../date_picker/mono_date.dart';
+import '../date_picker/surface_way.dart';
+import 'date_range.dart';
+
+export 'date_range.dart' show MonoDateRange, MonoDateRangePreset;
+
+/// A field for a first day and a last day, for example a filter for the past.
+///
+/// The picker shows the presets first, and then a calendar. The range of the field changes only at a press on Apply. On a phone, the
+/// picker is a bottom sheet.
+///
+/// ```dart
+/// MonoDateRangePicker(
+///   label: 'Period',
+///   max: MonoDate.today(),
+///   startName: 'from',
+///   endName: 'to',
+///   value: _period,
+///   onChanged: (range) => setState(() => _period = range),
+/// )
+/// ```
+class MonoDateRangePicker extends StatefulWidget {
+  /// Makes a field for a range of days.
+  const MonoDateRangePicker({
+    super.key,
+    required this.label,
+    this.value,
+    this.initialValue,
+    this.onChanged,
+    this.startName,
+    this.endName,
+    this.min,
+    this.max,
+    this.presets,
+    this.today,
+    this.locale,
+    this.firstDay,
+    this.calendar = MonoCalendar.gregorian,
+    this.placeholder,
+    this.help,
+    this.error,
+    this.disabledReason,
+    this.optional = false,
+    this.optionalLabel,
+    this.isRequired = false,
+    this.enabled = true,
+    this.validator,
+    this.focusNode,
+    this.onFocusChange,
+    this.onOpenChanged,
+  }) : assert(
+         firstDay == null || (firstDay >= DateTime.monday && firstDay <= DateTime.sunday),
+         'firstDay is from DateTime.monday to DateTime.sunday',
+       );
+
+  /// The label above the field.
+  final String label;
+
+  /// The range of the app. Null: the field keeps its own range. A change from a range to null empties the field.
+  final MonoDateRange? value;
+
+  /// The range at the start and after a reset of the form.
+  final MonoDateRange? initialValue;
+
+  /// Called at a press on Apply, when the range changes.
+  final ValueChanged<MonoDateRange?>? onChanged;
+
+  /// The name of the first day in the data of the form. The form sends the day in ISO 8601.
+  final String? startName;
+
+  /// The name of the last day in the data of the form.
+  final String? endName;
+
+  /// The first permitted day.
+  final MonoDate? min;
+
+  /// The last permitted day. A filter for the past has the current day here.
+  final MonoDate? max;
+
+  /// The presets. The default is Today to Last month. An empty list shows only the calendar.
+  final List<MonoDateRangePreset>? presets;
+
+  /// The current day. The default is the day on the clock of the device.
+  final MonoDate? today;
+
+  /// The locale of the names, of the digits, of the week, and of the direction of the calendar. The default is the locale of the app.
+  final Locale? locale;
+
+  /// The first day of the week, from [DateTime.monday] to [DateTime.sunday]. The default comes from the locale.
+  final int? firstDay;
+
+  /// The calendar of the months and of the years. The value stays the same.
+  final MonoCalendar calendar;
+
+  /// The text of the empty field.
+  final String? placeholder;
+
+  /// One line below the field.
+  final String? help;
+
+  /// The problem and its correction. It replaces [help].
+  final String? error;
+
+  /// The cause of the disabled state. It replaces [help].
+  final String? disabledReason;
+
+  /// The mark for a field that is not necessary.
+  final bool optional;
+
+  /// A different text of the mark.
+  final String? optionalLabel;
+
+  /// True tells a screen reader that the range is necessary, and the user cannot remove it. The form does not examine it: use
+  /// [validator].
+  final bool isRequired;
+
+  /// False disables the field. It keeps the focus that it has.
+  final bool enabled;
+
+  /// Examines the range when the form sends its data. A text is the error.
+  final String? Function(MonoDateRange? value)? validator;
+
+  /// The focus of the field.
+  final FocusNode? focusNode;
+
+  /// Called when the focus comes into the field or its picker, and when it goes out of the two.
+  final ValueChanged<bool>? onFocusChange;
+
+  /// Called when the picker opens and when it closes.
+  final ValueChanged<bool>? onOpenChanged;
+
+  @override
+  State<MonoDateRangePicker> createState() => _MonoDateRangePickerState();
+}
+
+/// The id of the preset for the days that are not from a preset.
+const String _custom = 'custom';
+
+typedef _Preset = ({String id, String label, MonoDateRange? days});
+
+class _MonoDateRangePickerState extends State<MonoDateRangePicker>
+    with FieldValue<MonoDateRange?, MonoDateRangePicker> {
+  final MonoOverlayController _surface = MonoOverlayController();
+  final FocusNode _daysNode = FocusNode(debugLabel: 'days');
+
+  /// Tells the open picker that its days or its month changed. It is not below the field in the tree.
+  final ValueNotifier<int> _changes = ValueNotifier(0);
+  late final _EndDay _end = _EndDay(this);
+  FocusNode? _ownNode;
+  FormRegistry? _formOfEnd;
+  late DateTexts _texts;
+  bool _hasTexts = false;
+
+  // The open picker. It stays the same while it fades out.
+  RangeDraft _draft = const RangeDraft();
+  MonoDate _view = MonoDate.first;
+  MonoDate _today = MonoDate.first;
+
+  /// The preset of the last press. Two presets can have the same days.
+  String? _chosen;
+
+  @override
+  FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: widget.label));
+
+  @override
+  FieldConfig<MonoDateRange?> configOf(MonoDateRangePicker widget) => FieldConfig(
+    source: 'date-range-picker',
+    label: widget.label,
+    empty: null,
+    value: widget.value,
+    initialValue: widget.initialValue,
+    onChanged: widget.onChanged,
+    name: widget.startName,
+    enabled: widget.enabled,
+    error: widget.error,
+    validator: widget.validator,
+  );
+
+  @override
+  Object? get formValue => value?.start.toString();
+
+  @override
+  String? get shownError {
+    final name = widget.endName;
+    return super.shownError ?? (isEnabled && name != null ? form?.serverErrorOf(name) : null);
+  }
+
+  DateLimits get _limits => DateLimits(min: widget.min, max: widget.max);
+
+  @override
+  void initState() {
+    super.initState();
+    LastInput.instance.hold();
+    _surface.addListener(_onSurface);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _setTexts();
+    _joinEnd();
+  }
+
+  @override
+  void didUpdateWidget(MonoDateRangePicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _setTexts();
+    _joinEnd();
+    if (!isEnabled && _surface.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _surface.close());
+  }
+
+  @override
+  void dispose() {
+    LastInput.instance.release();
+    _formOfEnd?.remove(_end);
+    _surface.dispose();
+    _daysNode.dispose();
+    _changes.dispose();
+    _ownNode?.dispose();
+    super.dispose();
+  }
+
+  void _setTexts() {
+    final next = DateTexts(
+      MonoFormats.of(context, locale: widget.locale),
+      calendar: widget.calendar,
+      firstDay: widget.firstDay,
+    );
+    if (_hasTexts && next == _texts) return;
+    _hasTexts = true;
+    _texts = next;
+  }
+
+  /// The last day has its own name in the data of the form.
+  void _joinEnd() {
+    final next = widget.endName == null ? null : form;
+    if (next == _formOfEnd) return;
+    _formOfEnd?.remove(_end);
+    _formOfEnd = next?..add(_end);
+  }
+
+  // The picker.
+
+  void _onSurface() => setState(() {});
+
+  void _open() {
+    if (!isEnabled || _surface.isOpen) return;
+    _today = widget.today ?? MonoDate.today();
+    _draft = RangeDraft.of(value);
+    _chosen = null;
+    _show(value?.end ?? _limits.clamp(_today));
+    // A finger does not move the focus. The picker gives it back to the control that had it.
+    fieldFocusNode.requestFocus();
+    _surface.open();
+  }
+
+  int get _months {
+    final window = MonoWindow.of(context);
+    return !window.opensSheets && window.layout == MonoLayout.desktop ? 2 : 1;
+  }
+
+  /// Shows [day] in the last month. A first month with no permitted day does not show.
+  void _show(MonoDate day) {
+    final from = Calendar.viewOf(_texts, day, months: _months);
+    final least = widget.min == null ? from : _texts.startOfMonth(widget.min!);
+    _view = from < least ? least : from;
+  }
+
+  void _change(VoidCallback change) {
+    final before = _summaryText(context);
+    change();
+    _changes.value++;
+    final now = _summaryText(context);
+    if (now != before) announce(context, now);
+  }
+
+  void _pick(MonoDate day) {
+    emitMoment(context, MonoMoment.select, source: 'date-range-picker');
+    _change(() {
+      _chosen = null;
+      _draft = _draft.pick(day);
+    });
+  }
+
+  List<_Preset> _presets(MonoLocalizations words) {
+    MonoDateRange last(MonoDate today, int days) => MonoDateRange(today.addDays(1 - days), today);
+    final presets =
+        widget.presets ??
+        [
+          MonoDateRangePreset(id: 'today', label: words.dateRangePickerToday, range: (today) => last(today, 1)),
+          MonoDateRangePreset(
+            id: 'yesterday',
+            label: words.dateRangePickerYesterday,
+            range: (today) => last(today.addDays(-1), 1),
+          ),
+          MonoDateRangePreset(
+            id: 'last-7-days',
+            label: words.dateRangePickerLast7Days,
+            range: (today) => last(today, 7),
+          ),
+          MonoDateRangePreset(
+            id: 'last-30-days',
+            label: words.dateRangePickerLast30Days,
+            range: (today) => last(today, 30),
+          ),
+          MonoDateRangePreset(
+            id: 'this-month',
+            label: words.dateRangePickerThisMonth,
+            range: (today) => MonoDateRange(_texts.startOfMonth(today), today),
+          ),
+          MonoDateRangePreset(
+            id: 'last-month',
+            label: words.dateRangePickerLastMonth,
+            range: (today) {
+              final end = _texts.startOfMonth(today).addDays(-1);
+              return MonoDateRange(_texts.startOfMonth(end), end);
+            },
+          ),
+        ];
+    assert(
+      {for (final preset in presets) preset.id}.length == presets.length,
+      'Two presets of the date range picker "${widget.label}" have the same id.',
+    );
+    if (presets.isEmpty) return const [];
+    return [
+      for (final MonoDateRangePreset(:id, :label, :range) in presets)
+        (id: id, label: label, days: limitRange(range(_today), _limits)),
+      (id: _custom, label: words.dateRangePickerCustom, days: null),
+    ];
+  }
+
+  /// The selected preset. With no days, there is none.
+  String? _selectedOf(List<_Preset> presets) {
+    final range = _draft.range;
+    if (range == null) return null;
+    final matches = _draft.end == null ? const <_Preset>[] : presets.where((preset) => preset.days == range).toList();
+    if (_chosen == _custom || matches.isEmpty) return _custom;
+    return (matches.where((preset) => preset.id == _chosen).firstOrNull ?? matches.first).id;
+  }
+
+  /// Custom keeps the days, and moves the focus to the calendar.
+  void _press(_Preset preset) {
+    _change(() {
+      _chosen = preset.id;
+      if (preset.days case final days?) {
+        _draft = RangeDraft.of(days);
+        _show(days.end);
+      }
+    });
+    if (preset.id == _custom) _daysNode.requestFocus();
+  }
+
+  /// An empty calendar removes the range of the field, but not a necessary range.
+  bool get _canApply => _draft.range != null || (value != null && !widget.isRequired);
+
+  void _apply() {
+    if (!isEnabled || !_surface.isOpen) return;
+    final range = _draft.range;
+    void give() {
+      if (!mounted || range == value) return;
+      change(range);
+      _formOfEnd?.changed(_end);
+    }
+
+    // The app can open a dialog for the new range. The field must have the focus before that, thus it gets it back at the end.
+    MonoWindow.of(context).opensSheets ? afterFocusMoves(give) : give();
+    _surface.close();
+  }
+
+  // The look.
+
+  String _summaryText(BuildContext context) {
+    final words = MonoLocalizations.of(context);
+    final range = _draft.range;
+    if (range == null) return words.dateRangePickerSelectStart;
+    final layout = Directionality.of(context);
+    // A text with a different direction keeps its sequence.
+    String part(String text) => directionOf(text, layout) == layout ? text : '\u2068$text\u2069';
+    final dates = part(_texts.range(range.start, range.end));
+    final days = part(words.dateRangePickerDays(_texts.number(range.days), range.days));
+    return '$dates \u00b7 $days${_draft.end == null ? '. ${words.dateRangePickerSelectEnd}' : ''}';
+  }
+
+  Widget _summary(BuildContext context) => Text(
+    _summaryText(context),
+    style: textStyleOf(context, MonoTextSize.caption, color: context.mono.color.fg2, tabular: true),
+  );
+
+  Widget _clearButton(BuildContext context) => MonoButton(
+    variant: MonoButtonVariant.ghost,
+    onPressed: _draft.range == null ? null : () => _change(() => _draft = const RangeDraft()),
+    child: Text(MonoLocalizations.of(context).dateRangePickerClear),
+  );
+
+  Widget _applyButton(BuildContext context, {bool block = false}) => MonoButton(
+    variant: MonoButtonVariant.primary,
+    block: block,
+    onPressed: _canApply ? _apply : null,
+    child: Text(MonoLocalizations.of(context).dateRangePickerApply),
+  );
+
+  Widget _calendar(BuildContext context, {required int months}) => Directionality(
+    textDirection: widget.locale == null ? Directionality.of(context) : localeDirection(_texts.locale),
+    child: Calendar(
+      texts: _texts,
+      today: _today,
+      limits: _limits,
+      start: _draft.start,
+      end: _draft.end,
+      months: months,
+      view: _view,
+      onViewChanged: (view) {
+        _view = view;
+        _changes.value++;
+      },
+      onSelected: _pick,
+      focusNode: _daysNode,
+    ),
+  );
+
+  Widget _popup(BuildContext context) {
+    final mono = context.mono;
+    final geometry = DateRangePickerGeometry(mono);
+    final inner = DatePickerGeometry(mono);
+    final words = MonoLocalizations.of(context);
+    final months = _months;
+    final presets = _presets(words);
+    final width = Calendar.widthOf(mono, months: months) + inner.calendarPaddingInline * 2;
+    final divider = BorderSide(color: mono.color.lineSubtle, width: geometry.dividerWidth);
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.end,
+      spacing: geometry.actionsGap,
+      children: [_clearButton(context), _applyButton(context)],
+    );
+    final main = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // In a low window, the calendar scrolls and the footer stays in view.
+          Flexible(
+            child: SingleChildScrollView(
+              primary: false,
+              padding: EdgeInsets.fromLTRB(
+                inner.calendarPaddingInline,
+                inner.calendarPaddingTop,
+                inner.calendarPaddingInline,
+                inner.calendarPaddingBottom,
+              ),
+              child: _calendar(context, months: months),
+            ),
+          ),
+          DecoratedBox(
+            decoration: BoxDecoration(border: Border(top: divider)),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: geometry.footerPaddingInline,
+                vertical: geometry.footerPaddingBlock,
+              ),
+              // With one month, there is no space next to the text.
+              child: months == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: geometry.footerGap,
+                      children: [
+                        _summary(context),
+                        Align(alignment: AlignmentDirectional.centerEnd, heightFactor: 1, child: actions),
+                      ],
+                    )
+                  : Row(
+                      spacing: geometry.footerGap,
+                      children: [
+                        Expanded(child: _summary(context)),
+                        actions,
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (presets.isEmpty) return main;
+    final selected = _selectedOf(presets);
+    // The calendar gives the height. The presets scroll when they are higher.
+    return Stack(
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.only(start: geometry.presetsWidth),
+          child: main,
+        ),
+        PositionedDirectional(
+          start: 0,
+          top: 0,
+          bottom: 0,
+          width: geometry.presetsWidth,
+          child: DecoratedBox(
+            decoration: BoxDecoration(border: BorderDirectional(end: divider)),
+            child: SingleChildScrollView(
+              primary: false,
+              padding: EdgeInsets.all(geometry.presetsPadding),
+              child: _group(
+                words,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: geometry.presetsGap,
+                  children: [
+                    for (final preset in presets)
+                      _InView(
+                        key: ValueKey(preset.id),
+                        isOn: preset.id == selected,
+                        margin: geometry.presetsPadding,
+                        child: _PresetButton(
+                          label: preset.label,
+                          isOn: preset.id == selected,
+                          onPressed: _canPress(preset) ? () => _press(preset) : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static bool _canPress(_Preset preset) => preset.days != null || preset.id == _custom;
+
+  Widget _group(MonoLocalizations words, Widget child) =>
+      Semantics(container: true, explicitChildNodes: true, label: words.dateRangePickerPresets, child: child);
+
+  /// The content of the sheet: the presets as chips, one month, and the summary.
+  Widget _sheet(BuildContext context) {
+    final mono = context.mono;
+    final geometry = DateRangePickerGeometry(mono);
+    final words = MonoLocalizations.of(context);
+    final side = EdgeInsets.symmetric(horizontal: mono.space.x4);
+    final presets = _presets(words);
+    final selected = _selectedOf(presets);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: geometry.sheetGap,
+      children: [
+        if (presets.isNotEmpty)
+          _group(
+            words,
+            // The chips go to the two edges of the sheet, and the focus ring stays in view.
+            SingleChildScrollView(
+              primary: false,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: side,
+              child: Row(
+                spacing: geometry.actionsGap,
+                children: [
+                  for (final preset in presets)
+                    _InView(
+                      key: ValueKey(preset.id),
+                      isOn: preset.id == selected,
+                      margin: mono.space.x4,
+                      child: MonoChip(
+                        label: preset.label,
+                        pressed: preset.id == selected,
+                        enabled: _canPress(preset),
+                        onChanged: (_) => _press(preset),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        Padding(
+          padding: side,
+          child: Center(heightFactor: 1, child: _calendar(context, months: 1)),
+        ),
+        Padding(
+          padding: side,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: mono.size.controlMd),
+            child: Row(
+              spacing: geometry.footerGap,
+              children: [
+                Expanded(child: _summary(context)),
+                _clearButton(context),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _live(Widget Function(BuildContext context) builder) =>
+      ListenableBuilder(listenable: _changes, builder: (context, _) => builder(context));
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final words = MonoLocalizations.of(context);
+    return FieldFrame(
+      label: widget.label,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
+      help: widget.help,
+      error: shownError,
+      disabledReason: widget.disabledReason,
+      enabled: isEnabled,
+      onLabelPressed: fieldFocusNode.requestFocus,
+      child: FieldSurface(
+        controller: _surface,
+        source: 'date-range-picker',
+        label: widget.label,
+        fieldNode: fieldFocusNode,
+        initialFocusNode: _daysNode,
+        gap: DateRangePickerGeometry(mono).popupGap,
+        onOpenChanged: widget.onOpenChanged,
+        onFocusChange: widget.onFocusChange,
+        surface: (context) => Semantics(
+          container: true,
+          explicitChildNodes: true,
+          scopesRoute: true,
+          namesRoute: true,
+          role: SemanticsRole.dialog,
+          label: widget.label,
+          child: SurfaceWay(
+            onLeave: ({required forward}) =>
+                forward ? leaveByTab(_surface, fieldFocusNode, forward: true) : _surface.close(),
+            child: _live(_popup),
+          ),
+        ),
+        sheet: (context) => SheetParts(
+          header: SheetHeader(title: widget.label, closeLabel: words.dateRangePickerClose, onClose: _surface.close),
+          padding: EdgeInsets.symmetric(vertical: mono.space.x1),
+          content: _live(_sheet),
+          footer: _live((context) => _applyButton(context, block: true)),
+        ),
+        builder: _trigger,
+      ),
+    );
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    final opens = event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowUp;
+    if (!opens || event is KeyUpEvent || !isEnabled || _surface.isOpen) return KeyEventResult.ignored;
+    if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isShiftPressed) return KeyEventResult.ignored;
+    _open();
+    return KeyEventResult.handled;
+  }
+
+  void _toggle() => _surface.isOpen ? _surface.close() : _open();
+
+  Widget _trigger(BuildContext context, bool focused) {
+    final mono = context.mono;
+    final geometry = DateRangePickerGeometry(mono);
+    final range = value;
+    final dates = range == null ? null : _texts.range(range.start, range.end);
+    final text = dates ?? widget.placeholder ?? MonoLocalizations.of(context).dateRangePickerPlaceholder;
+    final locale = dates == null ? null : _texts.locale;
+    final (:label, :hint) = spokenField(
+      context,
+      label: widget.label,
+      isRequired: widget.isRequired,
+      enabled: isEnabled,
+      error: shownError,
+      help: widget.help,
+      disabledReason: widget.disabledReason,
+    );
+    final style = textStyleOf(
+      context,
+      MonoTextSize.body,
+      color: dates == null ? mono.color.fgMuted : null,
+      tabular: true,
+      locale: locale,
+    );
+    // Two lines of a large text keep their distance to the border.
+    final line = style.fontSize! * style.height!;
+    final inset = math.max(geometry.fieldBorder, (mono.size.controlMd - line) / 2 - geometry.fieldBorder);
+    return ListenableBuilder(
+      listenable: fieldFocusNode,
+      builder: (context, child) => SpokenButton(
+        label: voiced(label),
+        value: voiced(
+          joinSpoken(context, [text, spokenOpen(context, open: _surface.isOpen)])!,
+          part: dates,
+          locale: locale,
+        ),
+        hint: hint,
+        expanded: _surface.isOpen,
+        focused: fieldFocusNode.hasPrimaryFocus,
+        onPressed: isEnabled ? _toggle : null,
+        onFocus: fieldFocusNode.requestFocus,
+        child: child!,
+      ),
+      child: Pressable(
+        source: 'date-range-picker',
+        focusNode: fieldFocusNode,
+        enabled: isEnabled,
+        moment: null,
+        onPressed: _toggle,
+        onKeyEvent: _onKey,
+        builder: (context, state) => FieldBox(
+          focused: focused || state.focused,
+          hovered: state.hovered,
+          invalid: shownError != null,
+          enabled: isEnabled,
+          padding: EdgeInsets.symmetric(horizontal: geometry.fieldBorder + geometry.fieldPadding),
+          gap: geometry.fieldIconGap,
+          start: MonoIcon(MonoIcons.calendar, color: mono.color.fg2),
+          end: MonoIcon(MonoIcons.chevron, color: mono.color.fgMuted),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: inset),
+            child: DirectedText(text, style: style, locale: locale),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The last day, for the data of the form. The field itself gives the first day.
+class _EndDay implements FormEntry {
+  const _EndDay(this._field);
+
+  final _MonoDateRangePickerState _field;
+
+  @override
+  String? get name => _field.widget.endName;
+
+  @override
+  String get label => _field.label;
+
+  @override
+  bool get isEnabled => _field.isEnabled;
+
+  @override
+  Object? get formValue => _field.value?.end.toString();
+
+  // The field shows the errors of the two days.
+  @override
+  String? get shownError => null;
+
+  @override
+  BuildContext get context => _field.context;
+
+  @override
+  bool check() => true;
+
+  @override
+  void reset() {}
+
+  @override
+  void takeFocus() => _field.takeFocus();
+}
+
+/// A preset next to the calendar.
+class _PresetButton extends StatelessWidget {
+  const _PresetButton({required this.label, required this.isOn, required this.onPressed});
+
+  final String label;
+  final bool isOn;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    return Pressable(
+      source: 'date-range-picker',
+      label: label,
+      selected: isOn,
+      moment: MonoMoment.select,
+      onPressed: onPressed,
+      builder: (context, state) => Opacity(
+        opacity: onPressed == null ? mono.opacity.disabled : 1,
+        child: FocusRing(
+          show: state.ring,
+          radius: mono.radius.sm,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: isOn
+                  ? mono.color.selected
+                  : state.pressed
+                  ? mono.color.pressed
+                  : state.hovered
+                  ? mono.color.hover
+                  : null,
+              borderRadius: BorderRadius.circular(mono.radius.sm),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: mono.size.controlMd),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: DateRangePickerGeometry(mono).presetPaddingInline,
+                  vertical: mono.space.x1,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: DirectedText(
+                    label,
+                    style: textStyleOf(
+                      context,
+                      MonoTextSize.small,
+                      color: isOn ? mono.color.fgStrong : null,
+                      weight: isOn ? mono.fontWeight.strong : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps the selected preset in view.
+class _InView extends StatefulWidget {
+  const _InView({super.key, required this.isOn, required this.margin, required this.child});
+
+  final bool isOn;
+
+  /// The space between the preset and the edge of the list.
+  final double margin;
+  final Widget child;
+
+  @override
+  State<_InView> createState() => _InViewState();
+}
+
+class _InViewState extends State<_InView> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isOn) _show();
+  }
+
+  @override
+  void didUpdateWidget(_InView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isOn && !oldWidget.isOn) _show();
+  }
+
+  void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final box = mounted ? context.findRenderObject() : null;
+    final position = mounted ? Scrollable.maybeOf(context)?.position : null;
+    if (box == null || position == null) return;
+    final viewport = RenderAbstractViewport.of(box);
+    final before = viewport.getOffsetToReveal(box, 0).offset - widget.margin;
+    final after = viewport.getOffsetToReveal(box, 1).offset + widget.margin;
+    final now = position.pixels;
+    final to = now > before ? before : math.max(now, after);
+    if (to != now) position.jumpTo(to.clamp(position.minScrollExtent, position.maxScrollExtent));
+  });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
