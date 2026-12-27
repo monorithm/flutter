@@ -1467,6 +1467,23 @@ void main() {
   });
 
   group('the header', () {
+    testWidgets('document-viewer/close VoiceOver hears Close one time in the full screen, and before the pages', (
+      tester,
+    ) async {
+      for (final (around, count) in [(_phone, 1), (_wide, 2)]) {
+        await tester.open(() => _pages(3), around: around);
+        final spoken = tester.spoken();
+        expect(spoken.where((text) => text.split(' | ').first == 'Close'), hasLength(count));
+        if (count == 1) {
+          expect(
+            spoken.indexWhere((text) => text.startsWith('Close')),
+            lessThan(spoken.indexWhere((text) => text.startsWith('Page 1'))),
+          );
+        }
+        await tester.pumpMono(const SizedBox());
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
     testWidgets('document-viewer/save Download in a wide window, and Share in a narrow one', (tester) async {
       final log = <String>[];
       for (final (around, given, name) in [

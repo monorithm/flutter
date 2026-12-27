@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/modal_surface.dart';
 import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
 import 'document_page.dart';
 import 'document_view.dart';
 
@@ -116,6 +117,7 @@ Future<void> showMonoDocumentViewer({
     initialFocusNode: area,
     useRootNavigator: useRootNavigator,
     settings: settings,
+    fills: (context) => MediaQuery.sizeOf(context).width < DocumentViewerGeometry(context.mono).narrowBelowWidth,
     motion: ModalMotion(
       enter: mono.duration.base,
       exit: mono.duration.fast,
