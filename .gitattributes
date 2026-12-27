@@ -1,2 +1,2 @@
 * text=auto eol=lf
-/lib/src/tokens/*.g.dart linguist-generated=true
+*.g.dart linguist-generated=true
