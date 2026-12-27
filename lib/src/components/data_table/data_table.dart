@@ -199,6 +199,33 @@ class MonoDataTable<T> extends StatefulWidget {
   final ValueChanged<T>? onRowOpen;
 
   /// Other controls at the end of the toolbar, for example a button to export the rows.
+  ///
+  /// For one more filter, use a `MonoMenu` with a `MonoChip.menu`. Give the table only the rows of the value, with [filtered]
+  /// true while the filter applies:
+  ///
+  /// ```dart
+  /// MonoMenu(
+  ///   label: 'Country',
+  ///   groups: [
+  ///     MonoMenuChoiceGroup<String>(
+  ///       items: [
+  ///         const MonoMenuChoice(value: 'all', label: 'All countries'),
+  ///         for (final country in countries) MonoMenuChoice(value: country, label: country),
+  ///       ],
+  ///       value: country,
+  ///       onChanged: (value) => setState(() => country = value),
+  ///     ),
+  ///   ],
+  ///   builder: (context, controller) => MonoChip.menu(
+  ///     label: 'Country',
+  ///     value: country == 'all' ? null : country,
+  ///     expanded: controller.isOpen,
+  ///     onPressed: controller.toggle,
+  ///   ),
+  /// )
+  /// ```
+  ///
+  /// A field with a label is too high for the toolbar: put it above the table.
   final List<Widget> toolbar;
 
   /// The numbers of rows on a page. The first one is the default.
