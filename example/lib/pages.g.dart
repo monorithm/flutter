@@ -17,6 +17,7 @@ import 'pages/chip.dart' as chip_page;
 import 'pages/code_entry.dart' as code_entry_page;
 import 'pages/colors.dart' as colors_page;
 import 'pages/combobox.dart' as combobox_page;
+import 'pages/command_menu.dart' as command_menu_page;
 import 'pages/comments.dart' as comments_page;
 import 'pages/deadline_notice.dart' as deadline_notice_page;
 import 'pages/dialog.dart' as dialog_page;
@@ -32,6 +33,7 @@ import 'pages/identity_line.dart' as identity_line_page;
 import 'pages/image_frame.dart' as image_frame_page;
 import 'pages/key_value_list.dart' as key_value_list_page;
 import 'pages/list_row.dart' as list_row_page;
+import 'pages/menu.dart' as menu_page;
 import 'pages/meter.dart' as meter_page;
 import 'pages/motion.dart' as motion_page;
 import 'pages/navigation_rail.dart' as navigation_rail_page;
@@ -39,6 +41,7 @@ import 'pages/option_group.dart' as option_group_page;
 import 'pages/pagination.dart' as pagination_page;
 import 'pages/phone_dashboard.dart' as phone_dashboard_page;
 import 'pages/phone_field.dart' as phone_field_page;
+import 'pages/popover.dart' as popover_page;
 import 'pages/product_options.dart' as product_options_page;
 import 'pages/progress.dart' as progress_page;
 import 'pages/prose.dart' as prose_page;
@@ -82,6 +85,7 @@ final List<GalleryPage> pages = [
   code_entry_page.page,
   colors_page.page,
   combobox_page.page,
+  command_menu_page.page,
   comments_page.page,
   deadline_notice_page.page,
   dialog_page.page,
@@ -97,6 +101,7 @@ final List<GalleryPage> pages = [
   image_frame_page.page,
   key_value_list_page.page,
   list_row_page.page,
+  menu_page.page,
   meter_page.page,
   motion_page.page,
   navigation_rail_page.page,
@@ -104,6 +109,7 @@ final List<GalleryPage> pages = [
   pagination_page.page,
   phone_dashboard_page.page,
   phone_field_page.page,
+  popover_page.page,
   product_options_page.page,
   progress_page.page,
   prose_page.page,
