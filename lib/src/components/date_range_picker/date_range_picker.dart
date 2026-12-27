@@ -10,6 +10,7 @@ import '../../base/anchored_surface.dart';
 import '../../base/announcer.dart';
 import '../../base/clock.dart';
 import '../../base/directed_text.dart';
+import '../../base/directed_part.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
@@ -522,7 +523,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     child: Text(MonoLocalizations.of(context).dateRangePickerApply),
   );
 
-  Widget _calendar(BuildContext context, MonoDate today, {required int months}) => Directionality(
+  Widget _calendar(BuildContext context, MonoDate today, {required int months}) => DirectedPart(
     textDirection: widget.locale == null ? Directionality.of(context) : localeDirection(_texts.locale),
     child: Calendar(
       texts: _texts,

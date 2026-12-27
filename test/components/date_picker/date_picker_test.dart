@@ -1485,6 +1485,23 @@ void main() {
       expect(_text(tester), contains('\u0661\u0665'));
     });
 
+    testWidgets(
+      'date-picker/direction: a screen reader reads the month from right to left in a page from left to right',
+      (tester) async {
+        await tester.pumpMono(
+          _picker(initialValue: _saved, locale: const Locale('ar', 'EG')),
+          around: _desktop,
+        );
+        await _open(tester);
+        final spoken = tester.spoken();
+        final previous = spoken.indexWhere((text) => text.startsWith('Previous month'));
+        expect(spoken[previous + 2], startsWith('Next month'));
+        final month = tester.semantics.simulatedAccessibilityTraversal().firstWhere((node) => node.headingLevel > 0);
+        expect(spoken[previous + 1], month.label);
+        expect(month.headingLevel, 3);
+      },
+    );
+
     testWidgets('date-picker/locale: the app sets the first day of the week', (tester) async {
       await tester.pumpMono(_picker(firstDay: DateTime.sunday), around: _desktop);
       await _open(tester);
