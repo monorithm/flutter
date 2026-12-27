@@ -22,6 +22,7 @@ import 'kept_focus.dart';
 import 'motion.dart';
 import 'name_tip.dart';
 import 'reader_focus.dart';
+import 'reveal.dart';
 import 'tab_order.dart';
 import 'trigger_node.dart';
 
@@ -524,15 +525,14 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final wasHidden = _isHidden;
-    _isHidden = !Visibility.of(context);
+    _isHidden = ClosedPart.isAround(context) || !Visibility.of(context);
     final hasTime = TickerMode.valuesOf(context).enabled;
     if (_open) {
       // The time does not run in a page below a new page.
       final closes = _isHidden ? !widget.staysWhenHidden || isPageLeft(context) : !hasTime;
       if (closes) {
         _closeAfterFrame();
-      } else if (_isHidden && !wasHidden) {
+      } else if (_isHidden) {
         _keepFocus();
       }
     }
@@ -565,10 +565,10 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
   }
 
   /// A hidden part of the page cannot have the focus. The surface shows, thus its scope moves out of this part and gets the focus
-  /// again.
+  /// again. A part that closes does it two times: at the start, and when a `Visibility` around it hides it.
   void _keepFocus() {
     final focused = FocusManager.instance.primaryFocus;
-    if (!_scope.hasFocus || focused == null) return;
+    if (!_scope.hasFocus || focused == null || focused.canRequestFocus) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_open && focused.context != null) focused.requestFocus();
     });
