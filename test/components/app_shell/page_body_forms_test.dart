@@ -260,4 +260,66 @@ void main() {
       }
     },
   );
+
+  group('app-shell/page-head: a head above content that scrolls itself, with the on-screen keyboard:', () {
+    const text = 'The product shows in the shop after you save it';
+    final headText = find.text(text).hitTestable();
+    Widget form({List<Widget>? actions}) => MonoPageBody(
+      appBar: const MonoAppBar.detail(title: 'Product'),
+      head: MonoPageHead(
+        title: 'Woven bag',
+        text: text,
+        actions:
+            actions ??
+            [
+              for (final name in ['Preview', 'Duplicate']) MonoButton(onPressed: () {}, child: Text(name)),
+            ],
+      ),
+      scrolls: false,
+      child: MonoForm(
+        submitLabel: 'Save',
+        onSubmit: (_) => null,
+        children: const [MonoTextField(label: 'Name', name: 'name')],
+      ),
+    );
+
+    for (final (name, around, keyboard, stays) in [
+      ('a phone in landscape', const Around(size: Size(844, 390)), 200.0, false),
+      ('320 px with a text of 200 %', const Around(size: Size(320, 640), textSize: 2), 260.0, false),
+      ('a phone', const Around(), 336.0, true),
+      ('a tablet', const Around(size: Size(834, 1194)), 400.0, true),
+    ]) {
+      testWidgets('$name: the user sees the field, and the head ${stays ? 'stays' : 'comes back later'}', (
+        tester,
+      ) async {
+        await tester.pumpMono(form(), around: around, alignment: null);
+        expect(headText, findsOneWidget);
+        await tester.showKeyboard(entry);
+        await tester.enterText(entry, 'Sam');
+        await tester.pumpMono(form(), around: around.copyWith(keyboard: keyboard), alignment: null);
+        await tester.pumpAndSettle();
+        final field = tester.getRect(entry);
+        expect(field.top, greaterThanOrEqualTo(tester.getRect(find.byType(MonoAppBar)).bottom), reason: '$field');
+        expect(field.bottom, lessThanOrEqualTo(around.size.height - keyboard), reason: '$field');
+        expect(headText, stays ? findsOneWidget : findsNothing);
+        expect(find.semantics.byLabel('Preview'), stays ? findsOne : findsNothing);
+        expect(tester.state<EditableTextState>(entry).widget.focusNode.hasFocus, isTrue);
+        await tester.pumpMono(form(), around: around, alignment: null);
+        await tester.pumpAndSettle();
+        expect(headText, findsOneWidget);
+        expect(tester.state<EditableTextState>(entry).textEditingValue.text, 'Sam');
+      });
+    }
+
+    testWidgets('a field in the head keeps its focus', (tester) async {
+      const around = Around(size: Size(844, 390));
+      final search = [const SizedBox(width: 200, child: MonoTextField(label: 'Search'))];
+      await tester.pumpMono(form(actions: search), around: around, alignment: null);
+      await tester.showKeyboard(entry.first);
+      await tester.pumpMono(form(actions: search), around: around.copyWith(keyboard: 200), alignment: null);
+      await tester.pumpAndSettle();
+      expect(entry.first.hitTestable(), findsOneWidget);
+      expect(tester.state<EditableTextState>(entry.first).widget.focusNode.hasFocus, isTrue);
+    });
+  });
 }
