@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../base/written_text.dart';
+import 'main_scroll.dart';
 
 /// The keys that scroll a page: Page Up, Page Down, the arrow keys, Home, and End.
 ///
@@ -52,10 +53,10 @@ class PageKeysState extends State<PageKeys> {
       view != null;
       view = Scrollable.maybeOf(view.context, axis: Axis.vertical)
     ) {
-      if (_scrolls(view.position)) return view.position;
+      if (canScroll(view.position)) return view.position;
     }
     final page = _hosts.reversed.where((host) => _operates(host, context)).firstOrNull?.shownPage;
-    return _primaryOf(context) ?? (page == null ? null : _primaryOf(page));
+    return _primaryOf(context) ?? (page == null ? null : mainScrollOf(page));
   }
 
   /// True when the focus is in the [host]. With the focus on nothing, true for a host that is the page, and not a part of a page.
@@ -72,13 +73,8 @@ class PageKeysState extends State<PageKeys> {
 
   static ScrollPosition? _primaryOf(BuildContext context) {
     final positions = PrimaryScrollController.maybeOf(context)?.positions ?? const [];
-    return positions.length == 1 && _scrolls(positions.single) ? positions.single : null;
+    return positions.length == 1 && canScroll(positions.single) ? positions.single : null;
   }
-
-  static bool _scrolls(ScrollPosition position) =>
-      position.hasContentDimensions &&
-      position.maxScrollExtent > position.minScrollExtent &&
-      position.physics.shouldAcceptUserOffset(position);
 
   @override
   Widget build(BuildContext context) => Shortcuts(

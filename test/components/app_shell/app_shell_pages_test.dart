@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -687,5 +688,65 @@ void main() {
       alignment: null,
     );
     expect('${tester.takeException()}', contains('id "Overview"'));
+  });
+
+  group('app-shell/scroll-top: on a computer, a destination with two lists with no controller', () {
+    Widget list(String name) => ListView.builder(itemCount: 100, itemBuilder: (_, row) => Text('$name $row'));
+    final pages = <String, Widget>{
+      'next to each other': Row(
+        children: [
+          Expanded(child: list('b')),
+          SizedBox(width: 200, child: list('a')),
+        ],
+      ),
+      'in tabs': MonoTabs<int>(
+        label: 'Lists',
+        expands: true,
+        tabs: [
+          MonoTab(value: 1, label: 'First', panel: list('a')),
+          MonoTab(value: 2, label: 'Second', panel: list('b')),
+        ],
+      ),
+    };
+    for (final MapEntry(key: name, value: page) in pages.entries) {
+      testWidgets('$name: each list scrolls, and a press on the current destination scrolls the list that shows', (
+        tester,
+      ) async {
+        await tester.pumpMono(
+          MonoAppShell(
+            label: 'Main',
+            groups: const [
+              MonoDestinationGroup(
+                destinations: [
+                  MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.box)),
+                  MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.bag)),
+                ],
+              ),
+            ],
+            currentIndex: 0,
+            onSelected: (_) {},
+            builder: (context, index) => page,
+          ),
+          around: const Around(size: Windows.desktop, density: MonoDensity.pointer),
+          alignment: null,
+        );
+        if (name == 'in tabs') {
+          await tester.tap(find.text('Second'));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+        final row = find.text('b 3').hitTestable();
+        final place = tester.getRect(row);
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: tester.getCenter(row), scrollDelta: const Offset(0, 400)),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(row, findsNothing);
+        await tester.tap(find.text('Overview').first);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(row), place);
+      }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+    }
   });
 }
