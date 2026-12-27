@@ -11,6 +11,7 @@ import 'package:monorithm_ui/src/base/message_line.dart';
 
 import '../../base/choice_form.dart';
 import '../../common/common_tests.dart';
+import '../../common/lost_signs.dart';
 import 'field_case.dart';
 
 String _euro(double value) => '\u20ac${value.round()}';
@@ -1156,6 +1157,29 @@ void main() {
   sizeTests('slider', {...samples, 'disabled': (_) => sample(enabled: false)});
   targetTests('slider', samples);
   contrastTests('slider', samples);
+
+  testWidgets('slider/minus: the sign of a value and of a limit is on the line of its number', (tester) async {
+    String loss(double value) => '${value < 0 ? '\u2212' : ''}\$${value.abs().round()}.00';
+    for (var width = 220.0; width < 390; width += 4) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: MonoSliderRange(
+            label: 'Result',
+            initialValue: (start: -3000, end: -200),
+            min: -3000,
+            max: 5000,
+            format: loss,
+            minText: 'Not less than ${loss(-3000)}',
+            maxText: 'Not less than ${loss(-200)}',
+          ),
+        ),
+        around: const Around(textSize: 1.5),
+        settle: false,
+      );
+      expect(lostSigns(tester), isEmpty, reason: '$width px');
+    }
+  });
 
   test('slider/name: an empty label gives an assertion with a clear text', () {
     final isNameless = throwsA(isA<AssertionError>().having((error) => '${error.message}', 'text', contains('label')));

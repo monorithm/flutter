@@ -282,14 +282,16 @@ class ValueText extends StatelessWidget {
   final String? semanticLabel;
 
   @override
-  Widget build(BuildContext context) => Text(
-    data,
-    style: style,
-    softWrap: softWrap,
-    textDirection: directionOf(data, TextDirection.ltr),
-    textAlign: sideOf(TextAlign.end, Directionality.of(context)),
-    semanticsLabel: semanticLabel,
-  );
+  Widget build(BuildContext context) => softWrap
+      ? DirectedText(data, style: style, align: TextAlign.end, semanticLabel: semanticLabel)
+      : Text(
+          data,
+          style: style,
+          softWrap: false,
+          textDirection: directionOf(data),
+          textAlign: sideOf(TextAlign.end, Directionality.of(context)),
+          semanticsLabel: semanticLabel,
+        );
 }
 
 /// A text that is always on one line, for example a value or a date. Its column is never narrower.

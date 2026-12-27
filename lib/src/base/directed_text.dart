@@ -1,9 +1,13 @@
 import 'package:flutter/widgets.dart';
 
 import '../l10n/direction.dart';
+import '../l10n/true_minus.dart';
+import 'plain_copy.dart';
 
 /// A text of the user or of the app in the direction of its first strong letter, thus the ellipsis is at the correct end.
 /// The text starts at the start side of the layout.
+///
+/// The minus sign of a number stays on the line of the number, see [signedText].
 class DirectedText extends StatelessWidget {
   /// Shows [data].
   const DirectedText(
@@ -46,18 +50,63 @@ class DirectedText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = Directionality.of(context);
+    return signedText(
+      data,
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow,
+      direction: directionOf(data),
+      align: sideOf(align ?? TextAlign.start, layout),
+      textScaler: textScaler,
+      locale: locale,
+      semanticLabel: semanticLabel,
+    );
+  }
+}
+
+/// A [Text] in which a line does not end between the minus sign and its number. If not, the next line starts with a positive
+/// amount, and the user reads a payment in place of a refund.
+///
+/// The mark that keeps the two together is only in the drawing. A screen reader, a copy, and `find.text` of a test get [data].
+Widget signedText(
+  String data, {
+  TextStyle? style,
+  int? maxLines,
+  TextOverflow? overflow,
+  TextDirection? direction,
+  TextAlign? align,
+  TextScaler? textScaler,
+  Locale? locale,
+  String? semanticLabel,
+}) {
+  // A text that has the mark is from a component that gives its own label.
+  final kept = data.contains('\u2060') ? data : keptTogether(data);
+  if (kept == data) {
     return Text(
       data,
       style: style,
       maxLines: maxLines,
       overflow: overflow,
-      textDirection: directionOf(data),
-      textAlign: sideOf(align ?? TextAlign.start, layout),
+      textDirection: direction,
+      textAlign: align,
       textScaler: textScaler,
       locale: locale,
       semanticsLabel: semanticLabel,
     );
   }
+  return PlainCopy(
+    child: Text.rich(
+      TextSpan(text: kept, semanticsLabel: data),
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow,
+      textDirection: direction,
+      textAlign: align,
+      textScaler: textScaler,
+      locale: locale,
+      semanticsLabel: semanticLabel,
+    ),
+  );
 }
 
 /// The place of a text of the app that has none: the one of the `DefaultTextStyle`, for example at the end of a column of
