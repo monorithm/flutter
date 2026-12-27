@@ -425,12 +425,18 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   bool _isOn(int thumb, double along) => (along - _centerOf(thumb)).abs() <= _half;
 
+  /// After a press with a mouse, the keys operate at this thumb. A finger does not move the focus, thus the on-screen keyboard
+  /// of a text field stays open.
+  void _takeFocus(int thumb, PointerDeviceKind? kind) {
+    if ((kind ?? PointerDeviceKind.touch) != PointerDeviceKind.touch) _nodeOf(thumb).requestFocus();
+  }
+
   void _onPress(TapUpDetails details) {
     if (!isEnabled) return;
     final along = _along(_downAt);
     final thumb = _thumbAt(along);
     // Before the change: the app can disable the slider in it.
-    _nodeOf(thumb).requestFocus();
+    _takeFocus(thumb, details.kind);
     if (_isOn(thumb, along)) {
       setState(() => _top = thumb);
     } else if (_move(thumb, _valueAt(along), _Cause.press)) {
@@ -449,7 +455,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
       _grab = _isOn(thumb, down) ? down - _centerOf(thumb) : 0;
       if (_values.length == 2) _other = _order.last == thumb ? _values.first : _values.last;
     });
-    _nodeOf(thumb).requestFocus();
+    _takeFocus(thumb, details.kind);
     emitMoment(context, MonoMoment.dragStart, source: 'slider');
     // Also the movement before the start of the drag counts, else the thumb stays behind a fast finger.
     _follow(_along(details.localPosition));

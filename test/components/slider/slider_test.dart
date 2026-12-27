@@ -1,4 +1,4 @@
-import 'dart:ui' show Tristate;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -220,7 +220,7 @@ void main() {
       final moments = await tester.pumpMono(
         MonoSliderRange(label: 'Price', initialValue: (start: 20, end: 60), step: 10, onChanged: changes.add),
       );
-      final finger = await tester.startGesture(at(tester, 0.2));
+      final finger = await tester.startGesture(at(tester, 0.2), kind: PointerDeviceKind.mouse);
       for (final place in [0.3, 0.4, 0.6, 0.7, 0.8]) {
         await finger.moveTo(at(tester, place));
         await tester.pump();
@@ -416,7 +416,6 @@ void main() {
     await press(band);
     await tester.tapAt(at(tester, 0.5) + const Offset(7, 5));
     expect(changes, isEmpty);
-    expect(focused(tester), 'Price', reason: 'A press moves the focus');
     await tester.tapAt(at(tester, 0.72));
     await tester.pumpAndSettle();
     expect(changes, [70]);
@@ -426,6 +425,47 @@ void main() {
     await tester.tapAt(tester.getRect(band).centerRight - const Offset(1, 0));
     expect(changes, [70, 0, 100]);
     expect(moments, isEmpty);
+  });
+
+  testWidgets('slider/pointer: a finger on the slider keeps the focus of a text field, and its keyboard', (
+    tester,
+  ) async {
+    final changes = <double>[];
+    await tester.pumpMono(
+      Column(
+        children: [
+          const MonoTextField(label: 'Message'),
+          MonoSlider(label: 'Price', step: 10, onChanged: changes.add),
+        ],
+      ),
+    );
+    // The text field also has a detector.
+    Offset point(double place) => at(
+      tester,
+      place,
+      of: find.descendant(of: find.byType(MonoSlider), matching: band),
+    );
+    await tester.tap(find.byType(EditableText));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tapAt(point(0.3));
+    await tester.dragFrom(point(0.3), point(0.6) - point(0.3));
+    await tester.pumpAndSettle();
+    expect(changes.first, 30);
+    expect(changes.last, 60);
+    expect(focused(tester), isNull);
+    expect(tester.testTextInput.isVisible, isTrue);
+    // The keys operate at the thumb after a press and after a drag with a mouse.
+    await tester.tapAt(point(0.6), kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    expect(focused(tester), 'Price');
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(find.byType(EditableText));
+    await tester.pump();
+    await tester.dragFrom(point(0.6), point(0.4) - point(0.6), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(changes.last, 40);
+    expect(focused(tester), 'Price');
   });
 
   testWidgets('slider/pointer: a drag moves the thumb to the nearest step, and the thumb does not jump to the finger', (
@@ -678,7 +718,7 @@ void main() {
         ],
       ),
     );
-    await tester.tapAt(at(tester, 0));
+    await tester.tapAt(at(tester, 0), kind: PointerDeviceKind.mouse);
     await tester.pump();
     expect(focused(tester), 'Price Minimum');
     expect(ring(tester), isFalse);
@@ -792,7 +832,7 @@ void main() {
           },
         ),
       );
-      await tester.tapAt(at(tester, 0.8));
+      await tester.tapAt(at(tester, 0.8), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(values(tester), ['0', '80']);
       expect(focused(tester), 'Price Maximum');
@@ -944,6 +984,7 @@ void main() {
 
     await tester.pumpMono(const MonoSlider(label: 'Volume', initialValue: 20, step: 10));
     final press = await part(0.2, 0.8, () => tester.tapAt(at(tester, 0.8)));
+    await tester.tab();
     final byKey = await part(0.8, 0, () => tester.sendKeyEvent(LogicalKeyboardKey.home));
     expect(press, inExclusiveRange(0.05, 0.95));
     expect(byKey, inExclusiveRange(press, 1));
@@ -989,6 +1030,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(values(tester), ['4']);
     expect(moments, [dragStart, snap, snap]);
+    await tester.tab();
     await key(tester, LogicalKeyboardKey.arrowRight);
     expect(moments, [dragStart, snap, snap, snap]);
     await key(tester, LogicalKeyboardKey.arrowRight);
@@ -1009,6 +1051,7 @@ void main() {
     await tester.pump();
     expect(place(tester, circles(tester).single), closeTo(0.75, 0.001));
     await finger.up();
+    await tester.tab();
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pump();
     expect(place(tester, circles(tester).single), closeTo(0, 0.001));
