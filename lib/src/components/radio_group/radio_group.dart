@@ -33,6 +33,7 @@ final class MonoRadioGroupOption<T extends Object> {
   const MonoRadioGroupOption({
     required this.value,
     required this.label,
+    this.locale,
     this.description,
     this.detail,
     this.enabled = true,
@@ -44,6 +45,10 @@ final class MonoRadioGroupOption<T extends Object> {
 
   /// The name.
   final String label;
+
+  /// The language of [label], if it is not the language of the app. The name then has the voice, the font, and the direction
+  /// of its language.
+  final Locale? locale;
 
   /// The help text below the name.
   final String? description;
@@ -294,6 +299,7 @@ class _Option extends StatelessWidget {
         target: false,
         role: PressRole.none,
         label: label,
+        labelLocale: option.locale,
         value: detail,
         hint: option.enabled ? description : disabledReason ?? description,
         checked: isSelected,
@@ -372,6 +378,7 @@ class _Option extends StatelessWidget {
     minHeight: minHeight,
     labelWeight: labelWeight,
     label: option.label,
+    labelLocale: option.locale,
     // The cause of the full group is below the group.
     description: option.enabled ? option.description : option.disabledReason ?? option.description,
     enabled: isEnabled,

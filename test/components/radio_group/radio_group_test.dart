@@ -1,4 +1,4 @@
-import 'dart:ui' show CheckedState, Tristate;
+import 'dart:ui' show CheckedState, LocaleStringAttribute, Tristate;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/foundation.dart';
@@ -133,6 +133,29 @@ void main() {
       );
     }
     expect(tester.spoken(), hasLength(4), reason: 'One node for the group and one for each option');
+  });
+
+  testWidgets('radio-group/role: an option has the font, the direction, and the voice of its language', (tester) async {
+    const arabic = '\u0627\u0644\u0639\u0631\u0628\u064a\u0629';
+    for (final variant in MonoRadioGroupVariant.values) {
+      await tester.pumpMono(
+        MonoRadioGroup(
+          label: 'Area',
+          variant: variant,
+          options: const [
+            MonoRadioGroupOption(value: 'n', label: 'North'),
+            MonoRadioGroupOption(value: 's', label: arabic, locale: Locale('ar')),
+          ],
+        ),
+      );
+      final text = tester.widget<Text>(find.text(arabic));
+      expect((text.locale, text.textDirection), (const Locale('ar'), TextDirection.rtl));
+      final name = tester.semanticsOf(option(arabic)).attributedLabel;
+      final voice = name.attributes.single as LocaleStringAttribute;
+      expect((name.string, voice.locale), (arabic, const Locale('ar')));
+      expect(voice.range, const TextRange(start: 0, end: arabic.length));
+      expect(tester.semanticsOf(option('North')).attributedLabel.attributes, isEmpty);
+    }
   });
 
   testWidgets('radio-group/role: iOS also gets the selected flag', (tester) async {

@@ -13,6 +13,7 @@ import '../theme/mono_theme.dart';
 import 'last_input.dart';
 import 'name_tip.dart';
 import 'press_keys.dart';
+import 'spoken.dart';
 import 'touch_target.dart';
 import 'trigger_scope.dart';
 
@@ -97,6 +98,7 @@ class Pressable extends StatefulWidget {
     this.targetAlignment = Alignment.center,
     this.role = PressRole.button,
     this.label,
+    this.labelLocale,
     this.value,
     this.hint,
     this.selected,
@@ -172,6 +174,9 @@ class Pressable extends StatefulWidget {
 
   /// The name for a screen reader. With a name, a screen reader does not read the texts of the look.
   final String? label;
+
+  /// The language of [label], when it is not the language of the page. A screen reader then has the voice of this language.
+  final Locale? labelLocale;
 
   /// The value for a screen reader, for example a state in words.
   final String? value;
@@ -375,7 +380,11 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       linkUrl: widget.linkUrl,
       role: widget.semanticsRole,
       enabled: _enabled,
-      label: widget.label,
+      label: widget.labelLocale == null ? widget.label : null,
+      attributedLabel: switch ((widget.label, widget.labelLocale)) {
+        (final label?, final locale?) => voiced(label, part: label, locale: locale),
+        _ => null,
+      },
       // iOS does not read the expanded state.
       value: widget.value ?? (trigger == null ? null : (trigger.isOpen ? words!.commonOpen : words!.commonClosed)),
       hint: widget.hint,
