@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+// README.md shows how the root operates in an app with Material.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialApp, Theme, ThemeData, ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/icons.dart';
@@ -61,7 +64,7 @@ class _ShopPageState extends State<ShopPage> {
     );
     if (name == null || !mounted) return;
     setState(() => _items.add(name));
-    MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Item added', text: name);
+    MonoToasts.of(context).show(title: 'Item added', text: name);
   }
 
   @override
@@ -107,6 +110,14 @@ Widget buildApp(Widget home) => MonoApp(
   home: home,
 );
 
+Widget materialApp(ThemeMode themeMode, Widget home) => MaterialApp(
+  theme: ThemeData.light(),
+  darkTheme: ThemeData.dark(),
+  themeMode: themeMode,
+  builder: (context, child) => MonoRoot(brightness: Theme.of(context).brightness, child: child!),
+  home: home,
+);
+
 Widget lightPart(Widget part) => MonoTheme(
   brightness: Brightness.light,
   child: MonoTheme(density: MonoDensity.touch, child: part),
@@ -120,6 +131,31 @@ Widget feedbackApp({
 }) =>
     MonoApp(haptics: haptics, sound: sound, soundPlayer: player, onMoment: (event) => debugPrint('$event'), home: home);
 
+class NamePage extends StatefulWidget {
+  const NamePage({super.key});
+
+  @override
+  State<NamePage> createState() => _NamePageState();
+}
+
+class _NamePageState extends State<NamePage> {
+  String? _name;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      MonoForm(
+        onSubmit: (data) {
+          setState(() => _name = data['name']! as String);
+          return null;
+        },
+        children: const [MonoTextField(label: 'Name', name: 'name', isRequired: true)],
+      ),
+      if (_name case final name?) Text('Hello, $name'),
+    ],
+  );
+}
+
 /// The code with no imports, no `main`, no space, and no comma at the end of a list.
 String _plain(String code) => code
     .replaceAll(RegExp(r"^import '.*';$", multiLine: true), '')
@@ -132,7 +168,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(5));
+    expect(examples, hasLength(7));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }
@@ -152,6 +188,87 @@ void main() {
   testWidgets('the first app of README.md shows its icon', (tester) async {
     await tester.pumpWidget(const MonoApp(title: 'Example', home: HomePage()));
     expect(find.byType(MonoIcon), findsOneWidget);
+  });
+
+  testWidgets('in an app with Material, the theme follows the theme of the app, and a toast shows', (tester) async {
+    late BuildContext page;
+    final home = Builder(
+      builder: (context) {
+        page = context;
+        return const SizedBox();
+      },
+    );
+    await tester.pumpWidget(materialApp(ThemeMode.dark, home));
+    expect(page.mono.brightness, Brightness.dark);
+    await tester.pumpWidget(materialApp(ThemeMode.light, home));
+    await tester.pumpAndSettle();
+    expect(page.mono.brightness, Brightness.light);
+    MonoToasts.of(page).show(title: 'Changes saved');
+    await tester.pumpAndSettle();
+    expect(find.text('Changes saved'), findsOneWidget);
+  });
+
+  test('README.md tells the correct number of texts, and the start of their names', () {
+    final readme = File('README.md').readAsStringSync();
+    var count = 0;
+    for (final file in Directory('lib/src/l10n/words').listSync().whereType<File>()) {
+      final words = file.uri.pathSegments.last.replaceFirst('_words.dart', '').split('_');
+      final start = [words.first, for (final word in words.skip(1)) word[0].toUpperCase() + word.substring(1)].join();
+      final names = RegExp(r'^  String (?:get )?(\w+)', multiLine: true).allMatches(file.readAsStringSync());
+      for (final name in names) {
+        expect(name[1], startsWith(start));
+      }
+      count += names.length;
+    }
+    final told = int.parse(RegExp(r'The package has more than (\d+) texts').firstMatch(readme)![1]!);
+    expect(count, inInclusiveRange(told + 1, told + 100));
+  });
+
+  testWidgets('the customer saves the name', (tester) async {
+    await tester.pumpWidget(const MonoApp(home: NamePage()));
+    await tester.enterText(find.bySemanticsLabel(RegExp('^Name')), 'Sam Rivera');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello, Sam Rivera'), findsOneWidget);
+  });
+
+  testWidgets('a test of an app finds each part as README.md tells it', (tester) async {
+    final questions = <String>[];
+    var closed = 0;
+    await tester.pumpWidget(
+      MonoApp(
+        home: Column(
+          children: [
+            const MonoTextField(label: 'Name', isRequired: true),
+            const MonoMoneyField(label: 'Price', currency: 'EUR'),
+            MonoIconButton(label: 'Close', icon: const MonoIcon(MonoIcons.close), onPressed: () => closed++),
+            MonoCombobox<String>(
+              label: 'City',
+              onSearch: (query, canceled) async {
+                questions.add(query);
+                return const [MonoComboboxOption(value: 'lyon', label: 'Lyon')];
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('Name'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Name')), findsOneWidget);
+    expect(find.bySemanticsLabel('Price'), findsNothing);
+    await tester.enterText(find.bySemanticsLabel(RegExp('^Price')), '12');
+    await tester.tap(find.bySemanticsLabel('Close'));
+    expect(closed, 1);
+    await tester.tap(find.bySemanticsLabel(RegExp('^City')));
+    await tester.pumpAndSettle();
+    questions.clear();
+    await tester.enterText(find.byType(EditableText).last, 'Ly');
+    await tester.pump(const Duration(milliseconds: 190));
+    expect(questions, isEmpty);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(questions, ['Ly']);
+    await tester.pumpAndSettle();
+    expect(find.text('Lyon'), findsOneWidget);
   });
 
   testWidgets('the translation of README.md gives German texts, and English for each other text', (tester) async {
