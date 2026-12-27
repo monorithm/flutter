@@ -9,11 +9,24 @@ import 'text_style.dart';
 
 /// The look of the handles. The widgets layer gives the overlay, the drag, and the target of 48 px of each handle.
 class EntrySelectionControls extends TextSelectionControls with TextSelectionHandleControls {
-  /// Makes the controls. Use [instance], because a new object removes the handles.
-  EntrySelectionControls();
+  /// Makes the controls. Use [instance], or keep the object: a new one removes the handles.
+  EntrySelectionControls({this.showsHandles, this.onSpokenCopy});
 
   /// The one instance.
   static final EntrySelectionControls instance = EntrySelectionControls();
+
+  /// False: the handles do not show now, and they take no press. Null: they always take it.
+  final ValueListenable<bool>? showsHandles;
+
+  /// Called before a screen reader copies the selection, or cuts it.
+  final VoidCallback? onSpokenCopy;
+
+  // EditableText calls these two only for the action of a screen reader.
+  @override
+  void handleCopy(TextSelectionDelegate delegate, [ClipboardStatusNotifier? clipboardStatus]) => onSpokenCopy?.call();
+
+  @override
+  void handleCut(TextSelectionDelegate delegate, [ClipboardStatusNotifier? clipboardStatus]) => onSpokenCopy?.call();
 
   static const double _side = 20;
 
@@ -36,10 +49,18 @@ class EntrySelectionControls extends TextSelectionControls with TextSelectionHan
   @override
   Widget buildHandle(BuildContext context, TextSelectionHandleType type, double textLineHeight, [VoidCallback? onTap]) {
     if (!_isPhone) return const SizedBox.shrink();
-    return GestureDetector(
+    final handle = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: onTap,
       child: CustomPaint(size: const Size.square(_side), painter: _HandlePainter(context.mono.color.accent, type)),
+    );
+    final shows = showsHandles;
+    if (shows == null) return handle;
+    // EditableText makes a handle that does not show only transparent, and it is above the control below the field.
+    return ValueListenableBuilder(
+      valueListenable: shows,
+      builder: (context, shows, handle) => IgnorePointer(ignoring: !shows, child: handle),
+      child: handle,
     );
   }
 }

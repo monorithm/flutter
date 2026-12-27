@@ -200,6 +200,10 @@ class MonoTextField extends StatefulWidget {
        maxLength = null,
        keyboardType = null,
        textInputAction = null,
+       assert(
+         type != MonoTextFieldType.password && type != MonoTextFieldType.newPassword,
+         'A password has one line: use MonoTextField',
+       ),
        assert(controller == null || (value == null && initialValue == null), 'Give a controller or a value');
 
   final bool _isMultiline;

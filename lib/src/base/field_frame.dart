@@ -5,6 +5,7 @@ import '../theme/mono_theme.dart';
 import '../tokens/geometry.g.dart';
 import '../tokens/tokens.g.dart';
 import 'directed_text.dart';
+import 'affix_row.dart';
 import 'lead_row.dart';
 import 'message_line.dart';
 import 'motion.dart';
@@ -217,6 +218,9 @@ class FieldBox extends StatelessWidget {
           padding: EdgeInsetsDirectional.only(
             start: geometry.inputPaddingInline + (atStart ? 0 : geometry.prefixSeparator),
             end: geometry.inputPaddingInline + (atStart ? geometry.prefixSeparator : 0),
+            // A text with more lines does not touch the border.
+            top: mono.space.x1,
+            bottom: mono.space.x1,
           ),
           child: Center(widthFactor: 1, child: child),
         ),
@@ -235,17 +239,12 @@ class FieldBox extends StatelessWidget {
     content = Padding(padding: inset, child: content);
     if (hasAffix) {
       // The line has the height of the box, also when the text of the box is large.
-      content = IntrinsicHeight(
-        child: Padding(
-          padding: EdgeInsets.all(lead == null ? geometry.inputBorder : 0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (prefix case final prefix?) affix(prefix, atStart: true),
-              Expanded(child: content),
-              if (suffix case final suffix?) affix(suffix, atStart: false),
-            ],
-          ),
+      content = Padding(
+        padding: EdgeInsets.all(lead == null ? geometry.inputBorder : 0),
+        child: AffixRow(
+          prefix: prefix == null ? null : affix(prefix!, atStart: true),
+          content: content,
+          suffix: suffix == null ? null : affix(suffix!, atStart: false),
         ),
       );
     }

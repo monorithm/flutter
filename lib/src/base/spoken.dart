@@ -16,13 +16,15 @@ String? joinSpoken(BuildContext context, Iterable<String?> texts) {
 
 /// The name and the description of a field for a screen reader.
 ///
-/// The name is the label, with the word optional or the word for necessary. The description is the word for not valid and the
+/// The name is the label with the word optional, then [parts], for example the currency, then the word for necessary. The
+/// description is the word for not valid and the
 /// error, else the cause of the disabled state, else the help text.
 ({String label, String? hint}) spokenField(
   BuildContext context, {
   required String label,
   bool optional = false,
   String? optionalLabel,
+  Iterable<String?> parts = const [],
   bool isRequired = false,
   bool enabled = true,
   String? error,
@@ -33,7 +35,8 @@ String? joinSpoken(BuildContext context, Iterable<String?> texts) {
   final name = optional ? '$label ${optionalLabel ?? words.commonOptional}' : label;
   final invalid = enabled && error != null;
   return (
-    label: joinSpoken(context, [name, if (isRequired) words.commonRequired])!,
+    // A label from a server can be empty at the start.
+    label: joinSpoken(context, [name, ...parts, if (isRequired) words.commonRequired]) ?? '',
     hint: invalid
         ? joinSpoken(context, [words.commonInvalid, error])
         : !enabled && disabledReason != null
