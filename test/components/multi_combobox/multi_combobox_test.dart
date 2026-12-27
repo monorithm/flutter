@@ -292,6 +292,50 @@ void main() {
       }
     });
 
+    testWidgets('multi-combobox/remove: two values with the same label have different names', (tester) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          const MonoMultiCombobox<int>(
+            label: 'Cities',
+            options: [
+              MonoComboboxOption(value: 1, label: 'Springfield', path: 'Illinois'),
+              MonoComboboxOption(value: 2, label: 'Boston', path: 'Massachusetts'),
+              MonoComboboxOption(value: 3, label: 'Springfield', detail: 'OR'),
+            ],
+            initialValue: [1, 2, 3],
+          ),
+          around: around,
+        );
+        const names = ['Springfield, Illinois', 'Boston', 'Springfield, OR'];
+        expect(_chips(tester), names);
+        for (final name in names) {
+          expect(_removeOf(name), findsOneWidget);
+        }
+        final node = around == _desktop ? tester.semanticsOf(_input) : null;
+        expect('${tester.spoken()} ${node?.hint}', contains('3 selected: ${names.join(', ')}'));
+        await tester.tap(_removeOf('Springfield, Illinois'));
+        expect(await _told(tester), contains('Springfield, Illinois removed'));
+        // The other one is clear now.
+        expect(_chips(tester), ['Boston', 'Springfield']);
+      }
+    });
+
+    testWidgets('multi-combobox/remove: a second press on the same button changes nothing', (tester) async {
+      final changes = <List<String>>[];
+      final moments = await tester.pumpMono(
+        _field(initialValue: const ['north', 'coast'], onChanged: changes.add),
+        around: _desktop,
+      );
+      await tester.tap(_removeOf('North'));
+      await tester.tap(_removeOf('North'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(changes, [
+        ['coast'],
+      ]);
+      expect(moments.where((event) => event.moment == MonoMoment.select).length, 1);
+    });
+
     testWidgets('multi-combobox/disabled: no list, no remove button, and the help text tells the cause', (
       tester,
     ) async {
@@ -341,6 +385,34 @@ void main() {
       await _press(tester, _left);
       expect(_isInInput(tester), isTrue);
     });
+
+    testWidgets(
+      'multi-combobox/direction: the arrow key goes to the chips from the side of the text that is next to them',
+      (tester) async {
+        final around = _desktop.copyWith(direction: TextDirection.rtl);
+        await tester.pumpMono(_field(initialValue: const ['north']), around: around);
+        TextEditingController text() => tester.widget<EditableText>(_input).controller;
+        await tester.tab();
+        // "co" goes from left to right. The chips are at its right side, thus at its end.
+        await _write(tester, 'co');
+        text().selection = const TextSelection.collapsed(offset: 0);
+        await _press(tester, _right);
+        expect((_isInInput(tester), text().selection.extentOffset), (true, 1));
+        await _press(tester, _right);
+        expect((_isInInput(tester), text().selection.extentOffset), (true, 2));
+        await _press(tester, _right);
+        expect(_focus(), 'multi-combobox chip north');
+        expect(_text(tester), 'co');
+        await _press(tester, _left);
+        // An Arabic text starts next to the chips.
+        await _write(tester, '\u0627\u0628');
+        await _press(tester, _right);
+        expect(_isInInput(tester), isTrue);
+        text().selection = const TextSelection.collapsed(offset: 0);
+        await _press(tester, _right);
+        expect(_focus(), 'multi-combobox chip north');
+      },
+    );
   });
 
   group('the list', () {
@@ -416,6 +488,18 @@ void main() {
         await tester.pumpMono(const SizedBox());
         await tester.pumpAndSettle();
       }
+    });
+
+    testWidgets('multi-combobox/count: a value that is not in the options has no part in their number', (tester) async {
+      await tester.pumpMono(
+        _field(options: _regions.take(2).toList(), initialValue: const ['north', 'gone', 'old']),
+        around: _desktop,
+      );
+      await _open(tester);
+      expect(find.text('3 selected'), findsOneWidget);
+      await _press(tester, _backspace);
+      await _press(tester, _backspace);
+      expect(find.text('1 of 2 selected'), findsOneWidget);
     });
 
     testWidgets(
@@ -522,13 +606,18 @@ void main() {
         );
         expect(_chips(tester), ['a', 'b']);
         await _open(tester);
-        await tester.enterText(_input.last, 'li');
-        await tester.pump(const Duration(milliseconds: 250));
-        server.asks['li']!.complete(const [MonoComboboxOption(value: 'l1', label: 'Lima')]);
-        await tester.pumpAndSettle();
+        await _ask(tester, server, 'li', const [
+          MonoComboboxOption(value: 'l1', label: 'Lima'),
+          MonoComboboxOption(value: 'b', label: 'Berlin'),
+        ]);
         await tester.tap(_option('Lima'));
         await tester.pumpAndSettle();
-        expect(_chips(tester), ['a', 'b', 'Lima']);
+        expect(_chips(tester), ['a', 'Berlin', 'Lima']);
+        // The next answer does not have these options, and their names stay.
+        await _ask(tester, server, 'os', const [MonoComboboxOption(value: 'o1', label: 'Oslo')]);
+        await tester.tap(_option('Oslo'));
+        await tester.pumpAndSettle();
+        expect(_chips(tester), ['a', 'Berlin', 'Lima', '+ 1 more']);
         await _press(tester, _escape);
       }
     });
@@ -809,6 +898,64 @@ void main() {
       await _write(tester, '');
       await _press(tester, _backspace);
       expect(changes.last, _five.take(3));
+    });
+
+    testWidgets('multi-combobox/backspace: the keyboard on the screen of an Android device removes only text', (
+      tester,
+    ) async {
+      // This keyboard does not tell that the user holds a key: it presses the key again and again.
+      for (final (size, keyboard, isRemoved) in [
+        (Windows.phone, 260.0, false),
+        (Windows.tablet, 260.0, false),
+        // The bar of tools for a hardware keyboard.
+        (Windows.tablet, 60.0, true),
+      ]) {
+        await tester.pumpMono(const SizedBox());
+        final changes = <List<String>>[];
+        await tester.pumpMono(
+          _field(initialValue: const ['north', 'coast'], onChanged: changes.add),
+          around: Around(size: size, keyboard: keyboard),
+        );
+        await _open(tester);
+        await _write(tester, 'a');
+        await _write(tester, '');
+        await _press(tester, _backspace);
+        expect(changes, isRemoved ? hasLength(1) : isEmpty, reason: '$size $keyboard');
+      }
+    });
+
+    testWidgets(
+      'multi-combobox/backspace: the keyboard on the screen of an iPad sends no key, thus the key is a hardware key',
+      (tester) async {
+        final changes = <List<String>>[];
+        await tester.pumpMono(
+          _field(initialValue: const ['north', 'coast'], onChanged: changes.add),
+          around: const Around(size: Windows.tablet, keyboard: 260),
+        );
+        await _open(tester);
+        await _press(tester, _backspace);
+        expect(changes, [
+          ['north'],
+        ]);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets('multi-combobox/backspace: a key that the user holds on a chip does not remove the text', (
+      tester,
+    ) async {
+      await tester.pumpMono(_field(initialValue: const ['north']), around: _desktop);
+      await tester.tab();
+      await _write(tester, 'co');
+      tester.widget<EditableText>(_input).controller.selection = const TextSelection.collapsed(offset: 0);
+      await _press(tester, _left);
+      tester.widget<EditableText>(_input).controller.selection = const TextSelection.collapsed(offset: 2);
+      expect(_focus(), 'multi-combobox chip north');
+      await _hold(tester, _backspace);
+      expect(_chips(tester), isEmpty);
+      expect((_isInInput(tester), _text(tester)), (true, 'co'));
+      await _press(tester, _backspace);
+      expect(_text(tester), 'c');
     });
 
     testWidgets('multi-combobox/remove: the button has the name of its value, and the focus goes to the text', (

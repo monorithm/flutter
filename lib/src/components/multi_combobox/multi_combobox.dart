@@ -21,6 +21,7 @@ import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
+import '../../l10n/direction.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
@@ -162,6 +163,9 @@ class MonoMultiCombobox<T extends Object> extends StatefulWidget {
   State<MonoMultiCombobox<T>> createState() => _MonoMultiComboboxState<T>();
 }
 
+/// A value with a chip.
+typedef _Chip<T> = ({T value, String name, Locale? locale});
+
 /// The values. Two lists with the same values are equal, thus a new list of the app is not a change.
 @immutable
 class _Values<T> extends UnmodifiableListView<T> {
@@ -199,6 +203,9 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   bool _usesScreen = false;
   bool _isHovered = false;
 
+  /// The key that moved the focus from a chip to the text. While the user holds it, it does nothing in the text.
+  LogicalKeyboardKey? _held;
+
   /// True only in the first build. In a wider window, for example of a foldable phone, a different part takes the focus, and
   /// the keyboard must not open by itself.
   late bool _takesFocus = widget.autofocus;
@@ -229,17 +236,33 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
 
   TextEditingController get _query => _usesScreen ? _screenText : _text;
 
-  /// The option of [value], with the newest name that the app gives.
-  MonoComboboxOption<T> _optionOf(T value) {
-    // The default list of the options has no type of a value, thus it cannot take the other options.
-    final all = <List<MonoComboboxOption<T>>>[
-      widget.options,
-      for (final group in widget.suggestions ?? const <Never>[]) group.options,
-      _search.answers,
+  /// The selected options, with the newest names that the app gives. A value with no option shows as its text.
+  List<MonoComboboxOption<T>> get _selected {
+    final values = _values.toSet();
+    // An answer of a server goes away with the next search. The names of the selected values stay.
+    for (final option in _search.answers) {
+      if (values.contains(option.value)) _picked[option.value] = option;
+    }
+    final known = {..._picked};
+    // The last name wins: the app can give a new name after the answer of the server.
+    for (final options in [for (final group in widget.suggestions ?? const <Never>[]) group.options, widget.options]) {
+      for (final option in options) {
+        if (values.contains(option.value)) known[option.value] = option;
+      }
+    }
+    return [for (final value in _values) known[value] ?? MonoComboboxOption(value: value, label: textOfValue(value))];
+  }
+
+  /// The names of [options]. Two options with the same label also have their path and their detail.
+  List<String> _namesOf(List<MonoComboboxOption<T>> options) {
+    final count = <String, int>{};
+    for (final MonoComboboxOption(:label) in options) {
+      count[label] = (count[label] ?? 0) + 1;
+    }
+    return [
+      for (final MonoComboboxOption(:label, :path, :detail) in options)
+        count[label] == 1 ? label : joinSpoken(context, [label, path, detail]) ?? '',
     ];
-    return all.expand((options) => options).where((option) => option.value == value).firstOrNull ??
-        _picked[value] ??
-        MonoComboboxOption(value: value, label: textOfValue(value));
   }
 
   @override
@@ -343,12 +366,14 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     } else if (key == LogicalKeyboardKey.backspace || key == LogicalKeyboardKey.delete) {
       // A key that the user holds removes only one value.
       if (event is! KeyDownEvent) return KeyEventResult.handled;
+      _held = key;
       final next = shown.elementAtOrNull(index + 1) ?? (index > 0 ? shown[index - 1] : null);
       (next == null ? fieldFocusNode : _nodeOf(_chips, next)).requestFocus();
       _remove(value);
     } else if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
       _open();
     } else if (pressKeys.contains(key)) {
+      _held = key;
       fieldFocusNode.requestFocus();
     } else {
       return KeyEventResult.ignored;
@@ -376,13 +401,19 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
 
   void _add(MonoComboboxOption<T> option) {
     _picked[option.value] = option;
-    _change([..._values, option.value], MonoLocalizations.of(context).multiComboboxAdded(option.label));
+    final name = _namesOf([..._selected, option]).last;
+    _change([..._values, option.value], MonoLocalizations.of(context).multiComboboxAdded(name));
   }
 
-  void _remove(T value) => _change([
-    for (final other in _values)
-      if (other != value) other,
-  ], MonoLocalizations.of(context).multiComboboxRemoved(_optionOf(value).label));
+  void _remove(T value) {
+    final index = _values.indexOf(value);
+    if (index < 0) return;
+    final name = _namesOf(_selected)[index];
+    _change([
+      for (final other in _values)
+        if (other != value) other,
+    ], MonoLocalizations.of(context).multiComboboxRemoved(name));
+  }
 
   void _toggle(MonoComboboxOption<T> option) {
     if (!isEnabled || !option.enabled || !_surface.isOpen) return;
@@ -463,6 +494,8 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !isEnabled) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (event is KeyRepeatEvent && key == _held) return KeyEventResult.handled;
+    _held = null;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
     // When the list is closed, only Enter sends the form.
@@ -481,12 +514,15 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     if (key == LogicalKeyboardKey.backspace) {
       if (query.text.isNotEmpty || _values.isEmpty) return KeyEventResult.ignored;
       // A key that the user holds removes only text.
-      if (event is KeyDownEvent) _remove(_values.last);
+      if (event is KeyDownEvent && !_hasScreenKeyboard) _remove(_values.last);
       return KeyEventResult.handled;
     }
     if (key == _arrows.$1 && !_usesScreen && _values.isNotEmpty) {
-      final selection = query.selection;
-      if (!selection.isCollapsed || selection.baseOffset > 0) return KeyEventResult.ignored;
+      // The chips are at the start side of the text. In a right-to-left layout, this is the end of a text such as "coast".
+      final isTurned = Directionality.of(context) == TextDirection.rtl && directionOf(query.text) == TextDirection.ltr;
+      final edge = isTurned ? query.text.length : 0;
+      final TextSelection(:isCollapsed, :extentOffset) = query.selection;
+      if (!isCollapsed || (extentOffset != edge && query.text.isNotEmpty)) return KeyEventResult.ignored;
       _toChips();
       return KeyEventResult.handled;
     }
@@ -498,6 +534,15 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     final result = _search.onKey(event);
     // The arrow keys never move the caret.
     return isArrow ? KeyEventResult.handled : result;
+  }
+
+  /// True while the keyboard is on the screen of an Android device. It does not tell that the user holds a key: it presses the
+  /// key again and again, also when the text is empty. Thus it removes only text, and the chips have their buttons. The bar
+  /// of tools for a hardware keyboard is lower.
+  bool get _hasScreenKeyboard {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    final view = View.of(context);
+    return view.viewInsets.bottom / view.devicePixelRatio > 120;
   }
 
   /// The first Escape closes the list, and the text stays. The second one removes the text, and the values stay.
@@ -539,17 +584,22 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   Widget _panel(BuildContext context, {bool fills = false}) {
     final formats = MonoFormats.of(context);
     final words = MonoLocalizations.of(context);
-    final count = formats.number(_values.length);
+    final values = _values.toSet();
+    final count = formats.number(values.length);
+    // A server does not tell how many options it has. A value that is not in the options has no part in their number.
+    final hasTotal =
+        widget.onSearch == null &&
+        widget.options.where((option) => values.contains(option.value)).length == values.length;
     return SearchPanel<T>(
       search: _search,
       source: 'multi-combobox',
       label: widget.label,
-      isSelected: _values.contains,
+      isSelected: values.contains,
       onChosen: _toggle,
-      markOf: (option) => CheckMark(value: _values.contains(option.value), enabled: option.enabled),
-      heading: widget.onSearch == null
+      markOf: (option) => CheckMark(value: values.contains(option.value), enabled: option.enabled),
+      heading: hasTotal
           ? words.multiComboboxSelectedOf(count, formats.number(widget.options.length))
-          : words.multiComboboxSelected(count, _values.length),
+          : words.multiComboboxSelected(count, values.length),
       messages: widget.messages,
       fills: fills,
     );
@@ -591,7 +641,12 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
         screen: _screen,
         builder: (context, focused) {
           final words = MonoLocalizations.of(context);
-          final names = [for (final value in _values) _optionOf(value).label];
+          final selected = _selected;
+          final names = _namesOf(selected);
+          final chips = [
+            for (final (index, option) in selected.take(widget.maxChips).indexed)
+              (value: option.value, name: names[index], locale: option.locale),
+          ];
           final summary = names.isEmpty
               ? words.multiComboboxNone
               : words.multiComboboxSummary(
@@ -615,8 +670,8 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
             onEnter: (_) => setState(() => _isHovered = true),
             onExit: (_) => setState(() => _isHovered = false),
             child: _usesScreen
-                ? _button(context, spoken, summary, focused: focused)
-                : _input(context, spoken, summary, focused: focused),
+                ? _button(context, spoken, summary, chips, focused: focused)
+                : _input(context, spoken, summary, chips, focused: focused),
           );
         },
       ),
@@ -642,7 +697,13 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   }
 
   /// The box: the chips, then [entry], and [end] on the first line.
-  Widget _box(BuildContext context, {required bool focused, required Widget entry, required Widget end}) {
+  Widget _box(
+    BuildContext context,
+    List<_Chip<T>> chips, {
+    required bool focused,
+    required Widget entry,
+    required Widget end,
+  }) {
     final mono = context.mono;
     final geometry = MultiComboboxGeometry(mono);
     final scaler = MediaQuery.textScalerOf(context);
@@ -672,7 +733,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
               lineHeight: line,
               edge: geometry.fieldBorder,
               chips: [
-                for (final value in _shown) _chip(value, space),
+                for (final chip in chips) _chip(chip, space),
                 if (rest > 0)
                   // A screen reader gets the names of all the values with the field.
                   ExcludeSemantics(
@@ -698,13 +759,13 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     );
   }
 
-  Widget _chip(T value, double space) {
-    final option = _optionOf(value);
+  Widget _chip(_Chip<T> chip, double space) {
+    final (:value, :name, :locale) = chip;
     return ValueChip(
       key: ValueKey(value),
-      label: option.label,
+      label: name,
       space: space,
-      locale: option.locale,
+      locale: locale,
       focusNode: isEnabled && !_usesScreen ? _nodeOf(_chips, value) : null,
       removeNode: isEnabled && _usesScreen ? _nodeOf(_removes, value) : null,
       onKeyEvent: (_, event) => _onChipKey(value, event),
@@ -712,7 +773,13 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     );
   }
 
-  Widget _input(BuildContext context, ({String label, String? hint}) spoken, String summary, {required bool focused}) {
+  Widget _input(
+    BuildContext context,
+    ({String label, String? hint}) spoken,
+    String summary,
+    List<_Chip<T>> chips, {
+    required bool focused,
+  }) {
     void press() {
       if (!_surface.isOpen) _open();
     }
@@ -742,6 +809,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
         onTap: press,
         frame: (context, entry) => _box(
           context,
+          chips,
           focused: focused,
           entry: entry,
           end: SearchBoxButton(
@@ -760,7 +828,13 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   }
 
   /// The field on a phone. A press opens the search.
-  Widget _button(BuildContext context, ({String label, String? hint}) spoken, String summary, {required bool focused}) {
+  Widget _button(
+    BuildContext context,
+    ({String label, String? hint}) spoken,
+    String summary,
+    List<_Chip<T>> chips, {
+    required bool focused,
+  }) {
     final example = _values.isEmpty ? widget.placeholder ?? '' : '';
     return SearchFieldButton(
       label: spoken.label,
@@ -775,7 +849,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
       text: example,
       textColor: context.mono.color.fgMuted,
       frame: (context, text, {required focused}) =>
-          _box(context, focused: focused, entry: text, end: const SearchFieldChevron()),
+          _box(context, chips, focused: focused, entry: text, end: const SearchFieldChevron()),
     );
   }
 }
