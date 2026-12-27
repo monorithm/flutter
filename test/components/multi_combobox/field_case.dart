@@ -34,7 +34,8 @@ final fieldCase = FieldCase<List<String>>(
   formValue: (values) => values.isEmpty ? null : values,
   enter: (tester, field) async {
     await _open(tester, field);
-    await tester.tap(find.byType(OptionRow).at(1));
+    final option = find.ancestor(of: find.text('Garden', findRichText: true), matching: find.byType(OptionRow));
+    await tester.tap(option);
     await _close(tester);
   },
   other: (tester, field) async {
