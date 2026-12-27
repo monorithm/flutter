@@ -678,4 +678,12 @@ void main() {
     expect(form.data, isEmpty);
     expect((key.currentState! as FieldValue).check(), isFalse);
   });
+
+  test('radio-group/name: an empty label gives an assertion with a clear text', () {
+    final isNameless = throwsA(isA<AssertionError>().having((error) => '${error.message}', 'text', contains('label')));
+    const empty = String.fromEnvironment('nothing');
+    final option = MonoRadioGroupOption(value: 1, label: 'One${empty.trim()}');
+    expect(() => MonoRadioGroup(label: empty.trim(), options: [option]), isNameless);
+    expect(() => MonoRadioGroupOption(value: 1, label: empty.trim()), isNameless);
+  });
 }
