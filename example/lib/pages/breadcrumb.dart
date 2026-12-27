@@ -15,8 +15,8 @@ final page = GalleryPage(
         children: [
           MonoBreadcrumb(
             items: [
-              MonoBreadcrumbItem('Sales', icon: const MonoIcon(MonoIcons.store), onPressed: () {}),
-              const MonoBreadcrumbItem('Overview'),
+              MonoBreadcrumbItem(label: 'Sales', icon: const MonoIcon(MonoIcons.store), onPressed: () {}),
+              const MonoBreadcrumbItem(label: 'Overview'),
             ],
           ),
         ],
@@ -27,9 +27,9 @@ final page = GalleryPage(
           MonoBreadcrumb(
             label: 'Path of the order',
             items: [
-              MonoBreadcrumbItem('Sales', onPressed: () {}),
-              MonoBreadcrumbItem('Orders', onPressed: () {}),
-              const MonoBreadcrumbItem('Order 1047'),
+              MonoBreadcrumbItem(label: 'Sales', onPressed: () {}),
+              MonoBreadcrumbItem(label: 'Orders', onPressed: () {}),
+              const MonoBreadcrumbItem(label: 'Order 1047'),
             ],
           ),
         ],
@@ -40,9 +40,9 @@ final page = GalleryPage(
           MonoBreadcrumb(
             label: 'Path of the member',
             items: [
-              const MonoBreadcrumbItem('Team'),
-              MonoBreadcrumbItem('Members', onPressed: () {}),
-              const MonoBreadcrumbItem('Invitations'),
+              const MonoBreadcrumbItem(label: 'Team'),
+              MonoBreadcrumbItem(label: 'Members', onPressed: () {}),
+              const MonoBreadcrumbItem(label: 'Invitations'),
             ],
           ),
         ],
@@ -57,8 +57,8 @@ final page = GalleryPage(
               child: MonoBreadcrumb(
                 label: 'Path of the item',
                 items: [
-                  MonoBreadcrumbItem('An area with a very long name', onPressed: () {}),
-                  const MonoBreadcrumbItem('The current page'),
+                  MonoBreadcrumbItem(label: 'An area with a very long name', onPressed: () {}),
+                  const MonoBreadcrumbItem(label: 'The current page'),
                 ],
               ),
             ),
@@ -76,8 +76,8 @@ final page = GalleryPage(
                 label: 'Path of the variant',
                 items: [
                   for (final level in ['Products', 'Clothes', 'Shirts', 'Linen', 'Summer'])
-                    MonoBreadcrumbItem(level, onPressed: () {}),
-                  const MonoBreadcrumbItem('Blue, size M'),
+                    MonoBreadcrumbItem(label: level, onPressed: () {}),
+                  const MonoBreadcrumbItem(label: 'Blue, size M'),
                 ],
               ),
             ),

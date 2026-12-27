@@ -19,7 +19,7 @@ import 'breadcrumb_row.dart';
 @immutable
 class MonoBreadcrumbItem {
   /// Makes a level. The last item of a breadcrumb is the current page, and it does not use [onPressed].
-  const MonoBreadcrumbItem(this.label, {this.icon, this.onPressed, this.isAction = false});
+  const MonoBreadcrumbItem({required this.label, this.icon, this.onPressed, this.isAction = false});
 
   /// The name of the level or of the page, for example "Orders".
   final String label;
@@ -44,8 +44,8 @@ class MonoBreadcrumbItem {
 /// MonoAppBar.header(
 ///   child: MonoBreadcrumb(
 ///     items: [
-///       MonoBreadcrumbItem('Sales', onPressed: openSales),
-///       const MonoBreadcrumbItem('Overview'),
+///       MonoBreadcrumbItem(label: 'Sales', onPressed: openSales),
+///       const MonoBreadcrumbItem(label: 'Overview'),
 ///     ],
 ///   ),
 /// )

@@ -113,8 +113,8 @@ class _ShellState extends State<_Shell> {
       ],
       child: MonoBreadcrumb(
         items: [
-          MonoBreadcrumbItem('Sales', onPressed: () {}),
-          MonoBreadcrumbItem(_names[_index]),
+          MonoBreadcrumbItem(label: 'Sales', onPressed: () {}),
+          MonoBreadcrumbItem(label: _names[_index]),
         ],
       ),
     );
