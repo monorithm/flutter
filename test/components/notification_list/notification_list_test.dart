@@ -511,6 +511,18 @@ void main() {
       expect(has(tester, title(2)), isTrue);
     });
 
+    testWidgets('it stays on a notification below 50 new ones', (tester) async {
+      await tester.pumpMono(
+        Sample(start: groups([for (var n = 5; n > 0; n--) item(n)]), height: 500),
+        around: _pointer,
+      );
+      Focus.of(tester.element(title(3))).requestFocus();
+      await tester.pump();
+      app(tester).set(groups([for (var n = 55; n > 0; n--) item(n)]));
+      await tester.pumpAndSettle();
+      expect(has(tester, title(3)), isTrue);
+    });
+
     testWidgets('it stays on Mark all as read', (tester) async {
       await tester.pumpMono(Sample(start: three), around: _pointer);
       await tester.tab();
@@ -676,6 +688,24 @@ void main() {
       await tester.pump();
       expect(top(tester, 'Notification -4'), before);
     });
+
+    // The list builds 40 notifications at one time.
+    for (final (had, came) in [(20, 50), (39, 60), (60, 50)]) {
+      testWidgets('notification-list/arrival-place: $came arrive above $had, and the ones that the user reads stay', (
+        tester,
+      ) async {
+        await tester.pumpMono(Sample(start: groups([for (var n = had; n > 0; n--) item(n)]), height: 500));
+        scrollOf(tester).jumpTo(400);
+        await tester.pumpAndSettle();
+        final title = 'Notification ${had - 8}';
+        final before = top(tester, title);
+        app(tester).set(groups([for (var n = had + came; n > 0; n--) item(n, unread: n > had)]));
+        await tester.pump();
+        expect(top(tester, title), moreOrLessEquals(before, epsilon: 1));
+        await tester.pumpAndSettle();
+        expect(top(tester, title), moreOrLessEquals(before, epsilon: 1));
+      });
+    }
 
     testWidgets('notification-list/arrival-place: a list below the window does not scroll the page', (tester) async {
       final page = ScrollController();
