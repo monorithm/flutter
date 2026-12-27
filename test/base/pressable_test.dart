@@ -1,5 +1,6 @@
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,90 @@ void main() {
     await tester.pump();
     expect(state.pressed, isFalse);
     expect(presses, 1);
+  });
+
+  testWidgets('a pointer can move on the control, and a release out of it does nothing', (tester) async {
+    for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+      presses = 0;
+      final moments = await tester.pumpMono(control(side: 100));
+      final from = tester.getTopLeft(find.byKey(const Key('look'))) + const Offset(5, 5);
+      final pointer = await tester.startGesture(from, kind: kind);
+      await tester.pump(const Duration(milliseconds: 100));
+      await pointer.moveBy(const Offset(80, 80));
+      await tester.pump();
+      expect(state.pressed, isTrue, reason: 'It is still on the control');
+      await pointer.moveBy(const Offset(80, 0));
+      await tester.pump();
+      expect(state.pressed, isFalse, reason: 'It is out of the control');
+      await pointer.moveBy(const Offset(-80, 0));
+      await tester.pump();
+      expect(state.pressed, isTrue);
+      await pointer.up();
+      await tester.pump();
+      expect(presses, 1);
+      final second = await tester.startGesture(from, kind: kind);
+      await tester.pump(const Duration(milliseconds: 100));
+      await second.moveBy(const Offset(0, 200));
+      await second.up();
+      await tester.pump();
+      expect(presses, 1);
+      expect(state.pressed, isFalse);
+      expect(moments, hasLength(1));
+    }
+  });
+
+  testWidgets('a control in a control gets the press, the long press, and the look alone', (tester) async {
+    late PressState outer;
+    var outerPresses = 0;
+    var longPresses = 0;
+    for (final innerEnabled in [true, false]) {
+      presses = 0;
+      final moments = await tester.pumpMono(
+        Pressable(
+          source: 'card',
+          onPressed: () => outerPresses++,
+          onLongPress: () => longPresses++,
+          builder: (context, value) {
+            outer = value;
+            return SizedBox.square(
+              key: const Key('outer'),
+              dimension: 200,
+              child: Center(child: control(enabled: innerEnabled)),
+            );
+          },
+        ),
+      );
+      final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('look'))));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(state.pressed, innerEnabled);
+      expect(outer.pressed, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(presses, innerEnabled ? 1 : 0);
+      expect((outerPresses, longPresses), (0, 0));
+      expect(moments, hasLength(innerEnabled ? 1 : 0));
+    }
+    await tester.tapAt(tester.getTopLeft(find.byKey(const Key('outer'))) + const Offset(5, 5));
+    await tester.longPressAt(tester.getTopLeft(find.byKey(const Key('outer'))) + const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect((outerPresses, longPresses), (1, 1));
+  });
+
+  testWidgets('a control that goes away or gets disabled in a press does nothing', (tester) async {
+    await tester.pumpMono(control());
+    final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('look'))));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpMono(control(enabled: false));
+    expect(state.pressed, isFalse);
+    await finger.up();
+    await tester.pumpMono(control());
+    final second = await tester.startGesture(tester.getCenter(find.byKey(const Key('look'))));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpMono(const SizedBox());
+    await second.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(presses, 0);
   });
 
   testWidgets('the look of a quick press shows for 100 ms, also in a list', (tester) async {
@@ -141,6 +226,30 @@ void main() {
     await tester.pump();
     await tester.tab();
     expect(state.ring, isTrue);
+  });
+
+  testWidgets('Back and the volume buttons of a phone do not show the ring', (tester) async {
+    await tester.pumpMono(control());
+    await tester.click(find.byKey(const Key('look')));
+    for (final key in [LogicalKeyboardKey.goBack, LogicalKeyboardKey.audioVolumeUp, LogicalKeyboardKey.shiftLeft]) {
+      // Android has no USB code for Back, thus the test gives a key that it has.
+      await tester.sendKeyEvent(key, physicalKey: PhysicalKeyboardKey.audioVolumeUp);
+      await tester.pump();
+      expect(state.focused, isTrue);
+      expect(state.ring, isFalse, reason: key.debugName);
+    }
+  });
+
+  testWidgets('a screen reader can move the focus, but not on iOS', (tester) async {
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      debugDefaultTargetPlatformOverride = platform;
+      await tester.pumpMono(control());
+      expect(
+        tester.semanticsOf(find.byType(Pressable)).hasAction(SemanticsAction.focus),
+        platform == TargetPlatform.android,
+      );
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('a finger does not move the focus', (tester) async {
