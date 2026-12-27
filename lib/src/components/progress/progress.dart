@@ -19,6 +19,9 @@ export 'spinner.dart';
 /// `MonoSkeleton`. For a status with steps, for example an order, use a `MonoTimeline`. For a value that is not a task, use a
 /// `MonoMeter`.
 ///
+/// It takes the full width of its parent. In a [Row], put it in an [Expanded]: with no limit of the width, it is only as wide as
+/// three targets.
+///
 /// ```dart
 /// MonoProgressBar(label: 'Uploading 3 photos', value: 64, resultLabel: 'Uploaded')
 /// ```
@@ -96,36 +99,39 @@ class _MonoProgressBarState extends State<MonoProgressBar> {
     // It rounds down, thus the bar shows 100 % only at the maximum. The small number is for the binary form of a decimal.
     final percent = part == null ? null : (part * 100 + 1e-9).floor();
     final style = textStyleOf(context, MonoTextSize.small);
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      // The role needs a number, thus the value in words is a part of the name.
-      role: percent == null ? SemanticsRole.loadingSpinner : SemanticsRole.progressBar,
-      label: joinSpoken(context, [widget.label, widget.valueText]),
-      value: percent == null ? null : '$percent%',
-      minValue: percent == null ? null : '0',
-      maxValue: percent == null ? null : '100',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: geometry.labelGap,
-        children: [
-          Row(
-            spacing: geometry.valueGap,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(child: Text(widget.label, style: style)),
-              if (percent != null)
-                Text(
-                  MonoFormats.of(context).percent(percent / 100),
-                  softWrap: false,
-                  style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted, tabular: true),
-                ),
-            ],
-          ),
-          ValueTrack(value: part, height: geometry.trackHeight, jumpsBack: true),
-        ],
+    return LimitedBox(
+      maxWidth: mono.size.targetMin * 3,
+      child: Semantics(
+        container: true,
+        excludeSemantics: true,
+        // The role needs a number, thus the value in words is a part of the name.
+        role: percent == null ? SemanticsRole.loadingSpinner : SemanticsRole.progressBar,
+        label: joinSpoken(context, [widget.label, widget.valueText]),
+        value: percent == null ? null : '$percent%',
+        minValue: percent == null ? null : '0',
+        maxValue: percent == null ? null : '100',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: geometry.labelGap,
+          children: [
+            Row(
+              spacing: geometry.valueGap,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(child: Text(widget.label, style: style)),
+                if (percent != null)
+                  Text(
+                    MonoFormats.of(context).percent(percent / 100),
+                    softWrap: false,
+                    style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted, tabular: true),
+                  ),
+              ],
+            ),
+            ValueTrack(value: part, height: geometry.trackHeight, jumpsBack: true),
+          ],
+        ),
       ),
     );
   }

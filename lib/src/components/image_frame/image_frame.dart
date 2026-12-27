@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/shared_photo.dart';
@@ -53,7 +54,9 @@ enum MonoImageFrameRadius {
 /// - While it loads, [thumbnail] shows, or the shape of a skeleton. After an error, the frame shows the action Try again.
 /// - A `ListView.builder` or a `GridView.builder` makes only the frames near the screen, thus only their images load. In a
 ///   [Column], each image loads at once.
-/// - It has the full width of its parent.
+/// - It has the full width of its parent. In a parent that also gives the height, for example a cell of a [GridView], it keeps its
+///   ratio and is at the center: give the cell the same ratio, for example `childAspectRatio:
+///   MonoImageFrameRatio.portrait.value`.
 class MonoImageFrame extends StatefulWidget {
   /// Shows [image].
   const MonoImageFrame({
@@ -124,7 +127,8 @@ class MonoImageFrame extends StatefulWidget {
   /// Called at Try again, before the image loads again.
   final VoidCallback? onRetry;
 
-  /// Content on the image, for example a counter in an [Align]. It fills the frame.
+  /// Content on the image, for example a counter in an [Align]. It fills the frame. The message of an image that cannot load is
+  /// above it.
   final Widget? child;
 
   @override
@@ -143,18 +147,28 @@ class _MonoImageFrameState extends State<MonoImageFrame> with FocusRingState {
   int? _width;
   int? _good;
 
+  /// The width that did not load, while a smaller one shows.
+  int? _bad;
+
+  /// True after [MonoImageFrame.onLoad] for this image.
+  bool _isTold = false;
+
   bool get _hasImage => widget.image != null || (widget.sizes?.isNotEmpty ?? false);
 
   @override
   void didUpdateWidget(MonoImageFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
     final isNew = oldWidget.image != widget.image || !_sameSizes(oldWidget.sizes, widget.sizes);
-    if (isNew) {
-      _load();
-      _width = _good = null;
-    } else if (oldWidget.processing && !widget.processing && _state == ImageState.failed) {
-      _load();
-    }
+    if (!isNew && oldWidget.processing == widget.processing) return;
+    if (isNew) _isTold = false;
+    _holdFocus();
+    _load();
+    _width = _good = _bad = null;
+  }
+
+  /// The action goes away, thus the frame holds the focus.
+  void _holdFocus() {
+    if (_action.hasFocus) _frame.requestFocus();
   }
 
   static bool _sameSizes(Map<int, ImageProvider>? a, Map<int, ImageProvider>? b) =>
@@ -175,29 +189,33 @@ class _MonoImageFrameState extends State<MonoImageFrame> with FocusRingState {
   void _retry() {
     widget.onRetry?.call();
     if (!mounted) return;
-    // The action goes away, thus the frame holds the focus.
-    if (_action.hasFocus) _frame.requestFocus();
+    _holdFocus();
     setState(_load);
   }
 
   /// The photo in a motion between two pages is a second image of this frame. It tells the same states.
-  void _onState(ImageState state) {
-    if (!mounted) return;
+  void _onState(int attempt, ImageState state) {
+    // In a motion between two pages, the second image can still be the one of an older attempt.
+    if (!mounted || attempt != _attempt) return;
     if (state == ImageState.loaded) {
       final good = _width ?? 0;
       if (_good == good) return;
-      final isFirst = _good == null;
       setState(() {
         _state = state;
         _good = good;
       });
-      if (isFirst) widget.onLoad?.call();
+      if (_isTold) return;
+      _isTold = true;
+      widget.onLoad?.call();
       return;
     }
     if (state != ImageState.failed || _state == state) return;
-    if (_good != null) {
+    if (_good != null && _width != null && _width != _good) {
       // A larger size did not load. The one before it stays.
-      setState(() => _width = _good);
+      setState(() {
+        _bad = _width;
+        _width = _good;
+      });
       return;
     }
     setState(() => _state = state);
@@ -216,7 +234,7 @@ class _MonoImageFrameState extends State<MonoImageFrame> with FocusRingState {
     final widths = sizes.keys.toList()..sort();
     final fits = widths.firstWhere((width) => width >= pixels, orElse: () => widths.last);
     final now = _width;
-    if (now == null || (fits > now && _state != ImageState.failed && _good == now)) _width = fits;
+    if (now == null || (fits > now && fits != _bad && _state != ImageState.failed && _good == now)) _width = fits;
     return sizes[_width];
   }
 
@@ -231,18 +249,19 @@ class _MonoImageFrameState extends State<MonoImageFrame> with FocusRingState {
       label: '',
       child: SkeletonShape(radius: corners.topLeft.x),
     );
+    final attempt = _attempt;
     final wait = small == null
         ? shape
         : ImageStates(image: small, resizes: false, fades: false, placeholder: (context, state) => shape);
     if (source == null) return wait;
     return ImageStates(
-      key: ValueKey(_attempt),
+      key: ValueKey(attempt),
       image: source,
       // The app made each of its sizes for a width.
       resizes: sizes == null,
       box: size,
       fades: fades && !(widget.first && small == null),
-      onStateChanged: _onState,
+      onStateChanged: (state) => _onState(attempt, state),
       placeholder: (context, state) => wait,
     );
   }
@@ -258,46 +277,62 @@ class _MonoImageFrameState extends State<MonoImageFrame> with FocusRingState {
     });
     final tag = widget.heroTag;
     final child = widget.child;
-    final frame = AspectRatio(
-      aspectRatio: widget.ratio.value,
-      child: Focus(
-        focusNode: _frame,
-        includeSemantics: false,
-        onFocusChange: (_) => focusChanged(_frame.hasPrimaryFocus),
-        child: FocusRing(
-          show: showsRing,
-          radius: corners.topLeft.x,
-          child: ClipRRect(
-            borderRadius: corners,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: mono.color.raised,
+    // The Align gives the frame its ratio in a parent that gives the width and the height.
+    final frame = Align(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: AspectRatio(
+        aspectRatio: widget.ratio.value,
+        child: _NoOwnSize(
+          child: Focus(
+            focusNode: _frame,
+            includeSemantics: false,
+            onFocusChange: (_) => focusChanged(_frame.hasPrimaryFocus),
+            child: FocusRing(
+              show: showsRing,
+              radius: corners.topLeft.x,
+              child: ClipRRect(
                 borderRadius: corners,
-                border: Border.all(color: mono.color.lineSubtle, width: ImageFrameGeometry(mono).ring),
-              ),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final size = box.biggest;
-                  Widget content;
-                  if (widget.processing) {
-                    content = ProcessingMessage(
-                      text: widget.processingLabel ?? words.imageFrameProcessing,
-                      frame: size,
-                    );
-                  } else if (_state == ImageState.failed && _hasImage) {
-                    content = FailedMessage(
-                      text: widget.failedLabel ?? words.imageFrameFailed,
-                      action: widget.retryLabel ?? words.imageFrameRetry,
-                      onRetry: _retry,
-                      focusNode: _action,
-                      frame: size,
-                    );
-                  } else {
-                    content = _photo(context, size, corners);
-                    if (tag != null) content = SharedPhoto(tag: tag, corners: corners, child: content);
-                  }
-                  return Stack(fit: StackFit.expand, children: [content, ?child]);
-                },
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: mono.color.raised,
+                    borderRadius: corners,
+                    border: Border.all(color: mono.color.lineSubtle, width: ImageFrameGeometry(mono).ring),
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final size = box.biggest;
+                      Widget content;
+                      if (widget.processing) {
+                        content = ProcessingMessage(
+                          text: widget.processingLabel ?? words.imageFrameProcessing,
+                          frame: size,
+                        );
+                      } else if (_state == ImageState.failed && _hasImage) {
+                        content = FailedMessage(
+                          text: widget.failedLabel ?? words.imageFrameFailed,
+                          action: widget.retryLabel ?? words.imageFrameRetry,
+                          onRetry: _retry,
+                          focusNode: _action,
+                          frame: size,
+                        );
+                      } else {
+                        content = _photo(context, size, corners);
+                        if (tag != null) content = SharedPhoto(tag: tag, corners: corners, child: content);
+                      }
+                      final isFailed = content is FailedMessage;
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (!isFailed) KeyedSubtree(key: const ValueKey('photo'), child: content),
+                          if (child != null) KeyedSubtree(key: const ValueKey('child'), child: child),
+                          // A shade on the image must not get the press on Try again.
+                          if (isFailed) content,
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
           ),
@@ -307,4 +342,32 @@ class _MonoImageFrameState extends State<MonoImageFrame> with FocusRingState {
     if (widget.alt.isEmpty) return frame;
     return Semantics(container: true, explicitChildNodes: true, image: true, label: widget.alt, child: frame);
   }
+}
+
+/// Tells a parent that asks for the size of the content that the frame has none. A `LayoutBuilder` cannot answer this.
+class _NoOwnSize extends SingleChildRenderObjectWidget {
+  const _NoOwnSize({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNoOwnSize();
+}
+
+class _RenderNoOwnSize extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 0;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.smallest;
+
+  @override
+  double? computeDryBaseline(BoxConstraints constraints, TextBaseline baseline) => null;
 }

@@ -24,22 +24,28 @@ class CoverImage extends ImageProvider<Object> {
   /// True covers the box, and false fits in it.
   final bool cover;
 
-  /// The images that showed, with their newest size. The oldest one is the first.
-  static final Map<ImageProvider, CoverImage> _shown = {};
+  /// The newest size of the images that showed, by the hash code of the image. The oldest one is the first.
+  ///
+  /// It does not keep the images: an image of the app can hold its bytes. For two images with an equal hash code, the memory
+  /// has no image with the key of the wrong one.
+  static final Map<int, (int, int, bool)> _shown = {};
 
   static const int _limit = 100;
 
   /// Keeps that this size showed.
   void remember() {
-    _shown.remove(image);
-    _shown[image] = this;
+    final code = image.hashCode;
+    _shown.remove(code);
+    _shown[code] = (width, height, cover);
     if (_shown.length > _limit) _shown.remove(_shown.keys.first);
   }
 
   /// A different size of [image] that is still in the memory, or null. It can show while the correct size loads.
   static CoverImage? inMemory(ImageProvider image, ImageConfiguration configuration) {
-    final shown = _shown[image];
-    if (shown == null) return null;
+    final size = _shown[image.hashCode];
+    if (size == null) return null;
+    final (width, height, cover) = size;
+    final shown = CoverImage(image, width: width, height: height, cover: cover);
     var isThere = false;
     // This runs at once for an image that knows its key at once, thus for one from the network or from a file.
     shown.obtainKey(configuration).then<void>((key) {
