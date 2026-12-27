@@ -479,6 +479,136 @@ void main() {
     expect(_focused(tester), 'Inbox');
   });
 
+  group('app-shell/page-push on a phone', () {
+    late int below;
+    late int above;
+
+    double dx(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dx;
+
+    /// Starts to open the detail page of the shell.
+    Future<void> open(WidgetTester tester, {TextDirection direction = TextDirection.ltr}) async {
+      below = above = 0;
+      await tester.pumpMono(
+        _shell(
+          builder: (context, _) => Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => below++,
+                  child: const ColoredBox(
+                    color: Color(0x00000000),
+                    child: SizedBox.expand(key: ValueKey('list')),
+                  ),
+                ),
+              ),
+              Center(
+                child: MonoButton(
+                  onPressed: () => MonoAppShell.openDetail<void>(
+                    context,
+                    (context) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => above++,
+                      child: const SizedBox.expand(key: ValueKey('detail')),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        around: Around(direction: direction),
+        alignment: null,
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+    }
+
+    final list = find.byKey(const ValueKey('list'));
+    final detail = find.byKey(const ValueKey('detail'));
+    final bar = find.byType(MonoTabBar);
+
+    testWidgets('app-shell/page-push: a detail page comes in for 360 ms and goes back in 280 ms, with the tab bar', (
+      tester,
+    ) async {
+      for (final direction in TextDirection.values) {
+        final side = direction == TextDirection.ltr ? 1 : -1;
+        await open(tester, direction: direction);
+        await tester.pump(const Duration(milliseconds: 100));
+        final page = dx(tester, detail) * side;
+        expect(page, allOf(greaterThan(0), lessThan(390)));
+        final moved = dx(tester, list) * side;
+        expect(moved, closeTo(-0.3 * (390 - page), 1));
+        // The bar belongs to the page below, thus it moves with it.
+        expect(dx(tester, bar) * side, closeTo(moved, 1));
+        await tester.pump(const Duration(milliseconds: 255));
+        expect(tester.hasRunningAnimations, isTrue);
+        await tester.pump(const Duration(milliseconds: 6));
+        await tester.pump();
+        expect(dx(tester, detail), 0);
+        await tester.pumpAndSettle();
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 275));
+        expect(detail, findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 6));
+        await tester.pump();
+        expect(detail, findsNothing);
+        expect(dx(tester, list), 0);
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('app-shell/page-push-input: a press goes to the page that the user goes to, and the push continues', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.pump(const Duration(milliseconds: 40));
+      final page = dx(tester, detail);
+      expect(page, greaterThan(20));
+      await tester.tapAt(const Offset(4, 200));
+      expect(below, 0);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(dx(tester, detail), allOf(greaterThan(0), lessThan(page)));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(4, 200));
+      expect((above, below), (1, 0));
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(dx(tester, detail), greaterThan(20));
+      await tester.tapAt(const Offset(4, 200));
+      expect((above, below), (1, 1));
+      await tester.pumpAndSettle();
+      expect(detail, findsNothing);
+    });
+
+    testWidgets('app-shell/page-push-gesture: a detail page follows the finger, and it comes back before one half', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.pumpAndSettle();
+      for (final (distance, stays) in const [(120.0, true), (240.0, false)]) {
+        final finger = await tester.startGesture(const Offset(4, 400));
+        // The first part is the slop of the drag.
+        for (var moved = 0.0; moved < distance; moved += 20) {
+          await finger.moveBy(const Offset(20, 0));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        final page = dx(tester, detail);
+        expect(page, closeTo(distance, 21));
+        expect(dx(tester, list), closeTo(-0.3 * (390 - page), 1));
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(detail, stays ? findsOneWidget : findsNothing);
+      }
+      expect(dx(tester, list), 0);
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+  });
+
   testWidgets('two destinations with the same label give a clear error', (tester) async {
     await tester.pumpMono(
       MonoAppShell(
