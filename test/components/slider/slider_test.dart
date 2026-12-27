@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
+import 'package:monorithm_ui/src/base/message_line.dart';
 
 import '../../base/choice_form.dart';
 import '../../common/common_tests.dart';
@@ -129,6 +130,29 @@ void main() {
     );
     expect([for (final node in nodes(tester)) node.label]..sort(), ['Price from', 'Price to']);
     expect(values(tester)..sort(), ['0', '100'], reason: 'With no value, a range is full');
+  });
+
+  testWidgets('slider/form: an error replaces the help text, and a screen reader reads it with each thumb', (
+    tester,
+  ) async {
+    for (final (Widget slider, names) in const [
+      (MonoSlider(label: 'Price', help: 'Per night.', error: 'Not possible in July'), ['Price']),
+      (
+        MonoSliderRange(label: 'Price', help: 'Per night.', error: 'Not possible in July'),
+        ['Price Minimum', 'Price Maximum'],
+      ),
+    ]) {
+      final moments = await tester.pumpMono(slider);
+      expect(moments, [moment(MonoMoment.error, 'slider')]);
+      expect(find.textContaining('Per night.', findRichText: true), findsNothing);
+      for (final (i, node) in nodes(tester).indexed) {
+        expect((node.label, node.hint), (names[i], 'Not valid, Not possible in July'));
+        expect(node.validationResult, SemanticsValidationResult.invalid);
+      }
+      final line = tester.semanticsOf(find.byType(MessageLine));
+      expect((line.label, line.flagsCollection.isLiveRegion), ('Not possible in July', true));
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets(

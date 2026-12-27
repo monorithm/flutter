@@ -61,6 +61,7 @@ class MonoSlider extends _Slider<double> {
     super.minText,
     super.maxText,
     super.help,
+    super.error,
     super.disabledReason,
     super.enabled,
     super.name,
@@ -118,6 +119,7 @@ class MonoSliderRange extends _Slider<MonoSliderValues> {
     super.minText,
     super.maxText,
     super.help,
+    super.error,
     super.disabledReason,
     super.enabled,
     super.name,
@@ -171,6 +173,7 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.minText,
     this.maxText,
     this.help,
+    this.error,
     this.disabledReason,
     this.enabled = true,
     this.name,
@@ -229,6 +232,9 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
 
   /// The help text below the slider.
   final String? help;
+
+  /// The error. It replaces the help text until the app removes it.
+  final String? error;
 
   /// The cause of the disabled state. It replaces the help text while the slider is disabled.
   final String? disabledReason;
@@ -316,6 +322,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
     name: widget.name,
     form: engineOf(widget.form),
     enabled: widget.enabled,
+    error: widget.error,
   );
 
   @override
@@ -574,6 +581,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
         decreasedValue: isEnabled ? after(up: false) : null,
         onIncrease: isEnabled ? () => _adjust(thumb, up: true) : null,
         onDecrease: isEnabled ? () => _adjust(thumb, up: false) : null,
+        validationResult: shownError == null ? SemanticsValidationResult.none : SemanticsValidationResult.invalid,
         sortKey: sortKey,
       ),
       builder: builder,
@@ -587,10 +595,12 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
     final geometry = SliderGeometry(mono);
     final values = _values;
     final names = widget._names(MonoLocalizations.of(context));
+    final error = shownError;
     final spoken = spokenField(
       context,
       label: widget.label,
       enabled: isEnabled,
+      error: error,
       help: widget.help,
       disabledReason: widget.disabledReason,
     );
@@ -598,7 +608,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
     // The target is higher than the band of the design. The gaps give the space, thus the texts stay in their places.
     final gap = SizedBox(height: math.max(0, geometry.fieldGap - (height - geometry.bandHeight) / 2));
     final hasLimits = widget.showLimits || widget.minText != null || widget.maxText != null;
-    final hasHelp = widget.help != null || (!isEnabled && widget.disabledReason != null);
+    final hasMessage = error != null || widget.help != null || (!isEnabled && widget.disabledReason != null);
 
     Widget dim(Widget child) => Opacity(opacity: isEnabled ? 1 : mono.opacity.disabled, child: child);
     final row = ExcludeSemantics(
@@ -685,7 +695,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: children);
 
     final below = [
-      if (hasLimits || hasHelp) gap,
+      if (hasLimits || hasMessage) gap,
       if (hasLimits)
         dim(
           Semantics(
@@ -693,11 +703,9 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
             child: _Limits(start: widget.minText ?? _text(widget.min), end: widget.maxText ?? _text(widget.max)),
           ),
         ),
-      if (hasLimits && hasHelp) SizedBox(height: geometry.helpGap),
-      if (hasHelp)
-        ExcludeSemantics(
-          child: MessageLine(help: widget.help, disabledReason: widget.disabledReason, enabled: isEnabled),
-        ),
+      if (hasLimits && hasMessage) SizedBox(height: geometry.helpGap),
+      if (hasMessage)
+        MessageLine(error: error, help: widget.help, disabledReason: widget.disabledReason, enabled: isEnabled),
     ];
     final Widget content;
     if (names == null) {
