@@ -78,27 +78,31 @@ class _PageState extends State<_Page> {
       ),
       GallerySection(
         title: 'A long text: 5 lines, and 2 lines',
-        children: _spaced([
-          MonoComposer(label: 'Add a comment', initialValue: _long, onSend: (_) {}),
-          MonoComposer(label: 'Add a comment', initialValue: _long, maxLines: 2, onSend: (_) {}),
-        ]),
+        children: [
+          GalleryFields([
+            MonoComposer(label: 'Add a comment', initialValue: _long, onSend: (_) {}),
+            MonoComposer(label: 'Add a comment', initialValue: _long, maxLines: 2, onSend: (_) {}),
+          ]),
+        ],
       ),
       GallerySection(
         title: 'With a limit of 60: near the limit, and over it',
-        children: _spaced([
-          MonoComposer(
-            label: 'Add a comment',
-            initialValue: 'The counter shows when the limit is near. This is 57 or so.',
-            limit: 60,
-            onSend: (_) {},
-          ),
-          MonoComposer(
-            label: 'Add a comment',
-            initialValue: 'A longer text is not cut. The user makes it shorter, and then sends it.',
-            limit: 60,
-            onSend: (_) {},
-          ),
-        ]),
+        children: [
+          GalleryFields([
+            MonoComposer(
+              label: 'Add a comment',
+              initialValue: 'The counter shows when the limit is near. This is 57 or so.',
+              limit: 60,
+              onSend: (_) {},
+            ),
+            MonoComposer(
+              label: 'Add a comment',
+              initialValue: 'A longer text is not cut. The user makes it shorter, and then sends it.',
+              limit: 60,
+              onSend: (_) {},
+            ),
+          ]),
+        ],
       ),
       GallerySection(
         title: 'An error of the app',
@@ -164,25 +168,20 @@ class _PageState extends State<_Page> {
             textDirection: TextDirection.rtl,
             child: Directionality(
               textDirection: TextDirection.rtl,
-              child: Column(
-                spacing: 16,
-                children: [
-                  MonoComposer(label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627', onSend: (_) {}),
-                  MonoComposer(
-                    label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627',
-                    initialValue: 'Is this bag available in blue?',
-                    onSend: (_) {},
-                  ),
-                ],
-              ),
+              child: GalleryFields([
+                MonoComposer(label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627', onSend: (_) {}),
+                MonoComposer(
+                  label: '\u0623\u0636\u0641 \u062a\u0639\u0644\u064a\u0642\u064b\u0627',
+                  initialValue: 'Is this bag available in blue?',
+                  onSend: (_) {},
+                ),
+              ]),
             ),
           ),
         ],
       ),
     ],
   );
-
-  static List<Widget> _spaced(List<Widget> composers) => [Column(spacing: 16, children: composers)];
 }
 
 /// The composer is directly below a title and its list, because its label shows only in the empty field.

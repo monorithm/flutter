@@ -49,7 +49,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'A hierarchy, with locked options',
         children: [
-          _Column([
+          GalleryFields([
             MonoCombobox(
               label: 'Category',
               options: _topics,
@@ -69,13 +69,13 @@ final page = GalleryPage(
       GallerySection(
         title: 'A list with no path',
         children: [
-          _Column([MonoCombobox(label: 'City', options: _cities, placeholder: 'Search the cities')]),
+          GalleryFields([MonoCombobox(label: 'City', options: _cities, placeholder: 'Search the cities')]),
         ],
       ),
       GallerySection(
         title: 'Suggestions before the user types',
         children: [
-          _Column([
+          GalleryFields([
             MonoCombobox(
               label: 'Category',
               options: _topics,
@@ -91,7 +91,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'A search on a server',
         children: [
-          _Column([
+          GalleryFields([
             MonoCombobox(
               label: 'City',
               onSearch: _search,
@@ -105,7 +105,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Error and disabled',
         children: [
-          _Column([
+          GalleryFields([
             MonoCombobox(
               label: 'Category',
               options: _topics,
@@ -125,13 +125,3 @@ final page = GalleryPage(
     ],
   ),
 );
-
-class _Column extends StatelessWidget {
-  const _Column(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.x5, children: children);
-}

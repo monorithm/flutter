@@ -117,21 +117,23 @@ class _Page extends StatelessWidget {
       GallerySection(
         title: 'Optional, and disabled with its cause',
         children: [
-          const MonoFileUpload(
-            label: 'Photos',
-            optional: true,
-            onPick: _pick,
-            onUpload: _upload,
-            error: 'Add a photo or remove this section',
-          ),
-          MonoFileUpload(
-            label: 'Photos',
-            onPick: _pick,
-            onUpload: _upload,
-            initialValue: _photos(2),
-            enabled: false,
-            disabledReason: 'The files cannot change after the post is sent.',
-          ),
+          GalleryFields([
+            const MonoFileUpload(
+              label: 'Photos',
+              optional: true,
+              onPick: _pick,
+              onUpload: _upload,
+              error: 'Add a photo or remove this section',
+            ),
+            MonoFileUpload(
+              label: 'Photos',
+              onPick: _pick,
+              onUpload: _upload,
+              initialValue: _photos(2),
+              enabled: false,
+              disabledReason: 'The files cannot change after the post is sent.',
+            ),
+          ]),
         ],
       ),
       GallerySection(

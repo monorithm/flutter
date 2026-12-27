@@ -56,35 +56,37 @@ final page = GalleryPage(
       GallerySection(
         title: 'Help and error',
         children: [
-          MonoRadioGroup(
-            label: 'Color',
-            optional: true,
-            help: 'You can change it later',
-            options: [
-              MonoRadioGroupOption(value: 'blue', label: 'Blue'),
-              MonoRadioGroupOption(value: 'green', label: 'Green'),
-            ],
-          ),
-          MonoRadioGroup(
-            label: 'Size',
-            isRequired: true,
-            error: 'Select a size',
-            options: [
-              MonoRadioGroupOption(value: 's', label: 'Small'),
-              MonoRadioGroupOption(value: 'm', label: 'Medium'),
-              MonoRadioGroupOption(value: 'l', label: 'Large', enabled: false, disabledReason: 'Not in stock'),
-            ],
-          ),
-          MonoRadioGroup(
-            label: 'Delivery',
-            variant: MonoRadioGroupVariant.cards,
-            initialValue: 'post',
-            error: 'Select a delivery method for this address',
-            options: [
-              MonoRadioGroupOption(value: 'post', label: 'Post', detail: r'$4'),
-              MonoRadioGroupOption(value: 'pickup', label: 'Pickup', detail: 'Free'),
-            ],
-          ),
+          GalleryFields([
+            MonoRadioGroup(
+              label: 'Color',
+              optional: true,
+              help: 'You can change it later',
+              options: [
+                MonoRadioGroupOption(value: 'blue', label: 'Blue'),
+                MonoRadioGroupOption(value: 'green', label: 'Green'),
+              ],
+            ),
+            MonoRadioGroup(
+              label: 'Size',
+              isRequired: true,
+              error: 'Select a size',
+              options: [
+                MonoRadioGroupOption(value: 's', label: 'Small'),
+                MonoRadioGroupOption(value: 'm', label: 'Medium'),
+                MonoRadioGroupOption(value: 'l', label: 'Large', enabled: false, disabledReason: 'Not in stock'),
+              ],
+            ),
+            MonoRadioGroup(
+              label: 'Delivery',
+              variant: MonoRadioGroupVariant.cards,
+              initialValue: 'post',
+              error: 'Select a delivery method for this address',
+              options: [
+                MonoRadioGroupOption(value: 'post', label: 'Post', detail: r'$4'),
+                MonoRadioGroupOption(value: 'pickup', label: 'Pickup', detail: 'Free'),
+              ],
+            ),
+          ]),
         ],
       ),
       GallerySection(

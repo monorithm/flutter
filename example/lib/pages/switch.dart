@@ -8,16 +8,18 @@ final page = GalleryPage(
   builder: (context) => const GallerySection(
     title: 'States',
     children: [
-      MonoSwitch(label: 'Alerts', help: 'A message for each new comment', initialValue: true),
-      MonoSwitch(label: 'Weekly summary'),
-      MonoSwitch(label: 'Monthly summary', error: 'The change did not apply. Try again'),
-      MonoSwitch(label: 'Location', enabled: false, disabledReason: 'The system does not permit the location'),
-      MonoSwitch(
-        label: 'Backup',
-        initialValue: true,
-        enabled: false,
-        disabledReason: 'Your organization controls this option',
-      ),
+      GalleryFields([
+        MonoSwitch(label: 'Alerts', help: 'A message for each new comment', initialValue: true),
+        MonoSwitch(label: 'Weekly summary'),
+        MonoSwitch(label: 'Monthly summary', error: 'The change did not apply. Try again'),
+        MonoSwitch(label: 'Location', enabled: false, disabledReason: 'The system does not permit the location'),
+        MonoSwitch(
+          label: 'Backup',
+          initialValue: true,
+          enabled: false,
+          disabledReason: 'Your organization controls this option',
+        ),
+      ]),
     ],
   ),
 );
