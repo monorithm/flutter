@@ -409,6 +409,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
       disabledReason: widget.disabledReason,
       enabled: isEnabled,
       onLabelPressed: fieldFocusNode.requestFocus,
+      controlHeight: _lookOf(context).height,
       child: FieldSurface(
         field: this,
         controller: _surface,
@@ -448,9 +449,25 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     );
   }
 
+  /// The minimum height of the trigger, the space above and below its text, and its height with one line.
+  ({double minHeight, double inset, double height}) _lookOf(BuildContext context) {
+    final mono = context.mono;
+    final border = SelectGeometry(mono).triggerBorder;
+    final style = textStyleOf(context, MonoTextSize.body, locale: _selected?.locale);
+    final minHeight = switch (widget.size) {
+      MonoSelectSize.sm => mono.size.controlSm,
+      MonoSelectSize.md => mono.size.controlMd,
+      MonoSelectSize.lg => mono.size.controlLg,
+    };
+    // A long name goes to a second line, and it keeps its distance to the border. A larger text also keeps it, thus
+    // this line has the usual text size.
+    final line = lineHeightOf(context, style, textScaler: TextScaler.noScaling);
+    final inset = math.max(border, (minHeight - line) / 2 - border);
+    return (minHeight: minHeight, inset: inset, height: math.max(minHeight, lineHeightOf(context, style) + 2 * inset));
+  }
+
   Widget _trigger(BuildContext context, bool focused) {
     final mono = context.mono;
-    final geometry = SelectGeometry(mono);
     final selected = _selected;
     final text = selected?.label ?? widget.placeholder ?? '';
     final locale = selected?.locale;
@@ -471,15 +488,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
       color: selected == null ? mono.color.fgMuted : null,
       locale: locale,
     );
-    final height = switch (widget.size) {
-      MonoSelectSize.sm => mono.size.controlSm,
-      MonoSelectSize.md => mono.size.controlMd,
-      MonoSelectSize.lg => mono.size.controlLg,
-    };
-    // A long name goes to a second line, and it keeps its distance to the border. A larger text also keeps it, thus
-    // this line has the usual text size.
-    final line = lineHeightOf(context, style, textScaler: TextScaler.noScaling);
-    final inset = math.max(geometry.triggerBorder, (height - line) / 2 - geometry.triggerBorder);
+    final (:minHeight, :inset, height: _) = _lookOf(context);
     return ListenableBuilder(
       listenable: fieldFocusNode,
       builder: (context, child) => SpokenButton(
@@ -509,7 +518,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
           hovered: state.hovered,
           invalid: shownError != null,
           enabled: isEnabled,
-          minHeight: height,
+          minHeight: minHeight,
           end: MonoIcon(MonoIcons.chevron, color: mono.color.fgMuted),
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: inset),
