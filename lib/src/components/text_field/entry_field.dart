@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -749,19 +748,17 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       spoken.hint,
       if (counter != null) words.textFieldCounterName(counter.count, counter.limit),
     ]);
-    Widget entry = Semantics(
-      container: true,
+    Widget entry = SpokenEntry(
+      label: spoken.label,
+      hint: hint,
       enabled: isEnabled,
-      attributedLabel: _inPageLanguage(context, spoken.label),
-      attributedHint: hint == null ? null : _inPageLanguage(context, hint),
-      isRequired: widget.isRequired ? true : null,
-      validationResult: error == null ? SemanticsValidationResult.none : SemanticsValidationResult.invalid,
-      onTap: isEnabled ? _press : null,
-      onFocus: isEnabled ? _node.requestFocus : null,
+      isRequired: widget.isRequired,
+      isInvalid: error != null,
+      valueLocale: widget.valueLocale,
+      onTap: _press,
+      onFocus: _node.requestFocus,
       child: _textPart(context),
     );
-    // The language needs its own node: on the node of the label, it takes the label from the text field.
-    entry = Semantics(container: widget.valueLocale != null, localeForSubtree: widget.valueLocale, child: entry);
     if (widget.textInputAction != null && _hasNoActionKey) {
       entry = KeyboardBar(
         focusNode: _node,
@@ -796,18 +793,6 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     return type != null &&
         (type.index == TextInputType.phone.index || (type.index == TextInputType.number.index && type.signed != true));
   }
-
-  /// The label and the help text keep the language of the page when the value has its own language.
-  AttributedString _inPageLanguage(BuildContext context, String text) => AttributedString(
-    text,
-    attributes: [
-      if (widget.valueLocale != null && text.isNotEmpty)
-        LocaleStringAttribute(
-          range: TextRange(start: 0, end: text.length),
-          locale: Localizations.localeOf(context),
-        ),
-    ],
-  );
 
   ({String count, String limit})? _counter(BuildContext context) {
     final limit = widget.limit;
@@ -856,7 +841,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       copyText: widget.format.copyText,
       frame: (context, entry) => _box(context, entry, affix: affix, hint: hint),
     );
-    if (locale != null) text = Directionality(textDirection: _directionOf(locale), child: text);
+    if (locale != null) text = Directionality(textDirection: localeDirection(locale), child: text);
     return MouseRegion(
       cursor: isEnabled ? SystemMouseCursors.text : SystemMouseCursors.forbidden,
       onEnter: (_) => setState(() => _isHovered = true),
@@ -913,14 +898,12 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     return ResizeGrip(onResize: (height) => setState(() => _height = height), child: box);
   }
 
-  static TextDirection _directionOf(Locale locale) =>
-      const {'Arab', 'Hebr'}.contains(scriptOf(locale).code) ? TextDirection.rtl : TextDirection.ltr;
-
   Widget? _affix(String? text, TextStyle style) =>
       text == null ? null : ExcludeSemantics(child: DirectedText(text, style: style, maxLines: 1));
 }
 
-/// The key that moves the focus to the field, in the look of a key.
+/// The key that moves the focus to the field, in the look of a key. It is larger than a `KeySign`, which has the sizes of a
+/// menu.
 class _KeyCap extends StatelessWidget {
   const _KeyCap(this.text);
 

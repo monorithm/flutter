@@ -1,0 +1,426 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../base/announcer.dart';
+import '../../base/bottom_edge.dart';
+import '../../base/directed_text.dart';
+import '../../base/fit_row.dart';
+import '../../base/in_view.dart';
+import '../../base/option_row.dart';
+import '../../base/spinner.dart';
+import '../../base/spoken.dart';
+import '../../base/text_style.dart';
+import '../../icons/icons.g.dart';
+import '../../icons/mono_icon.dart';
+import '../../l10n/direction.dart';
+import '../../l10n/formats.dart';
+import '../../l10n/localizations.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
+import '../button/button.dart';
+import 'combobox_option.dart';
+import 'option_search.dart';
+
+/// The content of a search list: the number of results, the activity, the problem, and the options. The focus stays in the
+/// text field of the search, thus no part of the panel takes it.
+class SearchPanel<T extends Object> extends StatefulWidget {
+  /// Shows [search].
+  const SearchPanel({
+    super.key,
+    required this.search,
+    required this.source,
+    required this.label,
+    required this.isSelected,
+    required this.onChosen,
+    this.markOf,
+    this.fills = false,
+  });
+
+  /// The query, the options, and the active option.
+  final OptionSearch<T> search;
+
+  /// The id of the contract.
+  final String source;
+
+  /// The name of the list for a screen reader.
+  final String label;
+
+  /// Tells if a value is selected.
+  final bool Function(T value) isSelected;
+
+  /// Called for a press on an option that is available.
+  final ValueChanged<MonoComboboxOption<T>> onChosen;
+
+  /// A mark at the start side of an option, for example a checkbox. It replaces the check at the end side.
+  final Widget Function(MonoComboboxOption<T> option)? markOf;
+
+  /// True: the list takes the full height, as in the full-screen search.
+  final bool fills;
+
+  @override
+  State<SearchPanel<T>> createState() => _SearchPanelState<T>();
+}
+
+class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
+  final ScrollController _scroll = ScrollController();
+  final Map<int, GlobalKey> _rows = {};
+  bool _isPointing = false;
+  Timer? _settled;
+  String? _told;
+  String _shownQuery = '';
+
+  OptionSearch<T> get _search => widget.search;
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(_onSearch);
+    _search.list.addListener(_onActive);
+    _shownQuery = _search.query;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _showActive();
+      _tellState();
+    });
+  }
+
+  @override
+  void dispose() {
+    _settled?.cancel();
+    _search.removeListener(_onSearch);
+    _search.list.removeListener(_onActive);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onSearch() {
+    if (!mounted) return;
+    setState(() {});
+    if (_shownQuery != _search.query) {
+      _shownQuery = _search.query;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
+    _tellState();
+  }
+
+  void _onActive() {
+    if (!mounted) return;
+    setState(() {});
+    // The list does not move below a mouse.
+    if (!_isPointing) _showActive();
+    final active = _search.active;
+    // The focus is in the text, thus a screen reader does not read the option by itself.
+    if (_search.isMovedByKey && active != null) announce(context, _spoken(active, withState: true));
+  }
+
+  void _point(int index) {
+    _isPointing = true;
+    _search.list.active = index;
+    _isPointing = false;
+  }
+
+  // The state of the list for a screen reader.
+
+  /// The text in place of the options.
+  String? _advice(MonoLocalizations words) => _search.needsQuery
+      ? words.comboboxStart
+      : _search.isEmpty
+      ? words.comboboxEmpty(_search.query)
+      : null;
+
+  String _count(MonoLocalizations words) {
+    final count = _search.found.length;
+    return words.comboboxCount(MonoFormats.of(context).number(count), count);
+  }
+
+  /// Tells the number of results after the user stops typing.
+  void _tellState() {
+    _settled?.cancel();
+    _settled = Timer(context.mono.duration.searchWait, () {
+      if (!mounted) return;
+      final words = MonoLocalizations.of(context);
+      final state = _search.hasFailed
+          ? words.comboboxError
+          : _search.isSlow
+          ? words.comboboxLoading
+          : _search.isPending
+          ? null
+          : _advice(words) ?? _count(words);
+      if (state == null || state == _told) return;
+      _told = state;
+      announce(context, state);
+    });
+  }
+
+  String _spoken(MonoComboboxOption<T> option, {bool withState = false}) => joinSpoken(context, [
+    option.label,
+    option.path,
+    option.detail,
+    if (withState && widget.isSelected(option.value)) MonoLocalizations.of(context).commonSelected,
+    if (withState && !option.enabled) option.disabledReason,
+  ])!;
+
+  // The scroll to the active option.
+
+  void _showActive([int tries = 6]) {
+    final active = _search.list.active;
+    if (!mounted || active == null || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    // The name of the first group comes into view too.
+    if (active == 0) return position.jumpTo(position.minScrollExtent);
+    final row = _rows[active]?.currentContext;
+    if (row != null) {
+      unawaited(bringIntoView(row, margin: ComboboxGeometry(context.mono).listPadding, animate: false));
+      return;
+    }
+    // The list builds only the rows near its view. The next frame shows the rows at the estimated place.
+    final built = [
+      for (final MapEntry(:key, :value) in _rows.entries)
+        if (value.currentContext?.findRenderObject() case final RenderBox box when box.hasSize) (key, box),
+    ];
+    if (built.isEmpty || tries == 0) return;
+    final (near, box) = built.reduce((a, b) => (a.$1 - active).abs() <= (b.$1 - active).abs() ? a : b);
+    final height = built.fold<double>(0, (sum, one) => sum + one.$2.size.height) / built.length;
+    final view = _scroll.position.context.storageContext.findRenderObject()! as RenderBox;
+    final top = box.localToGlobal(Offset.zero, ancestor: view).dy + position.pixels + (active - near) * height;
+    position.jumpTo((top - view.size.height / 2).clamp(position.minScrollExtent, position.maxScrollExtent));
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _showActive(tries - 1))
+      ..ensureVisualUpdate();
+  }
+
+  // The look.
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = ComboboxGeometry(mono);
+    final words = MonoLocalizations.of(context);
+    final advice = _advice(words);
+    final muted = textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted, tabular: true);
+    final text = textStyleOf(context, MonoTextSize.small, color: mono.color.fg2);
+    Widget message(List<Widget> children) => Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: geometry.listPadding + geometry.optionPaddingInline,
+        vertical: geometry.messagePaddingBlock,
+      ),
+      child: Row(spacing: geometry.messageGap, children: children),
+    );
+    final parts = [
+      if (!_search.isSuggested && advice == null && !_search.hasFailed)
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            geometry.listPadding + geometry.headerPaddingInline,
+            geometry.listPadding + geometry.headerPaddingTop,
+            geometry.listPadding + geometry.headerPaddingInline,
+            0,
+          ),
+          child: DirectedText(_count(words), style: muted),
+        ),
+      if (_search.isSlow)
+        message([
+          Spinner(
+            size: geometry.spinnerSize,
+            stroke: geometry.spinnerStroke,
+            color: mono.color.fgStrong,
+            delayed: false,
+          ),
+          Expanded(child: DirectedText(words.comboboxLoading, style: text)),
+        ]),
+      if (_search.hasFailed)
+        message([
+          Expanded(
+            child: DirectedText(words.comboboxError, style: text.copyWith(color: mono.color.dangerText)),
+          ),
+          // Enter in the text does the same, thus Tab does not stop here.
+          ExcludeFocus(
+            child: MonoButton(size: MonoButtonSize.sm, onPressed: _search.retry, child: Text(words.comboboxRetry)),
+          ),
+        ]),
+      if (advice != null) message([Expanded(child: DirectedText(advice, style: text))]),
+      if (_search.found.isNotEmpty) Flexible(fit: widget.fills ? FlexFit.tight : FlexFit.loose, child: _list(context)),
+    ];
+    // A press on the panel is not a press out of the text.
+    return TextFieldTapRegion(
+      child: Column(
+        mainAxisSize: widget.fills ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: parts,
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context) {
+    final mono = context.mono;
+    final geometry = ComboboxGeometry(mono);
+    final groups = _search.groups;
+    final hasPath = _search.found.any((one) => one.option.path != null);
+    final items = <Widget Function(BuildContext context)>[];
+    var index = 0;
+    for (final (:label, :options) in groups) {
+      if (label != null && options.isNotEmpty) items.add((context) => _groupName(context, label));
+      for (final one in options) {
+        final at = index++;
+        items.add((context) => _row(context, at, one));
+      }
+    }
+    _rows.removeWhere((key, _) => key >= index);
+    final rows = hasPath ? geometry.listPathOptionsHeight : geometry.listOptionsHeight;
+    final list = Semantics(
+      container: true,
+      explicitChildNodes: true,
+      role: SemanticsRole.list,
+      label: widget.label,
+      child: ListView.builder(
+        controller: _scroll,
+        shrinkWrap: !widget.fills,
+        keyboardDismissBehavior: widget.fills
+            ? ScrollViewKeyboardDismissBehavior.onDrag
+            : ScrollViewKeyboardDismissBehavior.manual,
+        padding: EdgeInsets.all(geometry.listPadding)
+            .copyWith(bottom: geometry.listPadding + (widget.fills ? BottomEdge.of(context) : 0)),
+        itemCount: items.length,
+        itemBuilder: (context, index) => items[index](context),
+      ),
+    );
+    if (widget.fills) return list;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: math.max(rows, geometry.listTargetHeight) + 2 * geometry.listPadding),
+      child: list,
+    );
+  }
+
+  Widget _groupName(BuildContext context, String label) {
+    final mono = context.mono;
+    final geometry = ComboboxGeometry(mono);
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        geometry.headerPaddingInline,
+        geometry.headerPaddingTop,
+        geometry.headerPaddingInline,
+        geometry.headerPaddingBottom,
+      ),
+      child: Semantics(
+        header: true,
+        child: DirectedText(
+          label,
+          style: textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted, tabular: true),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, int index, FoundOption<T> one) {
+    final mono = context.mono;
+    final geometry = ComboboxGeometry(mono);
+    final option = one.option;
+    final isActive = _search.list.active == index;
+    final isSelected = widget.isSelected(option.value);
+    final mark = widget.markOf?.call(option);
+    return OptionRow(
+      key: _rows.putIfAbsent(index, GlobalKey.new),
+      source: widget.source,
+      label: voiced(_spoken(option), part: option.label, locale: option.locale),
+      hint: option.enabled ? null : option.disabledReason,
+      isActive: isActive,
+      isSelected: isSelected,
+      onPressed: option.enabled ? () => widget.onChosen(option) : null,
+      onPointed: () => _point(index),
+      radius: mono.radius.md,
+      border: Border.all(color: mono.color.lineStrong),
+      minHeight: math.max(
+        option.path == null ? geometry.optionMinHeight : geometry.optionPathMinHeight,
+        mono.size.targetMin,
+      ),
+      padding: EdgeInsets.symmetric(horizontal: geometry.optionPaddingInline, vertical: geometry.optionPaddingBlock),
+      child: Row(
+        spacing: geometry.optionGap,
+        children: [
+          ?mark,
+          Expanded(
+            child: _OptionText(option: option, marks: one.marks, isActive: isActive),
+          ),
+          if (isSelected && mark == null) MonoIcon(MonoIcons.check, color: mono.color.accentText),
+        ],
+      ),
+    );
+  }
+}
+
+class _OptionText extends StatelessWidget {
+  const _OptionText({required this.option, required this.marks, required this.isActive});
+
+  final MonoComboboxOption<Object> option;
+  final List<TextRange> marks;
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = ComboboxGeometry(mono);
+    // On the selected fill, the muted text color has a contrast of less than 4.5 to 1.
+    final muted = isActive ? mono.color.fg2 : mono.color.fgMuted;
+    final MonoComboboxOption(:label, :locale, :path, :detail, :enabled, :disabledReason) = option;
+    final style = textStyleOf(context, MonoTextSize.body, color: enabled ? null : mono.color.fg2, locale: locale);
+    final layout = Directionality.of(context);
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text.rich(
+          TextSpan(children: _parts(context, style)),
+          style: style,
+          locale: locale,
+          textDirection: directionOf(label, layout),
+          textAlign: sideOf(TextAlign.start, layout),
+        ),
+        if (path != null) DirectedText(path, style: textStyleOf(context, MonoTextSize.caption, color: muted)),
+      ],
+    );
+    final end = [
+      if (detail != null)
+        DirectedText(detail, style: textStyleOf(context, MonoTextSize.small, color: muted, tabular: true)),
+      if (!enabled)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: geometry.lockGap,
+          children: [
+            MonoIcon(MonoIcons.lock, size: geometry.lockIcon, color: mono.color.warningText),
+            if (disabledReason != null)
+              Flexible(
+                child: DirectedText(
+                  disabledReason,
+                  style: textStyleOf(context, MonoTextSize.caption, color: mono.color.warningText),
+                ),
+              ),
+          ],
+        ),
+    ];
+    if (end.isEmpty) return text;
+    return FitRow(
+      text: text,
+      gap: geometry.optionGap,
+      minTextWidth: 6 * style.fontSize!,
+      end: Wrap(spacing: geometry.optionGap, crossAxisAlignment: WrapCrossAlignment.center, children: end),
+    );
+  }
+
+  /// The parts of the name. The parts that match have the bold weight and the strong color, and no other color.
+  List<TextSpan> _parts(BuildContext context, TextStyle style) {
+    final mono = context.mono;
+    final name = option.label;
+    final hit = partStyleOf(context, TextStyle(fontWeight: mono.fontWeight.bold, color: mono.color.fgStrong));
+    var from = 0;
+    return [
+      for (final TextRange(:start, :end) in marks) ...[
+        if (start > from) TextSpan(text: name.substring(from, start)),
+        TextSpan(text: name.substring(start, from = end), style: hit),
+      ],
+      if (from < name.length) TextSpan(text: name.substring(from)),
+    ];
+  }
+}

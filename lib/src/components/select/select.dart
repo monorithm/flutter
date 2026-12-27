@@ -10,6 +10,7 @@ import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
 import '../../base/last_input.dart';
 import '../../base/list_navigator.dart';
+import '../../base/option_autofill.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../base/text_style.dart';
@@ -18,7 +19,6 @@ import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
 import '../../l10n/localizations.dart';
-import '../../l10n/text_match.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
@@ -167,14 +167,11 @@ class MonoSelect<T extends Object> extends StatefulWidget {
   State<MonoSelect<T>> createState() => _MonoSelectState<T>();
 }
 
-class _MonoSelectState<T extends Object> extends State<MonoSelect<T>>
-    with FieldValue<T?, MonoSelect<T>>
-    implements AutofillClient {
+class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with FieldValue<T?, MonoSelect<T>> {
   final MonoOverlayController _surface = MonoOverlayController();
   final ListNavigator _list = ListNavigator();
   final FocusNode _listNode = FocusNode(debugLabel: 'select list');
   FocusNode? _ownNode;
-  AutofillGroupState? _group;
 
   @override
   FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'select'));
@@ -202,26 +199,19 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>>
   @override
   void initState() {
     super.initState();
+    assert(_isCorrect(widget.value ?? widget.initialValue), 'The check tells the cause.');
     LastInput.instance.hold();
     _surface.addListener(_onSurface);
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _joinAutofill();
-  }
-
-  @override
   void didUpdateWidget(MonoSelect<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.autofillHints.isEmpty != widget.autofillHints.isEmpty) _joinAutofill();
     if (!isEnabled && _surface.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _surface.close());
   }
 
   @override
   void dispose() {
-    _group?.unregister(autofillId);
     LastInput.instance.release();
     _surface.dispose();
     _list.dispose();
@@ -231,6 +221,17 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>>
   }
 
   // The list.
+
+  bool _isCorrect(T? given) {
+    final values = {for (final option in widget.options) option.value};
+    assert(values.length == widget.options.length, 'Two options of the select "${widget.label}" have equal values.');
+    // The options can come later than the value.
+    assert(
+      values.isEmpty || given == null || values.contains(given),
+      'The select "${widget.label}" has no option with the value $given.',
+    );
+    return true;
+  }
 
   void _setItems() => _list.setItems(
     widget.options.length,
@@ -284,50 +285,15 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>>
     }
   }
 
-  void _leaveByTab({required bool forward}) {
-    _surface.close();
-    fieldFocusNode.requestFocus();
-    // The list is in the focus order until the next build.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !fieldFocusNode.hasPrimaryFocus) return;
-      forward ? fieldFocusNode.nextFocus() : fieldFocusNode.previousFocus();
-    });
-  }
-
-  // The autofill of the system.
-
-  void _joinAutofill() {
-    final group = widget.autofillHints.isEmpty ? null : AutofillGroup.maybeOf(context);
-    if (group == _group) return;
-    _group?.unregister(autofillId);
-    _group = group?..register(this);
-  }
-
-  @override
-  String get autofillId => 'MonoSelect-$hashCode';
-
-  @override
-  TextInputConfiguration get textInputConfiguration => TextInputConfiguration(
-    autofillConfiguration: isEnabled
-        ? AutofillConfiguration(
-            uniqueIdentifier: autofillId,
-            autofillHints: widget.autofillHints.toList(),
-            currentEditingValue: TextEditingValue(text: _selected?.label ?? ''),
-          )
-        : AutofillConfiguration.disabled,
-  );
-
-  @override
-  void autofill(TextEditingValue newEditingValue) {
-    final text = foldText(newEditingValue.text.trim());
-    if (text.isEmpty) return;
-    bool fits(MonoSelectOption<T> option) => switch (option.value) {
-      final Enum value => foldText(value.name) == text,
-      final value => foldText('$value') == text,
-    };
-    final able = widget.options.where((option) => option.enabled);
-    final option = able.where(fits).firstOrNull ?? able.where((option) => foldText(option.label) == text).firstOrNull;
-    if (option == null || option.value == value || !isEnabled) return;
+  void _onAutofill(String text) {
+    if (!isEnabled) return;
+    final option = optionForAutofill(
+      widget.options.where((option) => option.enabled),
+      text,
+      valueOf: (option) => option.value,
+      namesOf: (option) => [option.label],
+    );
+    if (option == null || option.value == value) return;
     emitMoment(context, MonoMoment.select, source: 'select');
     change(option.value);
   }
@@ -351,7 +317,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>>
     focusNode: _listNode,
     onChosen: (index) => _choose(index, inSheet: inSheet),
     // In a sheet, Tab goes to the close button.
-    onTab: inSheet ? null : _leaveByTab,
+    onTab: inSheet ? null : ({required forward}) => leaveByTab(_surface, fieldFocusNode, forward: forward),
   );
 
   @override
@@ -359,6 +325,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>>
     final mono = context.mono;
     final geometry = SelectGeometry(mono);
     final side = mono.space.x4 - geometry.optionPadding;
+    assert(_isCorrect(widget.value), 'The check tells the cause.');
     _setItems();
     return FieldFrame(
       label: widget.label,
@@ -396,7 +363,13 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>>
           padding: EdgeInsets.fromLTRB(side, 0, side, mono.space.x2),
           content: _options(context, inSheet: true),
         ),
-        builder: _trigger,
+        builder: (context, focused) => OptionAutofill(
+          hints: widget.autofillHints,
+          text: _selected?.label ?? '',
+          enabled: isEnabled,
+          onAutofill: _onAutofill,
+          child: _trigger(context, focused),
+        ),
       ),
     );
   }
