@@ -99,6 +99,9 @@ class MonoChartPoint {
 /// The chart has the full width of its parent, and it is as high as its content. When its parent makes it higher, the plot
 /// uses the additional height. Thus two charts in one row have the same height in an [IntrinsicHeight].
 ///
+/// The plot is never lower than 300 px. Put the chart in a page that scrolls: a box that is too low does not make the chart
+/// smaller. A debug build shows an overflow there.
+///
 /// ```dart
 /// MonoChart(
 ///   title: 'Trips by month, 2026',
@@ -165,7 +168,7 @@ class MonoChart extends StatefulWidget {
   final String categoryLabel;
 
   /// The series. The first five have a color. The sixth and later series go into Other, thus give the most important series
-  /// first.
+  /// first. Each series has a different name, or a different id.
   final List<MonoChartSeries> series;
 
   /// The index of the first projected category. This category and the later ones are projected.
@@ -236,20 +239,29 @@ class MonoChart extends StatefulWidget {
   State<MonoChart> createState() => _MonoChartState();
 }
 
-class _MonoChartState extends State<MonoChart> {
+class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixin {
   FocusNode? _ownNode;
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'chart'));
+  bool _isFocused = false;
 
   /// The last height of the frame with its content. The frame keeps it during a load.
   final GlobalKey _frame = GlobalKey();
   double _keptHeight = 0;
 
   final PlotMemory _memory = PlotMemory();
+  PageStorageBucket? _storage;
   late MonoChartView _view = widget.initialView;
   late MonoChartPoint? _selected = widget.initialSelected;
   ChartModel? _model;
 
   MonoChartView get _shownView => widget.view ?? _view;
+
+  // A lazy list does not remove the chart with the focus, or with a choice of the user, when it scrolls away.
+  @override
+  bool get wantKeepAlive => _isFocused || _view != widget.initialView || _selected != widget.initialSelected;
+
+  /// The place in the storage of the page. It tells that the marks started from the baseline.
+  Object get _entrance => ('chart entrance', widget.title);
 
   @override
   void initState() {
@@ -264,11 +276,15 @@ class _MonoChartState extends State<MonoChart> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _model = null;
+    _storage = PageStorage.maybeOf(context);
+    if (_storage?.readState(context, identifier: _entrance) == true) _memory.hasEntered = true;
   }
 
   @override
   void didUpdateWidget(MonoChart oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final node = oldWidget.focusNode ?? _ownNode;
+    if (node != _node && (node?.hasFocus ?? false)) _node.requestFocus();
     if (!_hasSameData(oldWidget)) _model = null;
     if (oldWidget.state == widget.state) return;
     if (oldWidget.state == MonoChartState.ready) {
@@ -286,6 +302,13 @@ class _MonoChartState extends State<MonoChart> {
       if (widget.state == MonoChartState.loading) announce(context, _texts.loading);
       if (widget.state == MonoChartState.error) _tellError();
     });
+  }
+
+  @override
+  void deactivate() {
+    // The entrance occurs one time, also when a list removes the chart and makes it again.
+    if (_memory.hasEntered) _storage?.writeState(context, true, identifier: _entrance);
+    super.deactivate();
   }
 
   @override
@@ -317,6 +340,22 @@ class _MonoChartState extends State<MonoChart> {
       identical(old.messages, widget.messages) &&
       old.locale == widget.locale;
 
+  bool _isCorrect() {
+    final MonoChart(:title, :categories) = widget;
+    final ids = <String>{};
+    for (final MonoChartSeries(:label, :id, :values) in widget.series) {
+      assert(
+        ids.add(id ?? label),
+        'Two series of the chart "$title" have the name or the id "${id ?? label}". Give each series a different one.',
+      );
+      assert(
+        values.length <= categories.length,
+        'The series "$label" of the chart "$title" has ${values.length} values for ${categories.length} categories.',
+      );
+    }
+    return true;
+  }
+
   ChartTexts get _texts => ChartTexts(MonoLocalizations.of(context), widget.messages);
 
   /// One moment and one message for each load that fails. A change of the data is never told.
@@ -328,6 +367,7 @@ class _MonoChartState extends State<MonoChart> {
   void _changeView(MonoChartView view) {
     if (view == _shownView) return;
     setState(() => _view = view);
+    updateKeepAlive();
     emitMoment(context, MonoMoment.select, source: 'chart');
     widget.onViewChanged?.call(view);
   }
@@ -349,11 +389,14 @@ class _MonoChartState extends State<MonoChart> {
         ? MonoChartPoint.other(index: at.index)
         : MonoChartPoint(series: id, index: at.index);
     setState(() => _selected = next);
+    updateKeepAlive();
     widget.onSelectedChanged?.call(next);
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    assert(_isCorrect(), 'The check tells the cause.');
     final mono = context.mono;
     final geometry = ChartGeometry(mono);
     final texts = _texts;
@@ -410,7 +453,8 @@ class _MonoChartState extends State<MonoChart> {
           ),
       ],
     );
-    return TwoParts(
+    final chart = TwoParts(
+      usualWidth: 2 * (geometry.plotMinWidth + geometry.framePadding + geometry.frameBorder),
       runGap: geometry.frameGap,
       freeHeight: FreeHeight.second,
       first: view == MonoChartView.both || isError || isReady && model.isEmpty
@@ -442,6 +486,16 @@ class _MonoChartState extends State<MonoChart> {
               : _buildMessage(texts, geometry, body),
         ),
       ),
+    );
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onFocusChange: (isFocused) {
+        _isFocused = isFocused;
+        updateKeepAlive();
+      },
+      child: chart,
     );
   }
 

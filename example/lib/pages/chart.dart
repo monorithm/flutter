@@ -37,6 +37,7 @@ const _storage = [
   MonoChartSeries(label: 'Music', values: [8, 8, 9, 9, 10, 10]),
 ];
 
+/// The trips by month. A chart of fewer months shows the first values of each series.
 MonoChart _trips(
   String title, {
   MonoChartVariant variant = MonoChartVariant.line,
@@ -55,7 +56,7 @@ MonoChart _trips(
   categoryLabel: 'Month',
   valueLabel: 'Trips',
   unit: 'trips',
-  series: series,
+  series: [for (final s in series) MonoChartSeries(label: s.label, values: s.values.take(months).toList())],
   projectedFrom: projectedFrom,
   goal: goal,
   initialSelected: selected,

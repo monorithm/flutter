@@ -65,6 +65,8 @@ void main() {
         [null],
         [55.0],
       ],
+      ids: ['a', 'b', 'c', 'd', 'e'],
+      categories: ['January'],
     );
     final parts = stackOf(positions).map((part) => part.single).toList();
     expect((parts[0].from, parts[0].to), (50, 30));
@@ -97,6 +99,8 @@ void main() {
         [60.0],
         [80.0],
       ],
+      ids: const ['a', 'b', 'c'],
+      categories: const ['January'],
     );
     const mono = MonoTokens();
 
@@ -175,6 +179,74 @@ void main() {
     await tester.tap(viewButton('Chart'));
     await tester.pump();
     expect(tester.marks.motion.clock.isAnimating, isFalse);
+  });
+
+  group('chart/motion: a mark starts at its previous value', () {
+    testWidgets('when a different series goes away or comes', (tester) async {
+      await tester.pumpChart(trips());
+      final place = tester.marks.motion.positions.series[1].first!;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpChart(trips(series: const [train]), settle: false);
+      expect(tester.marks.motion.positions.series.single.first, closeTo(place, 0.01));
+      await tester.pump(const Duration(seconds: 2));
+      final before = tester.marks.motion.positions.series.single.first!;
+      await tester.pumpChart(trips(), settle: false);
+      final now = tester.marks.motion.positions;
+      expect(now.series[1].first, closeTo(before, 0.01));
+      // A new mark starts at the baseline.
+      expect(now.series[0], everyElement(now.base));
+    });
+
+    testWidgets('when the first category goes away and a new one comes', (tester) async {
+      Widget chart(int from, {bool hasNames = false}) => trips(
+        categories: hasNames
+            ? MonoChartCategories.names([for (var i = from; i < from + 6; i++) 'Week $i'])
+            : MonoChartCategories.dates(days(12).sublist(from, from + 6)),
+        series: [
+          MonoChartSeries(label: 'Bus', values: [for (var i = from; i < from + 6; i++) 10.0 + 7 * i % 20]),
+        ],
+      );
+      for (final hasNames in [false, true]) {
+        await tester.pumpChart(chart(0, hasNames: hasNames));
+        await tester.pump(const Duration(seconds: 2));
+        final before = tester.marks.motion.positions.series.single;
+        await tester.pumpChart(chart(1, hasNames: hasNames), settle: false);
+        final now = tester.marks.motion.positions;
+        for (var i = 0; i < 5; i++) {
+          expect(now.series.single[i], closeTo(before[i + 1]!, 0.01), reason: '$i');
+        }
+        expect(now.series.single.last, now.base);
+        await tester.pump(const Duration(seconds: 2));
+      }
+    });
+
+    testWidgets('when each category is different, for example in the next year', (tester) async {
+      Widget chart(int year, List<double> values) => trips(
+        categories: MonoChartCategories.dates([for (var i = 1; i <= 3; i++) DateTime(year, i)]),
+        series: [MonoChartSeries(label: 'Bus', values: values)],
+      );
+      await tester.pumpChart(chart(2025, [10, 20, 30]));
+      await tester.pump(const Duration(seconds: 2));
+      final before = tester.marks.motion.positions.series.single;
+      await tester.pumpChart(chart(2026, [30, 10, 20]), settle: false);
+      expect(tester.marks.motion.positions.series.single, before);
+    });
+
+    testWidgets('after a change of the names with the same values', (tester) async {
+      Widget chart(List<MonoChartSeries> series) => trips(count: 3, series: series);
+      const values = [10.0, 20.0, 30.0], others = [30.0, 5.0, 10.0];
+      await tester.pumpChart(
+        chart(const [MonoChartSeries(label: 'Bus', values: values), MonoChartSeries(label: 'Train', values: others)]),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpChart(
+        chart(const [MonoChartSeries(label: 'Train', values: values), MonoChartSeries(label: 'Bus', values: others)]),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      final bus = tester.marks.motion.positions.series[1];
+      await tester.pumpChart(chart(const [MonoChartSeries(label: 'Bus', values: values)]), settle: false);
+      expect(tester.marks.motion.positions.series.single, bus);
+    });
   });
 
   testWidgets('chart/motion-reduced: the marks show at their values at once', (tester) async {

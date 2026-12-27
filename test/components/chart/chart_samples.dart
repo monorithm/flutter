@@ -35,6 +35,11 @@ const refunds = [
 List<DateTime> months(int count) => [for (var i = 1; i <= count; i++) DateTime(2026, i)];
 List<DateTime> days(int count) => [for (var i = 1; i <= count; i++) DateTime(2026, 9, i)];
 
+/// The first [count] values of each series.
+List<MonoChartSeries> firstOf(List<MonoChartSeries> series, int count) => series.every((s) => s.values.length <= count)
+    ? series
+    : [for (final s in series) MonoChartSeries(id: s.id, label: s.label, values: s.values.take(count).toList())];
+
 /// Series with the names A, B, C, and so on.
 List<MonoChartSeries> letters(int count, {int length = 3}) => [
   for (var s = 0; s < count; s++)
@@ -75,7 +80,7 @@ MonoChart trips({
   categoryLabel: 'Month',
   valueLabel: 'Trips',
   unit: unit,
-  series: series,
+  series: firstOf(series, categories?.length ?? count),
   projectedFrom: projectedFrom,
   goal: goal,
   format: format,

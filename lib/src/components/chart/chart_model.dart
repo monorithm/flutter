@@ -87,6 +87,11 @@ class ChartModel {
               if (value != null) scale.positionOf(value) else if (stacked) base else null,
           ],
       ],
+      ids: [for (final s in shown) s.id],
+      categories: switch (categories) {
+        ChartDates(:final dates) => dates,
+        ChartNames(:final names) => names,
+      },
     );
     final values = ValueTexts(formats, scale, format, axisFormat);
     return ChartModel._(

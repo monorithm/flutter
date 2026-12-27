@@ -23,7 +23,7 @@ class MonoChartPart {
   /// Makes a part.
   const MonoChartPart({required this.label, required this.value});
 
-  /// The name. Each part has a different name.
+  /// The name. Each part of a [MonoChartShare] has a different name.
   final String label;
 
   /// The value. A value below zero is zero.
@@ -73,17 +73,30 @@ class MonoChartShare extends StatelessWidget {
 
   /// The parts of the bar: five with a color or less, then Other with the sum of the remaining parts.
   static List<({String label, double value, int slot})> _shown(List<MonoChartPart> parts, String other) {
-    final all = [for (final part in parts) (label: part.label, value: math.max(clean(part.value) ?? 0, 0.0))];
-    final colored = all.where((part) => part.label != other).take(maxSeries).toList();
-    final rest = [...all.where((part) => !colored.contains(part))];
-    return [
-      for (final (slot, part) in colored.indexed) (label: part.label, value: part.value, slot: slot),
-      if (rest.isNotEmpty) (label: other, value: sumOf(rest.map((part) => part.value)), slot: maxSeries),
-    ];
+    final shown = <({String label, double value, int slot})>[];
+    final rest = <double>[];
+    for (final part in parts) {
+      final value = math.max(clean(part.value) ?? 0, 0.0);
+      if (part.label == other || shown.length == maxSeries) {
+        rest.add(value);
+      } else {
+        shown.add((label: part.label, value: value, slot: shown.length));
+      }
+    }
+    return [...shown, if (rest.isNotEmpty) (label: other, value: sumOf(rest), slot: maxSeries)];
+  }
+
+  bool _isCorrect() {
+    final names = <String>{};
+    for (final part in parts) {
+      assert(names.add(part.label), 'Two parts of the chart "$label" have the name "${part.label}".');
+    }
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
+    assert(_isCorrect(), 'The check tells the cause.');
     final mono = context.mono;
     final geometry = ChartGeometry(mono);
     final look = ChartLook.of(context);
