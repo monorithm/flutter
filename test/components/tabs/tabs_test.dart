@@ -197,7 +197,7 @@ void main() {
     await tester.pumpMono(tabs(), around: rtl);
     expect(tester.getRect(look('Products')).left, greaterThan(tester.getRect(look('About')).right));
     expect(tester.getRect(find.text('24')).right, lessThan(tester.getRect(find.text('Products').last).left));
-    expect(tester.getRect(look('Products')).right, 390 - 4, reason: 'The list starts at the right edge');
+    expect(tester.getRect(look('Products')).right, 390, reason: 'The list starts at the right edge');
     expect(line(tester).right, tester.getRect(look('Products')).right);
     await tester.tab();
     await key(tester, LogicalKeyboardKey.arrowLeft);
@@ -308,28 +308,151 @@ void main() {
       final many = [for (var i = 0; i < 6; i++) MonoTab(value: i, label: 'A long label $i', panel: Text('panel $i'))];
       final around = Around(size: Windows.narrow, direction: direction);
       final next = direction == TextDirection.ltr ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+      Widget page(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: child);
       await tester.pumpMono(
-        MonoTabs(label: 'Many', tabs: many),
+        page(MonoTabs(label: 'Many', tabs: many)),
         around: around,
       );
       final top = tester.getTopLeft(look('A long label 0')).dy;
+      final list = tester.getRect(find.byType(TabStrip));
+      expect((list.left, list.right), (16, 320 - 16));
       await tester.tab();
       for (var i = 1; i < 6; i++) {
         await key(tester, next);
         final place = tester.getRect(look('A long label $i'));
+        // The first and the last tab are at the edge of the list. The ring of each other tab is in the list.
+        final space = i == 5 ? 0 : 4;
         expect(place.top, top);
-        expect(place.left, greaterThanOrEqualTo(4), reason: '$i');
-        expect(place.right, lessThanOrEqualTo(320 - 4), reason: '$i');
+        expect(place.left, greaterThanOrEqualTo(list.left + space), reason: '$i');
+        expect(place.right, lessThanOrEqualTo(list.right - space), reason: '$i');
       }
       await tester.pumpMono(
-        MonoTabs(key: UniqueKey(), label: 'Many', tabs: many, initialValue: 4),
+        page(MonoTabs(key: UniqueKey(), label: 'Many', tabs: many, initialValue: 4)),
         around: around,
       );
       final place = tester.getRect(look('A long label 4'));
-      expect(place.left, greaterThanOrEqualTo(4));
-      expect(place.right, lessThanOrEqualTo(320 - 4));
+      expect(place.left, greaterThanOrEqualTo(list.left + 4));
+      expect(place.right, lessThanOrEqualTo(list.right - 4));
     });
+
+    testWidgets(
+      'tabs/list tabs/focus: the first and the last tab are at the edges, with a full ring (${direction.name})',
+      (tester) async {
+        final isLtr = direction == TextDirection.ltr;
+        for (final density in MonoDensity.values) {
+          for (final (width, labels) in [
+            (358.0, ['Files', 'About']),
+            (200.0, ['Files', 'A long label', 'A second long label']),
+          ]) {
+            await tester.pumpMono(
+              RepaintBoundary(
+                key: const ValueKey('page'),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: SizedBox(
+                    width: width,
+                    child: MonoTabs(
+                      key: UniqueKey(),
+                      label: 'Storefront',
+                      tabs: [for (final label in labels) MonoTab(value: label, label: label, panel: const Text('x'))],
+                    ),
+                  ),
+                ),
+              ),
+              around: Around(density: density, direction: direction),
+            );
+            final reason = '${density.name}, $width';
+            final list = tester.getRect(find.byType(TabStrip));
+            final ring = tester.monoAt(find.byType(TabStrip)).color.ring;
+            double fromStart(Rect rect) => isLtr ? rect.left - list.left : list.right - rect.right;
+            double fromEnd(Rect rect) => isLtr ? list.right - rect.right : rect.left - list.left;
+            Rect letters(String text) {
+              final box = tester.renderObject<RenderParagraph>(find.text(text).hitTestable());
+              final boxes = box.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length));
+              return boxes.first.toRect().shift(box.localToGlobal(Offset.zero));
+            }
+
+            // The pixels in the two sides of the ring. The ring is 2 px to 4 px from the tab.
+            Future<void> expectRing(String label) async {
+              final tab = tester.getRect(look(label));
+              final page = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('page')));
+              final at = page.localToGlobal(Offset.zero);
+              await tester.runAsync(() async {
+                final image = await page.toImage(pixelRatio: 3);
+                final pixels = (await image.toByteData())!;
+                for (final x in [tab.left - 3.4, tab.left - 2.6, tab.right + 2.6, tab.right + 3.4]) {
+                  final place = (Offset(x, tab.center.dy) - at) * 3;
+                  final rgba = pixels.getUint32((place.dy.floor() * image.width + place.dx.floor()) * 4);
+                  final color = Color(rgba >> 8 | (rgba & 255) << 24);
+                  expect(
+                    (color.r - ring.r).abs() + (color.g - ring.g).abs() + (color.b - ring.b).abs(),
+                    lessThan(0.5),
+                    reason: '$reason, $label, ${x - tab.left}: $color and $ring',
+                  );
+                }
+                image.dispose();
+              });
+            }
+
+            expect(fromStart(letters(labels.first)), closeTo(2, 0.3), reason: reason);
+            expect(fromStart(line(tester)), 0, reason: reason);
+            Rect clip() {
+              final strip = find.descendant(of: find.byType(TabStrip), matching: find.byType(ClipRect)).first;
+              final box = tester.renderObject<RenderClipRect>(strip);
+              return box.clipper!.getClip(box.size).shift(box.localToGlobal(Offset.zero));
+            }
+
+            // The letters of a tab that continues after the edge do not go past the line of the list.
+            expect(fromEnd(clip()), width == 200 ? 0 : -4, reason: reason);
+            await tester.tab();
+            await expectRing(labels.first);
+            await key(tester, LogicalKeyboardKey.end);
+            await tester.pumpAndSettle();
+            await expectRing(labels.last);
+            if (width == 200) {
+              expect(fromStart(clip()), 0, reason: reason);
+              expect(fromEnd(line(tester)), closeTo(0, 0.01), reason: reason);
+              expect(fromEnd(letters(labels.last)), inInclusiveRange(1.7, 4), reason: reason);
+            }
+          }
+        }
+      },
+    );
   }
+
+  testWidgets('tabs/overflow: with a larger text, the letters do not go past the edge of the list', (tester) async {
+    const list = MonoTabs<int>(
+      label: 'Storefront',
+      tabs: [
+        MonoTab(value: 0, label: 'Products', panel: Text('x')),
+        MonoTab(value: 1, label: 'Settings', panel: Text('y')),
+        MonoTab(value: 2, label: 'About', panel: Text('z')),
+      ],
+    );
+    late StateSetter set;
+    var textSize = 1.0;
+    await tester.pumpMono(
+      StatefulBuilder(
+        builder: (context, setState) {
+          set = setState;
+          return MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textSize)),
+            // The same widget: only the parts with a text build again.
+            child: const SizedBox(width: 240, child: list),
+          );
+        },
+      ),
+    );
+    final clip = find.descendant(of: find.byType(TabStrip), matching: find.byType(ClipRect)).first;
+    final height = tester.getSize(clip).height;
+    expect(tester.getSize(find.byType(TabRow)).width, lessThan(240));
+    expect(clip, paints..clipRect(rect: Rect.fromLTRB(-4, -4, 244, height + 4)));
+    set(() => textSize = 1.25);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(TabRow)).width, greaterThan(244));
+    expect(tester.getSize(clip).height, height);
+    expect(clip, paints..clipRect(rect: Rect.fromLTRB(-4, -4, 240, height + 4)));
+  });
 
   testWidgets('tabs/hover: the label of a tab takes the body text color', (tester) async {
     await tester.pumpMono(tabs());
