@@ -353,4 +353,10 @@ void main() {
       moment(MonoMoment.toggle, 'switch', variant: 'off'),
     ]);
   });
+
+  test('switch/name: an empty label gives an assertion with a clear text', () {
+    final isNameless = throwsA(isA<AssertionError>().having((error) => '${error.message}', 'text', contains('label')));
+    const empty = String.fromEnvironment('nothing');
+    expect(() => MonoSwitch(label: empty.trim()), isNameless);
+  });
 }
