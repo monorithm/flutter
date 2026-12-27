@@ -263,7 +263,8 @@ class MonoTextField extends StatefulWidget {
   /// True: the user can select and copy the text, but not change it.
   final bool readOnly;
 
-  /// True: a screen reader tells that the field is necessary. It adds no check.
+  /// True: a screen reader tells that the field is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The name of the value in the data of the form.
@@ -528,7 +529,8 @@ class MonoMoneyField extends StatelessWidget {
   /// True: the user can select and copy the amount, but not change it.
   final bool readOnly;
 
-  /// True: a screen reader tells that the field is necessary. It adds no check.
+  /// True: a screen reader tells that the field is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The name of the amount in the data of the form. The form sends the integer.

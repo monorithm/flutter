@@ -124,7 +124,8 @@ class MonoCodeEntry extends StatefulWidget {
   /// Tells why the user cannot type a code.
   final String? disabledReason;
 
-  /// True: a screen reader tells that the code is necessary.
+  /// True: a screen reader tells that the code is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The name of the code in the data of the form. For a code that is not complete, the form gets an empty text.
@@ -205,6 +206,7 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
     enabled: widget.enabled,
     error: widget.error,
     validator: (value) => widget.validator?.call(_codeOf(value)),
+    isUnchecked: widget.isRequired && widget.validator == null,
   );
 
   @override

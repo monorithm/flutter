@@ -129,7 +129,8 @@ class MonoPhoneField extends StatefulWidget {
   /// A different text of the mark.
   final String? optionalLabel;
 
-  /// True tells a screen reader that the field is necessary. The form does not examine it: use [validator].
+  /// True: a screen reader tells that the field is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// False disables the field. It keeps the focus that it has.

@@ -22,6 +22,7 @@ import 'form_summary.dart';
 
 export 'form_controller.dart' hide engineOf;
 export 'form_section.dart' show MonoFormSection;
+export 'form_validators.dart' show MonoValidators;
 
 /// Gets data from the user in one column of fields, helps the user to correct the errors, and gives the data to the app one
 /// time.
@@ -34,7 +35,12 @@ export 'form_section.dart' show MonoFormSection;
 ///     return {'name': answer.nameError};
 ///   },
 ///   children: [
-///     MonoTextField(label: 'Name', name: 'name', validator: (value) => value.isEmpty ? 'Enter your name.' : null),
+///     MonoTextField(
+///       label: 'Name',
+///       name: 'name',
+///       isRequired: true,
+///       validator: MonoValidators.notEmpty('Enter your name'),
+///     ),
 ///   ],
 /// )
 /// ```

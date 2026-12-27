@@ -11,6 +11,7 @@ import '../../base/tree_order.dart';
 import '../../feedback/feedback.g.dart';
 import '../../theme/mono_theme.dart';
 import 'form.dart';
+import 'form_validators.dart';
 
 /// One error in the summary of a form.
 @immutable
@@ -432,9 +433,18 @@ class FormEngine extends FormRegistry {
     }
     // The fields show the errors of the app after the next frame.
     _afterFrameOf(send, () {
+      assert(_tellUnchecked());
       final problems = _find();
       problems.isEmpty ? _give(send, data) : _refuse(problems);
     });
+  }
+
+  /// Tells the developer about each necessary field with no value and with no check.
+  bool _tellUnchecked() {
+    for (final field in _current.whereType<FieldValue>()) {
+      if (field.isEnabled && field.shownError == null && isEmptyValue(field.formValue)) field.tellUnchecked();
+    }
+    return true;
   }
 
   /// The errors of the check of the app. Null when the check fails.

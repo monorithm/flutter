@@ -118,7 +118,14 @@ class _ShopPageState extends State<ShopPage> {
           Navigator.pop(context, form['name']);
           return null;
         },
-        children: const [MonoTextField(label: 'Name', name: 'name')],
+        children: [
+          MonoTextField(
+            label: 'Name',
+            name: 'name',
+            isRequired: true,
+            validator: MonoValidators.notEmpty('Enter a name'),
+          ),
+        ],
       ),
     );
     if (name == null || !mounted) return;
@@ -140,6 +147,8 @@ class _ShopPageState extends State<ShopPage> {
   );
 }
 ```
+
+The property `isRequired` of a field adds no check: only a screen reader tells that the field is necessary. The `validator` stops the form and gives the text of the error. Use the two together. `MonoValidators.notEmpty` operates for each type of field.
 
 An app with more than one area, for example Home, Orders, and Account, puts its pages into a `MonoAppShell`. The shell shows a tab bar on a phone, a rail on a tablet, and a sidebar on a computer.
 

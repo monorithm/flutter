@@ -149,7 +149,8 @@ class MonoDatePicker extends StatefulWidget {
   /// A different text of the mark.
   final String? optionalLabel;
 
-  /// True tells a screen reader that the field is necessary. The form does not examine it: use [validator].
+  /// True: a screen reader tells that the field is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// False disables the field. It keeps the focus that it has.
@@ -527,6 +528,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       name: widget.name,
       form: widget.form,
       validator: _validate,
+      isUnchecked: widget.isRequired && widget.validator == null,
       onSubmitted: widget.onSubmitted,
       placeholder: widget.placeholder ?? _sequence(words),
       valueLocale: _texts.locale,

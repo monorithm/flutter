@@ -133,7 +133,8 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
   /// A different word for [optional].
   final String? optionalLabel;
 
-  /// True for a group in which the user must select an option. Only a screen reader tells it, and [validator] examines it.
+  /// True for a group in which the user must select an option. Only a screen reader tells it, and it adds no check. Use it
+  /// together with a [validator], for example `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The value of the selected option from the app. Null: the group keeps its own selection. When the app changes a value
@@ -190,6 +191,7 @@ class _MonoRadioGroupState<T extends Object> extends State<MonoRadioGroup<T>> wi
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,
+    isUnchecked: widget.isRequired && widget.validator == null,
   );
 
   @override

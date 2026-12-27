@@ -161,8 +161,8 @@ class MonoDateRangePicker extends StatefulWidget {
   /// A different text of the mark.
   final String? optionalLabel;
 
-  /// True tells a screen reader that the range is necessary, and the user cannot remove it. The form does not examine it: use
-  /// [validator].
+  /// True: a screen reader tells that the range is necessary, and the user cannot remove it. It adds no check. Use it together
+  /// with a [validator], for example `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// False disables the field. It keeps the focus that it has.
@@ -241,6 +241,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,
+    isUnchecked: widget.isRequired && widget.validator == null,
   );
 
   @override

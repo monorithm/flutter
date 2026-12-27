@@ -137,7 +137,8 @@ class MonoSelect<T extends Object> extends StatefulWidget {
   /// A different text of the mark.
   final String? optionalLabel;
 
-  /// True tells a screen reader that the field is necessary. The form does not examine it: use [validator].
+  /// True: a screen reader tells that the field is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The value of the app. Null: the field keeps its own value. A change from a value to null empties the field.
@@ -212,6 +213,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,
+    isUnchecked: widget.isRequired && widget.validator == null,
     form: engineOf(widget.form),
   );
 

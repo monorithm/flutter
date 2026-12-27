@@ -95,7 +95,8 @@ class _EditProductScreenState extends State<EditProductScreen> {
                   label: 'Name',
                   name: 'name',
                   initialValue: widget.product.title,
-                  validator: (value) => value.trim().isEmpty ? 'Enter the name of the product.' : null,
+                  isRequired: true,
+                  validator: MonoValidators.notEmpty('Enter the name of the product.'),
                 ),
                 MonoMoneyField(label: 'Price', name: 'price', currency: currency, initialValue: widget.product.price),
                 const MonoRichTextEditor(
