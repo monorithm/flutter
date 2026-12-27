@@ -390,7 +390,7 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
 
 /// The fields that do not have the properties `form` and `autofocus` yet. Remove a field from this list together with its new
 /// properties.
-const _noForm = {'date-picker', 'date-range-picker', 'multi-combobox'};
+const _noForm = {'date-picker', 'date-range-picker'};
 
 /// The state of the field in [finder].
 FieldValue<dynamic, StatefulWidget> findField(WidgetTester tester, Finder finder) {

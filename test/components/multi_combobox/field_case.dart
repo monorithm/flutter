@@ -54,6 +54,10 @@ final fieldCase = FieldCase<List<String>>(
     initialValue: props.initialValue ?? const [],
     onChanged: props.onChanged,
     name: props.name,
+    form: props.form,
+    focusNode: props.focusNode,
+    autofocus: props.autofocus,
+    onFocusChange: props.onFocusChange,
     enabled: props.enabled,
     error: props.error,
     // The app gets a list that it can change. Such a list is equal only to itself, and the common test compares the value.
