@@ -1,0 +1,1034 @@
+import 'dart:async';
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/icons.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/key_sign.dart';
+import 'package:monorithm_ui/src/base/spinner.dart';
+import 'package:monorithm_ui/src/components/command_menu/command_keys.dart';
+import 'package:monorithm_ui/src/components/command_menu/command_row.dart';
+import 'package:monorithm_ui/src/tokens/geometry.g.dart';
+
+import '../../common/common_tests.dart';
+import 'samples.dart';
+
+// n/a command-menu/forced-colors: Flutter has no forced colors on Android and iOS.
+// n/a command-menu/danger: a rule for the app. The documentation of MonoCommand.onSelected tells it.
+// n/a command-menu/no-direct-feedback: tool/rules.py rejects a direct haptic or sound in each component.
+// n/a command-menu/tv: only for a TV.
+// n/a command-menu/car: only for a car display.
+// n/a command-menu/watch: only for a watch.
+// n/a command-menu/xr: only for a headset.
+
+final _mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+const _long = 'A text that is much longer than the space, as a translation can have it';
+
+/// The scale of the menu.
+double _scale(WidgetTester tester) => tester
+    .widgetList<Transform>(find.ancestor(of: panel, matching: find.byType(Transform)))
+    .first
+    .transform
+    .storage
+    .first;
+
+/// The opacity of the menu.
+double _opacity(WidgetTester tester) =>
+    tester.widget<FadeTransition>(find.ancestor(of: panel, matching: find.byType(FadeTransition)).first).opacity.value;
+
+/// The surface: the box with the fill and the shadow.
+Finder get _surface => find.ancestor(of: panel, matching: find.byType(DecoratedBox)).first;
+
+void main() {
+  setUp(done.clear);
+
+  group('the open and the close', () {
+    testWidgets('command-menu/open-keys: Control K opens the menu, and a second press closes it', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      expect(panel, findsOneWidget);
+      await tester.controlK();
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/open-keys: Command K opens the menu on a Mac', variant: _mac, (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK(key: LogicalKeyboardKey.metaLeft);
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/open-keys: the key opens the menu from a field, and "/" is a character there', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        const Sample(before: [MonoTextField(label: 'Name')]),
+        around: desktop,
+      );
+      await tester.click(find.byType(EditableText));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      await tester.controlK();
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/open-keys: "/" opens the menu, and in the open menu it is a character', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/open-keys: a key that the user holds does not close the menu', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyK);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+    });
+
+    test('command-menu/open-keys: with a different alphabet, the place of the key counts', () {
+      bool isK(LogicalKeyboardKey logical, PhysicalKeyboardKey physical) =>
+          CommandKeys.isK(KeyDownEvent(logicalKey: logical, physicalKey: physical, timeStamp: Duration.zero));
+      expect(isK(LogicalKeyboardKey.keyK, PhysicalKeyboardKey.keyK), isTrue);
+      // The Cyrillic letter at the place of K.
+      expect(isK(const LogicalKeyboardKey(0x043b), PhysicalKeyboardKey.keyK), isTrue);
+      // On the Dvorak layout, the letter K is at the place of V, and T is at the place of K.
+      expect(isK(LogicalKeyboardKey.keyK, PhysicalKeyboardKey.keyV), isTrue);
+      expect(isK(LogicalKeyboardKey.keyT, PhysicalKeyboardKey.keyK), isFalse);
+    });
+
+    testWidgets('command-menu/open-block: the keys do nothing while a dialog is open', (tester) async {
+      await tester.pumpMono(
+        Sample(
+          before: [
+            Builder(
+              builder: (context) => MonoButton(
+                onPressed: () => unawaited(
+                  showMonoDialog(
+                    context: context,
+                    title: 'Delete the order?',
+                    description: 'You cannot undo this.',
+                    confirmLabel: 'Delete',
+                    cancelLabel: 'Keep',
+                  ),
+                ),
+                child: const Text('Dialog'),
+              ),
+            ),
+          ],
+        ),
+        around: desktop,
+      );
+      await tester.click(find.text('Dialog'));
+      await tester.pumpAndSettle();
+      await tester.controlK();
+      expect(panel, findsNothing);
+      await tester.key(LogicalKeyboardKey.escape);
+      await tester.controlK();
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/open-block: the keys do nothing on a page below a different page', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpMono(const Sample(), around: desktop, navigatorKey: navigator);
+      unawaited(
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Center(child: Text('Next'))),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.controlK();
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/slash-off: the app can turn off "/"', (tester) async {
+      await tester.pumpMono(const Sample(keys: MonoCommandKeys.controlK), around: desktop);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      await tester.controlK();
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/slash-off: the app can turn off all keys', (tester) async {
+      await tester.pumpMono(const Sample(keys: MonoCommandKeys.none), around: desktop);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.controlK();
+      expect(panel, findsNothing);
+    });
+
+    fingerAndMouse('command-menu/trigger: the button opens the menu', (tester, press) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await press(find.text('Search'));
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/trigger: the button tells its keys', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      final node = tester.semanticsOf(find.byType(MonoButton));
+      expect(node.label, 'Search');
+      expect(node.hint, contains('Control K'));
+      expect(node.flagsCollection.isButton, isTrue);
+    });
+
+    testWidgets('command-menu/trigger: on a Mac, the button tells Command K', variant: _mac, (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      expect(tester.semanticsOf(find.byType(MonoButton)).hint, contains('Command K'));
+    });
+
+    testWidgets('command-menu/escape: Escape closes the menu, also with a text', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.query('ord');
+      await tester.key(LogicalKeyboardKey.escape);
+      expect(panel, findsNothing);
+    });
+
+    fingerAndMouse('command-menu/pointer: a press on the scrim closes the menu', (tester, press) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.tapAt(const Offset(8, 8));
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+    });
+
+    fingerAndMouse('command-menu/pointer: a press on the close button closes the menu', (tester, press) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await press(find.bySemanticsLabel(RegExp('^Close')).last);
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+    });
+
+    fingerAndMouse('command-menu/pointer: a press on a command does it', (tester, press) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await press(row('Products'));
+      await tester.pumpAndSettle();
+      expect(done, ['Products']);
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/select: the menu closes, and then the app does the command', (tester) async {
+      final events = <String>[];
+      await tester.pumpMono(
+        Sample(
+          onOpenChanged: (isOpen) => events.add(isOpen ? 'open' : 'close'),
+          groups: [
+            MonoCommandGroup(
+              label: 'Pages',
+              commands: [command('Orders', onSelected: () => events.add('do'))],
+            ),
+          ],
+        ),
+        around: desktop,
+      );
+      await tester.controlK();
+      // A second press during the close does not do the command again.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(events, ['open', 'close', 'do']);
+    });
+
+    testWidgets('command-menu/select: the action key of a phone keyboard does the active command', (tester) async {
+      await tester.pumpMono(const Sample());
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      await tester.query('prod');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(done, ['Products']);
+    });
+
+    testWidgets('command-menu/reset: the input is empty at each open', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.query('export');
+      await tester.key(LogicalKeyboardKey.escape);
+      await tester.controlK();
+      expect(tester.widget<EditableText>(input).controller.text, isEmpty);
+      expect(tester.labels, hasLength(5));
+      expect(tester.active, 'Orders');
+    });
+
+    testWidgets('command-menu/moment: open, select, and close, and none for a move', (tester) async {
+      final moments = await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      await tester.query('o');
+      expect(moments, const [MonoMomentEvent(MonoMoment.open, source: 'command-menu')]);
+      moments.clear();
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(moments, const [
+        MonoMomentEvent(MonoMoment.select, source: 'command-menu'),
+        MonoMomentEvent(MonoMoment.close, source: 'command-menu'),
+      ]);
+    });
+
+    testWidgets('the controller of the app opens and closes the menu', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      await tester.pumpMono(Sample(controller: controller, hasTrigger: false), around: desktop);
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+      controller.close();
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('the menu goes away with its page', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.pumpMono(const Text('Empty'), around: desktop);
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+    });
+  });
+
+  group('the focus', () {
+    testWidgets('command-menu/focus: the input has the focus, also while the user moves', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      focusIn(tester, input);
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      focusIn(tester, input);
+      await tester.hover(row('Products'));
+      await tester.pumpAndSettle();
+      focusIn(tester, input);
+    });
+
+    testWidgets('command-menu/focus: the focus is back at its place before the command', (tester) async {
+      String? place;
+      await tester.pumpMono(
+        Sample(
+          before: [MonoButton(onPressed: () {}, child: const Text('First'))],
+          groups: [
+            MonoCommandGroup(
+              label: 'Pages',
+              commands: [
+                command(
+                  'Orders',
+                  onSelected: () {
+                    final button = FocusManager.instance.primaryFocus?.context
+                        ?.findAncestorWidgetOfExactType<MonoButton>();
+                    place = (button?.child as Text?)?.data;
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+        around: desktop,
+      );
+      await tester.tab();
+      focusIn(tester, find.widgetWithText(MonoButton, 'First'));
+      await tester.controlK();
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(place, 'First');
+    });
+
+    for (final hasTrigger in [true, false]) {
+      testWidgets(
+        'command-menu/focus: the place went away, thus ${hasTrigger ? 'the trigger' : 'the nearest control'} gets it',
+        (tester) async {
+          Widget page({required bool hasRow}) => Sample(
+            hasTrigger: hasTrigger,
+            before: [
+              MonoButton(key: const ValueKey('a'), onPressed: () {}, child: const Text('A')),
+              if (hasRow) MonoButton(key: const ValueKey('b'), onPressed: () {}, child: const Text('B')),
+            ],
+          );
+          await tester.pumpMono(page(hasRow: true), around: desktop);
+          await tester.tab(times: 2);
+          focusIn(tester, find.widgetWithText(MonoButton, 'B'));
+          await tester.controlK();
+          await tester.pumpMono(page(hasRow: false), around: desktop);
+          await tester.key(LogicalKeyboardKey.escape);
+          focusIn(tester, find.widgetWithText(MonoButton, hasTrigger ? 'Search' : 'A'));
+        },
+      );
+    }
+
+    testWidgets('command-menu/focus: a command can open a dialog, and the dialog has the focus', (tester) async {
+      late BuildContext page;
+      await tester.pumpMono(
+        Sample(
+          before: [
+            Builder(
+              builder: (context) {
+                page = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ],
+          groups: [
+            MonoCommandGroup(
+              label: 'Actions',
+              commands: [
+                command(
+                  'Delete the order',
+                  onSelected: () => unawaited(
+                    showMonoDialog(
+                      context: page,
+                      title: 'Delete the order?',
+                      description: 'You cannot undo this.',
+                      confirmLabel: 'Delete',
+                      cancelLabel: 'Keep',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        around: desktop,
+      );
+      await tester.tab();
+      await tester.controlK();
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(find.text('Delete the order?'), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Sample>(), isNull);
+    });
+  });
+
+  group('the keyboard', () {
+    testWidgets('command-menu/keyboard: the arrows move, and they continue at the other end', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      expect(tester.active, 'Orders');
+      await tester.key(LogicalKeyboardKey.arrowUp);
+      expect(tester.active, 'Export the orders');
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      expect(tester.active, 'Orders');
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(done, ['Products']);
+    });
+
+    testWidgets('command-menu/keyboard: a new query makes the first command active', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      await tester.query('o');
+      expect(tester.active, tester.labels.first);
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      // The keyboard of a phone can replace the text.
+      await tester.query('pro');
+      expect(tester.active, tester.labels.first);
+    });
+
+    testWidgets('command-menu/keyboard: after a different change, the same command stays active', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.key(LogicalKeyboardKey.arrowDown);
+      expect(tester.active, 'Products');
+      final more = [
+        MonoCommandGroup(label: 'New', commands: [command('Invoices')]),
+        ...sampleGroups(),
+      ];
+      await tester.pumpMono(Sample(groups: more), around: desktop);
+      await tester.pumpAndSettle();
+      expect(tester.active, 'Products');
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(done, ['Products']);
+    });
+
+    testWidgets('command-menu/keyboard: when the active command goes away, the first is active', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.key(LogicalKeyboardKey.arrowUp);
+      await tester.pumpMono(Sample(groups: [sampleGroups().first]), around: desktop);
+      await tester.pumpAndSettle();
+      expect(tester.active, 'Orders');
+    });
+
+    testWidgets('command-menu/keyboard: the active command is in view, also in a long list', (tester) async {
+      await tester.pumpMono(Sample(groups: manyGroups(200)), around: desktop);
+      await tester.controlK();
+      expect(find.byType(CommandRow).evaluate().length, lessThan(40), reason: 'Only the rows near the view are there');
+      for (final (key, label) in [
+        (LogicalKeyboardKey.arrowUp, 'Page 200'),
+        (LogicalKeyboardKey.arrowDown, 'Page 1'),
+        (LogicalKeyboardKey.pageDown, 'Page 9'),
+      ]) {
+        await tester.key(key);
+        expect(tester.active, label);
+        final list = tester.getRect(find.byType(ListView)), active = tester.getRect(row(label));
+        expect(active.top, greaterThanOrEqualTo(list.top), reason: label);
+        expect(active.bottom, lessThanOrEqualTo(list.bottom), reason: label);
+      }
+      await tester.pumpMono(
+        Sample(
+          groups: [
+            MonoCommandGroup(label: 'New', commands: [for (var i = 0; i < 30; i++) command('New $i')]),
+            ...manyGroups(200),
+          ],
+        ),
+        around: desktop,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.active, 'Page 9');
+      final list = tester.getRect(find.byType(ListView)), active = tester.getRect(row('Page 9'));
+      expect(list.contains(active.center), isTrue);
+    });
+
+    testWidgets('command-menu/keyboard: Enter during the input of a character does no command', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'or',
+          selection: TextSelection.collapsed(offset: 2),
+          composing: TextRange(start: 0, end: 2),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(done, isEmpty);
+      expect(panel, findsOneWidget);
+    });
+  });
+
+  group('the search', () {
+    testWidgets('command-menu/match: each word must be in the label, the detail, or the other names', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      for (final (query, labels) in [
+        ('stock', ['Products']),
+        ('3 orders', ['Orders']),
+        ('ORDERS', ['Orders', 'Export the orders']),
+        ('cafe', ['Caf\u00e9 menu']),
+        ('product create', ['Create a product']),
+        ('zzz', <String>[]),
+      ]) {
+        await tester.query(query);
+        expect(tester.labels, labels, reason: query);
+      }
+    });
+
+    testWidgets('command-menu/match: a match in the label comes first, with its group', (tester) async {
+      await tester.pumpMono(
+        Sample(
+          groups: [
+            MonoCommandGroup(
+              label: 'Pages',
+              commands: [
+                command('Products', keywords: ['Export']),
+              ],
+            ),
+            MonoCommandGroup(
+              label: 'Actions',
+              commands: [
+                command('Print the list', keywords: ['Export']),
+                command('Export the orders'),
+              ],
+            ),
+          ],
+        ),
+        around: desktop,
+      );
+      await tester.controlK();
+      await tester.query('export');
+      expect(tester.labels, ['Export the orders', 'Print the list', 'Products']);
+      expect(tester.widgetList<CommandGroupName>(find.byType(CommandGroupName)).map((name) => name.label), [
+        'Actions',
+        'Pages',
+      ]);
+    });
+
+    testWidgets('command-menu/match: a group with no command does not show', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.query('stock');
+      expect(find.text('Pages'), findsOneWidget);
+      expect(find.text('Actions'), findsNothing);
+    });
+
+    testWidgets('command-menu/match-sign: the matched part is bold and strong', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.query('CAFE');
+      final mono = tester.monoAt(panel);
+      final spans = <TextSpan>[];
+      tester
+          .widget<Text>(find.descendant(of: row('Caf\u00e9 menu'), matching: find.text('Caf\u00e9 menu')))
+          .textSpan!
+          .visitChildren((span) {
+            if (span case TextSpan(text: _?)) spans.add(span);
+            return true;
+          });
+      expect(spans.map((span) => span.text), ['Caf\u00e9', ' menu']);
+      expect(spans.first.style?.color, isSameColorAs(mono.color.fgStrong));
+      expect(spans.first.style?.fontWeight, mono.fontWeight.bold);
+      expect(spans.last.style?.color, isNull);
+    });
+
+    testWidgets('command-menu/no-result: the list repeats the query and tells what to do', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      await tester.query('  zebra ');
+      expect(
+        find.text('No command matches \u201czebra\u201d. Use a shorter word, or a different word.'),
+        findsOneWidget,
+      );
+      await tester.key(LogicalKeyboardKey.enter);
+      expect(done, isEmpty);
+      expect(panel, findsOneWidget);
+    });
+
+    testWidgets('command-menu/count: a screen reader gets the number after the user stops typing', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      tester.spoken();
+      for (final text in ['o', 'or', 'ord']) {
+        await tester.enterText(input, text);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.spoken().where((text) => text.contains('result')), isEmpty);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.spoken().where((text) => text.contains('result')), [contains('2 results')]);
+    });
+  });
+
+  group('the search with a server', () {
+    late Map<String, Completer<List<MonoCommandGroup>>> asked;
+    setUp(() => asked = {});
+    Future<List<MonoCommandGroup>> ask(String query, Future<void> cancelled) => (asked[query] = Completer()).future;
+    List<MonoCommandGroup> answer(List<String> labels) => [
+      MonoCommandGroup(label: 'Results', commands: [for (final label in labels) command(label)]),
+    ];
+
+    testWidgets('command-menu/loading: a spinner after 300 ms, and the list stays', (tester) async {
+      await tester.pumpMono(Sample(onSearch: ask), around: desktop);
+      await tester.controlK();
+      final list = tester.getRect(find.byType(ListView));
+      await tester.enterText(input, 'inv');
+      await tester.pump(const Duration(milliseconds: 210));
+      expect(asked.keys, ['inv']);
+      await tester.pump(const Duration(milliseconds: 280));
+      expect(find.byType(Spinner), findsNothing);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.byType(Spinner), findsOneWidget);
+      expect(find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.search), findsNothing);
+      expect(tester.labels, hasLength(5));
+      expect(tester.getRect(find.byType(ListView)), list);
+      // The commands are not the answer, thus Enter does nothing.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(done, isEmpty);
+      asked['inv']!.complete(answer(['Invoices']));
+      await tester.pumpAndSettle();
+      expect(find.byType(Spinner), findsNothing);
+      expect(tester.labels, ['Invoices']);
+    });
+
+    testWidgets('command-menu/keyboard: a late answer makes its first command active', (tester) async {
+      await tester.pumpMono(Sample(onSearch: ask), around: desktop);
+      await tester.controlK();
+      await tester.enterText(input, 'x');
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.active, 'Products');
+      asked['x']!.complete(answer(['Export', 'Products']));
+      await tester.pumpAndSettle();
+      expect(tester.active, 'Export');
+    });
+
+    testWidgets('an old answer does not replace a new one', (tester) async {
+      await tester.pumpMono(Sample(onSearch: ask), around: desktop);
+      await tester.controlK();
+      await tester.enterText(input, 'a');
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.enterText(input, 'ab');
+      await tester.pump(const Duration(milliseconds: 210));
+      asked['ab']!.complete(answer(['New']));
+      await tester.pumpAndSettle();
+      asked['a']!.complete(answer(['Old']));
+      await tester.pumpAndSettle();
+      expect(tester.labels, ['New']);
+    });
+
+    testWidgets('an error tells the problem, and Enter tries again', (tester) async {
+      await tester.pumpMono(Sample(onSearch: ask), around: desktop);
+      await tester.controlK();
+      await tester.enterText(input, 'a');
+      await tester.pump(const Duration(milliseconds: 210));
+      asked['a']!.completeError(StateError('No network'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cannot load the commands.'), findsOneWidget);
+      asked.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 10));
+      asked['a']!.complete(answer(['Invoices']));
+      await tester.pumpAndSettle();
+      expect(tester.labels, ['Invoices']);
+    });
+
+    testWidgets('the close ends a question to the server', (tester) async {
+      var isCancelled = false;
+      await tester.pumpMono(
+        Sample(
+          onSearch: (query, cancelled) {
+            unawaited(cancelled.then((_) => isCancelled = true));
+            return ask(query, cancelled);
+          },
+        ),
+        around: desktop,
+      );
+      await tester.controlK();
+      await tester.enterText(input, 'a');
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.key(LogicalKeyboardKey.escape);
+      expect(isCancelled, isTrue);
+      asked['a']!.complete(answer(['Late']));
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('the look', () {
+    testWidgets('command-menu/look: the fill, the shadow, the radius, and the lines', variant: _mac, (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      final mono = tester.monoAt(panel);
+      final look = tester.widget<DecoratedBox>(_surface).decoration as BoxDecoration;
+      expect(look.color, mono.color.raised);
+      expect(look.boxShadow, mono.shadow.overlay);
+      expect(look.borderRadius, BorderRadius.circular(mono.radius.lg));
+      final lines = tester
+          .widgetList<DecoratedBox>(find.descendant(of: panel, matching: find.byType(DecoratedBox)))
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .map((box) => box.border)
+          .whereType<Border>();
+      expect(lines, contains(Border(bottom: BorderSide(color: mono.color.lineSubtle))));
+      expect(lines, contains(Border(top: BorderSide(color: mono.color.lineSubtle))));
+      final list = tester.getRect(find.byType(ListView)), menu = tester.getRect(panel);
+      expect(list.top - menu.top, inInclusiveRange(48, 49));
+    });
+
+    testWidgets('command-menu/position: 560 px wide, 96 px from the top, and it does not move', (tester) async {
+      await tester.pumpMono(Sample(groups: manyGroups(60)), around: desktop);
+      await tester.controlK();
+      final menu = tester.getRect(panel);
+      expect(menu.width, 560);
+      expect(menu.top, 96);
+      expect(menu.center.dx, Windows.desktop.width / 2);
+      expect(menu.height, lessThanOrEqualTo(480));
+      final header = tester.getRect(input);
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(input), header);
+      await tester.query('page 60');
+      expect(tester.getRect(panel).topLeft, menu.topLeft);
+      expect(tester.getRect(panel).height, lessThan(menu.height));
+    });
+
+    testWidgets('command-menu/position: a low window keeps the end of the menu in view', (tester) async {
+      await tester.pumpMono(
+        Sample(groups: manyGroups(60)),
+        around: desktop.copyWith(size: const Size(1000, 400)),
+      );
+      await tester.controlK();
+      expect(tester.getRect(panel).bottom, 384);
+    });
+
+    testWidgets('command-menu/active: the fill, the line, and the color of the detail', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      final mono = tester.monoAt(panel);
+      Color? detail(String label, String text) =>
+          tester.widget<Text>(find.descendant(of: row(label), matching: find.text(text))).style?.color;
+      expect(tester.option('Orders').isActive, isTrue);
+      expect(tester.option('Orders').isSelected, isTrue);
+      expect((tester.option('Orders').border! as Border).top.width, 1);
+      expect(detail('Orders', '3 new'), isSameColorAs(mono.color.fg2));
+      expect(tester.option('Export the orders').isSelected, isFalse);
+      expect(detail('Export the orders', 'Options'), isSameColorAs(mono.color.fgMuted));
+      final finger = await tester.startGesture(tester.getCenter(row('Export the orders')));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(detail('Export the orders', 'Options'), isSameColorAs(mono.color.fg2));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('command-menu/active: a command at hover becomes the active command', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      final mouse = await tester.hover(row('Create a product'));
+      await tester.pumpAndSettle();
+      expect(tester.active, 'Create a product');
+      // The command stays active when the mouse leaves the list.
+      await mouse.moveTo(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(tester.active, 'Create a product');
+    });
+
+    testWidgets('command-menu/active: a list that appears below a mouse at rest keeps its first command', (
+      tester,
+    ) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      final mouse = await tester.hover(find.text('Search'));
+      await mouse.moveTo(const Offset(640, 300));
+      await tester.pumpAndSettle();
+      await tester.controlK();
+      expect(tester.active, 'Orders');
+    });
+
+    testWidgets('command-menu/end: a long label and a long detail go to more lines', (tester) async {
+      await tester.pumpMono(
+        Sample(
+          groups: [
+            MonoCommandGroup(
+              label: 'Pages',
+              commands: [
+                command(_long, detail: _long, shortcut: 'E'),
+                command('Orders'),
+              ],
+            ),
+          ],
+        ),
+        around: desktop.copyWith(size: const Size(500, 800)),
+      );
+      await tester.controlK();
+      expect(tester.takeException(), isNull);
+      final line = tester.getRect(row(_long));
+      expect(line.height, greaterThan(tester.getRect(row('Orders')).height));
+      final detail = find.descendant(of: row(_long), matching: find.text(_long)).last;
+      final space = line.width - 2 * CommandMenuGeometry(tester.monoAt(panel)).itemPadding;
+      expect(tester.getRect(detail).width, lessThanOrEqualTo(space * 0.4 + 0.01));
+    });
+
+    testWidgets('command-menu/end: below 768 px, a command with a detail does not show its key', (tester) async {
+      int keys(String label) => find.descendant(of: row(label), matching: find.byType(KeySign)).evaluate().length;
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      expect((keys('Export the orders'), keys('Create a product')), (1, 1));
+      await tester.pumpMono(const Sample(), around: desktop.copyWith(size: const Size(700, 800)));
+      await tester.pumpAndSettle();
+      expect((keys('Export the orders'), keys('Create a product')), (0, 1));
+    });
+
+    for (final (density, size) in [(MonoDensity.pointer, 15.0), (MonoDensity.touch, 16.0)]) {
+      testWidgets('command-menu/density: the sizes for ${density.name}', (tester) async {
+        await tester.pumpMono(const Sample(), around: desktop.copyWith(density: density));
+        await tester.click(find.text('Search'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(input).style.fontSize, size);
+        expect(tester.getRect(row('Orders')).height, tester.monoAt(panel).size.controlMd);
+      });
+    }
+
+    testWidgets('command-menu/hints: the footer and the key show with a mouse', variant: _mac, (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      expect(find.text('Move'), findsOneWidget);
+      expect(find.text('Esc'), findsOneWidget);
+      expect(find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.close), findsNothing);
+      await tester.pumpMono(const Sample(), around: desktop.copyWith(size: const Size(700, 800)));
+      await tester.pumpAndSettle();
+      expect(find.text('Move'), findsNothing);
+      expect(find.text('Esc'), findsNothing);
+      expect(find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.close), findsOneWidget);
+    });
+
+    testWidgets('command-menu/hints: with a finger, an icon closes the menu', (tester) async {
+      await tester.pumpMono(const Sample(), around: const Around(size: Windows.tablet));
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Move'), findsNothing);
+      expect(find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.close), findsOneWidget);
+    });
+
+    testWidgets('command-menu/phone: the menu fills the window, and the last command is above the keyboard', (
+      tester,
+    ) async {
+      const around = Around(size: Windows.phone, padding: EdgeInsets.only(top: 40, bottom: 30));
+      await tester.pumpMono(Sample(groups: manyGroups(60)), around: around);
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_surface), Offset.zero & Windows.phone);
+      expect(tester.getRect(input).top, greaterThanOrEqualTo(40));
+      await tester.pumpMono(Sample(groups: manyGroups(60)), around: around.copyWith(keyboard: 300));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_surface), Offset.zero & Windows.phone);
+      await tester.key(LogicalKeyboardKey.arrowUp);
+      expect(tester.getRect(row('Page 60')).bottom, lessThanOrEqualTo(Windows.phone.height - 300));
+    });
+
+    backTests(
+      'command-menu/phone',
+      page: (context) => const Sample(),
+      open: (tester) => tester.tap(find.text('Search')),
+      surface: () => panel,
+      around: const Around(size: Windows.phone),
+    );
+
+    testWidgets('command-menu/phone: each Back goes to the app when the app keeps the menu open', (tester) async {
+      var asks = 0;
+      await tester.pumpMono(
+        Sample(
+          onCloseRequest: () {
+            asks++;
+            return asks > 2;
+          },
+        ),
+        around: const Around(size: Windows.phone),
+      );
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      for (final isOpen in [true, true, false]) {
+        await tester.systemBack();
+        await tester.pumpAndSettle();
+        expect(panel, isOpen ? findsOneWidget : findsNothing);
+      }
+      expect(asks, 3);
+    });
+
+    testWidgets('command-menu/direction: the sides change, and a text keeps its order', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop.copyWith(direction: TextDirection.rtl));
+      await tester.controlK();
+      final icon = tester.getCenter(find.descendant(of: row('Orders'), matching: find.byType(MonoIcon)));
+      final label = tester.getCenter(find.descendant(of: row('Orders'), matching: find.text('Orders')));
+      final detail = find.descendant(of: row('Orders'), matching: find.text('3 new'));
+      expect(icon.dx, greaterThan(label.dx));
+      expect(label.dx, greaterThan(tester.getCenter(detail).dx));
+      expect(tester.widget<Text>(detail).textDirection, TextDirection.ltr);
+      final key = tester.getCenter(find.descendant(of: row('Create a product'), matching: find.byType(KeySign)));
+      expect(key.dx, lessThan(tester.getCenter(row('Create a product')).dx));
+    });
+  });
+
+  group('the motion', () {
+    testWidgets('command-menu/motion: in from scale 0.98 for 150 ms, and out for 100 ms with no scale', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.click(find.text('Search'));
+      await tester.pump();
+      await tester.pump();
+      expect(_opacity(tester), 0);
+      expect(_scale(tester), closeTo(0.98, 0.001));
+      await tester.pump(const Duration(milliseconds: 75));
+      final half = _opacity(tester);
+      expect(half, greaterThan(0.5), reason: 'ease-out');
+      expect(half, lessThan(1));
+      await tester.pump(const Duration(milliseconds: 76));
+      expect(_opacity(tester), 1);
+      expect(_scale(tester), 1);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(_opacity(tester), greaterThan(0.5), reason: 'ease-in');
+      expect(_scale(tester), 1);
+      await tester.pump(const Duration(milliseconds: 51));
+      await tester.pump();
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('command-menu/motion-reduced: the menu only fades', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop.copyWith(reducedMotion: true));
+      await tester.click(find.text('Search'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(_scale(tester), 1);
+      expect(_opacity(tester), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('the screen reader', () {
+    testWidgets('command-menu/role: a dialog with a name, an input, groups, and commands', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      final dialog = find.semantics.byPredicate((node) => node.role == SemanticsRole.dialog);
+      expect(dialog.evaluate().single.label, 'Command menu');
+      final list = find.semantics.byPredicate((node) => node.role == SemanticsRole.list);
+      expect(list.evaluate().single.label, 'Command menu');
+      final field = tester.semanticsOf(input);
+      expect(field.flagsCollection.isTextField, isTrue);
+      expect(field.label, 'Type a command or search');
+      expect(tester.semanticsOf(find.text('Pages').first).flagsCollection.isHeader, isTrue);
+      final option = tester.semanticsOf(row('Orders'));
+      expect(option.label, contains('Orders'));
+      expect(option.label, contains('3 new'));
+      expect(option.flagsCollection.isSelected, Tristate.isTrue);
+      expect(tester.semanticsOf(row('Products')).flagsCollection.isSelected, isNot(Tristate.isTrue));
+      expect(option.hasAction(SemanticsAction.tap), isTrue);
+    });
+
+    testWidgets('command-menu/role: a move tells the new active command', (tester) async {
+      await tester.pumpMono(const Sample(), around: desktop);
+      await tester.controlK();
+      tester.spoken();
+      await tester.key(LogicalKeyboardKey.arrowUp);
+      expect(tester.spoken().first, allOf(contains('Export the orders'), contains('Options')));
+    });
+
+    testWidgets('command-menu/role: the app can give the names', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      await tester.pumpMono(
+        MonoCommandMenu(groups: sampleGroups(), label: 'Shop search', placeholder: 'Find', controller: controller),
+        around: desktop,
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+      final dialog = find.semantics.byPredicate((node) => node.role == SemanticsRole.dialog);
+      expect(dialog.evaluate().single.label, 'Shop search');
+      expect(tester.semanticsOf(input).label, 'Find');
+    });
+  });
+
+  group('the sizes', () {
+    for (final size in [Windows.phone, Windows.tablet, Windows.desktop, const Size(360, 480)]) {
+      for (final textSize in [1.0, 2.0, 3.0]) {
+        testWidgets('no text goes out at ${size.width} px with a text size of $textSize', variant: _mac, (
+          tester,
+        ) async {
+          await tester.pumpMono(
+            Sample(
+              groups: [
+                MonoCommandGroup(
+                  label: _long,
+                  commands: [command(_long, detail: _long, shortcut: 'Shift')],
+                ),
+                ...sampleGroups(),
+              ],
+            ),
+            around: desktop.copyWith(size: size, textSize: textSize),
+          );
+          await tester.controlK();
+          expect(tester.takeException(), isNull);
+          expect(tester.getRect(input).height, lessThanOrEqualTo(tester.getRect(panel).height));
+          await tester.query('zebra $_long');
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('the text of each color has a sufficient contrast', variant: _mac, (tester) async {
+      for (final brightness in Brightness.values) {
+        await tester.pumpMono(const Text('Empty'), around: desktop);
+        await tester.pumpMono(const Sample(), around: desktop.copyWith(brightness: brightness));
+        await tester.controlK();
+        await expectTextContrast(tester, reason: brightness.name);
+      }
+    });
+  });
+}
