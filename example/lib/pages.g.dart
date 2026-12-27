@@ -52,6 +52,7 @@ import 'pages/text.dart' as text_page;
 import 'pages/text_field.dart' as text_field_page;
 import 'pages/text_sizes.dart' as text_sizes_page;
 import 'pages/timeline.dart' as timeline_page;
+import 'pages/toast.dart' as toast_page;
 import 'pages/tokens.dart' as tokens_page;
 import 'pages/tooltip.dart' as tooltip_page;
 
@@ -108,6 +109,7 @@ final List<GalleryPage> pages = [
   text_field_page.page,
   text_sizes_page.page,
   timeline_page.page,
+  toast_page.page,
   tokens_page.page,
   tooltip_page.page,
 ];

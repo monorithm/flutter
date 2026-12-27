@@ -1,4 +1,10 @@
 /// The Flutter package of the Monorithm Experience Language: the theme, the tokens, and the components.
+///
+/// These parts have their own import:
+///
+/// - `package:monorithm_ui/icons.dart`: The icons of the design.
+/// - `package:monorithm_ui/charts.dart`: The chart of the design.
+/// - `package:monorithm_ui/rich_text.dart`: The long text of the design and its editor.
 library;
 
 export 'src/app/mono_app.dart';
@@ -46,6 +52,7 @@ export 'src/components/tabs/tabs.dart';
 export 'src/components/text/text.dart';
 export 'src/components/text_field/text_field.dart';
 export 'src/components/timeline/timeline.dart';
+export 'src/components/toast/toast.dart';
 export 'src/components/tooltip/tooltip.dart';
 export 'src/feedback/feedback.g.dart' show MonoMoment;
 export 'src/feedback/moments.dart' hide emitMoment;
