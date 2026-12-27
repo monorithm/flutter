@@ -6,9 +6,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/mono_window.dart';
+import '../app/open_surfaces.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
+import 'bar_text.dart';
 import 'dismiss.dart';
 import 'field_value.dart';
 import 'kept_focus.dart';
@@ -225,6 +227,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
 
   @override
   void dispose() {
+    OpenSurfaces.instance.remove(this);
     _leavePage();
     _back.release();
     PressWatch.release();
@@ -271,7 +274,9 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
   }
 
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && !_open) _portal.hide();
+    if (status != AnimationStatus.dismissed || _open) return;
+    _portal.hide();
+    OpenSurfaces.instance.remove(this);
   }
 
   void _onController() {
@@ -287,6 +292,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     }
     widget.onOpenChanged?.call(_open);
     if (_open) {
+      OpenSurfaces.instance.add(this);
       _back.hold(context);
       _watchPage();
       _endTip = PopupTrigger.open(context, this);
@@ -415,7 +421,10 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
                   place: _place,
                   animation: _fade,
                   scale: reducedMotionOf(context) ? 1 : mono.scale.menuIn,
-                  child: PopupTrigger.content(Builder(builder: widget.surface)),
+                  child: PopupTrigger.content(
+                    // A trigger in a bar has a limit of the text size, and its surface does not.
+                    BarText.none(child: Builder(builder: widget.surface)),
+                  ),
                 ),
               ),
             ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../app/open_surfaces.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../l10n/localizations.dart';
@@ -163,7 +164,14 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
   );
 
   @override
+  void install() {
+    super.install();
+    OpenSurfaces.instance.add(this);
+  }
+
+  @override
   void dispose() {
+    OpenSurfaces.instance.remove(this);
     _curve.dispose();
     super.dispose();
   }

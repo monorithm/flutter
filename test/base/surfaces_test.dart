@@ -3,7 +3,9 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/app/open_surfaces.dart';
 import 'package:monorithm_ui/src/app/mono_page_route.dart';
+import 'package:monorithm_ui/src/base/bar_text.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/base/modal_surface.dart';
@@ -730,6 +732,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(dialog(), findsNothing);
       expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('a surface of a trigger in a bar has the full text size', (tester) async {
+      await tester.pumpMono(const BarText(child: _Popover()), around: const Around(textSize: 2));
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+      double scale(String text) => MediaQuery.textScalerOf(tester.element(find.text(text))).scale(10);
+      expect(scale('Trigger'), 13);
+      expect(scale('Inside'), 20);
+    });
+
+    testWidgets('each surface is in the list of the open surfaces, from its first frame to the end of its exit', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(OpenSurfaces.any, isTrue);
+      controller.open();
+      await tester.pumpAndSettle();
+      controller.close();
+      await tester.pumpAndSettle();
+      expect(OpenSurfaces.any, isTrue);
+      Navigator.pop(tester.element(find.byKey(const Key('dialog'))));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(OpenSurfaces.any, isTrue);
+      await tester.pumpAndSettle();
+      expect(OpenSurfaces.any, isFalse);
+
+      await tester.pumpMono(const _Popover());
+      await tester.tap(find.text('Trigger'));
+      await tester.pump();
+      expect(OpenSurfaces.any, isTrue);
+      await tester.pumpMono(const SizedBox());
+      expect(OpenSurfaces.any, isFalse);
     });
   });
 }

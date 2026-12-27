@@ -50,20 +50,29 @@ class _RegionState extends State<_Region> with SingleTickerProviderStateMixin {
         if (widget.status != widget.label) announce(context, widget.status);
       });
 
+  bool _started = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_clock.duration != null) return;
+    if (!_started) announce(context, widget.label);
+    _started = true;
+    _run();
+  }
+
+  /// With reduced motion and with no status text, there is nothing to measure.
+  void _run() {
+    if (_clock.duration != null || (widget.status.isEmpty && reducedMotionOf(context))) return;
     _clock
       ..duration = context.mono.duration.shimmerLimit
       ..forward();
-    announce(context, widget.label);
   }
 
   @override
   void didUpdateWidget(_Region oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.label != widget.label) announce(context, widget.label);
+    _run();
   }
 
   @override
