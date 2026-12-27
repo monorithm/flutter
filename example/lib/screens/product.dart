@@ -203,7 +203,9 @@ class _Options extends StatelessWidget {
     context: context,
     title: 'Delivery',
     builder: (context) => MonoRadioGroup<Delivery>(
-      label: 'How do you want to get it?',
+      // The title of the sheet shows it.
+      label: 'Delivery',
+      labelHidden: true,
       initialValue: options.delivery,
       onChanged: (value) {
         if (value != null) options.delivery = value;

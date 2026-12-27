@@ -2,12 +2,13 @@ import 'package:flutter/widgets.dart';
 
 import '../base/motion.dart';
 import '../theme/mono_theme.dart';
+import 'mono_page_route.dart';
 
 /// A photo that is on a card and on the page that the card opens. It moves from the one place to the other with the motion of
 /// the page, and it follows a back gesture (clause image-frame/shared-element).
 ///
 /// The two photos have the same [tag]. With reduced motion, the photo does not move, and the pages fade.
-class SharedPhoto extends StatelessWidget {
+class SharedPhoto extends StatefulWidget {
   /// Moves [child] between two pages.
   const SharedPhoto({super.key, required this.tag, this.corners = BorderRadius.zero, required this.child});
 
@@ -19,6 +20,55 @@ class SharedPhoto extends StatelessWidget {
 
   /// The photo. It must fill its box and keep its proportions, for example with [BoxFit.cover].
   final Widget child;
+
+  @override
+  State<SharedPhoto> createState() => _SharedPhotoState();
+}
+
+class _SharedPhotoState extends State<SharedPhoto> {
+  /// The pages that have this photo: its own one, and the ones around the navigators in them.
+  List<MonoPageTransition<dynamic>> _pages = const [];
+
+  void _leave(Object tag) {
+    for (final page in _pages) {
+      page.sharedPhotos.remove(tag);
+    }
+    _pages = const [];
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _leave(widget.tag);
+    final pages = <MonoPageTransition<dynamic>>[];
+    for (
+      BuildContext? place = context;
+      place != null;
+      place = place.findAncestorStateOfType<NavigatorState>()?.context
+    ) {
+      if (ModalRoute.of(place) case final MonoPageTransition<dynamic> page) {
+        pages.add(page..sharedPhotos.add(widget.tag));
+      }
+    }
+    _pages = pages;
+  }
+
+  @override
+  void didUpdateWidget(SharedPhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tag == widget.tag) return;
+    for (final page in _pages) {
+      page.sharedPhotos
+        ..remove(oldWidget.tag)
+        ..add(widget.tag);
+    }
+  }
+
+  @override
+  void dispose() {
+    _leave(widget.tag);
+    super.dispose();
+  }
 
   static Widget _flight(
     BuildContext context,
@@ -45,13 +95,13 @@ class SharedPhoto extends StatelessWidget {
     return HeroMode(
       enabled: !reducedMotionOf(context),
       child: Hero(
-        tag: tag,
+        tag: widget.tag,
         curve: curve,
         reverseCurve: curve.flipped,
         transitionOnUserGestures: true,
         createRectTween: (begin, end) => RectTween(begin: begin, end: end),
         flightShuttleBuilder: _flight,
-        child: child,
+        child: widget.child,
       ),
     );
   }

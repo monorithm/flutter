@@ -645,6 +645,68 @@ void main() {
       expect(tester.getRect(flight), const Rect.fromLTWH(0, 0, 100, 100));
     });
 
+    /// A page with its name and a photo.
+    Widget named(Widget child) => Column(children: [const Text('two'), child]);
+
+    testWidgets('image-frame/shared-element: the photo also goes back in 360 ms, and a page with no photo of the page '
+        'below in 280 ms', (tester) async {
+      final flight = find.byKey(const ValueKey('photo'));
+      Widget other(double size) => SizedBox.square(
+        dimension: size,
+        child: const SharedPhoto(tag: 'other', child: SizedBox.expand()),
+      );
+      Future<int> back(Widget page) async {
+        await push(tester, route('two', child: named(page)));
+        await tester.pumpAndSettle();
+        navigatorKey.currentState!.pop();
+        await tester.pump();
+        var time = 0;
+        for (; find.text('two').evaluate().isNotEmpty; time += 10) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        await tester.pumpAndSettle();
+        return time;
+      }
+
+      await show(
+        tester,
+        home: Align(alignment: Alignment.topLeft, child: photo(100, 10)),
+      );
+      expect(await back(photo(300, 0)), closeTo(360, 20));
+      expect(await back(other(300)), closeTo(280, 20));
+      expect(await back(const SizedBox()), closeTo(280, 20));
+
+      // Half of the way back.
+      await push(tester, route('two', child: named(photo(300, 0))));
+      await tester.pumpAndSettle();
+      navigatorKey.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(tester.getSize(flight).width, closeTo(200, 6));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('image-frame/shared-element: a photo in a navigator of the page below also goes back in 360 ms', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        home: Navigator(
+          onGenerateRoute: (_) => MonoPageRoute<void>(
+            builder: (_) => Align(alignment: Alignment.topLeft, child: photo(100, 10)),
+          ),
+        ),
+      );
+      await push(tester, route('two', child: named(photo(300, 0))));
+      await tester.pumpAndSettle();
+      navigatorKey.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('two'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('photo'))), const Size.square(100));
+    });
+
     testWidgets('image-frame/shared-element: with reduced motion, the photo does not move', (tester) async {
       await show(
         tester,

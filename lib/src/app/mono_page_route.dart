@@ -128,6 +128,16 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
   /// True after a pop that the app permitted.
   bool _goes = false;
 
+  /// The names of the shared photos on this page. A photo adds its name while it is on the page.
+  @internal
+  final List<Object> sharedPhotos = [];
+
+  /// The page below this one, when it can share a photo with it.
+  MonoPageTransition<dynamic>? _below;
+
+  /// True when a photo moves between this page and the page below.
+  bool get _sharesPhoto => _below != null && sharedPhotos.any(_below!.sharedPhotos.contains);
+
   BuildContext? get _context => navigator?.context;
 
   bool get _isReduced => _context != null && reducedMotionOf(_context!);
@@ -185,7 +195,8 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
       PageLook.none || PageLook.fade => transitionDuration,
       _ when _isReduced => mono.timing.reducedOut,
       PageLook.crossFade => mono.duration.fast,
-      PageLook.cover || PageLook.push => mono.duration.slide,
+      // A photo needs the same time in the two directions (clause image-frame/shared-element), and it moves with its page.
+      PageLook.cover || PageLook.push => _sharesPhoto ? mono.duration.page : mono.duration.slide,
     };
   }
 
@@ -222,6 +233,12 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
       _watch();
     }
     return pops;
+  }
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    _below = previousRoute is MonoPageTransition ? previousRoute : null;
   }
 
   @override
