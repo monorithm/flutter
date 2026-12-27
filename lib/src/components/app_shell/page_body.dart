@@ -213,7 +213,8 @@ class _MonoPageBodyState extends State<MonoPageBody> {
         final page = PageMargin(side: side, width: free - 2 * side, child: body(side));
         if (appBar == null) return page;
         return _BelowBar(
-          bar: isPhone ? appBar : BarMargin(side: side, child: appBar),
+          // The same widgets in each window, thus Back keeps the focus when the width of the window changes.
+          bar: BarMargin(side: isPhone ? null : side, child: appBar),
           child: page,
         );
       },

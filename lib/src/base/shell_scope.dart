@@ -75,8 +75,8 @@ class BarMargin extends InheritedWidget {
   /// Gives [side] to the bar in [child].
   const BarMargin({super.key, required this.side, required super.child});
 
-  /// The distance from the edge of the bar to the content, at each side.
-  final double side;
+  /// The distance from the edge of the bar to the content, at each side. Null on a phone: the bar has its own margin.
+  final double? side;
 
   /// The margin for the bar in [context], or null: the bar has its own.
   static double? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<BarMargin>()?.side;
