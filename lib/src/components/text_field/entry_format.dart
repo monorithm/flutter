@@ -17,11 +17,18 @@ abstract class EntryFormat<T> {
   /// The text of [value].
   String write(T value);
 
-  /// The value of [text]. [from] is the value before the edit.
+  /// The value of [text]. [from] is the last value that the app gave.
   T read(String text, T from);
+
+  /// The keyboard for an edit that starts with [from]. Null: the keyboard of the field.
+  TextInputType? keyboardFor(T from) => null;
 
   /// True for a text that is not a value.
   bool isWrong(String text, T value) => false;
+
+  /// True: a text that is not a value stays with its error, also when the app keeps its value. False: the value of the app
+  /// comes back at the end of the edit.
+  bool get keepsWrongText => false;
 
   /// The error of a text that is not a value.
   String wrongText(BuildContext context) => '';
@@ -88,6 +95,14 @@ class MoneyFormat extends EntryFormat<int?> {
     final minor = MonoMoney.parseMinor(text, currency, locale: locale);
     return minor != null && minor < 0 && !allowsNegative && minor != from ? null : minor;
   }
+
+  /// The user can write a negative amount of the app again, thus the keyboard must have the sign.
+  @override
+  TextInputType keyboardFor(int? from) =>
+      TextInputType.numberWithOptions(decimal: true, signed: allowsNegative || (from ?? 0) < 0);
+
+  @override
+  bool get keepsWrongText => true;
 
   @override
   bool isWrong(String text, int? value) => value == null && text.trim().isNotEmpty;
