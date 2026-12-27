@@ -64,13 +64,35 @@ void hostSurface(MonoOverlayController controller, Object host) => controller._h
 
 /// Closes [controller] after the frame, because [host] went away together with the surface, and then calls [onClose]. Else the
 /// surface opens again by itself when its trigger comes back. A different host that shows the surface now keeps it open.
-void leaveSurface(MonoOverlayController controller, Object host, {VoidCallback? onClose}) {
+///
+/// [onClose] can belong to one of the states [around] that ended together with [host], for example to its row. Such a state
+/// cannot change, thus its error does not go to the app.
+void leaveSurface(
+  MonoOverlayController controller,
+  Object host, {
+  VoidCallback? onClose,
+  Iterable<State> around = const [],
+}) {
   if (!controller.isOpen && onClose == null) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (controller._host != host) return;
     if (!controller._isDisposed) controller.close();
-    onClose?.call();
+    try {
+      onClose?.call();
+    } on Object {
+      if (around.every((state) => state.mounted)) rethrow;
+    }
   });
+}
+
+/// The states around [context], the nearest one first. They can go away together with it: get them in `deactivate`.
+List<State> statesAround(BuildContext context) {
+  final states = <State>[];
+  context.visitAncestorElements((element) {
+    if (element is StatefulElement) states.add(element.state);
+    return true;
+  });
+  return states;
 }
 
 /// The side of the trigger that a surface opens at.

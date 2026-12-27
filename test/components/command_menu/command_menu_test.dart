@@ -701,6 +701,119 @@ void main() {
       );
     });
 
+    testWidgets('command-menu/moment: the app removes an open menu, and gets its close', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      final states = <bool>[];
+      Widget page({required bool shows}) =>
+          shows ? Sample(controller: controller, onOpenChanged: states.add) : const SizedBox();
+      final moments = await tester.pumpMono(page(shows: true), around: desktop);
+      await tester.controlK();
+      await tester.pumpMono(page(shows: false), around: desktop, moments: moments);
+      await tester.pumpAndSettle();
+      expect(moments, const [
+        MonoMomentEvent(MonoMoment.open, source: 'command-menu'),
+        MonoMomentEvent(MonoMoment.close, source: 'command-menu'),
+      ]);
+      expect(states, [true, false]);
+      expect(controller.isOpen, isFalse);
+      // The menu comes back, for example with its page. It does not open by itself.
+      await tester.pumpMono(page(shows: true), around: desktop, moments: moments);
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      expect(states, [true, false]);
+    });
+
+    testWidgets('an open menu that goes away with the state that gets its close gives no error', (tester) async {
+      final states = <bool>[];
+      await tester.pumpMono(_Page(onOpenChanged: states.add), around: desktop);
+      await tester.controlK();
+      expect(find.text('open'), findsOneWidget);
+      await tester.pumpMono(const SizedBox(), around: desktop);
+      await tester.pumpAndSettle();
+      expect(states, [true, false]);
+    });
+
+    testWidgets('an error of the app in onOpenChanged of a removed menu is not hidden', (tester) async {
+      Widget page({required bool shows}) =>
+          shows ? Sample(onOpenChanged: (open) => open ? null : throw StateError('of the app')) : const SizedBox();
+      await tester.pumpMono(page(shows: true), around: desktop);
+      await tester.controlK();
+      await tester.pumpMono(page(shows: false), around: desktop);
+      expect(tester.takeException(), isStateError);
+    });
+
+    testWidgets('command-menu/moment: a menu that is open at its start also tells its open', (tester) async {
+      final controller = MonoOverlayController(isOpen: true);
+      addTearDown(controller.dispose);
+      final states = <bool>[];
+      await tester.pumpMono(
+        Sample(controller: controller, onOpenChanged: states.add),
+        around: desktop,
+      );
+      expect(panel, findsOneWidget);
+      expect(states, [true]);
+      await tester.key(LogicalKeyboardKey.escape);
+      expect(panel, findsNothing);
+      expect(states, [true, false]);
+    });
+
+    testWidgets('an app that opens the menu during a build gets no error', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      final asks = ValueNotifier(false);
+      addTearDown(asks.dispose);
+      final states = <bool>[];
+      await tester.pumpMono(
+        _Page(
+          controller: controller,
+          onOpenChanged: states.add,
+          child: ValueListenableBuilder(
+            valueListenable: asks,
+            builder: (context, asks, _) {
+              if (asks) controller.open();
+              return const SizedBox();
+            },
+          ),
+        ),
+        around: desktop,
+      );
+      asks.value = true;
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+      expect(find.text('open'), findsOneWidget);
+      expect(states, [true]);
+    });
+
+    testWidgets('an app that gives a controller, and takes it away again, keeps the state of the menu', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      final states = <bool>[];
+      Future<int> show(MonoOverlayController? controller) async {
+        await tester.pumpMono(
+          Sample(controller: controller, onOpenChanged: states.add),
+          around: desktop,
+        );
+        await tester.pumpAndSettle();
+        return panel.evaluate().length;
+      }
+
+      await show(null);
+      await tester.controlK();
+      // The controller of the app is closed.
+      expect(await show(controller), 0);
+      expect(await show(null), 0);
+      expect(states, [true, false]);
+      await show(controller);
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(await show(null), 1);
+      expect(states, [true, false, true]);
+      await tester.key(LogicalKeyboardKey.escape);
+      expect(panel, findsNothing);
+      expect(states, [true, false, true, false]);
+    });
+
     testWidgets('the menu goes away with its page', (tester) async {
       await tester.pumpMono(const Sample(), around: desktop);
       await tester.controlK();
@@ -1666,4 +1779,35 @@ void main() {
       }
     });
   });
+}
+
+/// A page of the app that keeps the state of the menu. It goes away together with the menu.
+class _Page extends StatefulWidget {
+  const _Page({required this.onOpenChanged, this.controller, this.child = const SizedBox()});
+
+  final ValueChanged<bool> onOpenChanged;
+  final MonoOverlayController? controller;
+  final Widget child;
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(_open ? 'open' : 'closed'),
+      Sample(
+        controller: widget.controller,
+        onOpenChanged: (open) {
+          widget.onOpenChanged(open);
+          setState(() => _open = open);
+        },
+      ),
+      widget.child,
+    ],
+  );
 }
