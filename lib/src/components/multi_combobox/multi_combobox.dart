@@ -825,6 +825,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
           end: SearchBoxButton(
             icon: MonoIcons.chevron,
             name: widget.messages.open ?? MonoLocalizations.of(context).comboboxOpen,
+            expanded: _surface.isOpen,
             onPressed: isEnabled
                 ? () {
                     fieldFocusNode.requestFocus();

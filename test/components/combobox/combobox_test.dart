@@ -622,6 +622,29 @@ void main() {
       expect([find.text('Clothing > Accessories'), find.text('Try bag')], [findsOneWidget, findsNothing]);
     });
 
+    testWidgets('combobox/role: the button tells that the list is open, and the name of a group is a heading', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        const MonoCombobox<int>(
+          label: 'Category',
+          options: [MonoComboboxOption(value: 1, label: 'Backpacks')],
+          suggestions: [
+            MonoComboboxGroup(
+              label: 'Recent',
+              options: [MonoComboboxOption(value: 1, label: 'Backpacks')],
+            ),
+          ],
+        ),
+        around: _desktop,
+      );
+      expect(tester.semanticsOf(_toggle), isSemantics(hasExpandedState: true, isExpanded: false, value: 'Closed'));
+      await tester.click(_toggle);
+      await tester.pumpAndSettle();
+      expect(tester.semanticsOf(_toggle), isSemantics(hasExpandedState: true, isExpanded: true, value: 'Open'));
+      expect(tester.semanticsOf(find.text('Recent')).headingLevel, 3);
+    });
+
     testWidgets('combobox/empty-query: the suggestions in groups, or all options, or the text that tells to type', (
       tester,
     ) async {

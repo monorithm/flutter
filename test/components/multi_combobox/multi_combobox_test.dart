@@ -255,6 +255,14 @@ void main() {
       }
     });
 
+    testWidgets('multi-combobox/role: the button tells that the list is open', (tester) async {
+      await tester.pumpMono(_field(), around: _desktop);
+      expect(tester.semanticsOf(_toggle), isSemantics(hasExpandedState: true, isExpanded: false, value: 'Closed'));
+      await tester.click(_toggle);
+      await tester.pumpAndSettle();
+      expect(tester.semanticsOf(_toggle), isSemantics(hasExpandedState: true, isExpanded: true, value: 'Open'));
+    });
+
     testWidgets('multi-combobox/field: one line has the height of the density, with all parts on it', (tester) async {
       for (final (around, height) in [(_desktop, 32.0), (const Around(size: Size(900, 800)), 44.0)]) {
         await tester.pumpMono(_field(initialValue: const ['north']), around: around);

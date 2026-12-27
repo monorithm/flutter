@@ -631,6 +631,7 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
                 SearchBoxButton(
                   icon: MonoIcons.chevron,
                   name: widget.messages.open ?? words.comboboxOpen,
+                  expanded: _surface.isOpen,
                   onPressed: isEnabled
                       ? () {
                           fieldFocusNode.requestFocus();
