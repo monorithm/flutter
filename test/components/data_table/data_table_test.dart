@@ -1178,6 +1178,17 @@ void main() {
     });
   });
 
+  testWidgets('data-table/list: the line below a bar and below an item has its own space', (tester) async {
+    await tester.pumpMono(
+      _inPage(_table(rows: [for (var i = 1; i < 4; i++) _order(i)])),
+      around: const Around(size: Size(600, 900)),
+    );
+    double topOf(String text) => tester.getTopLeft(find.textContaining(text).first).dy;
+    // The badge of 26 px, the gap of 4 px, the line of 22 px, the space of 10 px above and below, and the line of 1 px.
+    expect(topOf('N-2') - topOf('N-1'), 73);
+    expect(topOf('N-3') - topOf('N-2'), 73);
+  });
+
   group('states', () {
     testWidgets('data-table/states a load shows as many shapes as there were rows, and the footer does not move', (
       tester,

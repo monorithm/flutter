@@ -897,7 +897,7 @@ class _Bar extends StatelessWidget {
           padding: EdgeInsets.symmetric(
             horizontal: isRow ? 0 : geometry.toolbarPaddingInline,
             vertical: geometry.toolbarPaddingBlock,
-          ),
+          ).copyWith(bottom: geometry.toolbarPaddingBlock + geometry.line),
           child: Align(heightFactor: 1, alignment: AlignmentDirectional.centerStart, child: child),
         ),
       ),
