@@ -4,9 +4,9 @@ import 'prose_model.dart';
 // The reader of a saved text. It changes Markdown to the model of the eight formats. It obeys the rules of CommonMark for
 // paragraphs, lists, quotes, and code blocks. All other parts stay as text: a heading, a link, an image, a table, and HTML.
 
-final RegExp _fence = RegExp(r'^( {0,3})(`{3,}|~{3,})(.*)$');
+final RegExp _fence = RegExp(r'^( {0,3})(`{3,}|~{3,})(.*)$', dotAll: true);
 final RegExp _quote = RegExp(r'^(?: {0,3}> ?)+');
-final RegExp _item = RegExp(r'^( {0,3})([-*+]|(\d{1,9})[.)])( *)(.*)$');
+final RegExp _item = RegExp(r'^( {0,3})([-*+]|(\d{1,9})[.)])( *)(.*)$', dotAll: true);
 final RegExp _heading = RegExp(r'^ {0,3}#{1,6}(?: |$)');
 final RegExp _rule = RegExp(r'^(?:-{3,}|\*{3,}|_{3,}|=+)$');
 final RegExp _leadingGaps = RegExp(r'^[ \t]+');
@@ -179,4 +179,5 @@ List<ProseBlock> _readBlocks(List<String> source, int depth) {
 }
 
 /// Reads a saved text. The result can hold only the eight formats.
-List<ProseBlock> parseProse(String markdown) => cleanBlocks(_readBlocks(markdown.split(RegExp(r'\r\n?|\n')), 0));
+List<ProseBlock> parseProse(String markdown) =>
+    cleanBlocks(_readBlocks(wellFormed(markdown).split(RegExp(r'\r\n?|\n')), 0));

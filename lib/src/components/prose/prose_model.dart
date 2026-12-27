@@ -166,39 +166,67 @@ final class ProseGroup {
   }
 }
 
-/// Adds [text] at the end of [runs]. A text with the formats of the last run goes into that run.
-void addRun(List<ProseRun> runs, String text, int marks) {
-  if (text.isEmpty) return;
-  if (runs.isNotEmpty && runs.last.marks == marks) {
-    runs.last = ProseRun(runs.last.text + text, marks);
-  } else {
-    runs.add(ProseRun(text, marks));
+/// Collects runs. A text with the formats of the text before it goes into the same run.
+///
+/// The parts become one text only at the end of the run: with a copy at each step, a long text would stop the app.
+final class RunCollector {
+  final List<ProseRun> _runs = [];
+  final StringBuffer _text = StringBuffer();
+  int _marks = ProseMarks.none;
+
+  /// True before the first text.
+  bool get isEmpty => _runs.isEmpty && _text.isEmpty;
+
+  /// Adds [text] at the end.
+  void add(String text, int marks) {
+    if (text.isEmpty) return;
+    if (marks != _marks) _endRun();
+    _marks = marks;
+    _text.write(text);
+  }
+
+  void _endRun() {
+    if (_text.isEmpty) return;
+    _runs.add(ProseRun(_text.toString(), _marks));
+    _text.clear();
+  }
+
+  /// Ends the last run, and gives all runs.
+  List<ProseRun> finish() {
+    _endRun();
+    return _runs;
   }
 }
 
+final RegExp _half = RegExp(r'\p{Cs}', unicode: true);
+
+/// [text] with the sign U+FFFD in place of a half of a character. A server or an app that cuts a text can make one, for example
+/// in an emoji. Flutter cannot show a text with a half: it replaces the full text.
+String wellFormed(String text) => text.replaceAll(_half, '\ufffd');
+
 /// The part of [runs] between two places.
 List<ProseRun> sliceRuns(List<ProseRun> runs, int from, [int? to]) {
-  final out = <ProseRun>[];
+  final out = RunCollector();
   var at = 0;
   for (final run in runs) {
     final end = at + run.text.length;
     final first = from > at ? from - at : 0;
     final last = to != null && to < end ? to - at : run.text.length;
-    if (last > first) addRun(out, run.text.substring(first, last), run.marks);
+    if (last > first) out.add(run.text.substring(first, last), run.marks);
     at = end;
   }
-  return out;
+  return out.finish();
 }
 
 /// The runs of [parts], one after the other.
 List<ProseRun> joinRuns(Iterable<List<ProseRun>> parts) {
-  final out = <ProseRun>[];
+  final out = RunCollector();
   for (final part in parts) {
     for (final run in part) {
-      addRun(out, run.text, run.marks);
+      out.add(run.text, run.marks);
     }
   }
-  return out;
+  return out.finish();
 }
 
 final RegExp _space = RegExp(r'\s');
@@ -225,8 +253,8 @@ String trimEndGaps(String text) {
 /// One line in the normal form. Markdown and HTML do not keep the spaces at the two ends of a line. White space between two
 /// texts has only the formats that the two texts have, because a mark of Markdown cannot start or end at a space.
 List<ProseRun> _cleanLine(List<ProseRun> line) {
-  final out = <ProseRun>[];
-  var gap = '';
+  final out = RunCollector();
+  final gap = StringBuffer();
   var common = 0;
   for (final ProseRun(:text, :marks) in line) {
     final isCode = marks & ProseMarks.code != 0;
@@ -241,16 +269,19 @@ List<ProseRun> _cleanLine(List<ProseRun> line) {
         to--;
       }
     }
-    gap += text.substring(0, from);
+    gap.write(text.substring(0, from));
     common &= own;
     if (from == to) continue;
-    addRun(out, out.isEmpty ? trimStartGaps(gap) : gap, common);
-    addRun(out, text.substring(from, to), isCode ? ProseMarks.code : own);
-    gap = text.substring(to);
+    out
+      ..add(out.isEmpty ? trimStartGaps('$gap') : '$gap', common)
+      ..add(text.substring(from, to), isCode ? ProseMarks.code : own);
+    gap
+      ..clear()
+      ..write(text.substring(to));
     common = own;
   }
-  addRun(out, trimEndGaps(out.isEmpty ? trimStartGaps(gap) : gap), ProseMarks.none);
-  return out;
+  out.add(trimEndGaps(out.isEmpty ? trimStartGaps('$gap') : '$gap'), ProseMarks.none);
+  return out.finish();
 }
 
 /// The lines of a text in the normal form, with no empty line at the start or at the end.
@@ -270,16 +301,16 @@ List<List<ProseRun>> linesOf(Iterable<ProseRun> runs) {
 
 /// One text from its lines. A line break has no formats.
 List<ProseRun> runsOf(Iterable<List<ProseRun>> lines) {
-  final out = <ProseRun>[];
+  final out = RunCollector();
   var isFirst = true;
   for (final line in lines) {
-    if (!isFirst) addRun(out, '\n', ProseMarks.none);
+    if (!isFirst) out.add('\n', ProseMarks.none);
     isFirst = false;
     for (final run in line) {
-      addRun(out, run.text, run.marks);
+      out.add(run.text, run.marks);
     }
   }
-  return out;
+  return out.finish();
 }
 
 final RegExp _blank = RegExp(r'^[ \t]*$');

@@ -15,6 +15,9 @@ enum ProseBullet {
   open,
 }
 
+// The time of the layout increases with the square of this number. No usual text comes near it.
+const int _mostParts = 10000;
+
 /// The text of one block with its formats. It gives the text to a selection of the app.
 class ProseParagraph extends StatelessWidget {
   /// Shows [runs].
@@ -57,36 +60,53 @@ class ProseParagraph extends StatelessWidget {
   Widget build(BuildContext context) {
     final looks = <Locale, ProseLook>{};
     final styled = <StyledRun>[];
+    final ends = <int>[];
     final locales = <Locale?>[];
     final codes = <TextRange>[];
-    var at = 0;
+    // The place in the text, and the place in the paragraph, which also has the spaces before inline code.
+    var at = 0, place = 0;
+    void add(StyledRun part, Locale? locale) {
+      styled.add(part);
+      locales.add(locale);
+      ends.add(at += part.text.length);
+      if (part.isCode) {
+        place += codeGap.length;
+        codes.add(TextRange(start: place, end: place + part.text.length));
+      }
+      place += part.text.length;
+    }
+
+    final rest = StringBuffer();
     for (final run in runs) {
-      if (run.text.isEmpty) continue;
+      final text = wellFormed(run.text);
+      if (text.isEmpty) continue;
       final own = run.locale;
       final from = own == null ? look : looks[own] ??= ProseLook.of(context, locale: own);
-      final marks = _marks(run);
-      styled.add((
-        text: run.text,
-        isCode: run.code && !isBlock,
-        style: isBlock ? look.codeStyle : from.styles[marks].copyWith(color: color),
-      ));
-      locales.add(own ?? locale);
-      if (run.code && !isBlock) codes.add(TextRange(start: at, end: at + run.text.length));
-      at += run.text.length;
+      final parts = isBlock ? [(text: text, isCode: false, style: look.codeStyle)] : from.styled(text, _marks(run));
+      for (final (:text, :isCode, :style) in parts) {
+        if (styled.length == _mostParts) {
+          rest.write(text);
+        } else {
+          add((text: text, isCode: isCode, style: isBlock ? style : style.copyWith(color: color)), own ?? locale);
+        }
+      }
     }
-    final ends = <int>[];
-    at = 0;
-    for (final run in styled) {
-      ends.add(at += run.text.length);
+    if (rest.isNotEmpty) add((text: '$rest', isCode: false, style: look.base.copyWith(color: color)), locale);
+    // The parts come in their sequence.
+    var part = 0;
+    Iterable<InlineSpan> write(String text, int at, TextStyle style) {
+      if (text.isEmpty) return const [];
+      while (at >= ends[part]) {
+        part++;
+      }
+      return [TextSpan(text: text, style: style, locale: locales[part])];
     }
-    Iterable<InlineSpan> write(String text, int at, TextStyle style) => [
-      if (text.isNotEmpty) TextSpan(text: text, style: style, locale: locales[ends.indexWhere((end) => at < end)]),
-    ];
+
     final base = isBlock ? look.codeStyle : look.base;
     final registrar = SelectionContainer.maybeOf(context);
     final selection = DefaultSelectionStyle.of(context);
     final text = _ProseText(
-      text: TextSpan(style: base, locale: locale, children: proseSpans(styled, look, write)),
+      text: TextSpan(style: base, locale: locale, children: proseSpans(styled, look, write, hasGap: true)),
       textDirection: isBlock ? TextDirection.ltr : Directionality.of(context),
       textScaler: look.scaler,
       strutStyle: StrutStyle.fromTextStyle(base, forceStrutHeight: true),

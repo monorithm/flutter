@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -5,9 +8,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/components/prose/prose.dart';
+import 'package:monorithm_ui/src/components/prose/prose_line.dart';
 import 'package:monorithm_ui/src/components/prose/prose_look.dart';
 import 'package:monorithm_ui/src/components/prose/prose_paragraph.dart';
 import 'package:monorithm_ui/src/components/prose/prose_read.dart';
+import 'package:monorithm_ui/src/components/prose/prose_write.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/document.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_text.dart';
 import 'package:monorithm_ui/src/tokens/geometry.g.dart';
@@ -66,14 +71,16 @@ void main() {
     return found ?? (throw StateError('No text "$text"'));
   }
 
-  Finder textWith(String text) =>
-      find.byWidgetPredicate((it) => it is RichText && it.text.toPlainText().contains(text), description: text);
+  Finder textWith(String text) => find.byWidgetPredicate(
+    (it) => it is RichText && it.text.toPlainText(includeSemanticsLabels: false).contains(text),
+    description: text,
+  );
   Rect place(WidgetTester tester, String text) => tester.getRect(textWith(text).first);
 
   /// The place of the characters of [text] in its block, from its first line.
   Rect letters(WidgetTester tester, String text) {
     final paragraph = tester.renderObject<RenderParagraph>(textWith(text).first);
-    final at = paragraph.text.toPlainText().indexOf(text);
+    final at = paragraph.text.toPlainText(includeSemanticsLabels: false).indexOf(text);
     final box = paragraph.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + text.length)).first;
     return MatrixUtils.transformRect(paragraph.getTransformTo(null), box.toRect());
   }
@@ -109,6 +116,18 @@ void main() {
       expect(roles[SemanticsRole.list], 3);
       expect(roles[SemanticsRole.listItem], 8);
     });
+
+    testWidgets('prose/formats: a word tells an item with a bullet, where a screen reader has no role for a list', (
+      tester,
+    ) async {
+      await tester.pumpMono(const MonoProse('One\n\n- Two\n  - Three\n\n1. Four'));
+      final hasWord = debugDefaultTargetPlatformOverride != TargetPlatform.android;
+      expect(tester.spoken(), [
+        'One',
+        if (hasWord) ...['Bullet\nTwo', 'Bullet\nThree'] else ...['Two', 'Three'],
+        '1.\nFour',
+      ]);
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.macOS, TargetPlatform.android}));
 
     testWidgets('prose/allowlist: HTML, a link, an image, a heading, and a table show as text', (tester) async {
       const marks = ['# Title', '[a link](https://example.com)', '![a](b.png)', '<img src="x">', '| a | b |'];
@@ -225,6 +244,162 @@ void main() {
     });
   });
 
+  group('a hostile text', () {
+    test('prose/markdown: the time of a long text grows in a linear way', () {
+      int time(String text) {
+        final watch = Stopwatch()..start();
+        cleanProse(text);
+        return watch.elapsedMicroseconds;
+      }
+
+      // Eight times the text: a linear time gives about 8, and a square gives 64. The best time of some runs counts, because
+      // other programs use the computer too.
+      for (final part in [r'\*', 'abcdefgh\n', '*a ', 'a* ', '*a_ ', 'a&', '[', '*&#32;', '`a', '- a\n']) {
+        final short = part * (50000 ~/ part.length), long = part * (400000 ~/ part.length);
+        var one = time(short), eight = time(long);
+        for (var i = 0; i < 12 && eight / one >= 12; i++) {
+          one = min(one, time(short));
+          eight = min(eight, time(long));
+        }
+        expect(eight / one, lessThan(16), reason: '"$part"');
+      }
+    });
+
+    testWidgets('prose/markdown: thousands of formats in one block show, and the rest is plain text', (tester) async {
+      await tester.pumpMono(SingleChildScrollView(child: MonoProse('**a** b ' * 6000)), settle: false);
+      final paragraph = tester.renderObject<RenderParagraph>(texts);
+      expect((paragraph.text as TextSpan).children, hasLength(10001));
+      expect(paragraph.text.toPlainText(), ('a b ' * 6000).trim());
+    });
+
+    test('prose/clean: a carriage return as a number makes no heading, no list, and no quote', () {
+      for (final mark in ['# ', '- ', '> ', '1. ', '```\n']) {
+        final clean = MonoMarkdown.clean('a&#13;${mark}b');
+        expect(clean, isNot(contains('\r')));
+        expect(clean.split('\n').skip(1).where((line) => line.startsWith(mark)), isEmpty, reason: clean);
+      }
+      expect(MonoMarkdown.clean('a&#xD;# Title'), 'a # Title');
+    });
+
+    test('prose/markdown: a saved text is the same after it is read and saved again', () {
+      const parts = [
+        ...[
+          'a',
+          'b1',
+          ' ',
+          '  ',
+          '\n',
+          '\n\n',
+          '\t',
+          '*',
+          '**',
+          '_',
+          '~~',
+          '`',
+          '```',
+          r'\',
+          '&',
+          '&#13;',
+          '&#32;',
+          '&#10;',
+        ],
+        ...[
+          '&nbsp;',
+          '&#8232;',
+          '&#133;',
+          '- ',
+          '1. ',
+          '> ',
+          '# ',
+          '[',
+          '](',
+          '<b>',
+          '|',
+          '\u05d0',
+          '\u{1f600}',
+          '\ud83d',
+          '.',
+          '"',
+        ],
+      ];
+      final random = Random(7);
+      for (var i = 0; i < 4000; i++) {
+        final text = [for (var n = random.nextInt(12); n >= 0; n--) parts[random.nextInt(parts.length)]].join();
+        final clean = MonoMarkdown.clean(text);
+        final reason = [
+          for (final unit in text.codeUnits) unit < 0x7f ? String.fromCharCode(unit) : '\\u${unit.toRadixString(16)}',
+        ].join().replaceAll('\n', r'\n');
+        expect(
+          MonoMarkdown.clean(clean) == clean && listEquals(parseProse(clean), parseProse(text)),
+          isTrue,
+          reason: reason,
+        );
+      }
+    });
+
+    testWidgets('prose/markdown: a text that was cut in the middle of an emoji shows', (tester) async {
+      final cut = 'One \u{1f600}'.substring(0, 5);
+      await tester.pumpMono(MonoProse('$cut **two**\n\n```\n$cut\n```'));
+      expect(textWith('One \ufffd two'), findsOneWidget);
+      await tester.pumpMono(
+        MonoProse.blocks([
+          MonoProseBlock.paragraph([MonoProseRun(cut), const MonoProseRun('\u{1f600}')]),
+          MonoProseBlock.code(cut),
+        ]),
+      );
+      expect(textWith('One \ufffd\u{1f600}'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('a copy', () {
+    Future<String> copyOf(WidgetTester tester, Widget child, {(String, String)? part}) async {
+      SelectedContent? selected;
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      final key = GlobalKey<SelectableRegionState>();
+      await tester.pumpMono(
+        SelectableRegion(
+          key: key,
+          focusNode: focus,
+          selectionControls: emptyTextSelectionControls,
+          onSelectionChanged: (content) => selected = content,
+          child: child,
+        ),
+        around: const Around(density: MonoDensity.pointer),
+      );
+      if (part case (final first, final last)) {
+        final mouse = await tester.startGesture(
+          letters(tester, first).centerLeft + const Offset(1, 0),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await mouse.moveTo(letters(tester, last).centerRight - const Offset(1, 0));
+        await tester.pump();
+        await mouse.up();
+        await tester.pumpAndSettle();
+      } else {
+        key.currentState!.selectAll(SelectionChangedCause.keyboard);
+        await tester.pump();
+      }
+      return selected?.plainText ?? '';
+    }
+
+    testWidgets('prose/formats: a copy has a line for each item, and an empty line between two blocks', (tester) async {
+      const text =
+          'One\n\nTwo **bold** `CODE`\n\n- Three\n  1. Four\n- `Five`\n\n9. Six\n10. Seven\n\n> Eight\n\n```\na\n  b\n```';
+      expect(
+        await copyOf(tester, const MonoProse(text)),
+        'One\n\nTwo bold CODE\n\n- Three\n  1. Four\n- Five\n\n9. Six\n10. Seven\n\nEight\n\na\n  b',
+      );
+    });
+
+    testWidgets('prose/formats: a part of an item has no sign, and the next item has it', (tester) async {
+      const text = 'One\n\n- Three four\n- Five\n- Six';
+      expect(await copyOf(tester, const MonoProse(text), part: ('four', 'Five')), 'four\n- Five');
+    });
+  });
+
   group('the look', () {
     testWidgets('prose/size: 14 px on 22 px for pointer and 16 px on 24 px for touch', (tester) async {
       for (final (density, size, line, code, codeLine) in [
@@ -275,6 +450,64 @@ void main() {
         }
       }
       expect(styleOf(tester, '9.').color, mono.color.fgMuted);
+    });
+
+    testWidgets('prose/list: the indent is at most 40 % of the width, and a number that is wider is above its text', (
+      tester,
+    ) async {
+      const text = '999999990. One\n\n           999999990. Two words';
+      for (final direction in TextDirection.values) {
+        final isLtr = direction == TextDirection.ltr;
+        final one = isLtr ? 'One' : '\u05d0\u05d1', two = isLtr ? 'Two words' : '\u05d2 \u05d3';
+        await tester.pumpMono(
+          SingleChildScrollView(child: MonoProse(text.replaceFirst('One', one).replaceFirst('Two words', two))),
+          around: const Around(size: Size(320, 640), textSize: 2),
+        );
+        final box = tester.getRect(find.byType(MonoProse)), first = place(tester, one), second = place(tester, two);
+        expect(first.width, closeTo(box.width * 0.6, 0.1));
+        expect(second.width, closeTo(box.width * 0.6 * 0.6, 0.1));
+        expect(isLtr ? first.right : first.left, isLtr ? box.right : box.left);
+        final number = place(tester, '999999990.');
+        expect(number.bottom, first.top);
+        expect(isLtr ? number.left : number.right, isLtr ? box.left : box.right);
+      }
+      // The editor has the same places.
+      late ProseLook look;
+      await tester.pumpMono(
+        Builder(
+          builder: (context) {
+            look = ProseLook.of(context);
+            return const MonoProse(text);
+          },
+        ),
+        around: const Around(size: Size(320, 640), textSize: 2),
+      );
+      final width = tester.getSize(find.byType(MonoProse)).width;
+      final blocks = parseProse(text), places = itemPlaces(blocks);
+      for (final (i, words) in ['One', 'Two words'].indexed) {
+        final layout = BlockLayout(blocks[i], look, width, place: places[i]);
+        addTearDown(layout.dispose);
+        final row = tester.getRect(find.ancestor(of: textWith(words), matching: find.byType(ProseLine)).first);
+        expect(layout.height, row.height);
+        expect(layout.textOffset.dx, place(tester, words).left - tester.getRect(find.byType(MonoProse)).left);
+        expect(layout.textOffset.dy, place(tester, words).top - row.top);
+      }
+    });
+
+    testWidgets('prose/list: a wrong list of the app gets a message', (tester) async {
+      MonoProseBlock list(String text, {MonoProseBlock? inner}) => MonoProseBlock.bullets([
+        MonoProseItem([MonoProseRun(text)], list: inner),
+      ]);
+      await tester.pumpMono(MonoProse.blocks([list('One', inner: list('Two', inner: list('Three')))]));
+      expect('${tester.takeException()}', contains('three levels'));
+      const paragraph = MonoProseBlock.paragraph([MonoProseRun('Two')]);
+      await tester.pumpMono(
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: MonoProse.blocks([list('One', inner: paragraph)]),
+        ),
+      );
+      expect('${tester.takeException()}', contains('is a paragraph block'));
     });
 
     testWidgets('prose/quote: a rule of 2 px, 14 px from the text, and the secondary color', (tester) async {
@@ -328,6 +561,35 @@ void main() {
       expect(position.pixels, lessThan(position.maxScrollExtent));
     });
 
+    testWidgets('prose/code: a key with Alt, Control, or Command stays a key of the app', (tester) async {
+      await tester.pumpMono(MonoProse('```\n${'0123456789 ' * 9}\n```'));
+      await tester.tab();
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable)).position..jumpTo(50);
+      for (final key in [LogicalKeyboardKey.altLeft, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.metaLeft]) {
+        await tester.sendKeyDownEvent(key);
+        for (final arrow in [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.end]) {
+          expect(await tester.sendKeyEvent(arrow), isFalse);
+        }
+        await tester.sendKeyUpEvent(key);
+      }
+      expect(scroll.pixels, 50);
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.home), isTrue);
+      expect(scroll.pixels, 0);
+    });
+
+    testWidgets('prose/inline-code: the code has its padding also at the start of a line', (tester) async {
+      for (final text in ['`CODE` one', 'One two three four five `CODE`', '\u05d0 `CODE`']) {
+        await tester.pumpMono(SizedBox(width: 200, child: MonoProse(text)));
+        final box = tester.getRect(find.byType(MonoProse)), code = letters(tester, 'CODE');
+        final pad = ProseGeometry(tester.monoAt(find.byType(MonoProse))).inlineCodePaddingInline;
+        final line = place(tester, 'CODE');
+        if (!text.startsWith('\u05d0')) expect(code.left, closeTo(box.left + pad, 0.1), reason: text);
+        expect(code.top > line.top + 20, text.startsWith('One'), reason: text);
+        // A screen reader and a copy have only the text.
+        expect(tester.spoken(), [text.replaceAll('`', '')]);
+      }
+    });
+
     testWidgets('prose/inline-code: the code font at 0.9 of the size, on the selected fill, with no other format', (
       tester,
     ) async {
@@ -370,6 +632,32 @@ void main() {
       await tester.pumpMono(const MonoProse('One **two**'));
       expect(styleOf(tester, 'One').fontWeight, FontWeight.w400);
       expect(styleOf(tester, 'two').fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('prose/bold: with the option for bold text of the user, each part gets the next heavier weight', (
+      tester,
+    ) async {
+      Widget bold(Widget child) => Builder(
+        builder: (context) => MediaQuery(data: MediaQuery.of(context).copyWith(boldText: true), child: child),
+      );
+      await tester.pumpMono(bold(const MonoProse('One **two** *three* *\u3042* **\u3044** `CODE`\n\n1. Four')));
+      int weight(String text) => styleOf(tester, text).fontWeight!.value;
+      expect([weight('One'), weight('two'), weight('three')], [500, 700, 500]);
+      expect([weight('\u3042'), weight('\u3044'), weight('COD'), weight('1.')], [600, 700, 500, 500]);
+    });
+
+    testWidgets('prose/italic: with no language, the letters decide', (tester) async {
+      const upright = {
+        ...{'Arabic': '\u062d', 'Hebrew': '\u05d0', 'Han': '\u6f22', 'Kana': '\u3042', 'Hangul': '\uac00'},
+        ...{'Thai': '\u0e01', 'Devanagari': '\u0905', 'Bengali': '\u0985', 'Tamil': '\u0b85'},
+      };
+      for (final MapEntry(key: script, value: letter) in upright.entries) {
+        await tester.pumpMono(MonoProse('*one $letter* ***$letter$letter***'));
+        expect(styleOf(tester, 'one').fontStyle, FontStyle.italic, reason: script);
+        expect(styleOf(tester, letter).fontStyle, isNot(FontStyle.italic), reason: script);
+        expect(styleOf(tester, letter).fontWeight, FontWeight.w500, reason: script);
+        expect(styleOf(tester, '$letter$letter').fontWeight, FontWeight.w600, reason: script);
+      }
     });
 
     testWidgets('prose/italic: a script with no italic form stays upright with the weight 500', (tester) async {
@@ -426,6 +714,26 @@ void main() {
       expect(place(tester, 'C').right, closeTo(box.right - 48, 0.1), reason: 'The full list has one direction');
       expect(place(tester, '$arabic D').right, box.right - 16);
       expect(tester.renderObjectList<RenderParagraph>(textWith(arabic)).last.textDirection, TextDirection.ltr);
+      // The editor has the same direction for each block.
+      late ProseLook look;
+      for (final text in ['- One\n- $arabic', '- 1\n- $arabic\n  - Two', '5+', '1. 5+\n2. 6']) {
+        await tester.pumpMono(
+          Builder(
+            builder: (context) {
+              look = ProseLook.of(context);
+              return MonoProse(text);
+            },
+          ),
+          around: const Around(direction: TextDirection.rtl),
+        );
+        final blocks = parseProse(text), places = itemPlaces(blocks);
+        for (final (i, block) in blocks.indexed) {
+          final layout = BlockLayout(block, look, 300, place: places[i]);
+          expect(layout.direction, direction(block.text), reason: '$text: ${block.text}');
+          layout.dispose();
+        }
+      }
+      await tester.pumpMono(const MonoProse('12'));
       // A text with no letter goes from left to right, also in a page from right to left.
       expect(direction('12'), TextDirection.ltr);
       await tester.pumpMono(const MonoProse('12\n\n- One'), around: const Around(direction: TextDirection.rtl));

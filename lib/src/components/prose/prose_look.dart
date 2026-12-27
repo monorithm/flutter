@@ -43,31 +43,35 @@ final class ProseLook {
   factory ProseLook.of(BuildContext context, {Locale? locale}) {
     final mono = context.mono;
     final geometry = ProseGeometry(mono);
-    final isBold = MediaQuery.boldTextOf(context);
+    final MonoFontWeight(:regular, :strong, :bold) = mono.fontWeight;
+    final wantsBold = MediaQuery.boldTextOf(context);
+    // With the option for bold text of the user, each part gets the next heavier weight. Thus an emphasis stays different from
+    // the text around it. The language has no weight above bold.
+    const heaviest = FontWeight.w700; // ignore-rule: only the option of the user gives it
+    FontWeight shown(FontWeight own) => !wantsBold ? own : {regular: strong, strong: bold}[own] ?? heaviest;
+    TextStyle weighted(TextStyle style) => style.copyWith(fontWeight: shown(style.fontWeight!));
+    final codeStyle = weighted(textStyleOf(context, MonoTextSize.code, code: true));
     TextStyle style(int marks) {
       if (marks & ProseMarks.code != 0) {
         // The font of the code does not make the line higher.
-        return textStyleOf(
-          context,
-          MonoTextSize.code,
-          code: true,
-        ).copyWith(fontSize: geometry.inlineCodeSize, height: kTextHeightNone);
+        return codeStyle.copyWith(fontSize: geometry.inlineCodeSize, height: kTextHeightNone);
       }
-      final weight = marks & ProseMarks.bold != 0 || isBold ? mono.fontWeight.bold : mono.fontWeight.regular;
-      return textStyleOf(
-        context,
-        MonoTextSize.prose,
-        weight: weight,
-        italic: marks & ProseMarks.italic != 0,
-        locale: locale,
+      return weighted(
+        textStyleOf(
+          context,
+          MonoTextSize.prose,
+          weight: marks & ProseMarks.bold != 0 ? bold : regular,
+          italic: marks & ProseMarks.italic != 0,
+          locale: locale,
+        ),
       ).copyWith(decoration: marks & ProseMarks.strike != 0 ? TextDecoration.lineThrough : TextDecoration.none);
     }
 
     return ProseLook._(
       styles: List.unmodifiable([for (var marks = 0; marks <= ProseMarks.code; marks++) style(marks)]),
-      strong: mono.fontWeight.strong,
-      codeStyle: textStyleOf(context, MonoTextSize.code, code: true),
-      markerStyle: textStyleOf(context, MonoTextSize.prose, color: mono.color.fgMuted, tabular: true),
+      strong: shown(strong),
+      codeStyle: codeStyle,
+      markerStyle: weighted(textStyleOf(context, MonoTextSize.prose, color: mono.color.fgMuted, tabular: true)),
       quoteColor: mono.color.fg2,
       ruleColor: mono.color.lineStrong,
       fill: mono.color.selected,
@@ -139,7 +143,7 @@ final class ProseLook {
   /// The style of the text with no format.
   TextStyle get base => styles[0];
 
-  /// The parts of [text] with [marks]. Letters with no italic form, for example of Arabic or Japanese, are never slanted: their
+  /// The parts of [text] with [marks]. Letters with no italic form, for example of Arabic, Japanese, or Hindi, are never slanted: their
   /// emphasis has the weight [strong], also when the language of the page has an italic form.
   List<StyledRun> styled(String text, int marks) {
     final style = styles[marks];
@@ -179,6 +183,9 @@ final class ProseLook {
     zero.dispose();
     return width;
   }
+
+  /// The part of [indent] that a list in [width] can have. Large numbers in large text do not take the space of the text.
+  static double indentIn(double width, double indent) => math.min(indent, width * 0.4);
 
   /// The space between the number of an item and its text.
   double get numberGap => scaler.scale(base.fontSize!) / 4;
@@ -233,6 +240,8 @@ final RegExp _letters = () {
   final upright = {
     for (final script in ScriptTable.all)
       if (!script.italic) ...codes[script.code] ?? [script.code],
+    // The letters of Thai and of India have no italic form.
+    ...['Thai', 'Deva', 'Beng', 'Guru', 'Gujr', 'Orya', 'Taml', 'Telu', 'Knda', 'Mlym', 'Sinh'],
   };
   // Some signs are of more than one script, for example the dot in the middle of a line.
   return RegExp('(?!\\p{scx=Latn})([${upright.map((code) => '\\p{scx=$code}').join()}])|\\p{L}', unicode: true);
@@ -241,17 +250,39 @@ final RegExp _letters = () {
 /// A part of a text with its style. The style of inline code has no other format.
 typedef StyledRun = ({String text, bool isCode, TextStyle style});
 
-/// The spans of [runs]. A text has no padding, thus the last character before inline code and the last character of the code
-/// get more space. [write] makes the spans of a part that starts at a place of the text.
+/// The space before inline code: a no-break space with the width of the padding, and a mark with no width. A line can end before
+/// it and not after it, thus the code has its padding also at the start of a line. It is not a part of the text of the user.
+const String codeGap = '\u00a0\u2060';
+
+/// The spans of [runs]. A text has no padding, thus the last character of inline code gets more space. At the start side, the
+/// code has a [codeGap], when [hasGap] is true. If not, the last character before the code gets more space: the editor can have no
+/// character that is not in its text.
+///
+/// [write] makes the spans of a part that starts at a place of the text.
 List<InlineSpan> proseSpans(
   List<StyledRun> runs,
   ProseLook look,
-  Iterable<InlineSpan> Function(String text, int at, TextStyle style) write,
-) {
+  Iterable<InlineSpan> Function(String text, int at, TextStyle style) write, {
+  bool hasGap = false,
+}) {
   final spans = <InlineSpan>[];
   var at = 0;
   for (final (i, (:text, :isCode, :style)) in runs.indexed) {
-    final beforeCode = i + 1 < runs.length && runs[i + 1].isCode;
+    final beforeCode = !hasGap && i + 1 < runs.length && runs[i + 1].isCode;
+    if (hasGap && isCode) {
+      // The letters are so small that only the space after the second one has a width. With this space on the first one, the
+      // engine moves the start of a line by half of it.
+      final gap = look.base.copyWith(fontSize: 0.01, letterSpacing: 0); // ignore-rule: a space, not a text
+      spans
+        ..add(TextSpan(text: codeGap[0], style: gap, semanticsLabel: ''))
+        ..add(
+          TextSpan(
+            text: codeGap[1],
+            style: gap.copyWith(letterSpacing: look.inlinePadding.left),
+            semanticsLabel: '',
+          ),
+        );
+    }
     if ((isCode || beforeCode) && !text.endsWith('\n')) {
       final last = text.length - text.characters.last.length;
       final spaced = style.copyWith(letterSpacing: (style.letterSpacing ?? 0) + look.inlinePadding.left);
@@ -289,7 +320,20 @@ List<Rect> codeFills(Iterable<TextBox> boxes, ProseLook look, TextDirection dire
 }
 
 /// The place of an item in its list: its number, the largest number of its list, and the largest number of the list around it.
-typedef ItemPlace = ({int number, int last, int parentLast});
+/// The full list has one [direction]. It is null when no item has a text.
+typedef ItemPlace = ({int number, int last, int parentLast, TextDirection? direction});
+
+/// The direction of a block or of a full list: that of its first letter. A text with no letter goes from left to right, and null
+/// tells that there is no text.
+TextDirection? proseDirectionOf(Iterable<String> texts) {
+  var isEmpty = true;
+  for (final text in texts) {
+    final direction = firstStrongDirection(text);
+    if (direction != null) return direction;
+    isEmpty = isEmpty && text.isEmpty;
+  }
+  return isEmpty ? null : TextDirection.ltr;
+}
 
 /// The places of the items of [blocks]. A block that is not an item has null.
 List<ItemPlace?> itemPlaces(List<ProseBlock> blocks) {
@@ -300,12 +344,15 @@ List<ItemPlace?> itemPlaces(List<ProseBlock> blocks) {
       continue;
     }
     final last = group.start + group.items.length - 1;
+    final direction = proseDirectionOf([
+      for (final item in group.items) ...[item.block.text, for (final inner in item.items) inner.text],
+    ]);
     for (var i = 0; i < group.items.length; i++) {
-      out.add((number: group.start + i, last: last, parentLast: 0));
+      out.add((number: group.start + i, last: last, parentLast: 0, direction: direction));
       final items = group.items[i].items;
       final start = items.isEmpty ? 1 : items.first.start ?? 1;
       for (var n = 0; n < items.length; n++) {
-        out.add((number: start + n, last: start + items.length - 1, parentLast: last));
+        out.add((number: start + n, last: start + items.length - 1, parentLast: last, direction: direction));
       }
     }
   }
@@ -316,7 +363,9 @@ List<ItemPlace?> itemPlaces(List<ProseBlock> blocks) {
 final class BlockLayout {
   /// Makes the layout. [composing] is the part of the text that the input method composes: it has a line.
   BlockLayout(this.block, this.look, this.width, {this.place, this.composing = TextRange.empty})
-    : direction = block.kind == ProseKind.code ? TextDirection.ltr : directionOf(block.text, look.direction) {
+    : direction = block.kind == ProseKind.code
+          ? TextDirection.ltr
+          : place?.direction ?? proseDirectionOf([block.text]) ?? look.direction {
     _layout();
   }
 
@@ -335,7 +384,7 @@ final class BlockLayout {
   /// The part that the input method composes.
   final TextRange composing;
 
-  /// The direction of the text: that of its first letter. Code goes from left to right.
+  /// The direction of the text: that of the first letter in the block or in the full list. Code goes from left to right.
   final TextDirection direction;
 
   /// The top of the block in the text. The text sets it.
@@ -347,6 +396,8 @@ final class BlockLayout {
   /// The place of the characters.
   late final TextPainter painter;
   TextPainter? _marker;
+  // The start edge of the item, with the space of the list around it.
+  double _edge = 0;
 
   /// The place of the text in the block, with no scroll.
   late final Offset textOffset;
@@ -362,15 +413,12 @@ final class BlockLayout {
   /// The place of the text in the block now.
   Offset get origin => scroll == 0 ? textOffset : textOffset.translate(-scroll, 0);
 
-  static bool _sameList(ItemPlace? a, ItemPlace? b) =>
-      a == b || a != null && b != null && a.number == b.number && a.last == b.last && a.parentLast == b.parentLast;
-
   /// True when this layout is correct for these values.
   bool isFor(ProseBlock block, ProseLook look, double width, ItemPlace? place, TextRange composing) =>
       identical(block, this.block) &&
       width == this.width &&
       composing == this.composing &&
-      _sameList(place, this.place) &&
+      place == this.place &&
       look == this.look;
 
   void _layout() {
@@ -382,6 +430,7 @@ final class BlockLayout {
       strutStyle: StrutStyle.fromTextStyle(base, forceStrutHeight: true),
     );
     final double start;
+    var above = 0.0;
     switch (block.kind) {
       case ProseKind.code:
         painter.layout();
@@ -389,15 +438,19 @@ final class BlockLayout {
         height = painter.height + look.codePadding.vertical;
         return;
       case ProseKind.bullets || ProseKind.numbers:
-        final parent = block.level > 0 ? look.indentFor(place?.parentLast ?? 0) : 0.0;
-        start = parent + look.indentFor(block.kind == ProseKind.numbers ? place?.last ?? 0 : 0);
+        _edge = block.level > 0 ? ProseLook.indentIn(width, look.indentFor(place?.parentLast ?? 0)) : 0;
+        final inner = width - _edge, wanted = look.indentFor(block.kind == ProseKind.numbers ? place?.last ?? 0 : 0);
+        final indent = ProseLook.indentIn(inner, wanted);
+        start = _edge + indent;
         if (block.kind == ProseKind.numbers) {
           _marker = TextPainter(
             text: TextSpan(text: '${place?.number ?? 1}.', style: look.markerStyle),
             textDirection: direction,
             textScaler: look.scaler,
             strutStyle: StrutStyle.fromTextStyle(look.base, forceStrutHeight: true),
-          )..layout();
+          )..layout(maxWidth: math.max(0, inner));
+          // A number that is wider than the space for it is above its text.
+          if (indent < wanted && _marker!.width + look.numberGap > indent) above = _marker!.height;
         }
       case ProseKind.quote:
         start = look.quoteRule + look.quotePadding;
@@ -406,8 +459,8 @@ final class BlockLayout {
     }
     final inner = math.max(0.0, width - start);
     painter.layout(minWidth: inner, maxWidth: inner);
-    textOffset = Offset(direction == TextDirection.ltr ? start : 0, 0);
-    height = painter.height;
+    textOffset = Offset(direction == TextDirection.ltr ? start : 0, above);
+    height = above + painter.height;
   }
 
   /// The styled text. The line below the composing text divides a run.
@@ -489,7 +542,9 @@ final class BlockLayout {
     final isLtr = direction == TextDirection.ltr;
     final edge = isLtr ? textOffset.dx : painter.width;
     if (_marker case final marker?) {
-      final x = isLtr ? edge - look.numberGap - marker.width : edge + look.numberGap;
+      final x = textOffset.dy > 0
+          ? (isLtr ? _edge : width - _edge - marker.width)
+          : (isLtr ? edge - look.numberGap - marker.width : edge + look.numberGap);
       return marker.paint(canvas, offset + Offset(x, 0));
     }
     final baseline = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);

@@ -44,7 +44,10 @@ class _ProseCodeState extends State<ProseCode> with FocusRingState {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    // With one of these keys, the key is for the app, for example Alt and the left arrow to go back.
+    final isForApp = keys.isAltPressed || keys.isControlPressed || keys.isMetaPressed;
+    if (event is KeyUpEvent || isForApp) return KeyEventResult.ignored;
     final position = _scroll.position;
     final line = 4 * widget.look.scaler.scale(widget.look.codeStyle.fontSize!);
     final to = switch (event.logicalKey) {

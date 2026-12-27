@@ -267,7 +267,8 @@ void main() {
       final prose = tester.prose;
       expect(prose.directionAt(0), TextDirection.ltr);
       expect(prose.directionAt(5), TextDirection.rtl);
-      expect(prose.directionAt(9), TextDirection.rtl);
+      // A text with no letter goes from left to right, as in the prose.
+      expect(prose.directionAt(9), TextDirection.ltr);
       // The toolbar starts at the right, and the arrow keys follow it.
       expect(tester.getCenter(button('Bold')).dx, greaterThan(tester.getCenter(button('Quote')).dx));
       await toText(tester);
