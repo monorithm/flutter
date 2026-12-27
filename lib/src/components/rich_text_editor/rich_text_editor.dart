@@ -9,6 +9,7 @@ import '../../base/bottom_edge.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_value.dart';
+import '../../base/last_input.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../theme/mono_theme.dart';
@@ -593,32 +594,36 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
       enabled: widget.enabled,
       onPressed: () => _text.currentState?.focusText(),
     );
-    final text = EditorText(
-      key: _text,
-      model: _model,
-      focusNode: _node,
-      autofocus: widget.autofocus,
-      enabled: widget.enabled,
-      readOnly: widget.readOnly,
-      label: spoken.label,
-      hint:
-          joinSpoken(context, [
-            spoken.hint,
-            if (hasLimit) texts.count(context, _model.count, widget.limit),
-            if (_canWrite) texts.leave,
-          ]) ??
-          '',
-      placeholder: widget.placeholder,
-      padding: _textPadding(geometry),
-      minHeight: geometry.textMinHeight,
-      maxHeight: _maxHeight(context),
-      invalid: hasError || (_over > 0 && _canWrite),
-      required: widget.isRequired,
-      keepsSelection: _isInside,
-      clipboard: widget.clipboard,
-      onEscape: _canWrite ? _onEscape : null,
-      onPointer: (kind) => _menu.currentState?.pressedBy(kind),
-      onSelectionChanged: () => _menu.currentState?.update(),
+    // The text about the keys comes and goes with the keyboard.
+    final text = ListenableBuilder(
+      listenable: LastInput.instance,
+      builder: (context, _) => EditorText(
+        key: _text,
+        model: _model,
+        focusNode: _node,
+        autofocus: widget.autofocus,
+        enabled: widget.enabled,
+        readOnly: widget.readOnly,
+        label: spoken.label,
+        hint:
+            joinSpoken(context, [
+              spoken.hint,
+              if (hasLimit) texts.count(context, _model.count, widget.limit),
+              if (_canWrite && LastInput.hasKeyboard) texts.leave,
+            ]) ??
+            '',
+        placeholder: widget.placeholder,
+        padding: _textPadding(geometry),
+        minHeight: geometry.textMinHeight,
+        maxHeight: _maxHeight(context),
+        invalid: hasError || (_over > 0 && _canWrite),
+        required: widget.isRequired,
+        keepsSelection: _isInside,
+        clipboard: widget.clipboard,
+        onEscape: _canWrite ? _onEscape : null,
+        onPointer: (kind) => _menu.currentState?.pressedBy(kind),
+        onSelectionChanged: () => _menu.currentState?.update(),
+      ),
     );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),

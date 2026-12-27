@@ -286,8 +286,12 @@ void main() {
     await open(tester, child: page(error: 'Too short', limit: 10));
     final data = tester.semanticsOf(find.descendant(of: screen, matching: find.byType(ProseText)));
     expect(data.label, 'Description');
-    expect(data.hint, allOf(contains('Too short'), contains('3 of 10 characters'), contains('Escape')));
+    expect(data.hint, allOf(contains('Too short'), contains('3 of 10 characters'), isNot(contains('Escape'))));
     expect(data.validationResult, SemanticsValidationResult.invalid);
+    // A phone with no keyboard has no Escape key.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(tester.semanticsOf(find.descendant(of: screen, matching: find.byType(ProseText))).hint, contains('Escape'));
   });
 
   testWidgets('rich-text-editor/caret: the line of the caret stays above the toolbar and the keyboard', (tester) async {
@@ -388,12 +392,12 @@ void main() {
         ),
       );
       expect(box(tester).label, 'Text of the article, Required');
-      expect(box(tester).hint, startsWith('Not valid, Write more, '));
+      expect(box(tester).hint, 'Not valid, Write more');
       expect('Not valid'.allMatches(box(tester).hint), hasLength(1), reason: box(tester).hint);
       // The error of the app stays until the app removes it.
       await tester.type('x');
       await tester.pump();
-      expect(box(tester).hint, startsWith('Not valid, Write more, '));
+      expect(box(tester).hint, 'Not valid, Write more');
     });
 
     testWidgets('rich-text-editor/name: the name of an optional text has the word optional', (tester) async {
