@@ -1,3 +1,3 @@
-## 0.0.1
+On the branch `main`, the version of the package is always 0.0.0.
 
-* The skeleton of the package. It has the tokens of design 0.4.0 (the colors, the dimensions, the durations, and the numbers) and the widget `MonoTheme`. It has no components at this time.
+The page of the [releases](https://github.com/monorithm/flutter/releases) shows the changes of each version. At the tag of a version, this file has the changes of that version and of each version before it.
