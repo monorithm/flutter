@@ -5,7 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 // README.md shows how the root operates in an app with Material.
 // ignore: deprecated_member_use
-import 'package:flutter/material.dart' show MaterialApp, Theme, ThemeData, ThemeMode;
+import 'package:flutter/material.dart'
+    show FloatingActionButton, Icons, MaterialApp, Scaffold, Theme, ThemeData, ThemeMode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -161,6 +162,15 @@ Widget materialApp(ThemeMode themeMode, Widget home) => MaterialApp(
   home: home,
 );
 
+Widget materialPage(Widget body, VoidCallback onAdd) => MonoSideSheetSpace(
+  child: Scaffold(
+    body: body,
+    floatingActionButton: MonoToastSpace(
+      child: FloatingActionButton(onPressed: onAdd, child: const Icon(Icons.add)),
+    ),
+  ),
+);
+
 Widget lightPart(Widget part) => MonoTheme(
   brightness: Brightness.light,
   child: MonoTheme(density: MonoDensity.touch, child: part),
@@ -292,7 +302,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(10));
+    expect(examples, hasLength(11));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }
@@ -331,6 +341,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Changes saved'), findsOneWidget);
   });
+
+  testWidgets('on a phone, a toast shows above the button of a page with Material', (tester) async {
+    await tester.pumpWidget(materialApp(ThemeMode.light, materialPage(const Text('Page'), () {})));
+    MonoToasts.of(tester.element(find.text('Page'))).show(title: 'Changes saved');
+    await tester.pumpAndSettle();
+    final button = tester.getRect(find.byType(FloatingActionButton));
+    expect(tester.getRect(find.text('Changes saved')).bottom, lessThan(button.top));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('on a computer, a side sheet makes a page with Material smaller, and covers nothing', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(materialApp(ThemeMode.light, materialPage(const Text('Page'), () {})));
+    expect(tester.getSize(find.byType(Scaffold)).width, 1280);
+    unawaited(
+      showMonoSheet<void>(
+        context: tester.element(find.text('Page')),
+        title: 'Details',
+        builder: (context) => const Text('Sheet'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Scaffold)).right, lessThan(tester.getRect(find.text('Sheet')).left));
+    expect(find.byType(FloatingActionButton).hitTestable(), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   test('README.md tells the correct number of texts, and the start of their names', () {
     final readme = File('README.md').readAsStringSync();
