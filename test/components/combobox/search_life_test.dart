@@ -64,4 +64,35 @@ void main() {
       });
     }
   }
+
+  for (final kind in ['combobox', 'multi-combobox', 'phone field']) {
+    testWidgets('the app removes a $kind while its full-screen search closes, and changes the direction', (
+      tester,
+    ) async {
+      final isDone = ValueNotifier(false);
+      addTearDown(isDone.dispose);
+      final page = ValueListenableBuilder(
+        valueListenable: isDone,
+        builder: (context, value, _) => value
+            ? const Text('Next step')
+            : kind == 'phone field'
+            ? const MonoPhoneField(label: 'Field')
+            : _search(kind),
+      );
+      await tester.pumpMono(page);
+      kind == 'phone field'
+          ? await tester.tap(find.bySemanticsLabel(RegExp('[Cc]ountry')).first)
+          : await tester.tapAt(_box(tester));
+      await tester.pumpAndSettle();
+      expect(tester.state<NavigatorState>(find.byType(Navigator).first).canPop(), isTrue);
+      await tester.systemBack();
+      isDone.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pumpMono(page, around: const Around(direction: TextDirection.rtl), settle: false);
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(find.text('Next step'), findsOneWidget);
+    });
+  }
 }
