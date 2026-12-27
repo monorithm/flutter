@@ -500,9 +500,10 @@ void main() {
 
     testWidgets('text-field/multi-line: the grip shows more lines when there is a maximum', (tester) async {
       final text = List.generate(20, (i) => 'line $i').join('\n');
-      for (final size in [1.0, 2.0]) {
+      for (final (size, hasOptions) in [(1.0, false), (2.0, false), (1.0, true)]) {
+        if (hasOptions) tester.useTextOptions();
         await tester.pumpMono(
-          MonoTextField.multiline(key: ValueKey(size), label: 'Text', maxLines: 4, initialValue: text),
+          MonoTextField.multiline(key: UniqueKey(), label: 'Text', maxLines: 4, initialValue: text),
           around: Around(density: MonoDensity.pointer, size: Windows.desktop, textSize: size),
         );
         final before = tester.getSize(input).height;
@@ -514,7 +515,7 @@ void main() {
         final after = tester.getRect(find.byType(FieldBox));
         expect(after.height, moreOrLessEquals(box.height + 200, epsilon: 1), reason: 'The box follows the mouse');
         // The free space below the last line is less than one line.
-        expect(tester.getSize(input).height, greaterThan(before + 200 - before / 4), reason: '$size');
+        expect(tester.getSize(input).height, greaterThan(before + 200 - before / 4), reason: '$size, $hasOptions');
         await grip.moveBy(const Offset(0, -300));
         await grip.up();
         await tester.pump();

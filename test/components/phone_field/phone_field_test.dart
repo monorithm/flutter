@@ -798,6 +798,27 @@ void main() {
       expect(searchHasFocus(tester), isTrue);
     });
 
+    testWidgets('text/user-size: with more space between the letters, the sample is also complete', (tester) async {
+      tester.useTextOptions();
+      final places = <bool>{};
+      for (var width = 200.0; width <= 480; width += 20) {
+        await tester.pumpMono(
+          SizedBox(
+            width: width,
+            child: _phone(key: UniqueKey(), defaultCountry: 'DE'),
+          ),
+          around: _desktop,
+        );
+        await tester.pump();
+        final sample = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text(exampleNumber('DE')), matching: find.byType(RichText)),
+        );
+        expect(sample.didExceedMaxLines, isFalse, reason: '$width px');
+        places.add(tester.getRect(_button).bottom <= tester.getRect(_number).top);
+      }
+      expect(places, {true, false}, reason: 'the button is above the number in a small width only');
+    });
+
     testWidgets('text/user-size: fields in a narrow row do not go out of it, and the button wraps', (tester) async {
       for (final (count, size) in [(3, 1.0), (3, 2.0), (5, 1.0), (1, 3.0)]) {
         await tester.pumpMono(
