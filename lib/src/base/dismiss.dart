@@ -58,6 +58,17 @@ class OutsidePress extends SingleChildRenderObjectWidget {
   /// Calls [onOutside] at the pointer down.
   const OutsidePress({super.key, required this.group, this.onOutside, this.consumes = false, super.child});
 
+  /// The groups of the regions around [context], from the inner one to the outer one. A part in a different layer of the
+  /// screen, for example a tooltip, uses them to be a part of these regions.
+  static List<Object> groupsOf(BuildContext context) {
+    final groups = <Object>[];
+    context.visitAncestorElements((element) {
+      if (element.widget case OutsidePress(:final group)) groups.add(group);
+      return true;
+    });
+    return groups;
+  }
+
   /// The regions with the same group are one region, for example a trigger and its surface.
   final Object group;
 
