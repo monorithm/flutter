@@ -787,6 +787,47 @@ void main() {
     }
   });
 
+  testWidgets('rich-text-editor/caret: in a surface, the line of the caret is above the toolbar, and the page stays', (
+    tester,
+  ) async {
+    Widget page() => Column(
+      children: [
+        const Text('The page'),
+        Builder(
+          builder: (context) => MonoButton(
+            onPressed: () => showMonoSheet<void>(
+              context: context,
+              title: 'Edit the article',
+              builder: (_) => const MonoRichTextEditor(label: 'Text', initialValue: 'one'),
+            ),
+            child: const Text('Edit'),
+          ),
+        ),
+      ],
+    );
+    await tester.pumpMono(page(), around: tablet);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await toText(tester);
+    final place = tester.getRect(find.text('The page'));
+    await tester.pumpMono(page(), around: tablet.copyWith(keyboard: 300));
+    await tester.pumpAndSettle();
+    await tester.type([for (var i = 0; i < 30; i++) '\nline $i'].join());
+    await tester.pumpAndSettle();
+    final toolbar = tester.getRect(find.byType(EditorToolbar));
+    expect(toolbar.bottom, 1112 - 300);
+    final line = tester.prose.localToGlobal(tester.editor.caretLine.bottomLeft).dy;
+    expect(line, lessThanOrEqualTo(toolbar.top));
+    expect(line, greaterThan(tester.getRect(find.text('Edit the article')).bottom));
+    expect(tester.getRect(find.text('The page')), place);
+    // A press on the toolbar is not a press out of the sheet.
+    await tester.tap(button('Bulleted list'));
+    await tester.pumpAndSettle();
+    expect(textNode(tester).hasFocus, isTrue);
+    expect(tester.editor.model.markdown, endsWith('- line 29'));
+    await tester.pictureOfWindow('rich-text-editor-sheet');
+  });
+
   testWidgets('the end of the field with an open menu, a waiting error, and a press gives no error', (tester) async {
     await tester.pumpMono(
       const MonoRichTextEditor(label: 'Text', initialValue: 'one', limit: 1),

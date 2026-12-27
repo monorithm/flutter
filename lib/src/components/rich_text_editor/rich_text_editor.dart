@@ -442,19 +442,24 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
   @override
   Widget build(BuildContext context) {
     final error = shownError;
-    return FieldFrame(
-      label: widget.label,
-      optional: widget.optional,
-      optionalLabel: widget.optionalLabel,
-      help: widget.help,
-      error: error,
-      disabledReason: widget.disabledReason,
-      enabled: widget.enabled,
-      onLabelPressed: () => _isPhone ? _node.requestFocus() : _text.currentState?.focusText(),
-      child: Focus(
-        focusNode: _area,
-        includeSemantics: false,
-        child: _isPhone ? _phone(context, hasError: error != null) : _editor(context, hasError: error != null),
+    // The toolbar above the keyboard covers this height. The page then can scroll to the end of the field.
+    final covered = _isAbove(context) ? EditorToolbar.heightOf(context.mono) : 0.0;
+    return Padding(
+      padding: EdgeInsets.only(bottom: covered),
+      child: FieldFrame(
+        label: widget.label,
+        optional: widget.optional,
+        optionalLabel: widget.optionalLabel,
+        help: widget.help,
+        error: error,
+        disabledReason: widget.disabledReason,
+        enabled: widget.enabled,
+        onLabelPressed: () => _isPhone ? _node.requestFocus() : _text.currentState?.focusText(),
+        child: Focus(
+          focusNode: _area,
+          includeSemantics: false,
+          child: _isPhone ? _phone(context, hasError: error != null) : _editor(context, hasError: error != null),
+        ),
       ),
     );
   }
@@ -502,14 +507,16 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
       ? MediaQuery.sizeOf(context).height / 2
       : RichTextEditorGeometry(context.mono).textMaxHeight;
 
+  /// rich-text-editor/keyboard-toolbar: the toolbar goes above the on-screen keyboard while the user writes.
+  bool _isAbove(BuildContext context) => _isInText && _canWrite && MediaQuery.viewInsetsOf(context).bottom > 0;
+
   Widget _editor(BuildContext context, {required bool hasError}) {
     final mono = context.mono;
     final geometry = RichTextEditorGeometry(mono);
     final texts = _texts;
     final spoken = _spoken();
     final hasLimit = widget.limit != null && !widget.readOnly;
-    // rich-text-editor/keyboard-toolbar: the toolbar goes above the on-screen keyboard while the user writes.
-    final isAbove = _isInText && _canWrite && MediaQuery.viewInsetsOf(context).bottom > 0;
+    final isAbove = _isAbove(context);
     if (isAbove != _keyboardBar.isShowing) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) isAbove ? _keyboardBar.show() : _keyboardBar.hide();

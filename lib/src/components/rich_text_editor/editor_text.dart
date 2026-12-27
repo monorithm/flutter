@@ -349,14 +349,28 @@ class EditorTextState extends State<EditorText>
       if (!mounted || !textBox.hasSize || !selection.isValid) return;
       textBox.showInCode(selection.extent);
       _revealCaret();
+      if (SchedulerBinding.instance.hasScheduledFrame) _follow(_placeOfCaret, 0);
     });
     SchedulerBinding.instance.ensureVisualUpdate();
   }
+
+  Offset get _placeOfCaret => textBox.localToGlobal(caretLine.topLeft);
+
+  /// Keeps the caret in view while a surface around the text moves, for example a sheet that goes up. It ends when nothing
+  /// moves on the screen, or when the caret stays at its place for two frames. Thus it does not work against the user.
+  void _follow(Offset before, int still) => SchedulerBinding.instance.addPostFrameCallback((_) {
+    if (_revealWaits || !mounted || !widget.focusNode.hasFocus || !textBox.hasSize || !selection.isValid) return;
+    final moves = (_placeOfCaret - before).distance >= 1;
+    if (!moves && still == 2) return;
+    if (moves) _revealCaret();
+    if (SchedulerBinding.instance.hasScheduledFrame) _follow(_placeOfCaret, moves ? 0 : still + 1);
+  });
 
   void _revealCaret() {
     final caret = caretLine;
     final gap = caret.height / 2;
     var scrollable = Scrollable.maybeOf(_textKey.currentContext!);
+    RenderBox? outer;
     while (scrollable != null) {
       final position = scrollable.position;
       final view = scrollable.context.findRenderObject();
@@ -372,8 +386,18 @@ class EditorTextState extends State<EditorText>
             : 0.0;
         final to = (position.pixels + move).clamp(position.minScrollExtent, position.maxScrollExtent);
         if ((to - position.pixels).abs() >= 1) position.jumpTo(to);
+        outer = view;
       }
       scrollable = Scrollable.maybeOf(scrollable.context);
+    }
+    // A sheet that shows only a part of its content goes up to the caret and the toolbar below it.
+    if (outer case final view?) {
+      final line = MatrixUtils.transformRect(textBox.getTransformTo(view), caret);
+      final bars = math.max(0.0, BottomEdge.of(context) - MediaQuery.viewInsetsOf(context).bottom);
+      view.parent?.showOnScreen(
+        descendant: view,
+        rect: Rect.fromLTRB(line.left, line.top, line.right, line.bottom + gap + bars),
+      );
     }
   }
 
