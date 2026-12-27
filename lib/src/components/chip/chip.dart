@@ -8,6 +8,7 @@ import '../../base/spoken.dart';
 import '../../feedback/feedback.g.dart';
 import '../../icons/icons.g.dart';
 import '../../l10n/direction.dart';
+import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -93,8 +94,8 @@ class MonoChip extends StatefulWidget {
   /// The name of the filter, for example "On sale", or the value of an input chip.
   final String label;
 
-  /// The number of results of a filter, for example "26". It is after the label.
-  final String? count;
+  /// The number of results of a filter. It is after the label, in the format of the language.
+  final int? count;
 
   /// True for a filter that is on. Null: the chip keeps its own state.
   final bool? pressed;
@@ -166,12 +167,13 @@ class _MonoChipState extends State<MonoChip> {
         );
       case _Kind.filter:
         final isOn = widget.pressed ?? _own;
+        final count = widget.count == null ? null : MonoFormats.of(context).number(widget.count!);
         return FocusAfter(
           accepts: inSet ? (_) => false : null,
           child: ChipButton(
             text: widget.label,
-            name: joinSpoken(context, [widget.label, widget.count]) ?? widget.label,
-            count: widget.count,
+            name: joinSpoken(context, [widget.label, count]) ?? widget.label,
+            count: count,
             isOn: isOn,
             startIcon: isOn ? MonoIcons.check : null,
             state: isOn ? words.commonOn : words.commonOff,
