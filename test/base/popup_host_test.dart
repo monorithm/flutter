@@ -39,6 +39,53 @@ void main() {
     expect(moments, isEmpty);
   });
 
+  testWidgets('a screen reader goes into a surface at its open, and back to the trigger at its close', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final nodes = <int>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (
+      message,
+    ) async {
+      if (message case {'type': 'focus', 'nodeId': final int id}) nodes.add(id);
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        null,
+      ),
+    );
+    final controller = MonoOverlayController();
+    addTearDown(controller.dispose);
+    Future<void> pump({required bool isDialog}) => tester.pumpMono(
+      Center(
+        child: AnchoredSurface(
+          controller: controller,
+          source: 'menu',
+          surface: (context) =>
+              Semantics(scopesRoute: isDialog, explicitChildNodes: true, child: control('First action', () {})),
+          child: control('Open it', controller.toggle),
+        ),
+      ),
+    );
+
+    await pump(isDialog: false);
+    await tester.tap(find.bySemanticsLabel('Open it'));
+    await tester.pumpAndSettle();
+    expect(nodes, [tester.getSemantics(find.bySemanticsLabel('First action')).id]);
+    nodes.clear();
+    controller.close();
+    await tester.pumpAndSettle();
+    expect(nodes, [tester.getSemantics(find.bySemanticsLabel('Open it')).id]);
+
+    // A screen reader goes into a dialog without help, and it starts at the name.
+    await pump(isDialog: true);
+    nodes.clear();
+    await tester.tap(find.bySemanticsLabel('Open it'));
+    await tester.pumpAndSettle();
+    expect(nodes, isEmpty);
+    semantics.dispose();
+  });
+
   testWidgets('the scope gets each key of the control first, and it can press the control', (tester) async {
     var presses = 0;
     final keys = <LogicalKeyboardKey>[];
