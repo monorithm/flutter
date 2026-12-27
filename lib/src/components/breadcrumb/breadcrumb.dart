@@ -8,6 +8,7 @@ import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../base/text_style.dart';
 import '../../icons/mono_icon.dart';
+import '../../l10n/direction.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -113,6 +114,7 @@ class _MonoBreadcrumbState extends State<MonoBreadcrumb> {
             minText: _minTextOf(context),
             minTarget: mono.size.targetMin,
             frames: [for (final item in items) frame(item)],
+            starts: [for (final item in items) _startOf(context, item.label)],
             children: [
               for (final (index, item) in items.indexed)
                 Semantics(
@@ -145,6 +147,30 @@ class _MonoBreadcrumbState extends State<MonoBreadcrumb> {
 
 /// The width of the text that shows the start of a name: a letter and an ellipsis. It grows with the text size of the user.
 double _minTextOf(BuildContext context) => BreadcrumbGeometry(context.mono).levelMinText * textFactorOf(context);
+
+/// The smallest width that shows the first letter of [label] and an ellipsis.
+double _startOf(BuildContext context, String label) {
+  final first = label.characters.take(1).string;
+  final style = shownStyleOf(context, textStyleOf(context, MonoTextSize.body));
+  final painter = TextPainter(
+    text: TextSpan(text: '$first\u2026', style: style),
+    textDirection: directionOf(label),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  var width = painter.width.ceilToDouble();
+  // The layout of a short name can need some pixels more than its letters.
+  painter
+    ..text = TextSpan(text: label, style: style)
+    ..ellipsis = '\u2026';
+  final start = TextSelection(baseOffset: 0, extentOffset: first.length);
+  for (final most = width * 1.25; width < most; width++) {
+    painter.layout(maxWidth: width);
+    if (painter.getBoxesForSelection(start).isNotEmpty) break;
+  }
+  painter.dispose();
+  return width;
+}
 
 /// The icon and the name of a level.
 class _Crumb extends StatelessWidget {
