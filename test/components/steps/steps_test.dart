@@ -171,6 +171,31 @@ void main() {
       expect(tester.spoken(), contains('2, $word, Current step'));
     });
 
+    testWidgets('with a large text, a word that is too long becomes smaller, and it is cut only at 100 %', (
+      tester,
+    ) async {
+      const names = ['Account', 'Address', 'Delivery', 'Payment', 'Confirm'];
+      for (final direction in TextDirection.values) {
+        for (final textSize in [2.0, 3.0]) {
+          final around = Around(size: _wide.size, textSize: textSize, direction: direction);
+          await tester.pumpMono(steps(names, current: 2, width: 288), around: around);
+          final text = label(tester, 'Delivery')!;
+          expect(text.didExceedMaxLines, isFalse, reason: '$textSize');
+          final full = tester.getRect(find.text('Delivery'));
+          // Its text is smaller than the size of the user, and not smaller than the size at 100 %.
+          expect(full.height, inInclusiveRange(17, text.size.height - 1));
+          for (final index in [2, 3]) {
+            expect(full.overlaps(tester.getRect(mark(index))), isFalse, reason: '$textSize, mark $index');
+          }
+          await tester.pumpMono(steps(['A', 'Bestellungs\u00fcbersicht', 'C'], width: 200), around: around);
+          expect(label(tester, 'Bestellungs\u00fcbersicht')!.didExceedMaxLines, isTrue);
+          final cut = tester.getRect(find.text('Bestellungs\u00fcbersicht'));
+          expect(cut.height, closeTo(19, 3), reason: 'The size at 100 %');
+          expect(cut.overlaps(tester.getRect(mark(2))), isFalse);
+        }
+      }
+    });
+
     testWidgets('no step goes out of the container', (tester) async {
       for (final width in [200.0, 288.0, 400.0, 608.0, 900.0]) {
         for (final size in [1.0, 2.0]) {

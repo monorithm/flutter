@@ -52,8 +52,9 @@ class _FlowState extends State<_Flow> {
     spacing: context.mono.space.x4,
     children: [
       MonoSteps(label: 'Checkout steps', steps: _names, current: _current),
-      Row(
+      Wrap(
         spacing: context.mono.space.x2,
+        runSpacing: context.mono.space.x2,
         children: [
           MonoButton(
             variant: MonoButtonVariant.outline,
