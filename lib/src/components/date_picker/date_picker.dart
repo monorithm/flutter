@@ -11,6 +11,7 @@ import '../../base/clock.dart';
 import '../../base/directed_part.dart';
 import '../../base/field_surface.dart';
 import '../../base/last_input.dart';
+import '../../base/spoken.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
@@ -545,7 +546,9 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       end: SearchBoxButton(
         source: 'date-picker',
         icon: MonoIcons.chevron,
-        name: words.datePickerOpen,
+        // A page can have two fields with a calendar.
+        name: joinSpoken(context, [words.datePickerOpen, widget.label])!,
+        tip: words.datePickerOpen,
         takesFocus: true,
         focusNode: _buttonNode,
         expanded: _surface.isOpen,

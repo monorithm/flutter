@@ -10,6 +10,7 @@ import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/press_keys.dart';
 import '../../base/pressable.dart';
+import '../../base/spoken.dart';
 import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
@@ -184,7 +185,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
     var name = _nameOf(day);
     if (_isSelected(day)) name = words.datePickerDaySelected(name);
     if (!widget.limits.permits(day)) name = words.datePickerDayNotAvailable(name);
-    announce(context, name);
+    announce(context, joinSpoken(context, [widget.texts.weekdayName(day), name])!);
   }
 
   void _select(MonoDate day) {
@@ -533,6 +534,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
       selected: isSelected || isInRange,
       focused: hasFocus,
       label: _nameOf(day),
+      value: widget.texts.weekdayName(day),
       onTap: isPermitted ? () => _select(day) : null,
       excludeSemantics: true,
       child: Pressable(

@@ -96,6 +96,7 @@ class SearchBoxButton extends StatelessWidget {
     this.source = 'combobox',
     required this.icon,
     required this.name,
+    this.tip,
     this.takesFocus = false,
     this.focusNode,
     this.expanded,
@@ -108,8 +109,11 @@ class SearchBoxButton extends StatelessWidget {
   /// The icon.
   final MonoIconData icon;
 
-  /// The name for a screen reader and for the tip.
+  /// The name for a screen reader.
   final String name;
+
+  /// The text of the tip. Null: the [name].
+  final String? tip;
 
   /// True: Tab goes to the button.
   final bool takesFocus;
@@ -130,7 +134,7 @@ class SearchBoxButton extends StatelessWidget {
     return Pressable(
       source: source,
       label: name,
-      tip: name,
+      tip: tip ?? name,
       moment: null,
       value: switch (expanded) {
         final open? => spokenOpen(context, open: open),

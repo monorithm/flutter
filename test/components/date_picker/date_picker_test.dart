@@ -698,7 +698,7 @@ void main() {
       final field = tester.getSemantics(_input);
       expect([field.flagsCollection.isTextField, field.label], [true, contains('Delivery date')]);
       final button = tester.getSemantics(_button);
-      expect([button.label, button.flagsCollection.isButton], ['Open the calendar', true]);
+      expect([button.label, button.flagsCollection.isButton], ['Open the calendar, Delivery date', true]);
       expect('${button.getSemanticsData().flagsCollection.isExpanded}', contains('False'));
       await _open(tester);
       final dialog = tester.widgetList<Semantics>(find.ancestor(of: _calendar, matching: _labelled('Delivery date')));
@@ -706,6 +706,8 @@ void main() {
       expect(_labelled('October 2026'), findsNWidgets(2));
       final selected = tester.getSemantics(_day('27 October 2026'));
       expect([selected.flagsCollection.isButton, '${selected.flagsCollection.isSelected}'], [true, contains('True')]);
+      // The name is the full date. The day of the week is next to it.
+      expect(selected.value, 'Tuesday');
       final today = tester.getSemantics(_day('28 October 2026, today'));
       expect('${today.flagsCollection.isSelected}', contains('False'));
       expect(_day('1 November 2026'), findsNothing);
@@ -811,13 +813,13 @@ void main() {
       }
 
       await _open(tester);
-      expect(await press(_right), '31 October 2026, not available');
+      expect(await press(_right), 'Saturday, 31 October 2026, not available');
       // Enter does nothing on this day, thus it tells the cause again.
-      expect(await press(_enter), '31 October 2026, not available');
+      expect(await press(_enter), 'Saturday, 31 October 2026, not available');
       expect([_calendar, changes], [findsOneWidget, isEmpty]);
-      expect(await press(_left), '30 October 2026, selected');
-      expect(await press(_left), '29 October 2026');
-      expect(await press(_left), '28 October 2026, today');
+      expect(await press(_left), 'Friday, 30 October 2026, selected');
+      expect(await press(_left), 'Thursday, 29 October 2026');
+      expect(await press(_left), 'Wednesday, 28 October 2026, today');
       expect(await press(_enter), isEmpty);
       expect(
         [_calendar, changes],
