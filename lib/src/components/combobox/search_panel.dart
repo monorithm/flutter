@@ -53,8 +53,8 @@ class SearchPanel<T extends Object> extends StatefulWidget {
   /// The id of the contract.
   final String source;
 
-  /// The name of the list for a screen reader.
-  final String label;
+  /// The name of the list for a screen reader. Null: the text directly before the list has it.
+  final String? label;
 
   /// Tells if a value is selected.
   final bool Function(T value) isSelected;

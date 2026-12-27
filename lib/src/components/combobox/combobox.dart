@@ -6,6 +6,7 @@ import '../../base/anchored_surface.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
+import '../../base/group_name.dart';
 import '../../base/last_input.dart';
 import '../../base/option_autofill.dart';
 import '../../base/press_keys.dart';
@@ -487,7 +488,8 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
   Widget _panel({bool fills = false}) => SearchPanel<T>(
     search: _search,
     source: 'combobox',
-    label: widget.label,
+    // The field above the list has the same name.
+    label: shownBefore(widget.label),
     isSelected: (value) => value == this.value,
     onChosen: _choose,
     messages: widget.messages,
