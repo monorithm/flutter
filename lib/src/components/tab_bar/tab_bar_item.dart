@@ -29,6 +29,7 @@ class TabBarItem extends StatelessWidget {
     required this.position,
     required this.count,
     required this.maxCount,
+    required this.textScaler,
     required this.onPressed,
   });
 
@@ -46,6 +47,9 @@ class TabBarItem extends StatelessWidget {
 
   /// The largest number that shows.
   final int maxCount;
+
+  /// The scaler of the label, the same one for each destination.
+  final TextScaler textScaler;
 
   /// The action.
   final VoidCallback onPressed;
@@ -77,8 +81,15 @@ class TabBarItem extends StatelessWidget {
     Widget label(FontWeight weight, Color color) => DirectedText(
       destination.label,
       align: TextAlign.center,
-      textScaler: barScalerOf(context),
+      textScaler: textScaler,
       style: textStyleOf(context, MonoTextSize.tabLabel, weight: weight, color: color),
+    );
+    // The space above the icon in a bar with one line of text. In a higher bar it stays, thus all the icons are on one line.
+    final style = textStyleOf(context, MonoTextSize.tabLabel);
+    final line = textScaler.scale(style.fontSize!) * style.height!;
+    final space = math.max(
+      0.0,
+      (mono.size.tabBar - geometry.barLine - mono.size.iconNav - geometry.destinationGap - line) / 2,
     );
     return FocusRing(
       show: state.ring,
@@ -88,27 +99,35 @@ class TabBarItem extends StatelessWidget {
         child: SmoothOpacity(
           opacity: state.enabled ? 1 : mono.opacity.disabled,
           child: Stack(
-            alignment: Alignment.center,
+            alignment: Alignment.topCenter,
             children: [
-              Smooth<Color>(
-                value: current || state.hovered ? mono.color.fgStrong : mono.color.fg2,
-                lerp: Color.lerp,
-                builder: (context, color, icon) => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: geometry.destinationGap,
-                  children: [
-                    DefaultTextStyle.merge(
-                      style: TextStyle(color: color),
-                      child: icon!,
-                    ),
-                    // The space of the strong weight stays, thus the label does not move.
-                    HeldSize(
-                      others: [label(mono.fontWeight.strong, color)],
-                      child: label(current ? mono.fontWeight.strong : mono.fontWeight.regular, color),
-                    ),
-                  ],
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: space),
+                child: Smooth<Color>(
+                  // A finger has no hover, thus a press has the same color.
+                  value: current || state.hovered || state.pressed ? mono.color.fgStrong : mono.color.fg2,
+                  lerp: Color.lerp,
+                  builder: (context, color, icon) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: geometry.destinationGap,
+                    children: [
+                      DefaultTextStyle.merge(
+                        style: TextStyle(color: color),
+                        child: icon!,
+                      ),
+                      // The space of the strong weight stays, thus the label does not move.
+                      HeldSize(
+                        others: [label(mono.fontWeight.strong, color)],
+                        child: Smooth<FontWeight>(
+                          value: current ? mono.fontWeight.strong : mono.fontWeight.regular,
+                          lerp: FontWeight.lerp,
+                          builder: (context, weight, _) => label(weight, color),
+                        ),
+                      ),
+                    ],
+                  ),
+                  child: icon,
                 ),
-                child: icon,
               ),
               if (items > 0 || destination.hasDot)
                 Positioned.fill(

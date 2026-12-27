@@ -1,10 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/destination.dart';
+import '../../base/destination_control.dart';
 import '../../base/roving.dart';
+import '../../base/text_style.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
 import 'tab_bar_item.dart';
 
 /// The main navigation of a phone, at the bottom edge of the screen: three to five destinations.
@@ -57,6 +62,11 @@ class MonoTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    assert(hasDifferentIds('MonoTabBar', destinations));
+    assert(
+      currentIndex >= 0 && currentIndex < destinations.length,
+      'The index of the current destination is $currentIndex, and the tab bar "$label" has ${destinations.length}.',
+    );
     final mono = context.mono;
     final safe = MediaQuery.viewPaddingOf(context);
     final shown = [
@@ -82,33 +92,61 @@ class MonoTabBar extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: mono.size.tabBar),
             // Each destination has the full height of the bar, also when a label goes to a second line.
-            child: IntrinsicHeight(
-              child: RovingGroup(
-                movesByKey: false,
-                returnsToSelected: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (place, index) in shown.indexed)
-                      Expanded(
-                        key: ValueKey(destinations[index].label),
-                        child: TabBarItem(
-                          destination: destinations[index],
-                          current: index == currentIndex,
-                          position: place + 1,
-                          count: shown.length,
-                          maxCount: maxCount,
-                          onPressed: () =>
-                              index == currentIndex ? (onReselected ?? onSelected)(index) : onSelected(index),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final scaler = _scaler(context, [
+                  for (final index in shown) destinations[index].label,
+                ], constraints.maxWidth / shown.length);
+                return IntrinsicHeight(
+                  child: RovingGroup(
+                    movesByKey: false,
+                    returnsToSelected: true,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (place, index) in shown.indexed)
+                          Expanded(
+                            key: ValueKey(destinations[index].id),
+                            child: TabBarItem(
+                              destination: destinations[index],
+                              current: index == currentIndex,
+                              position: place + 1,
+                              count: shown.length,
+                              maxCount: maxCount,
+                              textScaler: scaler,
+                              onPressed: () =>
+                                  index == currentIndex ? (onReselected ?? onSelected)(index) : onSelected(index),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// The scaler of all the labels. The labels follow the text size of the user, but only while the longest word fits in its
+  /// destination: a label wraps between two words, and not inside a word. No label is smaller than its size at 100 %.
+  static TextScaler _scaler(BuildContext context, List<String> labels, double width) {
+    final scaler = barScalerOf(context);
+    final style = textStyleOf(context, MonoTextSize.tabLabel, weight: context.mono.fontWeight.strong);
+    final size = style.fontSize!;
+    if (scaler.scale(size) <= size || !width.isFinite) return scaler;
+    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: scaler);
+    var widest = 0.0;
+    for (final label in labels) {
+      painter
+        ..text = TextSpan(text: label, style: style)
+        ..layout();
+      widest = math.max(widest, painter.minIntrinsicWidth);
+    }
+    painter.dispose();
+    if (widest <= width) return scaler;
+    return TextScaler.linear(math.max(1, scaler.scale(size) / size * width / widest));
   }
 }
