@@ -642,7 +642,7 @@ class TableMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final MonoDataTableMessage(:title, :text, :icon, :actionLabel, :onAction) = message;
+    final MonoDataTableMessage(:title, :text, :icon, :action) = message;
     final mono = context.mono;
     final geometry = DataTableGeometry(mono);
     return Padding(
@@ -677,7 +677,13 @@ class TableMessage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted),
             ),
-          if (actionLabel != null) MonoButton(onPressed: onAction, child: Text(actionLabel)),
+          if (action != null)
+            MonoButton(
+              startIcon: action.startIcon,
+              onPressed: action.onPressed,
+              disabledReason: action.disabledReason,
+              child: Text(action.label),
+            ),
         ],
       ),
     );

@@ -159,8 +159,7 @@ final _empty = MonoDataTableMessage(
   icon: const MonoIcon(MonoIcons.box),
   title: 'Your invoices show here',
   text: 'Make the first invoice for a client.',
-  actionLabel: 'Make an invoice',
-  onAction: () {},
+  action: MonoEmptyStateAction(label: 'Make an invoice', onPressed: () {}),
 );
 
 class _Table extends StatelessWidget {

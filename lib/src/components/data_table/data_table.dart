@@ -19,6 +19,7 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
+import '../empty_state/empty_state.dart';
 import 'data_table_column.dart';
 import 'data_table_view.dart';
 import 'table_bar.dart';
@@ -509,19 +510,22 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
       MonoDataTableState.error => MonoDataTableMessage(
         title: words.dataTableErrorTitle,
         text: words.dataTableErrorText,
-        actionLabel: widget.onRetry == null ? null : words.dataTableRetry,
-        onAction: widget.onRetry,
+        action: widget.onRetry == null
+            ? null
+            : MonoEmptyStateAction(label: words.dataTableRetry, onPressed: widget.onRetry),
       ),
       _ when total > 0 => null,
       _ when !isFiltered => empty,
       _ => MonoDataTableMessage(
         title: words.dataTableNoResultTitle,
         text: words.dataTableNoResultText,
-        actionLabel: words.dataTableRemoveFilters,
-        onAction: () {
-          changeRows(rowsWith(search: '', status: (null,)));
-          widget.onRemoveFilters?.call();
-        },
+        action: MonoEmptyStateAction(
+          label: words.dataTableRemoveFilters,
+          onPressed: () {
+            changeRows(rowsWith(search: '', status: (null,)));
+            widget.onRemoveFilters?.call();
+          },
+        ),
       ),
     };
     final start = isList && !_hasOnePage(view) ? 0 : from;
