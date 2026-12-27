@@ -1,0 +1,200 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/charts.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/focus_ring.dart';
+import 'package:monorithm_ui/src/components/chart/chart_share.dart';
+
+import '../../common/common_tests.dart';
+import 'chart_samples.dart';
+
+const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
+
+/// The texts of the table, row by row.
+List<List<String>> _cells(WidgetTester tester) => [
+  for (final row in tester.widget<Table>(find.byType(Table)).children)
+    [
+      for (final cell in row.children)
+        [
+          for (final text in tester.widgetList<RichText>(
+            find.descendant(of: find.byWidget(cell), matching: find.byType(RichText)),
+          ))
+            plain(text.text.toPlainText(includeSemanticsLabels: false)),
+        ].join(' '),
+    ],
+];
+
+void main() {
+  testWidgets('chart/table: the same data in the same order, and the view stays', (tester) async {
+    await tester.pumpChart(trips(count: 3, projectedFrom: 2, goal: const MonoChartGoal(label: 'Goal', value: 5)));
+    await tester.tap(viewButton('Table'));
+    await tester.pumpAndSettle();
+    expect(plotFinder, findsNothing);
+    expect(_cells(tester), [
+      ['Month', 'Bus', 'Train'],
+      ['January 2026', '32,000', '21,000'],
+      ['February 2026', '34,000', '20,000'],
+      ['March 2026  Projected', '33,000', '24,000'],
+    ]);
+    // chart/goal: the table also tells the goal.
+    expect(tester.heard, contains(allOf(contains('Goal'), contains('5 trips'))));
+    expect(tester.heard, contains('Bus, January 2026, 32,000'));
+    await tester.pumpChart(trips(count: 3, series: letters(1)));
+    expect(_cells(tester).last, ['March 2026', '12']);
+  });
+
+  testWidgets('chart/table: a value has two digits more than its axis', (tester) async {
+    await tester.pumpChart(
+      trips(
+        count: 4,
+        unit: null,
+        initialView: MonoChartView.table,
+        format: const MonoChartFormat.percent(),
+        series: const [
+          MonoChartSeries(label: 'Service', values: [0.004, 0.012, 0.0145, 0.031]),
+        ],
+      ),
+    );
+    final values = _cells(tester).skip(1).map((row) => row.last).toList();
+    expect(values, isNot(contains('0%')));
+    expect(values.first, '0.40%');
+    expect(values[2], '1.45%');
+  });
+
+  testWidgets('chart/table: a larger text makes the view switch higher', (tester) async {
+    await tester.pumpChart(trips());
+    final usual = tester.getSize(viewButton('Table')).height;
+    await tester.pumpChart(trips(), around: const Around(textSize: 3));
+    final button = tester.getRect(find.byType(FocusRing).first);
+    final text = tester.getRect(viewButton('Chart'));
+    expect(text.height, greaterThan(usual * 2));
+    expect(button.top, lessThan(text.top));
+    expect(button.bottom, greaterThan(text.bottom));
+  });
+
+  testWidgets('chart/stacked-total: the total is the last column', (tester) async {
+    await tester.pumpChart(stacks(series: refunds, initialView: MonoChartView.table));
+    final cells = _cells(tester);
+    expect(cells.first, ['Month', 'Shop', 'Services', 'Refunds', 'Total']);
+    expect(cells[1], ['January 2026', '1,200', '400', '\u2212200', '1,400']);
+    // chart/missing: a dash, and no total.
+    expect(cells[5], ['May 2026', '\u2013', '\u2013', '\u2013', '\u2013']);
+    expect(tester.heard, contains('Shop, May 2026, No value'));
+    expect(tester.heard, isNot(contains('\u2013')));
+  });
+
+  testWidgets('chart/locale: the figures are tabular', (tester) async {
+    await tester.pumpChart(trips(initialView: MonoChartView.table));
+    final value = tester.widget<Text>(find.text('32,000'));
+    expect(value.style!.fontFeatures, contains(const FontFeature.tabularFigures()));
+  });
+
+  testWidgets('chart/table: a wide table scrolls with the arrow keys, and it is a Tab stop', (tester) async {
+    await tester.pumpChart(
+      trips(series: letters(5, length: 10), initialView: MonoChartView.table),
+      around: _desktop,
+    );
+    await tester.tab(times: 3);
+    expect(tester.widget<FocusRing>(find.byType(FocusRing).last).show, isFalse);
+    await tester.pumpMono(const SizedBox());
+    await tester.pumpChart(trips(series: letters(8, length: 10), initialView: MonoChartView.table));
+    await tester.pumpAndSettle();
+    final first = find.text('Month', findRichText: true);
+    final start = tester.getTopLeft(first).dx;
+    await tester.tab(times: 3);
+    await tester.type(LogicalKeyboardKey.arrowRight);
+    expect(tester.getTopLeft(first).dx, lessThan(start));
+    await tester.type(LogicalKeyboardKey.arrowLeft);
+    expect(tester.getTopLeft(first).dx, start);
+    // No date and no value is cut.
+    for (final text in tester.renderObjectList<RenderParagraph>(
+      find.descendant(of: find.byType(Table), matching: find.byType(RichText)),
+    )) {
+      expect(text.size.width, greaterThanOrEqualTo(text.getMinIntrinsicWidth(double.infinity) - 0.01));
+      expect(text.didExceedMaxLines, isFalse);
+    }
+  });
+
+  testWidgets('chart/minus: a copy of the table has a hyphen and tabs', (tester) async {
+    String? copied;
+    await tester.pumpChart(
+      SelectableRegion(
+        selectionControls: emptyTextSelectionControls,
+        onSelectionChanged: (content) => copied = content?.plainText,
+        child: Column(
+          children: [
+            const Text('A sentence before the chart with a range of 2\u22124.'),
+            stacks(series: refunds, count: 2, initialView: MonoChartView.table),
+          ],
+        ),
+      ),
+    );
+    tester.state<SelectableRegionState>(find.byType(SelectableRegion)).selectAll();
+    await tester.pumpAndSettle();
+    final text = plain(copied!);
+    expect(text, contains('January 2026\t1,200\t400\t-200\t1,400\nFebruary 2026\t1,500\t0\t-450\t1,050'));
+    expect(text, contains('2\u22124'));
+  });
+
+  group('chart/share:', () {
+    const share = MonoChartShare(
+      label: 'Storage by file type',
+      unit: 'GB',
+      parts: [
+        MonoChartPart(label: 'Videos', value: 96.5),
+        MonoChartPart(label: 'Photos', value: 48.2),
+        MonoChartPart(label: 'Music', value: 22.8),
+        MonoChartPart(label: 'Archives', value: 0.1),
+        MonoChartPart(label: 'Texts', value: 0),
+        MonoChartPart(label: 'Tools', value: 12),
+        MonoChartPart(label: 'Fonts', value: 10.4),
+      ],
+    );
+
+    testWidgets('one bar of 6 px with a list', (tester) async {
+      await tester.pumpChart(share);
+      final bar = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is ShareBarPainter);
+      expect(tester.getSize(bar), Size(Windows.phone.width - 32, 6));
+      expect(tester.heard, [
+        'Storage by file type',
+        allOf(contains('Videos'), contains('96.5 GB'), contains('51%')),
+        allOf(contains('Photos'), contains('25%')),
+        allOf(contains('Music'), contains('12%')),
+        allOf(contains('Archives'), contains('<1%')),
+        allOf(contains('Texts'), contains('0%')),
+        allOf(contains('Other'), contains('22.4 GB')),
+      ]);
+      final widths = (tester.widget<CustomPaint>(bar).painter! as ShareBarPainter).widthsIn(tester.getSize(bar));
+      expect(widths.length, 5);
+      expect(widths.every((width) => width >= 6), isTrue);
+      expect(widths.fold(0.0, (a, b) => a + b) + 4 * 2, closeTo(Windows.phone.width - 32, 0.01));
+    });
+
+    testWidgets('parts with no value', (tester) async {
+      await tester.pumpChart(const MonoChartShare(label: 'Storage', parts: []));
+      expect(tester.takeException(), isNull);
+      await tester.pumpChart(
+        const MonoChartShare(
+          label: 'Storage',
+          parts: [MonoChartPart(label: 'Videos', value: 0)],
+        ),
+      );
+      expect(tester.heard.last, contains('0%'));
+    });
+
+    sizeTests('chart share', {'share': (_) => const SingleChildScrollView(child: share)});
+    contrastTests('chart share', {'share': (_) => share});
+  });
+
+  testWidgets('chart/sparkline: one image with a name', (tester) async {
+    await tester.pumpChart(const MonoChartSparkline(label: 'Trips increased', values: [1, 2, null, 4]));
+    expect(tester.heard, ['Trips increased']);
+    // chart/sparkline-name: no focus stop.
+    final node = find.semantics.byLabel('Trips increased').evaluate().single.getSemanticsData();
+    expect(node.flagsCollection.isImage, isTrue);
+    await tester.tab();
+    expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MonoChartSparkline>(), isNull);
+  });
+}

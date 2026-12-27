@@ -1,0 +1,566 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/charts.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/components/chart/chart_plot.dart';
+
+import '../../common/mono_tester.dart';
+import 'chart_samples.dart';
+
+// n/a chart/forced-colors: Flutter has no forced colors mode of the system.
+// n/a chart/print: Flutter has no print style.
+// n/a chart/car: the car shows templates of the system, not Flutter widgets.
+
+const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
+final _select = moment(MonoMoment.select, 'chart');
+
+void main() {
+  group('for a screen reader', () {
+    testWidgets('chart/role: the chart is a group with its title and its summary', (tester) async {
+      await tester.pumpChart(
+        trips(
+          goal: const MonoChartGoal(label: 'Goal', value: 50000),
+          summary: 'The bus has the most trips.',
+        ),
+      );
+      final heard = tester.heard;
+      final group = heard.indexOf('Trips by month | The bus has the most trips.');
+      expect(group, isNonNegative);
+      // The legend or the names, the goal, and the points: not the axes and the grid.
+      expect(heard.sublist(group + 1).take(3), [
+        'Goal 50,000 trips',
+        'Bus, January 2026, 32,000 trips',
+        'Train, January 2026, 21,000 trips',
+      ]);
+      expect(heard, isNot(contains('60,000')));
+      expect(heard, isNot(contains('Jan')));
+      expect(heard.where((text) => text.endsWith('trips')).length, 21);
+    });
+
+    testWidgets('chart/point-name: the series, the category, the value, the unit, and projected', (tester) async {
+      await tester.pumpChart(trips(projectedFrom: 9));
+      expect(tester.heard, contains('Bus, September 2026, 48,000 trips'));
+      expect(tester.heard, contains('Bus, October 2026, 56,000 trips, Projected'));
+      final nodes = find.semantics.byLabel(RegExp('Bus.{0,2}, .{0,2}September')).evaluate();
+      expect(nodes.single.getSemanticsData().flagsCollection.isButton, isTrue);
+    });
+
+    testWidgets('chart/both: the plot and the table have one title', (tester) async {
+      await tester.pumpChart(trips(initialView: MonoChartView.both), around: _desktop);
+      expect(find.text('Table'), findsNothing);
+      expect(find.byType(Table), findsOneWidget);
+      expect(find.text('Trips by month', findRichText: true), findsOneWidget);
+    });
+  });
+
+  group('chart/summary:', () {
+    Future<String> summaryOf(WidgetTester tester, MonoChart chart) async {
+      await tester.pumpChart(chart);
+      final text = tester.heard.firstWhere((text) => text.startsWith('Trips by month | '));
+      return text.split(' | ').last;
+    }
+
+    testWidgets('dates tell the trend, the highest value, and the lowest value', (tester) async {
+      expect(
+        await summaryOf(tester, trips()),
+        'Bus increased from 32,000 trips (January 2026) to 56,000 trips (October 2026). '
+        'The highest value is 56,000 trips: Bus, October 2026. '
+        'The lowest value is 20,000 trips: Train, February 2026.',
+      );
+    });
+
+    testWidgets('names have no trend, and the goal has a sentence', (tester) async {
+      expect(
+        await summaryOf(
+          tester,
+          trips(
+            variant: MonoChartVariant.bar,
+            categories: const MonoChartCategories.names(['North', 'South', 'East']),
+            series: const [
+              MonoChartSeries(label: 'Trips', values: [3, 9, 5]),
+            ],
+            goal: const MonoChartGoal(label: 'Goal', value: 8),
+          ),
+        ),
+        'The highest value is 9 trips: South. The lowest value is 3 trips: North. Goal: 8 trips.',
+      );
+    });
+
+    testWidgets('chart/stacked-total: stacked bars tell the totals', (tester) async {
+      expect(
+        await summaryOf(tester, stacks()),
+        'The total increased from 36 GB (January 2026) to 82 GB (June 2026). '
+        'The highest total is 82 GB: June 2026. The lowest total is 36 GB: January 2026.',
+      );
+      expect(tester.heard.last, 'Music, June 2026, 10 GB');
+    });
+  });
+
+  group('the keyboard', () {
+    testWidgets('chart/keyboard: one Tab stop, and the arrow keys move the focus', (tester) async {
+      final moments = await tester.pumpChart(trips(), around: _desktop);
+      await tester.tab(times: 3);
+      expect(tester.focusedPoint, '0:0');
+      expect(moments, isEmpty);
+      Future<void> go(LogicalKeyboardKey key, String to) async {
+        await tester.type(key);
+        expect(tester.focusedPoint, to, reason: key.keyLabel);
+      }
+
+      await go(LogicalKeyboardKey.arrowRight, '0:1');
+      await go(LogicalKeyboardKey.arrowDown, '1:1');
+      await go(LogicalKeyboardKey.end, '1:9');
+      expect(moments, [_select, _select, _select]);
+      // At an end, the focus stays, and there is no moment.
+      await go(LogicalKeyboardKey.arrowRight, '1:9');
+      await go(LogicalKeyboardKey.arrowDown, '1:9');
+      expect(moments.length, 3);
+      await go(LogicalKeyboardKey.arrowUp, '0:9');
+      await go(LogicalKeyboardKey.home, '0:0');
+      await go(LogicalKeyboardKey.arrowLeft, '0:0');
+      // One more Tab leaves the chart, and the way back gives the last point.
+      await go(LogicalKeyboardKey.arrowRight, '0:1');
+      await tester.tab();
+      expect(tester.focusedPoint, isNull);
+      await tester.tab(back: true);
+      expect(tester.focusedPoint, '0:1');
+    });
+
+    testWidgets('chart/keyboard: Enter and Space select', (tester) async {
+      final selected = <MonoChartPoint?>[];
+      final moments = await tester.pumpChart(trips(onSelectedChanged: selected.add), around: _desktop);
+      await tester.tab(times: 3);
+      await tester.type(LogicalKeyboardKey.enter);
+      expect(tester.marks.state.selected, (series: 0, index: 0));
+      await tester.type(LogicalKeyboardKey.arrowRight);
+      await tester.type(LogicalKeyboardKey.space);
+      await tester.type(LogicalKeyboardKey.space);
+      expect(selected, [
+        const MonoChartPoint(series: 'Bus', index: 0),
+        const MonoChartPoint(series: 'Bus', index: 1),
+        null,
+      ]);
+      expect(moments, List.filled(4, _select));
+    });
+
+    testWidgets('chart/keyboard: a gap has no point', (tester) async {
+      await tester.pumpChart(
+        trips(
+          count: 4,
+          series: const [
+            MonoChartSeries(label: 'Bus', values: [null, 2, null, 4]),
+          ],
+        ),
+        around: _desktop,
+      );
+      await tester.tab(times: 3);
+      expect(tester.focusedPoint, '0:1');
+      await tester.type(LogicalKeyboardKey.arrowRight);
+      expect(tester.focusedPoint, '0:3');
+      await tester.type(LogicalKeyboardKey.home);
+      expect(tester.focusedPoint, '0:1');
+    });
+
+    testWidgets('chart/keyboard: in stacked bars, up is the part above', (tester) async {
+      await tester.pumpChart(stacks(series: refunds), around: _desktop);
+      await tester.tab(times: 3);
+      expect(tester.focusedPoint, '0:0');
+      await tester.type(LogicalKeyboardKey.arrowUp);
+      expect(tester.focusedPoint, '1:0');
+      await tester.type(LogicalKeyboardKey.arrowDown);
+      await tester.type(LogicalKeyboardKey.arrowDown);
+      // The refunds are below the baseline.
+      expect(tester.focusedPoint, '2:0');
+    });
+
+    testWidgets('chart/direction: in a right-to-left layout, the time goes from right to left', (tester) async {
+      await tester.pumpChart(trips(), around: _desktop.copyWith(direction: TextDirection.rtl));
+      expect(tester.pointAt(0, 0).dx, greaterThan(tester.pointAt(0, 9).dx));
+      expect(tester.plot.look.isRtl, isTrue);
+      await tester.tab(times: 3);
+      await tester.type(LogicalKeyboardKey.arrowLeft);
+      expect(tester.focusedPoint, '0:1');
+      await tester.type(LogicalKeyboardKey.arrowRight);
+      expect(tester.focusedPoint, '0:0');
+      // The value axis is at the right side, thus the first point is near to it.
+      final right = tester.getRect(find.byType(ChartPlot)).right;
+      expect(right - tester.pointAt(0, 0).dx, lessThan(90));
+    });
+
+    testWidgets('chart/focus: the ring and the larger marker', (tester) async {
+      await tester.pumpChart(trips(), around: _desktop);
+      await tester.tab(times: 3);
+      await tester.pumpAndSettle();
+      const at = (series: 0, index: 0);
+      expect(tester.marks.state.ring, at);
+      expect(tester.marks.markerSizeOf(at), 14);
+      expect(tester.marks.markerSizeOf((series: 1, index: 0)), 10);
+      await tester.type(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(tester.marks.markerSizeOf((series: 0, index: 1)), inExclusiveRange(10, 14.5));
+      await tester.pumpAndSettle();
+      expect(tester.marks.markerSizeOf(at), 10);
+      final mono = tester.monoAt(plotFinder);
+      expect(plotFinder, paints..rrect(color: mono.color.ring, strokeWidth: 2, style: PaintingStyle.stroke));
+    });
+
+    testWidgets('chart/focus: the point with the focus stays in view after a change of the width', (tester) async {
+      Widget chart(double width) => Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(width: width, child: _bars(60)),
+      );
+      await tester.pumpMono(chart(1200), around: _desktop, alignment: null);
+      await tester.tab(times: 3);
+      await tester.type(LogicalKeyboardKey.end);
+      await tester.pumpMono(chart(300), around: _desktop, alignment: null);
+      expect(tester.plot.scrolls, isTrue);
+      final plot = tester.getRect(find.byType(ChartPlot));
+      expect(tester.pointAt(2, 59).dx, inInclusiveRange(plot.left, plot.right));
+      expect(tester.focusedPoint, '0:59');
+    });
+  });
+
+  group('chart/focus-stays:', () {
+    testWidgets('a load, an error, and the data', (tester) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final moments = <MonoMomentEvent>[];
+      Future<void> show(MonoChartState state, {VoidCallback? onRetry}) => tester.pumpChart(
+        trips(state: state, onRetry: onRetry, focusNode: node),
+        around: _desktop,
+        moments: moments,
+      );
+      await show(MonoChartState.ready);
+      await tester.tab(times: 3);
+      await tester.type(LogicalKeyboardKey.arrowRight);
+      moments.clear();
+      await show(MonoChartState.loading);
+      expect(node.hasPrimaryFocus, isTrue);
+      await show(MonoChartState.error, onRetry: () {});
+      expect(node.hasPrimaryFocus, isTrue);
+      expect(moments, [moment(MonoMoment.error, 'chart')]);
+      // The button of the message goes away with the focus.
+      await tester.tab();
+      expect(node.hasPrimaryFocus, isFalse);
+      await show(MonoChartState.loading);
+      expect(node.hasPrimaryFocus, isTrue);
+      await show(MonoChartState.ready);
+      expect(node.hasPrimaryFocus, isTrue);
+      expect(tester.focusedPoint, '0:1');
+      expect(moments.length, 1);
+      await tester.type(LogicalKeyboardKey.arrowRight);
+      expect(tester.focusedPoint, '0:2');
+    });
+
+    testWidgets('a point that loses its value gives the focus to the nearest point', (tester) async {
+      Widget chart(List<double?> values) => trips(
+        count: 4,
+        series: [MonoChartSeries(label: 'Bus', values: values)],
+      );
+      final moments = await tester.pumpChart(chart([1, 2, 3, 4]), around: _desktop);
+      await tester.tab(times: 3);
+      await tester.type(LogicalKeyboardKey.end);
+      moments.clear();
+      await tester.pumpChart(chart([1, 2, 3, null]), around: _desktop, moments: moments);
+      expect(tester.focusedPoint, '0:2');
+      expect(tester.activePoint, '0:2');
+      expect(moments, isEmpty);
+    });
+  });
+
+  group('the pointer', () {
+    testWidgets('chart/value-label: hover shows the series, the category, the value, and the change', (tester) async {
+      final moments = await tester.pumpChart(trips(), around: _desktop);
+      final mouse = await tester.hover(plotFinder);
+      await mouse.moveTo(tester.pointAt(0, 1));
+      await tester.pump();
+      expect(tester.valueLabel, ['Bus \u00b7 February 2026', '34,000 trips \u00b7 +2,000 from January 2026']);
+      await mouse.moveTo(tester.pointAt(1, 1));
+      await tester.pump();
+      expect(tester.valueLabel, ['Train \u00b7 February 2026', '20,000 trips \u00b7 \u22121,000 from January 2026']);
+      // The first point has no previous value.
+      await mouse.moveTo(tester.pointAt(0, 0));
+      await tester.pump();
+      expect(tester.valueLabel.last, '32,000 trips');
+      expect(moments, isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(labelFinder, findsNothing);
+      await mouse.moveTo(tester.pointAt(0, 3));
+      await tester.pump();
+      expect(labelFinder, findsOneWidget);
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      expect(labelFinder, findsNothing);
+    });
+
+    testWidgets('chart/value-label: a tap shows it and selects, a press outside hides it', (tester) async {
+      final selected = <MonoChartPoint?>[];
+      final moments = await tester.pumpChart(trips(onSelectedChanged: selected.add));
+      await tester.tapAt(tester.pointAt(0, 4));
+      await tester.pumpAndSettle();
+      expect(tester.valueLabel.first, 'Bus \u00b7 May 2026');
+      expect(selected, [const MonoChartPoint(series: 'Bus', index: 4)]);
+      expect(moments, [_select]);
+      expect(tester.focusedPoint, isNull);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pump();
+      expect(labelFinder, findsNothing);
+      expect(tester.marks.state.selected, (series: 0, index: 4));
+    });
+
+    testWidgets('chart/moment: each new point of a scrub emits select, and the label stays', (tester) async {
+      final moments = await tester.pumpChart(trips());
+      final finger = await tester.startGesture(tester.pointAt(1, 2));
+      await finger.moveBy(const Offset(12, 0));
+      await tester.pump();
+      final start = moments.length;
+      expect(start, 1);
+      for (final index in [3, 4, 5]) {
+        await finger.moveTo(tester.pointAt(1, index));
+        await tester.pump();
+        await finger.moveBy(const Offset(1, 0));
+        await tester.pump();
+        expect(tester.activePoint, '1:$index');
+      }
+      expect(moments, List.filled(moments.length, _select));
+      expect(moments.length, inInclusiveRange(3, 4));
+      await finger.up();
+      await tester.pump();
+      expect(tester.activePoint, '1:5');
+      expect(tester.marks.state.selected, isNull);
+    });
+
+    testWidgets('chart/target: a vertical drag scrolls the page', (tester) async {
+      final moments = await tester.pumpChart(Column(children: [trips(), const SizedBox(height: 900)]));
+      final top = tester.getTopLeft(find.byType(ChartPlot)).dy;
+      await tester.dragFrom(tester.pointAt(0, 4), const Offset(3, -120));
+      await tester.pump();
+      expect(tester.getTopLeft(find.byType(ChartPlot)).dy, lessThan(top - 60));
+      expect(moments, isEmpty);
+    });
+
+    testWidgets('chart/target: the nearest point, and the sizes of the targets', (tester) async {
+      for (final (density, side) in [(MonoDensity.touch, 44.0), (MonoDensity.pointer, 24.0)]) {
+        await tester.pumpChart(trips(), around: _desktop.copyWith(density: density));
+        final target = tester.plot.targetOf((series: 0, index: 3));
+        expect(target.width, greaterThanOrEqualTo(side));
+        expect(target.height, greaterThanOrEqualTo(side));
+      }
+      final mouse = await tester.hover(plotFinder);
+      await mouse.moveTo(tester.pointAt(0, 3) + const Offset(10, -30));
+      await tester.pump();
+      expect(tester.activePoint, '0:3');
+      await mouse.moveTo(tester.pointAt(1, 3) + const Offset(-10, 40));
+      await tester.pump();
+      expect(tester.activePoint, '1:3');
+    });
+
+    testWidgets('chart/target: the target of a bar has the height of the plot', (tester) async {
+      await tester.pumpChart(trips(variant: MonoChartVariant.bar), around: _desktop);
+      expect(tester.plot.targetOf((series: 0, index: 3)).height, tester.plot.plot.height);
+      final mouse = await tester.hover(plotFinder);
+      await mouse.moveTo(Offset(tester.pointAt(1, 3).dx, tester.placeOf(const Offset(0, 4)).dy));
+      await tester.pump();
+      expect(tester.activePoint, '1:3');
+    });
+
+    testWidgets('chart/target: in stacked bars, the target is the part', (tester) async {
+      await tester.pumpChart(stacks(), around: _desktop);
+      final mouse = await tester.hover(plotFinder);
+      for (final series in [0, 1, 2]) {
+        await mouse.moveTo(tester.pointAt(series, 5));
+        await tester.pump();
+        expect(tester.activePoint, '$series:5');
+      }
+      await mouse.moveTo(Offset(tester.pointAt(0, 0).dx, tester.placeOf(const Offset(0, 4)).dy));
+      await tester.pump();
+      expect(tester.activePoint, '2:0');
+    });
+
+    testWidgets('chart/target: 90 groups of bars scroll, and each bar has 2 px or more', (tester) async {
+      await tester.pumpChart(_bars(90));
+      final plot = tester.plot;
+      expect(plot.scrolls, isTrue);
+      expect(plot.barWidth, greaterThanOrEqualTo(2));
+      expect(plot.plot.width, lessThan(plot.contentWidth));
+      final axis = tester.texts;
+      await tester.dragFrom(tester.getCenter(find.byType(ChartPlot)), const Offset(-150, 0));
+      await tester.pumpAndSettle();
+      expect(axis.scroll.offset, greaterThan(50));
+      expect(labelFinder, findsNothing);
+    });
+
+    testWidgets('chart/value-label: it hides while its bar is out of view', (tester) async {
+      await tester.pumpChart(_bars(90));
+      await tester.tapAt(tester.pointAt(1, 2));
+      await tester.pump();
+      expect(tester.valueLabel, isNotEmpty);
+      tester.texts.scroll.jumpTo(200);
+      await tester.pump();
+      expect(tester.valueLabel, isEmpty);
+      tester.texts.scroll.jumpTo(0);
+      await tester.pump();
+      expect(tester.valueLabel, isNotEmpty);
+    });
+
+    testWidgets('chart/value-label: it stays in the frame at each point', (tester) async {
+      for (final (name, chart) in [
+        ('line', trips()),
+        ('bars', trips(variant: MonoChartVariant.bar)),
+        ('stacked', stacks()),
+        ('refunds', stacks(series: refunds)),
+        ('scrolls', _bars(60)),
+      ]) {
+        for (final around in [
+          const Around(size: Windows.narrow),
+          const Around(size: Windows.narrow, textSize: 2),
+          const Around(size: Windows.narrow, direction: TextDirection.rtl),
+          _desktop,
+        ]) {
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpChart(chart, around: around);
+          await tester.tab(times: 3);
+          final model = tester.plot.model;
+          for (var i = 0; i < model.count; i += model.count > 12 ? 7 : 1) {
+            final frame = tester.getRect(find.byType(ChartPlot)).inflate(17);
+            for (final key in [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowUp]) {
+              final box = tester.valueLabelRect;
+              final reason = '$name, $around: ${tester.activePoint} $box in $frame';
+              expect(frame.left <= box.left + 0.01 && frame.right >= box.right - 0.01, isTrue, reason: reason);
+              expect(frame.top <= box.top + 0.01, isTrue, reason: reason);
+              expect(frame.bottom >= box.bottom - 0.01, isTrue, reason: reason);
+              await tester.type(key);
+            }
+          }
+        }
+      }
+    });
+  });
+
+  group('chart/selected:', () {
+    testWidgets('the ring in the strong text color, and the row of the table', (tester) async {
+      await tester.pumpChart(
+        trips(
+          initialView: MonoChartView.both,
+          initialSelected: const MonoChartPoint(series: 'Train', index: 4),
+        ),
+        around: _desktop,
+      );
+      final mono = tester.monoAt(plotFinder);
+      expect(tester.marks.markerSizeOf((series: 1, index: 4)), 14);
+      expect(plotFinder, paints..rrect(color: mono.color.fgStrong, strokeWidth: 2, style: PaintingStyle.stroke));
+      Color? rowColor(int index) =>
+          (tester.widget<Table>(find.byType(Table)).children[index + 1].decoration! as BoxDecoration).color;
+      expect(rowColor(4), mono.color.accentSoft);
+      expect(rowColor(3), isNull);
+    });
+
+    testWidgets('the app sets the point, or no point', (tester) async {
+      final asked = <MonoChartPoint?>[];
+      Widget chart(MonoChartPoint? point) => trips(selected: point, onSelectedChanged: asked.add);
+      await tester.pumpChart(chart(MonoChartPoint.none));
+      await tester.tapAt(tester.pointAt(0, 4));
+      await tester.pump();
+      expect(asked, [const MonoChartPoint(series: 'Bus', index: 4)]);
+      expect(tester.marks.state.selected, isNull);
+      await tester.pumpChart(chart(asked.single));
+      expect(tester.marks.state.selected, (series: 0, index: 4));
+      await tester.pumpChart(chart(const MonoChartPoint(series: 'Bus', index: 40)));
+      expect(tester.marks.state.selected, isNull);
+    });
+  });
+
+  group('the feedback', () {
+    testWidgets('chart/moment: a change of the view emits select', (tester) async {
+      final views = <MonoChartView>[];
+      final moments = await tester.pumpChart(trips(onViewChanged: views.add));
+      await tester.tap(viewButton('Table'));
+      await tester.pump();
+      await tester.tap(viewButton('Table'));
+      await tester.pump();
+      expect(moments, [_select]);
+      expect(views, [MonoChartView.table]);
+    });
+
+    testWidgets('chart/no-direct-feedback: the chart starts no haptic and no sound', (tester) async {
+      final calls = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          calls.add(call.method);
+          return null;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await tester.pumpChart(trips());
+      await tester.tapAt(tester.pointAt(0, 4));
+      await tester.pump();
+      expect(calls.where((name) => name.contains('Haptic') || name.contains('Sound')), isEmpty);
+    });
+
+    testWidgets('chart/no-announcement: a change of the data is silent', (tester) async {
+      await tester.pumpChart(trips());
+      await tester.pumpChart(trips(series: letters(2, length: 10)), settle: false);
+      await tester.pump();
+      expect(tester.announced, isEmpty);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.announced, isEmpty);
+    });
+  });
+
+  group('chart/states:', () {
+    testWidgets('a load keeps the size of the frame', (tester) async {
+      await tester.pumpChart(stacks());
+      final height = tester.getSize(find.byType(MonoChart)).height;
+      await tester.pumpChart(
+        trips(variant: MonoChartVariant.stackedBar, series: storage, count: 6, state: MonoChartState.loading),
+        settle: false,
+      );
+      await tester.pump();
+      expect(plotFinder, findsNothing);
+      expect(tester.heard, contains('Trips by month | Loading the chart'));
+      expect(tester.announced, 'Loading the chart');
+      // The place of the summary has one line.
+      expect(tester.getSize(find.byType(MonoChart)).height, closeTo(height, 90));
+    });
+
+    testWidgets('no data, and an error', (tester) async {
+      await tester.pumpChart(trips(series: const []));
+      expect(tester.heard, contains('No data at this time'));
+      expect(find.text('Table'), findsNothing);
+      var retries = 0;
+      final moments = await tester.pumpChart(
+        trips(state: MonoChartState.error, onRetry: () => retries += 1),
+        settle: false,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      final fade = tester.widget<Opacity>(find.byType(Opacity).first).opacity;
+      expect(fade, inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(plotFinder, findsNothing);
+      expect(find.byType(Table), findsNothing);
+      await tester.tap(find.byType(MonoButton));
+      expect(retries, 1);
+      expect(moments.where((event) => event == moment(MonoMoment.error, 'chart')).length, 1);
+      await tester.pumpChart(
+        trips(state: MonoChartState.error, title: 'A new title'),
+        moments: moments,
+      );
+      expect(moments.where((event) => event == moment(MonoMoment.error, 'chart')).length, 1);
+    });
+
+    testWidgets('the app gives the action of the message', (tester) async {
+      await tester.pumpChart(trips(series: const [], action: const Text('Add a trip')));
+      expect(find.text('Add a trip'), findsOneWidget);
+      expect(find.byType(MonoButton), findsNothing);
+    });
+  });
+}
+
+/// Three bars for each day.
+MonoChart _bars(int count) => trips(
+  variant: MonoChartVariant.bar,
+  categories: MonoChartCategories.dates(days(count)),
+  series: letters(3, length: count),
+);
