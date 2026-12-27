@@ -70,6 +70,52 @@ void main() {
     expect(find.text('New content'), findsOneWidget);
   });
 
+  testWidgets('the second press of a quick double press on the control does nothing', (tester) async {
+    addTearDown(controller.dispose);
+    var presses = 0;
+    // The first button of the surface is at the place of the control.
+    Widget screen() => ControlledScreen(
+      controller: controller,
+      source: 'notification-list',
+      label: 'Sample',
+      builder: (context) => Center(child: button('Item', () => presses++)),
+      child: button('Trigger', controller.open),
+    );
+    await tester.pumpMono(screen(), around: around);
+    final place = tester.getCenter(find.text('Trigger'));
+    for (final (wait, count) in [(10, 0), (120, 0), (280, 0), (310, 1)]) {
+      presses = 0;
+      await tester.tapAt(place);
+      await tester.pump();
+      await tester.pump(Duration(milliseconds: wait));
+      expect(find.text('Item'), findsOneWidget);
+      await tester.tapAt(place);
+      await tester.pumpAndSettle();
+      expect(presses, count, reason: '$wait ms');
+      // After the motion, the surface takes each press.
+      await tester.tapAt(place);
+      expect(presses, count + 1);
+      controller.close();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('with reduced motion, the time after the opening does not change', (tester) async {
+    addTearDown(controller.dispose);
+    await tester.pumpMono(screen(), around: around.copyWith(reducedMotion: true));
+    final place = tester.getCenter(find.text('Trigger'));
+    await tester.tapAt(place);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Two'), warnIfMissed: false);
+    await tester.pump();
+    expect(controller.isOpen, isTrue);
+    await tester.pump(const Duration(milliseconds: 110));
+    await tester.tap(find.text('Two'));
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+  });
+
   testWidgets('goes away together with its control', (tester) async {
     await tester.pumpMono(screen(), around: around);
     controller.open();

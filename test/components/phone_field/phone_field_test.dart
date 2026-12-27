@@ -517,6 +517,23 @@ void main() {
       );
     });
 
+    testWidgets('phone-field/select: a quick double press on the button selects no country', (tester) async {
+      for (final wait in [30, 150, 250]) {
+        await tester.pumpMono(const SizedBox());
+        final countries = <String>[];
+        final moments = await tester.pumpMono(_phone(onCountryChanged: countries.add));
+        final place = tester.getCenter(_button);
+        await tester.tapAt(place);
+        await tester.pump();
+        await tester.pump(Duration(milliseconds: wait));
+        await tester.tapAt(place);
+        await tester.pumpAndSettle();
+        expect([countries, code(tester)], [isEmpty, 'GH +233'], reason: '$wait ms');
+        expect(moments.map((event) => event.moment), [MonoMoment.open]);
+        expect(_rows, findsWidgets);
+      }
+    });
+
     testWidgets('phone-field/select: after Escape, the button has the focus', (tester) async {
       for (final around in [_desktop, const Around()]) {
         await tester.pumpMono(const SizedBox());
