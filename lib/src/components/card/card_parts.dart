@@ -47,17 +47,17 @@ class MonoCardHeader extends StatelessWidget {
   const MonoCardHeader({
     super.key,
     required this.title,
-    required this.level,
+    required this.headingLevel,
     this.info,
     this.legend,
     this.actions = const [],
-  }) : assert(level >= 1 && level <= 6, 'A heading has a level from 1 to 6');
+  }) : assert(headingLevel >= 1 && headingLevel <= 6, 'A heading has a level from 1 to 6');
 
   /// The name of the item. It is a heading, or the name of a card with an action.
   final String title;
 
   /// The heading level: the level after the heading of the section that has the card.
-  final int level;
+  final int headingLevel;
 
   /// The icon after the title of a chart that tells what the chart shows, for example a `MonoIconButton`.
   final Widget? info;
@@ -72,7 +72,7 @@ class MonoCardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final geometry = CardGeometry(mono);
-    final heading = _Title(title, level: level, size: MonoTextSize.title3, color: MonoTextColor.strong);
+    final heading = _Title(title, level: headingLevel, size: MonoTextSize.title3, color: MonoTextColor.strong);
     return FitRow(
       gap: geometry.headerGap,
       runGap: mono.space.x2,
@@ -229,19 +229,19 @@ class MonoCardStat extends StatelessWidget {
   const MonoCardStat({
     super.key,
     required this.label,
-    required this.level,
+    required this.headingLevel,
     required this.value,
     this.trend,
     this.change,
     this.period,
   }) : assert(change == null || period != null, 'A change needs its period'),
-       assert(level >= 1 && level <= 6, 'A heading has a level from 1 to 6');
+       assert(headingLevel >= 1 && headingLevel <= 6, 'A heading has a level from 1 to 6');
 
   /// The name of the amount. It is the title of the card.
   final String label;
 
   /// The heading level of the [label].
-  final int level;
+  final int headingLevel;
 
   /// The amount as a text, from `MonoFormats`.
   final String value;
@@ -283,7 +283,7 @@ class MonoCardStat extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: mono.space.statGap,
       children: [
-        _Title(label, level: level, size: MonoTextSize.small, color: MonoTextColor.secondary),
+        _Title(label, level: headingLevel, size: MonoTextSize.small, color: MonoTextColor.secondary),
         if (trend == null)
           LoadingShape(child: shown)
         else

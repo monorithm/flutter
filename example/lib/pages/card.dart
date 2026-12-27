@@ -25,7 +25,7 @@ class _PageState extends State<_Page> {
     children: [
       MonoCardHeader(
         title: 'Storage',
-        level: 3,
+        headingLevel: 3,
         actions: [MonoIconButton(label: 'Storage actions', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
       ),
       const MonoCardBody(child: Text('You use 12 GB of 50 GB.')),
@@ -40,7 +40,7 @@ class _PageState extends State<_Page> {
     MonoCard(
       loading: loading,
       children: const [
-        MonoCardStat(label: 'Visits', level: 3, value: '18,420', change: '+12%', period: 'in the last 30 days'),
+        MonoCardStat(label: 'Visits', headingLevel: 3, value: '18,420', change: '+12%', period: 'in the last 30 days'),
       ],
     ),
     MonoCard(
@@ -48,7 +48,7 @@ class _PageState extends State<_Page> {
       children: const [
         MonoCardStat(
           label: 'New accounts',
-          level: 3,
+          headingLevel: 3,
           value: '1,204',
           trend: MonoChartSparkline(
             label: 'New accounts increased from 31 to 52 a day in the last 30 days',
@@ -62,7 +62,7 @@ class _PageState extends State<_Page> {
     MonoCard(
       loading: loading,
       children: const [
-        MonoCardHeader(title: 'Visits each month', level: 3),
+        MonoCardHeader(title: 'Visits each month', headingLevel: 3),
         MonoCardChart(alternative: 'The visits go from 40 in January to 95 in June.', child: _Bars()),
       ],
     ),
@@ -83,11 +83,13 @@ class _PageState extends State<_Page> {
             children: [
               MonoCard(
                 children: [
-                  MonoCardStat(label: 'Sales', level: 3, value: r'-$1,240', change: '-8%', period: 'this week'),
+                  MonoCardStat(label: 'Sales', headingLevel: 3, value: r'-$1,240', change: '-8%', period: 'this week'),
                 ],
               ),
               MonoCard(
-                children: [MonoCardStat(label: 'Orders', level: 3, value: '64', change: '+3%', period: 'this week')],
+                children: [
+                  MonoCardStat(label: 'Orders', headingLevel: 3, value: '64', change: '+3%', period: 'this week'),
+                ],
               ),
             ],
           ),
@@ -100,7 +102,7 @@ class _PageState extends State<_Page> {
             size: MonoCardSize.lg,
             onPressed: () {},
             children: const [
-              MonoCardHeader(title: 'A link to a page', level: 3),
+              MonoCardHeader(title: 'A link to a page', headingLevel: 3),
               MonoCardBody(child: Text('The full card is the target.')),
             ],
           ),
@@ -108,7 +110,7 @@ class _PageState extends State<_Page> {
             size: MonoCardSize.lg,
             onPressed: () => setState(() => _count++),
             children: [
-              const MonoCardHeader(title: 'A button', level: 3),
+              const MonoCardHeader(title: 'A button', headingLevel: 3),
               MonoCardBody(child: Text('Pressed $_count times.')),
             ],
           ),
@@ -117,7 +119,7 @@ class _PageState extends State<_Page> {
             onPressed: null,
             disabledReason: 'The item is not available',
             children: [
-              MonoCardHeader(title: 'Disabled', level: 3),
+              MonoCardHeader(title: 'Disabled', headingLevel: 3),
               MonoCardBody(child: Text('The item is not available.')),
             ],
           ),
@@ -170,7 +172,7 @@ class _Item extends StatelessWidget {
             child: Image(image: SampleImage(2), fit: BoxFit.cover, semanticLabel: 'A landscape'),
           ),
         ),
-        MonoCardHeader(title: title, level: 3),
+        MonoCardHeader(title: title, headingLevel: 3),
         MonoCardBody(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

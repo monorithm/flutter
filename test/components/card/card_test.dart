@@ -50,7 +50,7 @@ void main() {
       .entry(0, 0);
 
   List<Widget> parts({VoidCallback? onSave, String title = _title}) => [
-    MonoCardHeader(title: title, level: 3),
+    MonoCardHeader(title: title, headingLevel: 3),
     const MonoCardBody(child: Text('Sample shop')),
     if (onSave != null)
       MonoCardFooter(
@@ -72,7 +72,7 @@ void main() {
     await tester.pumpMono(
       MonoCard.link(
         onPressed: () {},
-        children: const [MonoCardStat(label: 'Visits', level: 3, value: '12')],
+        children: const [MonoCardStat(label: 'Visits', headingLevel: 3, value: '12')],
       ),
     );
     expect(tester.spoken(), ['Visits', '12']);
@@ -190,7 +190,7 @@ void main() {
         child: MonoCard(
           children: [
             MonoCardMedia(child: AspectRatio(aspectRatio: 1)),
-            MonoCardHeader(title: _title, level: 3),
+            MonoCardHeader(title: _title, headingLevel: 3),
           ],
         ),
       ),
@@ -212,7 +212,7 @@ void main() {
           children: [
             MonoCardHeader(
               title: 'Storage',
-              level: 3,
+              headingLevel: 3,
               actions: [
                 for (final name in ['Edit', 'More'])
                   MonoIconButton(label: name, icon: const MonoIcon(MonoIcons.more), onPressed: () {}),
@@ -333,7 +333,7 @@ void main() {
     List<Widget> all() => [
       const MonoCardMedia(counter: 'Photo 1 of 4', child: SizedBox(height: 100)),
       ...parts(onSave: () {}),
-      const MonoCardStat(label: 'Visits', level: 3, value: '12', change: '+1%', period: 'in 30 days'),
+      const MonoCardStat(label: 'Visits', headingLevel: 3, value: '12', change: '+1%', period: 'in 30 days'),
       const MonoCardChart(child: SizedBox(height: 60)),
     ];
 
@@ -460,7 +460,13 @@ void main() {
       await tester.pumpMono(
         const MonoCard(
           children: [
-            MonoCardStat(label: 'Visits', level: 3, value: '18,420', change: '+12%', period: 'in the last 30 days'),
+            MonoCardStat(
+              label: 'Visits',
+              headingLevel: 3,
+              value: '18,420',
+              change: '+12%',
+              period: 'in the last 30 days',
+            ),
           ],
         ),
         around: Around(density: density),
@@ -479,7 +485,7 @@ void main() {
       expect(change.toPlainText(includeSemanticsLabels: false), '\u2068+12%\u2069 in the last 30 days');
     }
     expect(tester.spoken(), ['Visits', '18,420', '+12% in the last 30 days']);
-    expect(() => MonoCardStat(label: 'Visits', level: 3, value: '1', change: '+1%'), throwsAssertionError);
+    expect(() => MonoCardStat(label: 'Visits', headingLevel: 3, value: '1', change: '+1%'), throwsAssertionError);
   });
 
   testWidgets('card/stat-trend: the trend is next to the value, or below it, and does not make the line higher', (
@@ -493,7 +499,7 @@ void main() {
           children: [
             MonoCardStat(
               label: 'Visits',
-              level: 3,
+              headingLevel: 3,
               value: '1,204',
               trend: !withTrend
                   ? null
@@ -528,7 +534,9 @@ void main() {
     Future<List<String>> spoken(String value, String change) async {
       await tester.pumpMono(
         MonoCard(
-          children: [MonoCardStat(label: 'Total', level: 3, value: value, change: change, period: 'on 2026-12-25')],
+          children: [
+            MonoCardStat(label: 'Total', headingLevel: 3, value: value, change: change, period: 'on 2026-12-25'),
+          ],
         ),
       );
       return tester.spoken().sublist(1);
@@ -542,7 +550,7 @@ void main() {
   testWidgets('card/direction: a value with no letter keeps its sequence', (tester) async {
     await tester.pumpMono(
       const MonoCard(
-        children: [MonoCardStat(label: 'Visits', level: 3, value: '+12%')],
+        children: [MonoCardStat(label: 'Visits', headingLevel: 3, value: '+12%')],
       ),
       around: const Around(direction: TextDirection.rtl),
     );
@@ -562,7 +570,7 @@ void main() {
         children: [
           MonoCardHeader(
             title: 'Visits',
-            level: 3,
+            headingLevel: 3,
             info: MonoIconButton(label: 'About this chart', icon: const MonoIcon(MonoIcons.info), onPressed: () {}),
             legend: const MonoText('2026', size: MonoTextSize.caption),
           ),
@@ -591,7 +599,7 @@ void main() {
               badge: badge,
               child: Semantics(image: true, label: 'A brown bag', child: const AspectRatio(aspectRatio: 1)),
             ),
-            const MonoCardHeader(title: _title, level: 3),
+            const MonoCardHeader(title: _title, headingLevel: 3),
             MonoCardBody(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,7 +678,7 @@ void main() {
       children: [
         for (final name in ['One', 'Two', 'Three'])
           MonoCard(
-            children: [MonoCardStat(label: name, level: 3, value: name == 'Two' ? '1' : '2', period: 'today')],
+            children: [MonoCardStat(label: name, headingLevel: 3, value: name == 'Two' ? '1' : '2', period: 'today')],
           ),
       ],
     );
@@ -695,7 +703,7 @@ void main() {
       children: [
         MonoCardHeader(
           title: 'Speicherplatzverwaltung der Bestellungen',
-          level: 3,
+          headingLevel: 3,
           actions: [MonoIconButton(label: 'Mehr', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
         ),
         const MonoCardBody(child: Text('Sie verwenden 12 GB von 50 GB Speicherplatz.')),
@@ -708,7 +716,7 @@ void main() {
       children: [
         MonoCardStat(
           label: 'Neue Benutzerkonten',
-          level: 3,
+          headingLevel: 3,
           value: '1.204.000,00 EUR',
           trend: MonoChartSparkline(label: 'Mehr Konten', values: [1, 3, 2, 4]),
           change: '+12 %',
@@ -731,7 +739,7 @@ void main() {
         selectionControls: emptyTextSelectionControls,
         onSelectionChanged: (now) => content = now,
         child: const MonoCard(
-          children: [MonoCardStat(label: 'Sales', level: 3, value: '-1,240.50')],
+          children: [MonoCardStat(label: 'Sales', headingLevel: 3, value: '-1,240.50')],
         ),
       ),
     );
@@ -750,7 +758,7 @@ void main() {
         SizedBox(
           width: width,
           child: const MonoCard(
-            children: [MonoCardStat(label: 'Sales', level: 3, value: r'-$500 (-$300)')],
+            children: [MonoCardStat(label: 'Sales', headingLevel: 3, value: r'-$500 (-$300)')],
           ),
         ),
       );
@@ -775,7 +783,7 @@ void main() {
       children: [
         MonoCardHeader(
           title: name,
-          level: 3,
+          headingLevel: 3,
           actions: [MonoButton(onPressed: () => log.add('$name header'), child: const Text('More'))],
         ),
         MonoCardFooter(
@@ -805,7 +813,7 @@ void main() {
           ),
           MonoCard(
             key: ValueKey('b'),
-            children: [MonoCardHeader(title: 'B', level: 3)],
+            children: [MonoCardHeader(title: 'B', headingLevel: 3)],
           ),
         ],
       ),
@@ -819,7 +827,7 @@ void main() {
   testWidgets('card/loading: a card on a page below a different page does not tell its status', (tester) async {
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpMono(
-      const MonoCard(loading: true, children: [MonoCardHeader(title: 'Sales', level: 3)]),
+      const MonoCard(loading: true, children: [MonoCardHeader(title: 'Sales', headingLevel: 3)]),
       navigatorKey: navigator,
       settle: false,
     );
@@ -840,7 +848,7 @@ void main() {
   testWidgets('card/header: a card with a header can be in an IntrinsicWidth', (tester) async {
     await tester.pumpMono(
       const IntrinsicWidth(
-        child: MonoCard(children: [MonoCardHeader(title: 'Sales', level: 3)]),
+        child: MonoCard(children: [MonoCardHeader(title: 'Sales', headingLevel: 3)]),
       ),
     );
     expect(tester.takeException(), isNull);
@@ -862,7 +870,7 @@ void main() {
                     children: [
                       MonoCardStat(
                         label: 'Sales',
-                        level: 3,
+                        headingLevel: 3,
                         value: '\u20ac18,420.00',
                         change: '-\u20ac1,240.00',
                         period: 'this week',
@@ -870,7 +878,7 @@ void main() {
                     ],
                   ),
                   MonoCard(
-                    children: [MonoCardStat(label: 'Orders', level: 3, value: '148')],
+                    children: [MonoCardStat(label: 'Orders', headingLevel: 3, value: '148')],
                   ),
                 ],
               ),
@@ -901,10 +909,10 @@ void main() {
           child: MonoCardGrid(
             children: [
               MonoCard(
-                children: [MonoCardStat(label: 'Sales', level: 3, value: value)],
+                children: [MonoCardStat(label: 'Sales', headingLevel: 3, value: value)],
               ),
               const MonoCard(
-                children: [MonoCardStat(label: 'Orders', level: 3, value: '148')],
+                children: [MonoCardStat(label: 'Orders', headingLevel: 3, value: '148')],
               ),
             ],
           ),
@@ -924,12 +932,12 @@ void main() {
       MonoCard.link(
         autofocus: true,
         onPressed: () => presses++,
-        children: const [MonoCardHeader(title: 'A', level: 3)],
+        children: const [MonoCardHeader(title: 'A', headingLevel: 3)],
       ),
       MonoCard.button(
         autofocus: true,
         onPressed: () => presses++,
-        children: const [MonoCardHeader(title: 'A', level: 3)],
+        children: const [MonoCardHeader(title: 'A', headingLevel: 3)],
       ),
     ]) {
       await tester.pumpMono(KeyedSubtree(key: UniqueKey(), child: card));

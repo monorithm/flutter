@@ -41,7 +41,7 @@ enum _CardAction { none, link, button }
 ///   onPressed: () => openItem(item),
 ///   children: [
 ///     MonoCardMedia(counter: 'Photo 1 of 4', child: Image(image: item.photo)),
-///     MonoCardHeader(title: item.name, level: 3),
+///     MonoCardHeader(title: item.name, headingLevel: 3),
 ///     MonoCardBody(child: MonoText(item.price, tabular: true)),
 ///   ],
 /// )

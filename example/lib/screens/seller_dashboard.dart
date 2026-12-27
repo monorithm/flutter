@@ -236,10 +236,12 @@ class _Stats extends StatelessWidget {
           ('Average order', price(context, period.average)),
         ].indexed)
           MonoCard(
-            children: [MonoCardStat(label: label, level: 2, value: value, change: change(index), period: period.note)],
+            children: [
+              MonoCardStat(label: label, headingLevel: 2, value: value, change: change(index), period: period.note),
+            ],
           ),
         MonoCard(
-          children: [MonoCardStat(label: 'Next payout', level: 2, value: price(context, 324000))],
+          children: [MonoCardStat(label: 'Next payout', headingLevel: 2, value: price(context, 324000))],
         ),
       ],
     );
@@ -270,8 +272,8 @@ class _Categories extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MonoCard(
     children: [
-      const MonoCardHeader(title: 'Sales by category', level: 2),
-      MonoCardStat(label: 'In 8 categories', level: 3, value: price(context, 1842000)),
+      const MonoCardHeader(title: 'Sales by category', headingLevel: 2),
+      MonoCardStat(label: 'In 8 categories', headingLevel: 3, value: price(context, 1842000)),
       const MonoChartShare(
         label: 'Sales by category',
         format: MonoChartFormat.money(currency, decimals: 0),
@@ -296,7 +298,7 @@ class _OrdersCard extends StatelessWidget {
     children: [
       MonoCardHeader(
         title: 'Orders to send',
-        level: 2,
+        headingLevel: 2,
         info: const MonoBadgeCount(12, max: 99, variant: MonoBadgeCountVariant.quiet, semanticLabel: '12 orders'),
         actions: [
           MonoButton(
