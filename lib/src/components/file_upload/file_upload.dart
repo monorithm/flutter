@@ -12,6 +12,7 @@ import '../../base/announcer.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
+import '../../base/kept_focus.dart';
 import '../../base/message_line.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
@@ -237,6 +238,9 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   final FocusNode _ownNode = FocusNode(debugLabel: 'add files');
   final FocusNode _group = FocusNode(debugLabel: 'file upload', canRequestFocus: false, skipTraversal: true);
   final Map<Object, TileNodes> _nodes = {};
+
+  /// Has the focus while a disabled field has no control: a full one has no action that adds files.
+  final FocusNode _home = FocusNode(debugLabel: 'file upload home', skipTraversal: true);
   final Map<Object, TileMotion> _motions = {};
   final GlobalKey _grid = GlobalKey();
 
@@ -378,7 +382,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
       }
     }
     _dropResults();
-    announce(context, [...failed, ...ready].join(' '));
+    // The positions of a file that the user moves are a different source, thus they do not take the place of a result.
+    announce(context, [...failed, ...ready].join(' '), source: _results);
   }
 
   void _dropResults() {
@@ -439,6 +444,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
       motion.dispose();
     }
     _group.dispose();
+    _home.dispose();
     _ownNode.dispose();
     super.dispose();
   }
@@ -516,6 +522,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   void _noteFocus() {
     if (!_group.hasFocus) return;
     _hadFocus = true;
+    // The file from the time before the app disabled the field.
+    if (_home.hasPrimaryFocus) return;
     final at = _shown.indexWhere(
       (id) => (_nodes[id]?.handle.hasFocus ?? false) || (_nodes[id]?.remove.hasFocus ?? false),
     );
@@ -524,14 +532,20 @@ class _MonoFileUploadState extends State<MonoFileUpload>
 
   /// The control with the focus can go away: the tiles take the place of the area, the app removes a file, or a file is refused
   /// after a check. The focus then goes to the same file, to the nearest one, or to the action that adds files. In a disabled
-  /// field, only this action can have the focus.
+  /// field, only this action can have the focus. When the field is also full, the field itself has it until the app enables it.
   void _keepFocus() {
     if (!_hadFocus) return;
     _hadFocus = false;
     final now = FocusManager.instance.primaryFocus;
-    if (_group.hasFocus || (now != null && now is! FocusScopeNode)) return;
+    final isHome = _home.hasPrimaryFocus;
+    if (isHome && !widget.enabled && _isFull) return;
+    if (!isHome && (_group.hasFocus || (now != null && now is! FocusScopeNode))) return;
     final tile = widget.enabled ? _focusOrder.map(_stopOf).nonNulls.firstOrNull : null;
-    (tile ?? (_isFull ? _stopOf(value.last.id) : _addNode))?.requestFocus();
+    final node = switch (_isFull) {
+      false => _addNode,
+      true => widget.enabled ? _stopOf(value.last.id) : _home,
+    };
+    (tile ?? node)?.requestFocus();
   }
 
   // The files that come.
@@ -1001,45 +1015,51 @@ class _MonoFileUploadState extends State<MonoFileUpload>
         focusNode: _group,
         includeSemantics: false,
         onFocusChange: widget.onFocusChange,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          spacing: geometry.nameGap,
-          children: [
-            ExcludeSemantics(
-              child: Wrap(
-                spacing: mono.space.x1,
+        child: FocusHome(
+          focusNode: _home,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: geometry.nameGap,
+            children: [
+              ExcludeSemantics(
+                child: Wrap(
+                  spacing: mono.space.x1,
+                  children: [
+                    DirectedText(label, style: small.copyWith(fontWeight: mono.fontWeight.strong)),
+                    if (optional) DirectedText(optionalLabel, style: small.copyWith(color: mono.color.fgMuted)),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                spacing: geometry.sectionGap,
                 children: [
-                  DirectedText(label, style: small.copyWith(fontWeight: mono.fontWeight.strong)),
-                  if (optional) DirectedText(optionalLabel, style: small.copyWith(color: mono.color.fgMuted)),
+                  if (value.isEmpty)
+                    _area(context, invalid: error != null)
+                  else
+                    _files(context, invalid: error != null),
+                  if (_refused.isNotEmpty || _notAdded > 0) _problems(context),
+                  if (pending > 0)
+                    Row(
+                      spacing: geometry.areaGap,
+                      children: [
+                        Spinner(size: geometry.problemIcon, color: mono.color.fg2, delayed: false),
+                        Expanded(
+                          child: DirectedText(
+                            words.fileUploadPending(MonoFormats.of(context).number(pending), pending),
+                            style: small,
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              spacing: geometry.sectionGap,
-              children: [
-                if (value.isEmpty) _area(context, invalid: error != null) else _files(context, invalid: error != null),
-                if (_refused.isNotEmpty || _notAdded > 0) _problems(context),
-                if (pending > 0)
-                  Row(
-                    spacing: geometry.areaGap,
-                    children: [
-                      Spinner(size: geometry.problemIcon, color: mono.color.fg2, delayed: false),
-                      Expanded(
-                        child: DirectedText(
-                          words.fileUploadPending(MonoFormats.of(context).number(pending), pending),
-                          style: small,
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-            if (error != null || help != null || (!enabled && disabledReason != null))
-              MessageLine(error: error, disabledReason: disabledReason, help: help, enabled: enabled),
-          ],
+              if (error != null || help != null || (!enabled && disabledReason != null))
+                MessageLine(error: error, disabledReason: disabledReason, help: help, enabled: enabled),
+            ],
+          ),
         ),
       ),
     );

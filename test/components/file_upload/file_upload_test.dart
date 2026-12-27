@@ -922,6 +922,78 @@ void main() {
     expect(text('Processing'), findsNothing);
   });
 
+  group('file-upload/form: a full field that the app disables', () {
+    Widget page({required bool enabled}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MonoButton(onPressed: () {}, child: const Text('Before')),
+        app.field(
+          key: const Key('field'),
+          files: _items(3),
+          limits: const MonoUploadLimits(count: 3),
+          enabled: enabled,
+        ),
+        MonoButton(onPressed: () {}, child: const Text('After')),
+      ],
+    );
+    bool isOn(WidgetTester tester, String label) => Focus.of(tester.element(find.text(label))).hasPrimaryFocus;
+
+    testWidgets('keeps the focus, and it goes back to the same file', (tester) async {
+      await tester.pumpMono(page(enabled: true));
+      tester.widget<Pressable>(handle('b.jpg')).focusNode!.requestFocus();
+      await tester.pump();
+      for (final (back, next) in [(false, 'After'), (true, 'Before')]) {
+        await tester.pumpMono(page(enabled: false));
+        await tester.pump();
+        await tester.tab(back: back);
+        expect(isOn(tester, next), isTrue, reason: 'Tab goes on from the field to $next');
+        await tester.pumpMono(page(enabled: true));
+        tester.widget<Pressable>(handle('b.jpg')).focusNode!.requestFocus();
+        await tester.pump();
+      }
+      await tester.pumpMono(page(enabled: false));
+      await tester.pump();
+      await tester.pumpMono(page(enabled: true));
+      await tester.pump();
+      expect(focused(), 'b.jpg');
+    });
+
+    testWidgets('does not take the focus from a different control when the app enables it', (tester) async {
+      await tester.pumpMono(page(enabled: true));
+      tester.widget<Pressable>(handle('b.jpg')).focusNode!.requestFocus();
+      await tester.pump();
+      await tester.pumpMono(page(enabled: false));
+      await tester.pump();
+      await tester.tab();
+      expect(isOn(tester, 'After'), isTrue);
+      await tester.pumpMono(page(enabled: true));
+      await tester.pump();
+      expect(isOn(tester, 'After'), isTrue);
+    });
+  });
+
+  testWidgets('file-upload/announce: a failed upload is told while the user moves a file with a held key', (
+    tester,
+  ) async {
+    final files = [..._items(5), _item('up.jpg', state: MonoUploadState.uploading)];
+    await tester.pumpMono(app.field(files: files), settle: false);
+    await tester.pump();
+    tester.widget<Pressable>(handle('a.jpg')).focusNode!.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    app.fail('up.jpg');
+    final heard = <String>{};
+    for (var i = 0; i < 40; i++) {
+      await tester.sendKeyEvent(i ~/ 3 % 2 == 0 ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 50));
+      final region = find.byWidgetPredicate((widget) => widget is Semantics && (widget.properties.liveRegion ?? false));
+      heard.add(tester.widget<Semantics>(region.last).properties.label ?? '');
+    }
+    heard.addAll(await listen(tester));
+    expect(heard, contains(startsWith('up.jpg did not upload')));
+  });
+
   testWidgets('file-upload/announce: each refused file, each result, and each new position, but not the percentage', (
     tester,
   ) async {
