@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/page_shown.dart';
 import '../../base/announcer.dart';
+import '../../base/clock.dart';
 import '../../base/directed_text.dart';
 import '../../base/fit_row.dart';
 import '../../base/focus_after.dart';
@@ -37,7 +39,13 @@ final class MonoDeadlineNoticeAction {
 /// The time limit of an action: the end date and the time that remains.
 ///
 /// The notice reads the clock of the device, and it updates itself. It is neutral, then in the warning colors for the last
-/// 2 days, and then in the danger colors after the end. A screen reader tells each of these changes one time.
+/// 2 days, and then in the danger colors after the end. A screen reader tells each of these changes one time, while the user
+/// sees the page.
+///
+/// A user can have an incorrect clock. Give the time of your server with [clock] when the end must be exact.
+///
+/// A date in this year shows no year. With formats of your own, the text of `MonoFormats.dateTime` must contain the text of
+/// `MonoFormats.date`, because the notice replaces this part.
 ///
 /// ```dart
 /// MonoDeadlineNotice(
@@ -58,6 +66,7 @@ class MonoDeadlineNotice extends StatefulWidget {
     this.action,
     this.showTime = true,
     this.timeZone,
+    this.clock,
     this.onToneChanged,
   });
 
@@ -82,6 +91,13 @@ class MonoDeadlineNotice extends StatefulWidget {
   /// The time zone of the limit. Its name shows when its time is not the time of the user. Null is the time zone of the user.
   final MonoDeadlineZone? timeZone;
 
+  /// The current time. The notice uses it for the state, for the press of the action, and for the year of the date. The default
+  /// is the clock of the device.
+  ///
+  /// Give the time of your server, for example `() => DateTime.now().add(difference)`, with the difference from the last answer
+  /// of the server. A test gives a time that does not change: `() => DateTime.utc(2026, 10, 24, 12)`.
+  final DateTime Function()? clock;
+
   /// Tells that the state changed while the screen is open, for example at the end of the time.
   final ValueChanged<MonoDeadlineNoticeTone>? onToneChanged;
 
@@ -90,8 +106,12 @@ class MonoDeadlineNotice extends StatefulWidget {
 }
 
 class _MonoDeadlineNoticeState extends State<MonoDeadlineNotice> {
+  /// The clock of a device can go back when the network corrects it. Thus the notice reads it for one hour after the end.
+  static const int _readsAfterEnd = 60;
+
   late final AppLifecycleListener _app;
   Timer? _timer;
+  int _reads = 0;
   late DateTime _now;
   late MonoDeadlineNoticeTone _tone;
 
@@ -107,8 +127,10 @@ class _MonoDeadlineNoticeState extends State<MonoDeadlineNotice> {
   @override
   void didUpdateWidget(MonoDeadlineNotice oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final isNew = !oldWidget.deadline.isAtSameMomentAs(widget.deadline);
+    if (isNew) _reads = 0;
     // The time of the last timer can be old when the app gives a new end.
-    if (!oldWidget.deadline.isAtSameMomentAs(widget.deadline)) _start();
+    if (isNew || oldWidget.clock != widget.clock) _start();
   }
 
   @override
@@ -118,12 +140,21 @@ class _MonoDeadlineNoticeState extends State<MonoDeadlineNotice> {
     super.dispose();
   }
 
-  /// Reads the clock, and again after each full minute before the end.
+  /// Reads the clock, and again after each full minute before the end. After the end, it reads the clock each minute for one
+  /// hour.
   void _start() {
     _timer?.cancel();
-    _now = deadlineNow();
+    _now = (widget.clock ?? deviceNow)();
     final left = widget.deadline.difference(_now);
-    if (left > Duration.zero) _timer = Timer(untilNextMinute(left), _read);
+    if (left > Duration.zero) {
+      _reads = 0;
+      _timer = Timer(untilNextMinute(left), _read);
+    } else if (_reads < _readsAfterEnd) {
+      _timer = Timer(const Duration(minutes: 1), () {
+        _reads++;
+        _read();
+      });
+    }
   }
 
   void _read() => setState(_start);
@@ -137,9 +168,10 @@ class _MonoDeadlineNoticeState extends State<MonoDeadlineNotice> {
   void _toneChanged(MonoDeadlineNoticeTone tone, String message) {
     if (tone == _tone) return;
     _tone = tone;
-    announce(context, message);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onToneChanged?.call(tone);
+      if (!mounted) return;
+      if (isPageShown(context)) announce(context, message);
+      widget.onToneChanged?.call(tone);
     });
   }
 
@@ -148,6 +180,7 @@ class _MonoDeadlineNoticeState extends State<MonoDeadlineNotice> {
     final mono = context.mono;
     final color = mono.color;
     final geometry = DeadlineNoticeGeometry(mono);
+    final textSize = mono.fontSize.small;
     final words = MonoLocalizations.of(context);
     final formats = MonoFormats.of(context);
     final left = widget.deadline.difference(_now);
@@ -214,7 +247,8 @@ class _MonoDeadlineNoticeState extends State<MonoDeadlineNotice> {
                     child: FitRow(
                       gap: geometry.gap,
                       runGap: geometry.gap,
-                      minTextWidth: MediaQuery.textScalerOf(context).scale(geometry.textMinWidth),
+                      // Android scales a large number less than a text, thus only the text size goes to the scaler.
+                      minTextWidth: geometry.textMinWidth * MediaQuery.textScalerOf(context).scale(textSize) / textSize,
                       text: texts,
                       end: action == null
                           ? null

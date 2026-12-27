@@ -34,13 +34,6 @@ final class MonoDeadlineZone {
   int get hashCode => Object.hash(name, offset);
 }
 
-/// The clock of the device. A test can replace it.
-@visibleForTesting
-DateTime Function() deadlineClock = DateTime.now;
-
-/// The current time.
-DateTime deadlineNow() => deadlineClock();
-
 /// The state from the true time to the end. With 2 days and 1 hour, the text tells 2 days, and the state is neutral.
 MonoDeadlineNoticeTone toneOf(Duration left) {
   if (left <= Duration.zero) return MonoDeadlineNoticeTone.danger;
@@ -67,6 +60,9 @@ Duration untilNextMinute(Duration left) {
 
 /// The end date for the user. The year shows when it is not the year of [now], and the name of [zone] shows when its time is
 /// not the time of the user.
+///
+/// A date in this year has [MonoFormats.dayMonth] in the place of [MonoFormats.date]. Thus [MonoFormats.dateTime] must
+/// contain the text of [MonoFormats.date].
 String deadlineText(
   DateTime deadline, {
   required DateTime now,
