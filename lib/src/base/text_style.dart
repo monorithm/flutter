@@ -48,6 +48,11 @@ TextStyle textStyleOf(
   );
 }
 
+/// The style of a part of a rich text. [Text] gives the option for bold text of the user only to its own style, and not to a
+/// part that has its own weight.
+TextStyle partStyleOf(BuildContext context, TextStyle style) =>
+    MediaQuery.boldTextOf(context) ? style.copyWith(fontWeight: FontWeight.bold) : style;
+
 /// The text size of the user as a factor of the body text, for example 1.6 for 160 %.
 double textFactorOf(BuildContext context) {
   final body = context.mono.fontSize.body;
