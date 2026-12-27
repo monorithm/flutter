@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
+import '../../base/action_space.dart';
 import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
 import '../../base/held_size.dart';
@@ -211,7 +214,7 @@ class MonoButton extends StatelessWidget {
                 ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: buttonHeight(mono, size),
+                    minHeight: math.max(buttonHeight(mono, size), ActionSpace.of(context)),
                     minWidth: block ? double.infinity : 0,
                   ),
                   child: Padding(
