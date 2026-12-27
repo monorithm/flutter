@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/announcer.dart';
+import '../../base/clock.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_surface.dart';
@@ -200,7 +201,6 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
   // The open picker. It stays the same while it fades out.
   RangeDraft _draft = const RangeDraft();
   MonoDate _view = MonoDate.first;
-  MonoDate _today = MonoDate.first;
 
   /// The preset of the last press. Two presets can have the same days.
   String? _chosen;
@@ -347,11 +347,10 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
 
   void _open() {
     if (!isEnabled || _surface.isOpen) return;
-    _today = widget.today ?? MonoDate.today();
     _draft = RangeDraft.of(value);
     _hadRange = value != null;
     _chosen = null;
-    _show(value?.end ?? _limits.clamp(_today));
+    _show(value?.end ?? _limits.clamp(widget.today ?? MonoDate.today()));
     // A finger does not move the focus. The picker gives it back to the control that had it.
     fieldFocusNode.requestFocus();
     _surface.open();
@@ -385,7 +384,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     });
   }
 
-  List<_Preset> _presets(MonoLocalizations words) {
+  List<_Preset> _presets(MonoLocalizations words, MonoDate today) {
     MonoDateRange last(MonoDate today, int days) => MonoDateRange(today.addDays(1 - days), today);
     final presets =
         widget.presets ??
@@ -427,7 +426,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     if (presets.isEmpty) return const [];
     return [
       for (final MonoDateRangePreset(:id, :label, :range) in presets)
-        (id: id, label: label, days: limitRange(range(_today), _limits)),
+        (id: id, label: label, days: limitRange(range(today), _limits)),
       (id: _custom, label: words.dateRangePickerCustom, days: null),
     ];
   }
@@ -506,11 +505,11 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     child: Text(MonoLocalizations.of(context).dateRangePickerApply),
   );
 
-  Widget _calendar(BuildContext context, {required int months}) => Directionality(
+  Widget _calendar(BuildContext context, MonoDate today, {required int months}) => Directionality(
     textDirection: widget.locale == null ? Directionality.of(context) : localeDirection(_texts.locale),
     child: Calendar(
       texts: _texts,
-      today: _today,
+      today: today,
       limits: _limits,
       start: _draft.start,
       end: _draft.end,
@@ -525,13 +524,13 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     ),
   );
 
-  Widget _popup(BuildContext context) {
+  Widget _popup(BuildContext context, MonoDate today) {
     final mono = context.mono;
     final geometry = DateRangePickerGeometry(mono);
     final inner = DatePickerGeometry(mono);
     final words = MonoLocalizations.of(context);
     final months = _months;
-    final presets = _presets(words);
+    final presets = _presets(words, today);
     final width = Calendar.widthOf(mono, months: months) + inner.calendarPaddingInline * 2;
     final divider = BorderSide(color: mono.color.lineSubtle, width: geometry.dividerWidth);
     final main = ConstrainedBox(
@@ -551,7 +550,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
                   inner.calendarPaddingInline,
                   inner.calendarPaddingBottom,
                 ),
-                child: _calendar(context, months: months),
+                child: _calendar(context, today, months: months),
               ),
             ),
             // With a large text in a low window, the footer scrolls also, and the calendar keeps half of the height.
@@ -640,12 +639,12 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
       Semantics(container: true, explicitChildNodes: true, label: words.dateRangePickerPresets, child: child);
 
   /// The content of the sheet: the presets as chips, one month, and the summary.
-  Widget _sheet(BuildContext context) {
+  Widget _sheet(BuildContext context, MonoDate today) {
     final mono = context.mono;
     final geometry = DateRangePickerGeometry(mono);
     final words = MonoLocalizations.of(context);
     final side = EdgeInsets.symmetric(horizontal: mono.space.x4);
-    final presets = _presets(words);
+    final presets = _presets(words, today);
     final selected = _selectedOf(presets);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -681,7 +680,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
           ),
         Padding(
           padding: side,
-          child: Center(heightFactor: 1, child: _calendar(context, months: 1)),
+          child: Center(heightFactor: 1, child: _calendar(context, today, months: 1)),
         ),
         Padding(
           padding: side,
@@ -696,8 +695,12 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
     );
   }
 
-  Widget _live(Widget Function(BuildContext context) builder) =>
-      ListenableBuilder(listenable: _changes, builder: (context, _) => builder(context));
+  /// The content of the open picker. It follows the days of the user and the clock, because the picker can be open at midnight.
+  Widget _live(Widget Function(BuildContext context, MonoDate today) builder) => NowBuilder(
+    now: widget.today?.toDateTime(),
+    builder: (context, now) =>
+        ListenableBuilder(listenable: _changes, builder: (context, _) => builder(context, MonoDate.of(now))),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -738,7 +741,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
           header: SheetHeader(title: widget.label, closeLabel: words.dateRangePickerClose, onClose: _surface.close),
           padding: EdgeInsets.symmetric(vertical: mono.space.x1),
           content: _live(_sheet),
-          footer: _live((context) => _applyButton(context, block: true)),
+          footer: ListenableBuilder(listenable: _changes, builder: (context, _) => _applyButton(context, block: true)),
         ),
         builder: _trigger,
       ),

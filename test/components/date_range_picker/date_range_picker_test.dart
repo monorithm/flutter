@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/announcer.dart';
+import 'package:monorithm_ui/src/base/clock.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
 import 'package:monorithm_ui/src/base/field_surface.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
@@ -414,6 +415,50 @@ void main() {
       expect(_on_(tester), ['Custom']);
       expect(_summary(tester), contains('30 days'));
       expect(tester.widget<Calendar>(_calendar).focusNode.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('date-range-picker/presets, date-range-picker/calendar: at midnight, today is a new day', (
+      tester,
+    ) async {
+      addTearDown(() => deviceClock = DateTime.now);
+      for (final around in [_desktop, const Around()]) {
+        deviceClock = () => DateTime(2026, 10, 28, 23, 59, 30);
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          const MonoDateRangePicker(label: 'Period', locale: _british),
+          around: around,
+        );
+        await _open(tester);
+        await _tap(tester, _preset('Today'));
+        expect(
+          [_summary(tester), _on_(tester)],
+          [
+            '28 Oct 2026 \u00b7 1 day',
+            ['Today'],
+          ],
+        );
+        deviceClock = () => DateTime(2026, 10, 29, 0, 0, 30);
+        await tester.pump(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        // The days of the user stay.
+        expect(_day('29 October 2026, today'), findsOneWidget);
+        expect(
+          [_summary(tester), _on_(tester)],
+          [
+            '28 Oct 2026 \u00b7 1 day',
+            ['Yesterday'],
+          ],
+        );
+        await tester.ensureVisible(_preset('Today'));
+        await _tap(tester, _preset('Today'));
+        expect(
+          [_summary(tester), _on_(tester)],
+          [
+            '29 Oct 2026 \u00b7 1 day',
+            ['Today'],
+          ],
+        );
+      }
     });
 
     testWidgets('date-range-picker/presets: the preset of the range is on, also with two equal presets', (

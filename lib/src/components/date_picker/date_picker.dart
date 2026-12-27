@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
+import '../../base/clock.dart';
 import '../../base/field_surface.dart';
 import '../../base/last_input.dart';
 import '../../feedback/feedback.g.dart';
@@ -240,7 +241,6 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
   bool _isPicking = false;
 
   FocusNode get _textNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: widget.label));
-  MonoDate get _today => widget.today ?? MonoDate.today();
 
   /// The date of the field. Null: the field is empty, or its text is not a permitted date.
   MonoDate? get _date {
@@ -277,6 +277,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
     _setTexts();
     if (widget.value != oldWidget.value && !(_isOfUser && widget.value == _last)) {
       _takeDateOfApp();
+      _show(widget.value);
     } else {
       _followLimits(oldWidget);
     }
@@ -365,6 +366,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
 
   void _onChanged(MonoDate? date) {
     _last = date;
+    _show(date);
     widget.onChanged?.call(date);
   }
 
@@ -398,8 +400,13 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
     if (_returnsToButton) _buttonNode.requestFocus();
     // A narrow window of a computer has a sheet, but a computer has no picker of the system.
     if (widget.systemPicker != null && context.mono.density == MonoDensity.touch) return unawaited(_pick());
-    _view = _texts.startOfMonth(_date ?? _limits.clamp(_today));
+    _view = _texts.startOfMonth(_date ?? _limits.clamp(widget.today ?? MonoDate.today()));
     _surface.open();
+  }
+
+  /// The open calendar shows the month of a new date. The date can come from the text, from the app, or from a reset of the form.
+  void _show(MonoDate? date) {
+    if (date != null && _surface.isOpen) _view = _texts.startOfMonth(date);
   }
 
   Future<void> _pick() async {
@@ -566,17 +573,21 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
 
   Widget _calendar(BuildContext context) => Directionality(
     textDirection: widget.locale == null ? Directionality.of(context) : localeDirection(_texts.locale),
-    child: StatefulBuilder(
-      builder: (context, setState) => Calendar(
-        texts: _texts,
-        today: _today,
-        limits: _limits,
-        start: _date,
-        end: _date,
-        view: _view,
-        onViewChanged: (view) => setState(() => _view = view),
-        onSelected: _select,
-        focusNode: _daysNode,
+    // The calendar can be open at midnight.
+    child: NowBuilder(
+      now: widget.today?.toDateTime(),
+      builder: (context, now) => StatefulBuilder(
+        builder: (context, setState) => Calendar(
+          texts: _texts,
+          today: MonoDate.of(now),
+          limits: _limits,
+          start: _date,
+          end: _date,
+          view: _view,
+          onViewChanged: (view) => setState(() => _view = view),
+          onSelected: _select,
+          focusNode: _daysNode,
+        ),
       ),
     ),
   );
