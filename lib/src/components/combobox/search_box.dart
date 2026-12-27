@@ -487,7 +487,8 @@ class SearchBar extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.all(geometry.screenPadding),
+        // The line has its own space.
+        padding: EdgeInsets.all(geometry.screenPadding).copyWith(bottom: geometry.screenPadding + geometry.fieldBorder),
         child: Row(
           spacing: geometry.screenPadding,
           children: [

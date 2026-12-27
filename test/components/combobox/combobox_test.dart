@@ -1497,6 +1497,8 @@ void main() {
       final search = find.byType(SearchBox).last;
       expect(tester.getRect(search).top, greaterThanOrEqualTo(50));
       expect(tester.getRect(_rows.first).top, greaterThan(tester.getRect(search).bottom));
+      // The space of 8 px and the line of 1 px below the field.
+      expect(tester.getRect(find.byType(SearchBar)).bottom - tester.getRect(search).bottom, 9);
       await tester.tap(_button('Close'));
       await tester.pumpAndSettle();
       expect([find.byType(SearchBar), changes, tester.testTextInput.isVisible], [findsNothing, isEmpty, false]);
