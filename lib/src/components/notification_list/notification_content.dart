@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../base/clock.dart';
@@ -19,6 +21,7 @@ import '../button/button.dart';
 import '../empty_state/empty_state.dart';
 import '../segmented_control/segmented_control.dart';
 import 'notification.dart';
+import 'notification_parts.dart';
 import 'notification_row.dart';
 import 'recent_time.dart';
 
@@ -79,7 +82,7 @@ class NotificationContent extends StatefulWidget {
   /// The close button of the full screen.
   final Widget? close;
 
-  /// The maximum height of the area that scrolls.
+  /// The maximum height of the part that scrolls.
   final double maxHeight;
 
   /// True: the content takes the height of its container.
@@ -94,6 +97,7 @@ class NotificationContent extends StatefulWidget {
 
 class _NotificationContentState extends State<NotificationContent> {
   final FocusNode _filterNode = FocusNode(debugLabel: 'notification filter', skipTraversal: true);
+  final NotificationScroll _scroll = NotificationScroll();
   MonoNotificationFilter _filter = MonoNotificationFilter.all;
 
   /// The notifications that the user opened. They stay in the filter Unread until the filter changes.
@@ -111,6 +115,7 @@ class _NotificationContentState extends State<NotificationContent> {
   @override
   void dispose() {
     _filterNode.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -171,24 +176,16 @@ class _NotificationContentState extends State<NotificationContent> {
       height: geometry.lineWidth,
       child: ColoredBox(color: mono.color.lineSubtle),
     );
-    final area = ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: widget.maxHeight),
-      child: _Area(
-        // A new filter starts at the top of its list. The first list and the empty state show with no motion.
-        key: ValueKey((_filter, shown?.isNotEmpty ?? false)),
-        groups: shown,
-        empty: shown == null ? _shapes(context, words) : _empty(context, words),
-        rows: _rows,
-        now: widget.now,
-        headingLevel: widget.headingLevel + 1,
-        onOpen: _open,
-        onMarkRead: widget.onMarkRead == null ? null : _markRead,
-      ),
-    );
-    return Column(
-      mainAxisSize: widget.fills ? MainAxisSize.max : MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    Widget column(List<Widget> parts) =>
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: parts);
+    final textHeight = _lineHeight(context, MonoTextSize.body) + _lineHeight(context, MonoTextSize.caption);
+    return NotificationParts(
+      scroll: _scroll,
+      // Two notifications with a title of one line and no text.
+      minHeight: 2 * (2 * geometry.itemPaddingBlock + math.max(geometry.iconSize, geometry.textsGap + textHeight)),
+      maxHeight: widget.maxHeight,
+      fills: widget.fills,
+      top: column([
         Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
             geometry.headerPaddingStart,
@@ -227,15 +224,29 @@ class _NotificationContentState extends State<NotificationContent> {
           ),
         ),
         line,
-        if (widget.fills) Expanded(child: area) else Flexible(child: area),
-        if (widget.onSeeAll case final onSeeAll?) ...[
+      ]),
+      area: _Area(
+        // A new filter starts at the top of its list. The first list and the empty state show with no motion.
+        key: ValueKey((_filter, shown?.isNotEmpty ?? false)),
+        scroll: _scroll,
+        groups: shown,
+        empty: shown == null ? _shapes(context, words) : _empty(context, words),
+        rows: _rows,
+        now: widget.now,
+        headingLevel: widget.headingLevel + 1,
+        onOpen: _open,
+        onMarkRead: widget.onMarkRead == null ? null : _markRead,
+      ),
+      bottom: switch (widget.onSeeAll) {
+        null => null,
+        final onSeeAll => column([
           line,
           Padding(
             padding: EdgeInsets.all(geometry.footerPadding),
             child: _SeeAll(label: words.notificationListSeeAll, onPressed: onSeeAll),
           ),
-        ],
-      ],
+        ]),
+      },
     );
   }
 
@@ -306,14 +317,11 @@ class _NotificationContentState extends State<NotificationContent> {
   /// The shapes of three notifications.
   Widget _shapes(BuildContext context, MonoLocalizations words) {
     final geometry = NotificationListGeometry(context.mono);
-    Widget line(double part, MonoTextSize size) {
-      final style = textStyleOf(context, size);
-      return FractionallySizedBox(
-        alignment: AlignmentDirectional.centerStart,
-        widthFactor: part,
-        child: SkeletonShape(height: MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!),
-      );
-    }
+    Widget line(double part, MonoTextSize size) => FractionallySizedBox(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: part,
+      child: SkeletonShape(height: _lineHeight(context, size)),
+    );
 
     return SkeletonRegion(
       label: words.notificationListLoading,
@@ -330,6 +338,12 @@ class _NotificationContentState extends State<NotificationContent> {
       ),
     );
   }
+}
+
+/// The height of one line of text.
+double _lineHeight(BuildContext context, MonoTextSize size) {
+  final style = textStyleOf(context, size);
+  return MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
 }
 
 /// The action that opens the full page.
@@ -380,10 +394,11 @@ List<String> _idsOf(List<MonoNotificationGroup>? groups) => [
     for (final item in group.items) item.id,
 ];
 
-/// The area that scrolls.
+/// The notifications in their scroll view.
 class _Area extends StatefulWidget {
   const _Area({
     super.key,
+    required this.scroll,
     required this.groups,
     required this.empty,
     required this.rows,
@@ -393,6 +408,7 @@ class _Area extends StatefulWidget {
     required this.onMarkRead,
   });
 
+  final NotificationScroll scroll;
   final List<MonoNotificationGroup>? groups;
 
   /// The content with no notification.
@@ -417,6 +433,13 @@ class _AreaState extends State<_Area> {
   int _limit = _step;
 
   @override
+  void initState() {
+    super.initState();
+    widget.scroll.area = _scroll..addListener(_onScroll);
+    widget.scroll.all.addListener(_onScroll);
+  }
+
+  @override
   void didUpdateWidget(_Area oldWidget) {
     super.didUpdateWidget(oldWidget);
     final old = _idsOf(oldWidget.groups).take(_limit).toList();
@@ -428,15 +451,16 @@ class _AreaState extends State<_Area> {
 
   @override
   void dispose() {
+    widget.scroll.all.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
   }
 
   /// Adds more notifications when the user comes near the end.
-  bool _onMetrics(ScrollMetrics metrics) {
-    if (metrics.axis != Axis.vertical || metrics.extentAfter > 2 * metrics.viewportDimension) return false;
+  void _onScroll() {
+    final position = widget.scroll.list?.position;
+    if (position == null || position.extentAfter > 2 * position.viewportDimension) return;
     if (_idsOf(widget.groups).length > _limit) setState(() => _limit += _step);
-    return false;
   }
 
   @override
@@ -444,23 +468,23 @@ class _AreaState extends State<_Area> {
     final geometry = NotificationListGeometry(context.mono);
     final groups = widget.groups;
     return NotificationListener<ScrollMetricsNotification>(
-      onNotification: (notification) => _onMetrics(notification.metrics),
-      child: NotificationListener<ScrollUpdateNotification>(
-        onNotification: (notification) => _onMetrics(notification.metrics),
-        child: SingleChildScrollView(
-          controller: _scroll,
-          padding: EdgeInsets.only(bottom: geometry.scrollPaddingBottom),
-          child: groups == null || groups.isEmpty
-              ? widget.empty
-              : NowBuilder(
-                  now: widget.now,
-                  builder: (context, now) => ListMotion(
-                    scroll: _scroll,
-                    distance: geometry.arrivalDistance,
-                    items: _items(context, groups, now),
-                  ),
+      onNotification: (_) {
+        _onScroll();
+        return false;
+      },
+      child: SingleChildScrollView(
+        controller: _scroll,
+        padding: EdgeInsets.only(bottom: geometry.scrollPaddingBottom),
+        child: groups == null || groups.isEmpty
+            ? widget.empty
+            : NowBuilder(
+                now: widget.now,
+                builder: (context, now) => ListMotion(
+                  scroll: () => widget.scroll.list,
+                  distance: geometry.arrivalDistance,
+                  items: _items(context, groups, now),
                 ),
-        ),
+              ),
       ),
     );
   }

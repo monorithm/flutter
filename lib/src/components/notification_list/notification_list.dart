@@ -12,6 +12,7 @@ export 'recent_time.dart';
 /// The full page of the notifications: what changed, for example a new message or a shared file.
 ///
 /// - The list grows with its content. In a container with a height, the notifications scroll below the header and the filter.
+///   When two notifications do not have space there, for example with large text, all parts scroll together.
 /// - The app gives the groups, the newest notification first. A new one opens its room, and the ones that the user reads
 ///   keep their place when it comes above the visible part.
 /// - A screen reader tells a notification that arrives, one time. The first list tells nothing.

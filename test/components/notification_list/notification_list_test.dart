@@ -1,5 +1,6 @@
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -361,14 +362,209 @@ void main() {
     await tester.pumpAndSettle();
     expect(scrollOf(tester).pixels, greaterThan(200));
     expect(tester.getTopLeft(find.text('Notifications')), title);
-    expect(tester.getRect(find.byType(SingleChildScrollView)).bottom, tester.getRect(find.byType(Sample)).bottom);
+    final area = find.byType(SingleChildScrollView).last;
+    expect(tester.getRect(area).bottom, tester.getRect(find.byType(Sample)).bottom);
     // The list builds more notifications when the user comes near the end.
     expect(find.byType(NotificationRow).evaluate().length, lessThan(90));
     for (var drags = 0; drags < 12; drags++) {
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -900), warnIfMissed: false);
+      await tester.drag(area, const Offset(0, -900), warnIfMissed: false);
       await tester.pumpAndSettle();
     }
     expect(row('Notification 1'), findsOneWidget);
+  });
+
+  group('notification-list/scroll: in a low space, all parts scroll together:', () {
+    final many = groups([for (var n = 90; n > 0; n--) item(n)]);
+    ScrollPosition all(WidgetTester tester) => tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    String firstRow(WidgetTester tester, double top) => tester
+        .widgetList<NotificationRow>(find.byType(NotificationRow))
+        .firstWhere((widget) => tester.getRect(find.byWidget(widget)).bottom > top + 1)
+        .item
+        .title;
+
+    testWidgets('a long list builds a part of its notifications', (tester) async {
+      await tester.pumpMono(Sample(start: many, height: 200));
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationRow), findsNWidgets(40));
+      final view = tester.getRect(find.byType(Sample));
+      for (var drags = 0; drags < 12; drags++) {
+        await tester.dragFrom(view.center, const Offset(0, -900));
+        await tester.pumpAndSettle();
+        if (drags == 1) expect(find.byType(NotificationRow).evaluate().length, lessThan(90));
+      }
+      expect(tester.getRect(row('Notification 1')).bottom, moreOrLessEquals(view.bottom - 8, epsilon: 1));
+    });
+
+    testWidgets('the notifications that the user reads keep their place', (tester) async {
+      await tester.pumpMono(Sample(start: groups([for (var n = 20; n > 0; n--) item(n)]), height: 200));
+      all(tester).jumpTo(600);
+      await tester.pump();
+      final title = firstRow(tester, tester.getRect(find.byType(Sample)).top);
+      final before = top(tester, title);
+      app(tester).set(groups([for (var n = 25; n > 0; n--) item(n)]));
+      await tester.pump();
+      expect(top(tester, title), before);
+      await tester.pumpAndSettle();
+      expect(top(tester, title), before);
+      app(tester).set(
+        groups([
+          for (var n = 20; n > 0; n--)
+            if (n != 19) item(n),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(top(tester, title), before);
+      // The first one that shows gets a second line.
+      final height = tester.getSize(row(title)).height;
+      app(tester).set(
+        groups([
+          for (var n = 20; n > 0; n--)
+            if (n != 19) item(n, text: title.endsWith(' $n') ? 'A new text' : null),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect((top(tester, title), tester.getSize(row(title)).height > height), (before, true));
+      // At the start, a new one opens its room below the filter.
+      all(tester).jumpTo(0);
+      await tester.pump();
+      final first = top(tester, 'Notification 20');
+      app(tester).set(groups([for (var n = 21; n > 0; n--) item(n)]));
+      await tester.pumpAndSettle();
+      expect((all(tester).pixels, top(tester, 'Notification 21')), (0, first));
+    });
+
+    testWidgets('the wheel and Page Down also scroll them', (tester) async {
+      await tester.pumpMono(Sample(start: many, height: 160), around: _pointer);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(position: tester.getCenter(row('Notification 90')), scrollDelta: const Offset(0, 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(all(tester).pixels, 50);
+      Focus.of(tester.element(find.text('Notification 90'))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+      expect(all(tester).pixels, greaterThan(150));
+    });
+
+    testWidgets('a change of the height keeps the filter, the focus, and the place', (tester) async {
+      final unread = groups([for (var n = 60; n > 0; n--) item(n, unread: n.isEven)]);
+      await tester.pumpMono(Sample(start: unread, height: 500), around: _pointer);
+      await tester.tap(find.textContaining('Unread').first, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      scrollOf(tester).jumpTo(700);
+      await tester.pumpAndSettle();
+      final area = tester.getRect(find.byType(SingleChildScrollView).last).top;
+      final title = firstRow(tester, area);
+      final below = top(tester, title) - area;
+      final focus = Focus.of(tester.element(find.text(title)))..requestFocus();
+      await tester.pump();
+      for (var turns = 0; turns < 2; turns++) {
+        await tester.pumpMono(Sample(start: unread, height: 160), around: _pointer);
+        await tester.pumpAndSettle();
+        expect(top(tester, title) - tester.getRect(find.byType(Sample)).top, moreOrLessEquals(below));
+        await tester.pumpMono(Sample(start: unread, height: 500), around: _pointer);
+        await tester.pumpAndSettle();
+        expect(top(tester, title), moreOrLessEquals(area + below));
+      }
+      expect(focus.hasPrimaryFocus, isTrue);
+      expect(row('Notification 59'), findsNothing);
+    });
+
+    testWidgets('the parts follow a new height also when the app does not build the list again', (tester) async {
+      final height = ValueNotifier<double>(160);
+      addTearDown(height.dispose);
+      await tester.pumpMono(
+        ValueListenableBuilder(
+          valueListenable: height,
+          builder: (context, height, list) => SizedBox(height: height, child: list),
+          child: Sample(start: many),
+        ),
+      );
+      for (final (next, isLow) in const [(160.0, true), (500.0, false), (160.0, true), (500.0, false)]) {
+        height.value = next;
+        await tester.pump();
+        final end = tester.getRect(find.byType(SingleChildScrollView).last).bottom;
+        expect(end > tester.getRect(find.byType(Sample)).bottom, isLow, reason: 'height $next');
+      }
+    });
+  });
+
+  testWidgets('an app around the list gets only the scroll of its notifications', (tester) async {
+    for (final height in [500.0, 160.0]) {
+      final scrolls = <(int, double)>[];
+      final metrics = <(int, double)>[];
+      await tester.pumpMono(
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            metrics.add((notification.depth, notification.metrics.maxScrollExtent));
+            return false;
+          },
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (notification) {
+              scrolls.add((notification.depth, notification.metrics.pixels));
+              return false;
+            },
+            child: Sample(start: groups([for (var n = 20; n > 0; n--) item(n)]), height: height, key: ValueKey(height)),
+          ),
+        ),
+      );
+      await tester.drag(find.byType(Sample), const Offset(0, -200));
+      await tester.pumpAndSettle();
+      // The refresh and the scrollbar of an app follow only a scroll view with the depth 0.
+      expect(
+        {
+          for (final (depth, _) in [...scrolls, ...metrics]) depth,
+        },
+        {0},
+      );
+      expect(scrolls.last.$2, greaterThan(100));
+      expect(metrics.every((one) => one.$2 > 800), isTrue, reason: '$metrics');
+    }
+  });
+
+  testWidgets('Page Down on an action of the list scrolls the page', (tester) async {
+    final page = ScrollController();
+    addTearDown(page.dispose);
+    await tester.pumpMono(
+      SingleChildScrollView(
+        controller: page,
+        child: Column(
+          children: [
+            Sample(start: three, height: 400),
+            const SizedBox(height: 3000),
+          ],
+        ),
+      ),
+      around: _pointer,
+      alignment: null,
+    );
+    await tester.tab();
+    expect(Focus.of(tester.element(find.text('Mark all as read'))).hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(page.offset, greaterThan(100));
+  });
+
+  testWidgets('lists next to each other can have the same height', (tester) async {
+    await tester.pumpMono(
+      IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: Sample(start: three)),
+            Expanded(child: Sample(start: groups([item(1)]))),
+          ],
+        ),
+      ),
+      around: _pointer,
+    );
+    expect(tester.takeException(), isNull);
+    final [first, second] = [
+      for (final list in find.byType(Sample).evaluate()) tester.getRect(find.byWidget(list.widget)),
+    ];
+    expect(first.bottom, tester.getRect(row('The report is ready')).bottom + 8);
+    expect(second.height, first.height);
   });
 
   testWidgets('notification-list/look: has the sizes of the contract', (tester) async {

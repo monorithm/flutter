@@ -18,7 +18,7 @@ class _List extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final list = ListMotion(
-      scroll: scroll,
+      scroll: scroll == null ? null : () => scroll!.hasClients ? (position: scroll!.position, above: 0) : null,
       distance: 16,
       items: [
         for (final MapEntry(key: group, value: ids) in groups.entries) ...[

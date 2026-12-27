@@ -45,6 +45,9 @@ final class MotionItem {
   Object get _key => isName ? (group,) : id!;
 }
 
+/// The scroll view that moves a list: its position, and the height of the content above the list in it.
+typedef ListScroll = ({ScrollPosition position, double above});
+
 /// A column of items with the motion of an item that arrives and of one that goes away.
 ///
 /// Give it a new key for a different list, for example for a different filter: the new list then shows with no motion.
@@ -55,8 +58,9 @@ class ListMotion extends StatefulWidget {
   /// The items in their sequence.
   final List<MotionItem> items;
 
-  /// The scroll view that has only this list. Null: the list does not scroll by itself.
-  final ScrollController? scroll;
+  /// Gives the scroll view that moves this list and no other one, also during a layout. Null: the list does not scroll by
+  /// itself.
+  final ListScroll? Function()? scroll;
 
   /// The distance that a new item moves up.
   final double distance;
@@ -174,9 +178,9 @@ class _ListMotionState extends State<ListMotion> with SingleTickerProviderStateM
 
     final view = visiblePartOf(box);
     final isSeen = !view.isEmpty && !_isHidden && TickerMode.valuesOf(context).enabled;
-    final scroll = widget.scroll;
+    final scroll = widget.scroll?.call();
     // The part of the list that scrolled out at the top. The list can go back by this height.
-    var room = scroll != null && scroll.hasClients ? math.max(0.0, scroll.position.pixels) : 0.0;
+    var room = scroll == null ? 0.0 : math.max(0.0, scroll.position.pixels - scroll.above);
     final (top, bottom) = view.isEmpty ? (room, room) : (view.top, view.bottom);
     var changedAbove = false;
 
@@ -475,7 +479,7 @@ class _Rooms extends MultiChildRenderObjectWidget {
   final _Clock clock;
   final MonoTokens mono;
   final TextDirection direction;
-  final ScrollController? scroll;
+  final ListScroll? Function()? scroll;
   final _Hold? hold;
   final Map<SemanticsTag, String> tags;
 
@@ -588,9 +592,8 @@ class _RenderRooms extends RenderBox
 
     final hold = _hold;
     _hold = null;
-    final scroll = _values.scroll;
-    final position = scroll != null && scroll.hasClients && scroll.position.hasPixels ? scroll.position : null;
-    final pixels = position?.pixels ?? 0;
+    final scroll = _values.scroll?.call();
+    final pixels = scroll == null ? 0.0 : scroll.position.pixels - scroll.above;
     // The first item that shows keeps its place when an item above it gets a different height.
     var anchored = hold != null || pixels <= 0;
     var correction = 0.0;
@@ -621,7 +624,7 @@ class _RenderRooms extends RenderBox
       // The middle one: an item that goes to a different place in the list does not change it.
       correction = moves[(moves.length - 1) ~/ 2];
     }
-    if (position != null && correction.abs() >= 0.01) position.correctBy(correction);
+    if (scroll != null && correction.abs() >= 0.01) scroll.position.correctBy(correction);
     size = constraints.constrain(Size(constraints.maxWidth, top));
   }
 
