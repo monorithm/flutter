@@ -382,4 +382,89 @@ void main() {
   sizeTests('tab-bar', {'long': long});
   targetTests('tab-bar', {'long': long});
   contrastTests('tab-bar', {'five': (context) => bar()});
+
+  testWidgets('tab-bar/focus-stays: a destination with an id keeps the focus when its label changes', (tester) async {
+    List<MonoDestination> of(List<String> labels) => [
+      for (final (index, label) in labels.indexed)
+        MonoDestination(id: '$index', label: label, icon: const MonoIcon(MonoIcons.home)),
+    ];
+    await tester.pumpMono(bar(destinations: of(['Home', 'Orders', 'Me'])));
+    await tester.tab(times: 2);
+    expect(ring(tester, 'Orders'), isTrue);
+    await tester.pumpMono(bar(destinations: of(['Start', 'Purchases', 'Profile'])));
+    expect(ring(tester, 'Purchases'), isTrue);
+  });
+
+  testWidgets('tab-bar/count: an index that is not there, and two equal destinations, give a clear error', (
+    tester,
+  ) async {
+    await tester.pumpMono(bar(current: 5));
+    expect(tester.takeException(), isAssertionError);
+    await tester.pumpMono(const SizedBox());
+    await tester.pumpMono(bar(destinations: [all[0], all[1], all[1]]));
+    expect('${tester.takeException()}', contains('MonoTabBar'));
+  });
+
+  testWidgets('tab-bar/motion: the weight of the label changes with the color', (tester) async {
+    FontWeight? weight() => style(tester, label('Me')).fontWeight;
+    await tester.pumpMono(bar());
+    final start = weight();
+    await tester.pumpMono(bar(current: 4), settle: false);
+    expect(weight(), start);
+    await tester.pumpAndSettle();
+    expect(weight(), isNot(start));
+  });
+
+  testWidgets('tab-bar/press tab-bar/reduced-motion: a finger sees a change of the color', (tester) async {
+    await tester.pumpMono(bar(), around: const Around(reducedMotion: true));
+    final start = style(tester, label('Me')).color;
+    final finger = await tester.startGesture(tester.getCenter(item('Me')));
+    await tester.pumpAndSettle();
+    expect(style(tester, label('Me')).color, isNot(start));
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('tab-bar/count-badge tab-bar/icon: when one label wraps, all the icons and counts stay on one line', (
+    tester,
+  ) async {
+    await tester.pumpMono(bar(), around: const Around(size: Windows.narrow));
+    double top(String label) =>
+        tester.getRect(inItem(label, MonoIcon)).center.dy - tester.getRect(find.byType(MonoTabBar)).top;
+    final place = top('Orders');
+    await tester.pumpMono(
+      bar(
+        destinations: [
+          const MonoDestination(label: 'All the orders of a shop', icon: MonoIcon(MonoIcons.home)),
+          ...all.skip(1),
+        ],
+      ),
+      around: const Around(size: Windows.narrow),
+    );
+    expect(tester.getSize(find.byType(MonoTabBar)).height, greaterThan(56));
+    for (final label in ['All the orders of a shop', 'Orders', 'Create', 'Me']) {
+      expect(top(label), place, reason: label);
+    }
+    final count = tester.getRect(find.descendant(of: item('Orders'), matching: find.text('12')).last);
+    expect(count.bottom, greaterThan(tester.getRect(inItem('Orders', MonoIcon)).top));
+  });
+
+  testWidgets('tab-bar/label-wrap tab-bar/text-size: a large text does not break a word', (tester) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpMono(
+        bar(
+          destinations: [
+            const MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.home)),
+            ...all.skip(1),
+          ],
+        ),
+        around: Around(size: Windows.narrow, textSize: 2, direction: direction),
+      );
+      final text = tester.renderObject<RenderParagraph>(label('Overview'));
+      expect(text.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(text.size.width + 0.01));
+      expect(text.textScaler.scale(10), inInclusiveRange(10, 13));
+      final other = tester.renderObject<RenderParagraph>(label('Me'));
+      expect(other.textScaler.scale(10), text.textScaler.scale(10));
+    }
+  });
 }
