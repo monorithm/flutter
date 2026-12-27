@@ -797,6 +797,81 @@ void main() {
   contrastTests('accordion', {
     'long': (context) => SizedBox(height: 400, child: Column(children: [long(context)])),
   });
+
+  testWidgets('accordion/role: a section with an empty title has no region and gives no error', (tester) async {
+    await tester.pumpMono(
+      const MonoAccordion<int>(
+        initialValue: {1},
+        sections: [
+          MonoAccordionSection(value: 1, title: '', summary: '', content: Text('one')),
+          MonoAccordionSection(value: 2, title: 'Two', content: Text('two')),
+        ],
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('one'), findsOneWidget);
+  });
+
+  testWidgets('accordion: two sections with the same value give a clear error', (tester) async {
+    await tester.pumpMono(MonoAccordion<int>(sections: [...sections(count: 1), ...sections(count: 1)]));
+    expect(
+      tester.takeException(),
+      isA<AssertionError>().having((error) => '${error.message}', 'message', contains('1')),
+    );
+  });
+
+  testWidgets('accordion/keyboard: next to a second accordion, Tab goes into the content of the open section', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: MonoAccordion<int>(
+              initialValue: const {1},
+              sections: sections(content: {1: control('inside')}),
+            ),
+          ),
+          Expanded(child: MonoAccordion<int>(sections: sections())),
+        ],
+      ),
+      around: const Around(size: Size(1200, 800), density: MonoDensity.pointer),
+    );
+    await tester.tab(times: 2);
+    expect(find.text('[inside]'), findsOneWidget);
+  });
+
+  testWidgets('accordion/in-view: a press leaves its header in its place when a low section closes with the focus', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpMono(
+      page(
+        controller: scroll,
+        MonoAccordion<int>(
+          initialValue: const {30},
+          sections: sections(count: 30, content: {30: control('low', node: node)}),
+        ),
+      ),
+      alignment: null,
+    );
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    final place = tester.getRect(header(2)).top;
+    await tester.tap(header(2));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(tester.getRect(header(2)).top, place, reason: 'frame $i');
+    }
+    expect(open(tester, count: 30), [2]);
+    expect(tester.widget<Pressable>(header(30)).focusNode!.hasFocus, isTrue);
+  });
 }
 
 class _Counter extends StatefulWidget {
