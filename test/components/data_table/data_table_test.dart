@@ -9,6 +9,7 @@ import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/skeleton.dart';
 import 'package:monorithm_ui/src/base/tone.dart';
+import 'package:monorithm_ui/src/components/badge/badge.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/chip/chip.dart';
 import 'package:monorithm_ui/src/components/data_table/data_table.dart';
@@ -235,6 +236,19 @@ MonoDataTableRowActions _rowActions(_Order row) => MonoDataTableRowActions(
   destructive: MonoMenuItem(label: 'Delete ${row.id}', onSelected: () {}),
 );
 
+/// A parent that changes the table.
+class _Host extends StatefulWidget {
+  const _Host(this.build);
+  final Widget Function(StateSetter set) build;
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  @override
+  Widget build(BuildContext context) => widget.build(setState);
+}
+
 void main() {
   group('semantics', () {
     testWidgets('data-table/role the table has its name with the sort, headers, and the header of each row', (
@@ -281,7 +295,13 @@ void main() {
           rows: [_order(1)],
           columns: [
             ..._columns().take(2),
-            MonoDataTableColumn.custom(id: 'photo', header: 'Photo', hideHeader: true, cell: (_, _) => const Text('P')),
+            MonoDataTableColumn.custom(
+              id: 'photo',
+              header: 'Photo',
+              hideHeader: true,
+              cell: (_, _) => const Text('P'),
+              place: MonoDataTablePlace.none,
+            ),
           ],
         ),
         around: _wide,
@@ -873,10 +893,10 @@ void main() {
       expect(find.text('Date'), findsNothing);
       expect(find.text('Items'), findsNothing);
       expect(_texts(tester), isNot(contains('77')));
-      expect(find.textContaining('Oct 2', findRichText: true), findsWidgets);
+      expect(find.textContaining('Oct\u00a02', findRichText: true), findsWidgets);
       expect(_labels(_withRole(SemanticsRole.row).last), contains('Date, '));
       expect(
-        tester.getTopLeft(find.textContaining('Oct 2', findRichText: true).first).dy,
+        tester.getTopLeft(find.textContaining('Oct\u00a02', findRichText: true).first).dy,
         greaterThan(tester.getBottomLeft(find.text('N-1')).dy - 2),
       );
       await tester.pumpMono(
@@ -1469,6 +1489,263 @@ void main() {
       MonoButton(startIcon: const MonoIcon(MonoIcons.export), onPressed: () {}, child: const Text('Export all orders')),
     ],
   );
+  group('a change by the app or of the window', () {
+    testWidgets('data-table/bulk: each action is there after the app adds an action', (tester) async {
+      late StateSetter set;
+      var labels = ['Export', 'Change the status', 'Send a message'];
+      await tester.pumpMono(
+        _inPage(
+          _Host((s) {
+            set = s;
+            return _table(
+              initialSelected: {'N-100'},
+              bulkActions: [for (final l in labels) MonoDataTableBulkAction(label: l, onSelected: (_) {})],
+            );
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      set(() => labels = [...labels, 'Archive']);
+      await tester.pumpAndSettle();
+      for (final l in labels) {
+        if (_button(l).hitTestable().evaluate().isNotEmpty) continue;
+        await tester.tap(_iconButton('More actions'));
+        await tester.pumpAndSettle();
+        expect(find.text(l).hitTestable(), findsOneWidget, reason: l);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('data-table/focus-stays: the search keeps the focus when a phone turns', (tester) async {
+      final table = _table(onRowOpen: (_) {});
+      await tester.pumpMono(_inPage(table));
+      await tester.tap(_search);
+      await tester.enterText(_search, 'harbor');
+      await tester.pumpAndSettle();
+      expect(_hasFocusIn(tester, find.byType(TableSearch)), isTrue);
+      await tester.pumpMono(_inPage(table), around: const Around(size: Size(844, 390)));
+      await tester.pumpAndSettle();
+      expect(find.byType(TableBox), findsOneWidget);
+      expect(_hasFocusIn(tester, find.byType(TableSearch)), isTrue);
+    });
+
+    testWidgets('data-table/pages: after Load more, a phone that turns shows the page of the first row in view', (
+      tester,
+    ) async {
+      final table = _table(onRowOpen: (_) {});
+      await tester.pumpMono(_inPage(table));
+      await tester.ensureVisible(_button('Load more'));
+      await tester.tap(_button('Load more'));
+      await tester.pumpAndSettle();
+      await tester.pumpMono(_inPage(table), around: const Around(size: Size(844, 390)));
+      await tester.pumpAndSettle();
+      expect(_ids(tester).first, 'N-100');
+    });
+
+    testWidgets('data-table/pages: a turn of the phone keeps the place of the user, and the app gets the page', (
+      tester,
+    ) async {
+      final views = <MonoDataTableView>[];
+      final table = _table(onRowOpen: (_) {}, initialView: const MonoDataTableView(page: 2), onViewChanged: views.add);
+      await tester.pumpMono(_inPage(table));
+      expect(find.text('N-149'), findsOneWidget);
+      await tester.ensureVisible(find.text('N-140'));
+      await tester.pumpAndSettle();
+      await tester.pumpMono(_inPage(table), around: const Around(size: Size(844, 390)));
+      expect(_ids(tester).first, 'N-125');
+      expect(views, isEmpty);
+
+      await tester.pumpMono(_inPage(table));
+      await tester.ensureVisible(find.text('N-104'));
+      await tester.pumpAndSettle();
+      await tester.pumpMono(_inPage(table), around: const Around(size: Size(844, 390)));
+      expect(_ids(tester).first, 'N-100');
+      expect(views.single.page, 1);
+    });
+
+    testWidgets('data-table/bulk: below an app bar, the bulk bar has no space above it', (tester) async {
+      await tester.pumpMono(
+        Column(
+          children: [
+            const SizedBox(height: 111),
+            Expanded(
+              child: ListView(
+                children: [
+                  _table(bulkActions: _actions(), initialSelected: const {'N-101'}),
+                ],
+              ),
+            ),
+          ],
+        ),
+        around: const Around(padding: EdgeInsets.only(top: 59, bottom: 34)),
+      );
+      await tester.drag(find.text('N-105'), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(BulkBar)).dy, 111);
+    });
+
+    testWidgets('data-table/role: content of the app needs a text for a screen reader, or no place in the list', (
+      tester,
+    ) async {
+      List<MonoDataTableColumn<_Order>> columns(MonoDataTablePlace? place) => [
+        ..._columns().take(2),
+        MonoDataTableColumn.custom(
+          id: 'open',
+          header: 'Open',
+          place: place,
+          cell: (_, _) => MonoButton(onPressed: () {}, child: const Text('Print')),
+        ),
+      ];
+      await tester.pumpMono(
+        _table(rows: [_order(1)], columns: columns(null)),
+        around: _wide,
+      );
+      expect(
+        tester.takeException(),
+        isAssertionError.having((error) => '${error.message}', 'message', contains('semanticValue')),
+      );
+      await tester.pumpMono(
+        _table(rows: [_order(1)], columns: columns(MonoDataTablePlace.none)),
+        around: _wide,
+      );
+      final cell = _withRole(SemanticsRole.cell).last;
+      expect(cell.label, 'Open');
+      expect(_labels(cell), contains('Print'));
+    });
+
+    testWidgets('data-table/announce data-table/pages: the list tells the range of a page of the server', (
+      tester,
+    ) async {
+      MonoDataTable<_Order> table() => _table(
+        rows: _orders.skip(25).take(25).toList(),
+        remote: const MonoDataTableRemote(total: 60),
+        view: const MonoDataTableView(page: 2),
+        onLoadMore: () {},
+      );
+      await tester.pumpMono(_inPage(table()), around: _wide);
+      final wide = _texts(tester);
+      expect(wide, contains('26\u201350 of 60'));
+      await tester.pumpMono(_inPage(table()));
+      await tester.pumpAndSettle();
+      expect(_texts(tester), contains('26\u201350 of 60'));
+    });
+
+    testWidgets('data-table/focus: the bulk bar is not under the status bar in a page that scrolls below it', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        ListView(
+          children: [
+            const SizedBox(height: 200),
+            _table(bulkActions: _actions()),
+          ],
+        ),
+        around: const Around(padding: EdgeInsets.only(top: 59, bottom: 34)),
+      );
+      await tester.longPress(find.text('N-101'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('N-105'), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(BulkBar)).dy, greaterThanOrEqualTo(59));
+    });
+
+    testWidgets('data-table/focus-stays: the focus stays in the table when the app changes the bulk actions', (
+      tester,
+    ) async {
+      late StateSetter set;
+      var few = false;
+      await tester.pumpMono(
+        _Host((s) {
+          set = s;
+          return _table(bulkActions: few ? _actions().take(1).toList() : _actions(), initialSelected: {'N-100'});
+        }),
+        around: _computer,
+      );
+      focusIn(tester, _button('Export'));
+      await tester.pump();
+      set(() => few = true);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_hasFocusIn(tester, find.byType(MonoDataTable<_Order>)), isTrue);
+    });
+
+    testWidgets('data-table/focus: an item with the focus is not under a bulk bar of two rows', (tester) async {
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      await tester.pumpMono(
+        SingleChildScrollView(
+          controller: page,
+          child: _table(
+            columns: [_columns().first],
+            bulkActions: _actions(),
+            initialSelected: {'N-100'},
+            onRowOpen: (_) {},
+          ),
+        ),
+        around: const Around(size: Size(320, 700), textSize: 3),
+      );
+      final under = <String>[];
+      var rows = 0;
+      for (var i = 0; i < 36; i++) {
+        await tester.tab(back: i > 20);
+        await tester.pumpAndSettle();
+        final focus = FocusManager.instance.primaryFocus!;
+        if (!(focus.debugLabel ?? '').startsWith('data table row N')) {
+          continue;
+        }
+        rows++;
+        final bar = tester.getRect(find.byType(BulkBar));
+        if (page.offset > 0 && focus.rect.top < bar.bottom - 0.5) {
+          under.add('${focus.debugLabel} ${focus.rect} bar $bar');
+        }
+      }
+      expect(rows, greaterThan(10));
+      expect(under, isEmpty);
+    });
+
+    testWidgets('data-table/role: a screen reader gets the content of the app in an item of the list', (tester) async {
+      await tester.pumpMono(
+        _inPage(
+          _table(
+            rows: [_order(1)],
+            onRowOpen: (_) {},
+            columns: [
+              ..._columns(),
+              MonoDataTableColumn.custom(
+                id: 'rating',
+                header: 'Rating',
+                cell: (_, _) => const Text('*****'),
+                semanticValue: (_) => '4 of 5',
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.text('*****', findRichText: true), findsOneWidget);
+      expect(tester.spoken().join(' / '), contains('Rating, 4 of 5'));
+    });
+
+    testWidgets('data-table/role: a cell with content of the app has the name of its column', (tester) async {
+      await tester.pumpMono(
+        _table(
+          rows: [_order(1)],
+          columns: [
+            _columns().first,
+            MonoDataTableColumn.text(
+              id: 'client',
+              header: 'Client',
+              value: (row) => row.client,
+              cell: (_, row) => Text(row.client),
+            ),
+          ],
+        ),
+        around: _wide,
+      );
+      expect(tester.spoken().join(' / '), contains('Client, Harbor Office'));
+    });
+  });
+
   final all = <String, WidgetBuilder>{
     'rows': (_) => samples(),
     'selection': (_) => samples(selected: {'N-1'}),
@@ -1480,6 +1757,157 @@ void main() {
     ),
     'table': (_) => _table(layout: MonoDataTableLayout.table, onRowOpen: (_) {}),
   };
+  group('large text and widths', () {
+    final line = find.byWidgetPredicate((widget) => widget is RichText && widget.text.toPlainText().contains('Oct'));
+
+    testWidgets(
+      'data-table/list: a date and a number in the line of an item have the text size of the user, and no part is cut',
+      (tester) async {
+        for (final size in [1.0, 2.0, 3.1]) {
+          await tester.pumpMono(
+            _inPage(_table(rows: [_order(27, items: -12)])),
+            around: Around(size: Windows.narrow, textSize: size),
+          );
+          final paragraph = tester.renderObject<RenderParagraph>(line);
+          final text = paragraph.text.toPlainText();
+          expect(text, contains('Oct\u00a028'));
+          expect(text, contains('\u221212'));
+          final sizes = <double>{};
+          paragraph.text.visitChildren((span) {
+            final fontSize = span.style?.fontSize;
+            if (fontSize != null && span != paragraph.text) sizes.add(paragraph.textScaler.scale(fontSize));
+            return true;
+          });
+          expect(sizes, {14 * size});
+          final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length));
+          for (final box in boxes) {
+            expect(box.right, lessThanOrEqualTo(paragraph.size.width + 0.5), reason: '$size');
+            expect(box.bottom, lessThanOrEqualTo(paragraph.size.height + 0.5), reason: '$size');
+          }
+        }
+      },
+    );
+
+    testWidgets('data-table/tablet: a badge in a line has the size of the badge in a column', (tester) async {
+      Size badge() => tester.getSize(find.byType(MonoBadge).first);
+      Rect shown() {
+        final box = tester.renderObject<RenderBox>(find.byType(MonoBadge).first);
+        return MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+      }
+
+      for (final size in [1.0, 2.0]) {
+        Future<void> pump(MonoDataTableTabletPlace? place) => tester.pumpMono(
+          _table(
+            rows: [_order(1)],
+            columns: [
+              ..._columns().take(2),
+              MonoDataTableColumn.status(
+                id: 'status',
+                header: 'Status',
+                value: (row) => row.status,
+                statuses: _statuses,
+                tabletPlace: place,
+              ),
+            ],
+          ),
+          around: _tablet.copyWith(textSize: size),
+        );
+        await pump(null);
+        final own = badge();
+        await pump(MonoDataTableTabletPlace.below);
+        expect(badge(), own);
+        expect(shown().size, own);
+      }
+    });
+
+    testWidgets('data-table/tablet: a date or a number below the identifier does not make a row higher', (
+      tester,
+    ) async {
+      for (final density in MonoDensity.values) {
+        for (final (day, items) in [
+          (null, null),
+          (MonoDataTableTabletPlace.below, null),
+          (null, MonoDataTableTabletPlace.below),
+          (MonoDataTableTabletPlace.below, MonoDataTableTabletPlace.below),
+        ]) {
+          await tester.pumpMono(
+            _table(
+              rows: [_order(1), _order(2)],
+              columns: _columns(day: day, items: items),
+              onRowOpen: (_) {},
+            ),
+            around: _tablet.copyWith(density: density),
+          );
+          expect(tester.getSize(find.byType(GridRow).at(1)).height, 44, reason: '$density $day $items');
+        }
+      }
+    });
+
+    Widget box(List<MonoDataTableColumn<_Order>> columns, _Order row) => Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(
+        width: 340,
+        child: _table(selectable: true, rows: [row], columns: columns),
+      ),
+    );
+    RenderBox cell(WidgetTester tester, int index) =>
+        tester.renderObject<RenderGridRow>(find.byType(GridRow).at(1)).cells.elementAt(index);
+
+    testWidgets('data-table/header: an identifier with a width of the app has 40 percent of the box or less', (
+      tester,
+    ) async {
+      final columns = [
+        MonoDataTableColumn<_Order>.text(id: 'id', header: 'Order', value: (row) => row.id, width: 300),
+        ..._columns().skip(1),
+      ];
+      await tester.pumpMono(box(columns, _order(1)), around: _wide);
+      expect(cell(tester, 1).size.width, lessThanOrEqualTo(tester.getSize(find.byType(TableGrid)).width * 0.4 + 0.5));
+      await tester.pumpMono(_table(columns: columns), around: _wide);
+      expect(cell(tester, 0).size.width, greaterThanOrEqualTo(300));
+    });
+
+    testWidgets('data-table/values: a column with a width of the app cuts no value, and a text in it wraps', (
+      tester,
+    ) async {
+      final note = 'A long note about the delivery of this order ' * 3;
+      final columns = <MonoDataTableColumn<_Order>>[
+        MonoDataTableColumn.text(id: 'id', header: 'Order', value: (row) => row.id),
+        MonoDataTableColumn.text(
+          id: 'client',
+          header: 'The name of the client',
+          value: (row) => row.client,
+          width: 120,
+        ),
+        MonoDataTableColumn.date(id: 'day', header: 'Date', value: (row) => row.day, width: 30),
+        MonoDataTableColumn.status(
+          id: 'status',
+          header: 'Status',
+          value: (row) => row.status,
+          statuses: _statuses,
+          width: 30,
+        ),
+        MonoDataTableColumn.number(id: 'items', header: 'Items', value: (row) => row.items, width: 30),
+        MonoDataTableColumn.amount(id: 'total', header: 'Total', value: (row) => row.total, width: 30),
+      ];
+      for (final size in [1.0, 2.0]) {
+        await tester.pumpMono(
+          box(columns, _order(1, client: note, items: 1234567, total: 123450000)),
+          around: _wide.copyWith(textSize: size),
+        );
+        expect(cell(tester, 2).size.width, size == 1 ? 120 : inInclusiveRange(120, 200));
+        for (final paragraph in tester.renderObjectList<RenderParagraph>(
+          find.descendant(of: find.byType(TableGrid), matching: find.byType(RichText)),
+        )) {
+          expect(
+            paragraph.size.width,
+            greaterThanOrEqualTo(paragraph.getMinIntrinsicWidth(double.infinity) - 0.5),
+            reason: '$size ${paragraph.text.toPlainText()}',
+          );
+        }
+      }
+    });
+  });
+
   sizeTests('data-table', all);
   final inPage = {
     for (final MapEntry(:key, :value) in all.entries) key: (BuildContext context) => _inPage(value(context)),

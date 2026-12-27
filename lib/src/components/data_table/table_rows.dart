@@ -81,8 +81,9 @@ class TableRows<T> extends StatelessWidget {
         for (final (index, column) in columns.indexed)
           GridColumn(
             width: column.width,
-            wraps: index == 0 || column.type == TableValueType.custom,
+            wraps: index == 0 || column.wrapsInWidth || column.type == TableValueType.custom,
             limited: index == 0,
+            grows: column.width != null && column.type != TableValueType.custom,
           ),
         if (rowActions != null) GridColumn.fixed(_actionsWidth(context)),
       ],
@@ -131,10 +132,12 @@ double _actionsWidth(BuildContext context) {
 Widget _ordered(int row, int cell, Widget child) =>
     FocusTraversalOrder(order: NumericFocusOrder(row * 1000.0 + cell), child: child);
 
-Widget _cell(Widget child, {String? label}) => Semantics(
+/// With a [label], a screen reader gets only this text. With a [name], it also gets the content.
+Widget _cell(Widget child, {String? label, String? name}) => Semantics(
   role: SemanticsRole.cell,
   container: true,
-  label: label,
+  explicitChildNodes: name != null,
+  label: label ?? name,
   child: label == null ? child : ExcludeSemantics(child: child),
 );
 
@@ -212,11 +215,12 @@ class _HeaderCell<T> extends StatelessWidget {
     final mono = context.mono;
     final geometry = DataTableGeometry(mono);
     final alignment = column.atEnd ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart;
+    final wraps = isFirst || column.wrapsInWidth;
     Widget text(Color color) => Padding(
-      padding: EdgeInsets.symmetric(vertical: isFirst ? mono.space.x1 : 0),
+      padding: EdgeInsets.symmetric(vertical: wraps ? mono.space.x1 : 0),
       child: Text(
         column.header,
-        softWrap: isFirst,
+        softWrap: wraps,
         style: textStyleOf(context, MonoTextSize.caption, color: color, weight: mono.fontWeight.strong),
       ),
     );
@@ -366,9 +370,13 @@ class _RowState<T> extends State<_Row<T>> {
           place == 0
               ? _cell(_Identifier(content: content, row: row, name: name))
               : _cell(
-                  label: column.cell == null ? spokenValue(context, column, row, content.now) : null,
+                  label: column.isSpoken ? spokenValue(context, column, row, content.now) : null,
+                  name: column.header,
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: geometry.cellPaddingInline),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: geometry.cellPaddingInline,
+                      vertical: column.wrapsInWidth && column.cell == null ? mono.space.x2 : 0,
+                    ),
                     child: Align(
                       alignment: column.atEnd ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                       heightFactor: 1,
@@ -376,7 +384,7 @@ class _RowState<T> extends State<_Row<T>> {
                         column: column,
                         row: row,
                         content: content,
-                        wraps: column.type == TableValueType.custom,
+                        wraps: column.type == TableValueType.custom || column.wrapsInWidth,
                       ),
                     ),
                   ),

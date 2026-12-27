@@ -9,13 +9,16 @@ import 'package:flutter/widgets.dart';
 class GridColumn {
   /// The content sets the width. A column that [wraps] can get less than its content needs, and with [limited] at most 40
   /// percent of the box while the table scrolls.
-  const GridColumn({this.width, this.wraps = false, this.limited = false}) : isFixed = false;
+  const GridColumn({this.width, this.wraps = false, this.limited = false, this.grows = false}) : isFixed = false;
 
   /// A width that gets no part of the free space, for example the column of the checkboxes.
-  const GridColumn.fixed(double this.width) : wraps = false, limited = false, isFixed = true;
+  const GridColumn.fixed(double this.width) : wraps = false, limited = false, grows = false, isFixed = true;
 
   /// The width from the app, or null.
   final double? width;
+
+  /// True: the [width] is the smallest width. A longer content makes the column wider, or a longer word when it [wraps].
+  final bool grows;
 
   /// True for a content that can have more than one line.
   final bool wraps;
@@ -32,10 +35,11 @@ class GridColumn {
       other.width == width &&
       other.wraps == wraps &&
       other.limited == limited &&
+      other.grows == grows &&
       other.isFixed == isFixed;
 
   @override
-  int get hashCode => Object.hash(width, wraps, limited, isFixed);
+  int get hashCode => Object.hash(width, wraps, limited, grows, isFixed);
 }
 
 /// The constraints of a row: the width of the box, and the width of each column.
@@ -256,18 +260,20 @@ class RenderTableGrid extends RenderBox
       if (row == null) continue;
       for (final (index, cell) in row.cells.indexed) {
         final column = _columns[index];
-        if (column.width != null) continue;
-        most[index] = math.max(most[index], cell.getMaxIntrinsicWidth(double.infinity));
+        if (column.width != null && !column.grows) continue;
+        final needed = column.width != null && column.wraps
+            ? cell.getMinIntrinsicWidth(double.infinity)
+            : cell.getMaxIntrinsicWidth(double.infinity);
+        most[index] = math.max(most[index], needed);
         if (column.wraps && !column.limited) {
           least[index] = math.max(least[index], cell.getMinIntrinsicWidth(double.infinity));
         }
       }
     }
     for (final (index, column) in _columns.indexed) {
-      if (column.width != null) continue;
       if (column.limited) {
         least[index] = math.min(most[index], width * 0.4);
-      } else if (!column.wraps) {
+      } else if (column.grows || (!column.wraps && column.width == null)) {
         least[index] = most[index];
       }
     }

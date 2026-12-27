@@ -20,6 +20,7 @@ import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../badge/badge.dart';
 import 'data_table_column.dart';
+import 'table_bar.dart';
 import 'table_cell.dart';
 import 'table_model.dart';
 import 'table_rows.dart';
@@ -33,7 +34,7 @@ class TableList<T> extends StatefulWidget {
     required this.all,
     required this.caption,
     required this.isChoosing,
-    required this.barHeight,
+    required this.onFirstRow,
     required this.onLongPress,
   });
 
@@ -49,8 +50,8 @@ class TableList<T> extends StatefulWidget {
   /// True while the user selects rows: a press on an item changes its checkbox.
   final bool isChoosing;
 
-  /// The height of the bar that stays above the items, or 0.
-  final double barHeight;
+  /// Gets the index of the first row in view, after each frame of this list and each scroll of the page.
+  final ValueChanged<int> onFirstRow;
 
   /// Starts the selection with a row.
   final ValueChanged<String> onLongPress;
@@ -60,10 +61,45 @@ class TableList<T> extends StatefulWidget {
 }
 
 class _TableListState<T> extends State<TableList<T>> with FocusRingState {
+  final GlobalKey _items = GlobalKey();
+  ScrollPosition? _page;
   bool _hasFocus = false;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final page = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (page == _page) return;
+    _page?.removeListener(_findFirstRow);
+    _page = page?..addListener(_findFirstRow);
+  }
+
+  @override
+  void dispose() {
+    _page?.removeListener(_findFirstRow);
+    super.dispose();
+  }
+
+  void _findFirstRow() {
+    final items = _items.currentContext?.findRenderObject();
+    if (items is! RenderFlex || !items.hasSize) return;
+    final viewport = RenderAbstractViewport.maybeOf(items);
+    if (viewport is! RenderBox) return;
+    final top = StickyBar.coverOf(context) - items.localToGlobal(Offset.zero, ancestor: viewport as RenderBox).dy;
+    var index = 0;
+    for (var item = items.firstChild; item != null; item = items.childAfter(item)) {
+      if ((item.parentData! as FlexParentData).offset.dy + item.size.height > top) break;
+      index++;
+    }
+    final count = widget.content.rows.length;
+    if (count > 0) widget.onFirstRow(index.clamp(0, count - 1));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _findFirstRow();
+    });
     final TableList(:content, :caption, :all) = widget;
     final TableContent(:rows, :skeletons) = content;
     final places = listPlaces(all, content.columns);
@@ -85,6 +121,7 @@ class _TableListState<T> extends State<TableList<T>> with FocusRingState {
           show: showsRing,
           form: FocusRingForm.inside,
           child: Column(
+            key: _items,
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -164,11 +201,11 @@ class _ItemState<T> extends State<_Item<T>> {
 
   void _onFocus(bool focused) {
     if (!focused || !LastInput.isKey) return;
-    final height = widget.list.barHeight;
-    if (height == 0) return;
     // The page scrolls first to show the item. Then the item must not be under the bar.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) bringIntoView(context, margin: height + context.mono.space.x2, animate: false);
+      if (!mounted) return;
+      final cover = StickyBar.coverOf(context);
+      if (cover > 0) bringIntoView(context, margin: cover + context.mono.space.x2, animate: false);
     });
   }
 
@@ -186,10 +223,10 @@ class _ItemState<T> extends State<_Item<T>> {
     final titles = places[MonoDataTablePlace.title]!;
     final spoken = [
       for (final column in titles)
-        if (column.cell == null || column.value != null) _textOf(context, column),
+        if (column.isSpoken || column == widget.list.all.first) _textOf(context, column),
       for (final place in [MonoDataTablePlace.status, MonoDataTablePlace.detail, MonoDataTablePlace.value])
         for (final column in places[place]!)
-          if (column.value != null) spokenValue(context, column, row, now),
+          if (column.isSpoken) spokenValue(context, column, row, now),
     ];
     final onLongPress = selectable && !isChoosing ? () => list.onLongPress(id) : null;
 
