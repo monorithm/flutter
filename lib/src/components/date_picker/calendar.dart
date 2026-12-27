@@ -289,8 +289,11 @@ class _CalendarState extends State<Calendar> with FocusRingState {
       return painter.size;
     }
 
+    // One layout with a line for each text needs much less time than a layout for each text.
+    double widthOf(Iterable<String> lines, TextStyle style, TextScaler textScaler) =>
+        sizeOf(lines.join('\n'), style, textScaler: textScaler).width;
     double widestOf(Iterable<String> row, TextStyle style, TextScaler textScaler) =>
-        row.map((text) => sizeOf(text, style, textScaler: textScaler).width).reduce(math.max) * _spaced;
+        widthOf(row, style, textScaler) * _spaced;
     final column = width / 7;
     TextScaler limit(Iterable<String> row, TextStyle style) =>
         scaler.clamp(maxScaleFactor: clampDouble(column / widestOf(row, style, TextScaler.noScaling), 0, 2));
@@ -304,7 +307,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
       titles.add(month);
     }
     bool fits({required bool short}) =>
-        titles.every((month) => sizeOf(texts.month(month, short: short), title).width <= place);
+        widthOf(titles.map((month) => texts.month(month, short: short)), title, scaler) <= place;
     final isLong = fits(short: false);
     final names = (
       shortTitle: !isLong,
