@@ -1,0 +1,63 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/app/mono_page_route.dart';
+import 'package:monorithm_ui/src/app/tip_layer.dart';
+import 'package:monorithm_ui/src/app/toast_layer.dart';
+
+import '../common/common_tests.dart';
+
+void main() {
+  testWidgets('the toasts are above a page and a dialog, and below a tooltip', (tester) async {
+    final navigatorKey = GlobalKey<NavigatorState>();
+    var presses = 0;
+    await tester.pumpMono(
+      GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => presses++, child: const SizedBox.expand()),
+      alignment: null,
+      navigatorKey: navigatorKey,
+    );
+    navigatorKey.currentState!.push(RawDialogRoute<void>(pageBuilder: (_, _, _) => const Text('dialog')));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.text('dialog'));
+    ToastLayer.maybeOf(context)!.host = (_) => const Align(alignment: Alignment.bottomRight, child: Text('toast'));
+    TipLayer.maybeOf(context)!.show(context, const Positioned(left: 0, top: 0, child: Text('tip')));
+    await tester.pump();
+    final texts = find.byType(Text).evaluate().map((element) => (element.widget as Text).data);
+    expect(texts.toList(), ['dialog', 'toast', 'tip']);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(100, 100));
+    expect(presses, 1, reason: 'A place with no toast lets a press go to the page');
+  });
+
+  testWidgets('the bars and the side sheets reserve their space while they show', (tester) async {
+    final navigatorKey = GlobalKey<NavigatorState>();
+    Future<void> show({double? sheet}) => tester.pumpMono(
+      Column(
+        children: [
+          const ToastSpace(bottom: 56, child: Text('bar')),
+          if (sheet != null) ToastSpace(end: sheet, child: const Text('sheet')),
+        ],
+      ),
+      navigatorKey: navigatorKey,
+      alignment: null,
+    );
+    await show();
+    final layer = ToastLayer.maybeOf(tester.element(find.text('bar')))!;
+    expect(layer.space.value, const EdgeInsetsDirectional.only(bottom: 56));
+    await show(sheet: 400);
+    expect(layer.space.value, const EdgeInsetsDirectional.only(bottom: 56, end: 400));
+    await show();
+    expect(layer.space.value, const EdgeInsetsDirectional.only(bottom: 56));
+
+    // Below a full page, the bar does not count. Below a dialog, it does.
+    navigatorKey.currentState!.push(MonoPageRoute<void>(builder: (_) => const Text('two')));
+    await tester.pumpAndSettle();
+    expect(layer.space.value, EdgeInsetsDirectional.zero);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(layer.space.value, const EdgeInsetsDirectional.only(bottom: 56));
+    navigatorKey.currentState!.push(RawDialogRoute<void>(pageBuilder: (_, _, _) => const Text('dialog')));
+    await tester.pumpAndSettle();
+    expect(layer.space.value, const EdgeInsetsDirectional.only(bottom: 56));
+  });
+}

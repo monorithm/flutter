@@ -1,17 +1,44 @@
+import 'package:flutter/physics.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../base/motion.dart';
 import '../theme/mono_theme.dart';
-import 'mono_window.dart';
+import '../tokens/tokens.g.dart';
+import 'open_surfaces.dart';
+import 'page_back.dart';
+import 'page_look.dart';
+import 'status_bar_tap.dart';
+
+/// The motion of a page.
+enum MonoPageMotion {
+  /// The page of a stack. A phone and a tablet push it, and a computer changes the content with a fade in two steps.
+  page,
+
+  /// A different destination of the main navigation. Its content changes with a cross-fade of 150 ms.
+  destination,
+
+  /// The page changes immediately.
+  none,
+}
 
 /// A page of the app with the motion of the design.
 ///
-/// A phone and a tablet push the page from the end side in 360 ms, and the page below moves by 30 % of its width. A computer
-/// changes the content with a fade. With reduced motion, the pages only fade.
+/// - A phone and a tablet push the page from the end side in 360 ms. The page below moves by 30 % of its width and becomes
+///   darker. The page follows a back gesture: the swipe from the start edge on an iPhone, and the gesture of the system on
+///   Android.
+/// - A computer changes the content with a fade: the old content goes out in 90 ms, then the new content comes in for
+///   210 ms from 8 px below its place. A press or a key ends the motion.
+/// - With [PageRoute.fullscreenDialog], the page covers the page below from the bottom edge, for example an editor.
+/// - With reduced motion, the pages only fade.
+///
+/// The density of the theme tells if the device is a computer.
 class MonoPageRoute<T> extends PageRoute<T> with MonoPageTransition<T> {
   /// Makes the route of a page.
   MonoPageRoute({
     required this.builder,
+    this.motion = MonoPageMotion.page,
     super.settings,
     this.maintainState = true,
     super.fullscreenDialog,
@@ -20,6 +47,9 @@ class MonoPageRoute<T> extends PageRoute<T> with MonoPageTransition<T> {
 
   /// Builds the page.
   final WidgetBuilder builder;
+
+  @override
+  final MonoPageMotion motion;
 
   @override
   final bool maintainState;
@@ -33,6 +63,7 @@ class MonoPage<T> extends Page<T> {
   /// Makes the page.
   const MonoPage({
     required this.child,
+    this.motion = MonoPageMotion.page,
     this.maintainState = true,
     this.fullscreenDialog = false,
     super.key,
@@ -45,6 +76,9 @@ class MonoPage<T> extends Page<T> {
 
   /// The content.
   final Widget child;
+
+  /// The motion of the page.
+  final MonoPageMotion motion;
 
   /// True keeps the state of the page while a different page is above it.
   final bool maintainState;
@@ -62,6 +96,9 @@ class _PageBasedRoute<T> extends PageRoute<T> with MonoPageTransition<T> {
   MonoPage<T> get _page => settings as MonoPage<T>;
 
   @override
+  MonoPageMotion get motion => _page.motion;
+
+  @override
   bool get maintainState => _page.maintainState;
 
   @override
@@ -72,11 +109,41 @@ class _PageBasedRoute<T> extends PageRoute<T> with MonoPageTransition<T> {
 }
 
 /// The motion of a page. Two routes use it: [MonoPageRoute], and the route of a [MonoPage].
-mixin MonoPageTransition<T> on PageRoute<T> {
+mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
   /// Builds the content of the page.
   Widget buildContent(BuildContext context);
 
+  /// The motion that the app selected.
+  MonoPageMotion get motion;
+
+  /// The look of the page above this one, for the motion of this page.
+  PageLook _above = PageLook.push;
+  bool _watches = false;
+
   BuildContext? get _context => navigator?.context;
+
+  bool get _isReduced => _context != null && reducedMotionOf(_context!);
+
+  /// The look of the motion on this device.
+  PageLook get look {
+    final context = _context;
+    return switch (motion) {
+      MonoPageMotion.none => PageLook.none,
+      MonoPageMotion.destination => PageLook.crossFade,
+      MonoPageMotion.page when context == null => PageLook.push,
+      MonoPageMotion.page when context!.mono.density == MonoDensity.pointer => PageLook.fade,
+      MonoPageMotion.page when fullscreenDialog => PageLook.cover,
+      MonoPageMotion.page => PageLook.push,
+    };
+  }
+
+  /// A press and a key end a fade. A push continues, because the page follows the finger.
+  bool get _endsAtInput => _isReduced || look == PageLook.fade || look == PageLook.crossFade;
+
+  /// While a surface is open or closes, the new content shows immediately below it.
+  bool get _isCovered =>
+      _endsAtInput &&
+      (OpenSurfaces.any || (_context != null && _context!.mounted && ModalRoute.isCurrentOf(_context!) == false));
 
   @override
   Color? get barrierColor => null;
@@ -84,20 +151,30 @@ mixin MonoPageTransition<T> on PageRoute<T> {
   @override
   String? get barrierLabel => null;
 
-  bool get _isReduced => _context != null && reducedMotionOf(_context!);
-
   @override
   Duration get transitionDuration {
-    final context = _context;
-    if (context == null) return Duration.zero;
-    return _isReduced ? context.mono.timing.reducedIn : context.mono.duration.page;
+    final mono = _context?.mono;
+    if (mono == null || _isCovered) return Duration.zero;
+    return switch (look) {
+      PageLook.none => Duration.zero,
+      PageLook.fade => _isReduced ? mono.duration.pageOut + mono.timing.reducedIn : mono.duration.page,
+      _ when _isReduced => mono.timing.reducedIn,
+      PageLook.crossFade => mono.duration.fast,
+      PageLook.cover => mono.timing.max,
+      PageLook.push => mono.duration.page,
+    };
   }
 
   @override
   Duration get reverseTransitionDuration {
-    final context = _context;
-    if (context == null) return Duration.zero;
-    return _isReduced ? context.mono.timing.reducedOut : context.mono.duration.slide;
+    final mono = _context?.mono;
+    if (mono == null || _isCovered) return Duration.zero;
+    return switch (look) {
+      PageLook.none || PageLook.fade => transitionDuration,
+      _ when _isReduced => mono.timing.reducedOut,
+      PageLook.crossFade => mono.duration.fast,
+      PageLook.cover || PageLook.push => mono.duration.slide,
+    };
   }
 
   @override
@@ -108,12 +185,160 @@ mixin MonoPageTransition<T> on PageRoute<T> {
     animationBehavior: AnimationBehavior.preserve,
   );
 
+  /// The page of a different library below this page also moves to the side.
   @override
-  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) => nextRoute is MonoPageTransition;
+  DelegatedTransitionBuilder? get delegatedTransition => look == PageLook.push && !_isReduced ? moveBelow : null;
+
+  @override
+  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) =>
+      nextRoute is MonoPageTransition || (nextRoute is PageRoute && !nextRoute.fullscreenDialog);
+
+  @override
+  TickerFuture didPush() {
+    final done = super.didPush();
+    _watch();
+    return done;
+  }
+
+  @override
+  bool didPop(T? result) {
+    // The window, the density, and the setting for reduced motion can be different now.
+    controller?.reverseDuration = reverseTransitionDuration;
+    final pops = super.didPop(result);
+    if (pops) _watch();
+    return pops;
+  }
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    if (nextRoute is MonoPageTransition) _above = nextRoute.look;
+    // A surface that opens during a fade ends it.
+    if (nextRoute is PopupRoute && _endsAtInput) _finish();
+    super.didChangeNext(nextRoute);
+  }
+
+  @override
+  void didPopNext(Route<dynamic> nextRoute) {
+    if (nextRoute is MonoPageTransition) _above = nextRoute.look;
+    super.didPopNext(nextRoute);
+  }
+
+  // The end of a motion.
+
+  void _watch() {
+    if (_watches || !_endsAtInput || !(controller?.isAnimating ?? false)) return;
+    _watches = true;
+    controller!.addStatusListener(_onStatus);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    OpenSurfaces.instance.addListener(_onSurface);
+  }
+
+  void _unwatch() {
+    if (!_watches) return;
+    _watches = false;
+    controller?.removeStatusListener(_onStatus);
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    OpenSurfaces.instance.removeListener(_onSurface);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (!status.isAnimating) _unwatch();
+  }
+
+  bool _onKey(KeyEvent event) {
+    if (event is KeyDownEvent) _finish();
+    return false;
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _finish();
+  }
+
+  void _onSurface() {
+    if (OpenSurfaces.any) _finish();
+  }
+
+  /// Shows the end of the motion immediately.
+  void _finish() {
+    final controller = this.controller;
+    if (controller == null || !controller.isAnimating || (navigator?.userGestureInProgress ?? false)) return;
+    _unwatch();
+    controller.value = controller.status == AnimationStatus.reverse ? 0 : 1;
+  }
+
+  @override
+  void dispose() {
+    _unwatch();
+    super.dispose();
+  }
+
+  // The back gesture.
+
+  @override
+  PageRoute<dynamic> get route => this;
+
+  @override
+  bool get followsFinger => look == PageLook.push && popGestureEnabled;
+
+  @override
+  void handleCancelBackGesture() => endBackGesture(pops: false);
+
+  @override
+  void handleCommitBackGesture() => endBackGesture(pops: true);
+
+  @override
+  void endBackGesture({required bool pops, double velocity = 0}) {
+    final navigator = this.navigator;
+    final controller = this.controller;
+    if (navigator == null || controller == null) return;
+    // A page that the app covered during the gesture goes back to its place. A page that the app closed continues to close.
+    final back = isCurrent && pops && popDisposition != RoutePopDisposition.doNotPop;
+    if (back) navigator.pop();
+    if (back || isActive) _settle(controller, navigator.context, back: back, velocity: velocity);
+    if (!controller.isAnimating) {
+      navigator.didStopUserGesture();
+      return;
+    }
+    void onStatus(AnimationStatus status) {
+      controller.removeStatusListener(onStatus);
+      navigator.didStopUserGesture();
+    }
+
+    controller.addStatusListener(onStatus);
+  }
+
+  /// Moves the page to its end from the place of the finger, with the spring of a release.
+  void _settle(AnimationController controller, BuildContext context, {required bool back, required double velocity}) {
+    final target = back ? 0.0 : 1.0;
+    if (controller.value == target) return;
+    if (_isReduced) {
+      if (back) {
+        controller.reverse();
+      } else {
+        controller.forward();
+      }
+      return;
+    }
+    final simulation = SpringSimulation(
+      context.mono.spring.sheet,
+      controller.value,
+      target,
+      velocity,
+      snapToEnd: true,
+      tolerance: const Tolerance(distance: 0.001, velocity: 0.01),
+    );
+    if (back) {
+      controller.animateBackWith(simulation);
+    } else {
+      controller.animateWith(simulation);
+    }
+  }
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
-      Semantics(scopesRoute: true, explicitChildNodes: true, child: buildContent(context));
+      Semantics(scopesRoute: true, explicitChildNodes: true, child: StatusBarTap(child: buildContent(context)));
 
   @override
   Widget buildTransitions(
@@ -121,31 +346,15 @@ mixin MonoPageTransition<T> on PageRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) {
-    final mono = context.mono;
-    final isDesktop = MonoWindow.of(context).layout == MonoLayout.desktop;
-    if (reducedMotionOf(context) || isDesktop) return FadeTransition(opacity: animation, child: child);
-    final direction = Directionality.of(context);
-    final curve = mono.easing.easeOut;
-    return SlideTransition(
-      textDirection: direction,
-      position: CurvedAnimation(
-        parent: secondaryAnimation,
-        curve: curve,
-        reverseCurve: curve.flipped,
-      ).drive(Tween(begin: Offset.zero, end: const Offset(-0.3, 0))),
-      child: SlideTransition(
-        textDirection: direction,
-        position: CurvedAnimation(
-          parent: animation,
-          curve: curve,
-          reverseCurve: curve.flipped,
-        ).drive(Tween(begin: const Offset(1, 0), end: Offset.zero)),
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: mono.color.bg),
-          child: child,
-        ),
-      ),
-    );
-  }
+  ) => PageBackArea(
+    target: this,
+    child: PageLookView(
+      look: look,
+      above: _above,
+      animation: animation,
+      aboveAnimation: secondaryAnimation,
+      followsFinger: navigator?.userGestureInProgress ?? false,
+      child: child,
+    ),
+  );
 }

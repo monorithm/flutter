@@ -17,7 +17,11 @@ class MonoScrollBehavior extends ScrollBehavior {
 
   @override
   Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
-    if (axisDirectionToAxis(details.direction) == Axis.horizontal) return child;
+    final isComputer = switch (getPlatform(context)) {
+      TargetPlatform.linux || TargetPlatform.macOS || TargetPlatform.windows => true,
+      _ => false,
+    };
+    if (!isComputer || axisDirectionToAxis(details.direction) == Axis.horizontal) return child;
     final color = context.mono.color.lineStrong;
     return RawScrollbar(
       controller: details.controller,
