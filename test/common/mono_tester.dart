@@ -150,6 +150,9 @@ extension MonoTester on WidgetTester {
       )
       ..viewInsets = FakeViewPadding(bottom: around.keyboard);
     addTearDown(view.reset);
+    // The layers above the page, for example the toasts, also get this text size.
+    platformDispatcher.textScaleFactorTestValue = around.textSize;
+    addTearDown(platformDispatcher.clearTextScaleFactorTestValue);
     await pumpWidget(
       MonoApp(
         navigatorKey: navigatorKey,
@@ -166,10 +169,7 @@ extension MonoTester on WidgetTester {
         home: _Page(alignment: alignment, child: child),
         // As in an app, the direction comes from the language, above the theme.
         localizationsDelegates: [_Direction(around.direction)],
-        builder: (context, page) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(around.textSize)),
-          child: Builder(builder: (context) => builder?.call(context, page) ?? page!),
-        ),
+        builder: builder,
       ),
     );
     if (settle) await pumpAndSettle();
