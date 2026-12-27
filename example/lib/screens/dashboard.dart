@@ -217,7 +217,7 @@ class _OverviewState extends State<_Overview> {
                   children: [
                     MonoCardStat(
                       label: stat.label,
-                      level: 2,
+                      headingLevel: 2,
                       value: stat.count > 0 ? formats.number(stat.count) : price(context, stat.cents),
                       change: formats.percent(stat.change, plusSign: true),
                       period: _period.text,
@@ -225,7 +225,7 @@ class _OverviewState extends State<_Overview> {
                   ],
                 ),
               MonoCard(
-                children: [MonoCardStat(label: 'Next payout', level: 2, value: price(context, 324000))],
+                children: [MonoCardStat(label: 'Next payout', headingLevel: 2, value: price(context, 324000))],
               ),
             ],
           ),

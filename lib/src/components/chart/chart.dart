@@ -531,7 +531,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
         ? below(
             MonoCardHeader(
               title: widget.title,
-              level: widget.headingLevel,
+              headingLevel: widget.headingLevel,
               info: widget.info,
               legend: isLoading || hasData
                   ? HeaderLegend(
