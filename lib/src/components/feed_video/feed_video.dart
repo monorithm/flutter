@@ -414,8 +414,15 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                           start: (size.width + width) / 2 + geometry.actionsGapWide,
                           end: 0,
                           top: mono.space.x4,
-                          bottom: (size.height - width / ratio) / 2 + geometry.informationOffset,
-                          child: _rail(isOnPicture: false, alignment: AlignmentDirectional.bottomStart),
+                          bottom: mono.space.x4,
+                          child: CustomSingleChildLayout(
+                            delegate: ActionsPlace(
+                              pictureHeight: width / ratio,
+                              offset: geometry.informationOffset,
+                              isRtl: Directionality.of(context) == TextDirection.rtl,
+                            ),
+                            child: _rail(isOnPicture: false, scrolls: true),
+                          ),
                         ),
                     ],
                   );
@@ -465,9 +472,8 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
         alignment: Alignment.topCenter,
         heightFactor: 1,
         child: isNext
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
+            ? PictureAndActions(
+                offset: geometry.informationOffset,
                 children: [
                   Flexible(child: frame),
                   Padding(
@@ -475,9 +481,8 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                       start: geometry.actionsGapWide,
                       // The space for the focus ring.
                       end: mono.space.x1,
-                      bottom: geometry.informationOffset,
                     ),
-                    child: _rail(isOnPicture: false),
+                    child: _rail(isOnPicture: false, scrolls: false),
                   ),
                 ],
               )
@@ -487,8 +492,8 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     return Semantics(container: true, explicitChildNodes: true, label: widget.label, child: post);
   }
 
-  /// The actions, one below the other. With [alignment], they have a place of a limited height and scroll in it.
-  Widget _rail({required bool isOnPicture, AlignmentGeometry? alignment}) {
+  /// The actions, one below the other. With [scrolls], they have a place of a limited height and scroll in it.
+  Widget _rail({required bool isOnPicture, required bool scrolls}) {
     final rail = FeedActionLook(
       isOnPicture: isOnPicture,
       child: Semantics(
@@ -502,24 +507,21 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
         ),
       ),
     );
-    if (alignment == null) return rail;
+    if (!scrolls) return rail;
     final mono = context.mono;
     final geometry = FeedVideoGeometry(mono);
-    return Align(
-      alignment: alignment,
-      child: CustomPaint(
-        painter: isOnPicture
-            ? ActionsShade(color: mono.color.mediaScrim, spread: geometry.actionsFade, blur: geometry.actionsBlur)
-            : null,
-        child: ClipRect(
-          clipper: const RailClipper(),
-          child: SingleChildScrollView(
-            primary: false,
-            reverse: true,
-            clipBehavior: Clip.none,
-            physics: const ClampingScrollPhysics(),
-            child: rail,
-          ),
+    return CustomPaint(
+      painter: isOnPicture
+          ? ActionsShade(color: mono.color.mediaScrim, spread: geometry.actionsFade, blur: geometry.actionsBlur)
+          : null,
+      child: ClipRect(
+        clipper: const RailClipper(),
+        child: SingleChildScrollView(
+          primary: false,
+          reverse: true,
+          clipBehavior: Clip.none,
+          physics: const ClampingScrollPhysics(),
+          child: rail,
         ),
       ),
     );
@@ -567,7 +569,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                         (Directionality.of(context) == TextDirection.ltr ? insets.right : insets.left),
                     top: insets.top + geometry.topOffset + geometry.controlSize,
                     bottom: insets.bottom + geometry.actionsOffset,
-                    child: _rail(isOnPicture: true, alignment: Alignment.bottomCenter),
+                    child: Align(alignment: Alignment.bottomCenter, child: _rail(isOnPicture: true, scrolls: true)),
                   ),
               ],
             ),

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -112,6 +113,80 @@ class RailClipper extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(RailClipper oldClipper) => false;
+}
+
+/// The distance from the top edge of a picture to its actions: they end [offset] before its bottom edge. The actions of a low
+/// picture are higher than this space, and then they start at the top edge.
+double _actionsTop(double picture, double actions, double offset) => math.max(0, picture - offset - actions);
+
+/// A picture and its actions next to it, in a page.
+class PictureAndActions extends Row {
+  /// Shows the picture and the actions, the two [children].
+  const PictureAndActions({super.key, required this.offset, required super.children})
+    : super(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start);
+
+  /// The space below the actions.
+  final double offset;
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) =>
+      _RenderPictureAndActions(textDirection: getEffectiveTextDirection(context), offset: offset);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFlex renderObject) {
+    super.updateRenderObject(context, renderObject);
+    (renderObject as _RenderPictureAndActions).offset = offset;
+  }
+}
+
+class _RenderPictureAndActions extends RenderFlex {
+  _RenderPictureAndActions({required super.textDirection, required this._offset})
+    : super(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start);
+
+  double _offset;
+
+  set offset(double value) {
+    if (value == _offset) return;
+    _offset = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final actions = lastChild!;
+    final place = actions.parentData! as FlexParentData;
+    place.offset = Offset(place.offset.dx, _actionsTop(firstChild!.size.height, actions.size.height, _offset));
+  }
+}
+
+/// The place of the actions next to a picture in the middle of a feed. When they are higher than the feed, they scroll.
+class ActionsPlace extends SingleChildLayoutDelegate {
+  /// The actions start at the start side.
+  const ActionsPlace({required this.pictureHeight, required this.offset, required this.isRtl});
+
+  /// The height of the picture.
+  final double pictureHeight;
+
+  /// The space below the actions.
+  final double offset;
+
+  /// True in a right-to-left layout.
+  final bool isRtl;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final top = (size.height - pictureHeight) / 2 + _actionsTop(pictureHeight, childSize.height, offset);
+    // Near the bottom edge of the feed, the actions move up.
+    return Offset(isRtl ? size.width - childSize.width : 0, math.max(0, math.min(top, size.height - childSize.height)));
+  }
+
+  @override
+  bool shouldRelayout(ActionsPlace oldDelegate) =>
+      oldDelegate.pictureHeight != pictureHeight || oldDelegate.offset != offset || oldDelegate.isRtl != isRtl;
 }
 
 /// The parts on the picture.

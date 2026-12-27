@@ -682,6 +682,92 @@ void main() {
     }
   });
 
+  testWidgets('feed-video/layout: next to a low picture, the actions do not start above the picture', (tester) async {
+    for (final ratio in [MonoImageFrameRatio.wide, MonoImageFrameRatio.square]) {
+      for (final density in MonoDensity.values) {
+        for (final direction in TextDirection.values) {
+          for (final textSize in [1.0, 2.0]) {
+            for (final width in [220.0, 288.0, 358.0, 700.0]) {
+              for (final information in [
+                const <Widget>[],
+                const [Text('Alex Kim')],
+              ]) {
+                final posts = _Posts();
+                await tester.pumpMono(const SizedBox());
+                await tester.pumpMono(
+                  SizedBox(
+                    width: width,
+                    child: posts('Low', ratio: ratio, actions: actions, information: information),
+                  ),
+                  around: Around(
+                    size: width > 390 ? Windows.desktop : Windows.phone,
+                    density: density,
+                    direction: direction,
+                    textSize: textSize,
+                  ),
+                );
+                await tester.look();
+                final picture = tester.getRect(pictureOf('Low')), all = tester.getRect(post('Low'));
+                final first = tester.getRect(find.bySemanticsLabel('Save'));
+                final last = tester.getRect(find.bySemanticsLabel('Share'));
+                final reason = '$ratio, $density, $direction, $textSize, $width px: $first $last next to $picture';
+                expect(picture.top, all.top, reason: reason);
+                expect(first.top, greaterThanOrEqualTo(picture.top - 0.01), reason: reason);
+                expect(last.bottom, lessThanOrEqualTo(all.bottom + 0.01), reason: reason);
+                // With the space for it, the last action keeps its distance from the bottom edge.
+                if (first.top > picture.top + 0.01) {
+                  expect(all.bottom - last.bottom, moreOrLessEquals(20, epsilon: 0.01), reason: reason);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('feed-video/layout: in a narrow feed of a wide window, the actions do not start above a low picture', (
+    tester,
+  ) async {
+    for (final direction in TextDirection.values) {
+      for (final (size, textSize) in [
+        (const Size(400, 700), 1.0),
+        (const Size(400, 700), 2.0),
+        (const Size(400, 200), 1.0),
+        (const Size(400, 120), 1.0),
+      ]) {
+        final posts = _Posts();
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox.fromSize(
+              size: size,
+              child: feed(
+                posts,
+                build: (i) => posts('Post $i', ratio: MonoImageFrameRatio.wide, actions: actions),
+              ),
+            ),
+          ),
+          around: wide.copyWith(direction: direction, textSize: textSize),
+          alignment: null,
+        );
+        await tester.look();
+        final picture = tester.getRect(pictureOf('Post 0'));
+        final first = tester.getRect(find.bySemanticsLabel('Save').first);
+        final last = tester.getRect(find.bySemanticsLabel('Share').first);
+        final reason = '$size, $direction, $textSize: $first $last next to $picture';
+        expect(last.bottom, lessThanOrEqualTo(size.height - 16 + 0.01), reason: reason);
+        if (last.bottom - picture.top + 0.01 < size.height - 16 - picture.top) {
+          expect(first.top, moreOrLessEquals(picture.top, epsilon: 0.01), reason: reason);
+        }
+        direction == TextDirection.ltr
+            ? expect(last.left, greaterThanOrEqualTo(picture.right + 12 - 0.01), reason: reason)
+            : expect(last.right, lessThanOrEqualTo(picture.left - 12 + 0.01), reason: reason);
+      }
+    }
+  });
+
   final long = 'The workshop makes each bag by hand. ' * 90;
 
   testWidgets('feed-video/layout: a long information ends below the top row and scrolls with the arrow keys', (
