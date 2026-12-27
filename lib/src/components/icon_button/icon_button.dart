@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/cross_fade.dart';
 import '../../base/focus_ring.dart';
+import '../../base/media_area.dart';
 import '../../base/motion.dart';
 import '../../base/press_scale.dart';
 import '../../base/pressable.dart';
@@ -106,6 +107,10 @@ class MonoIconButton extends StatelessWidget {
   /// True takes the focus at the start.
   final bool autofocus;
 
+  /// The picture behind the button shows through it.
+  bool _isOnPicture(BuildContext context) =>
+      (variant == MonoIconButtonVariant.ghost || variant == MonoIconButtonVariant.outline) && MediaArea.of(context);
+
   bool get _isRound => variant == MonoIconButtonVariant.round || variant == MonoIconButtonVariant.primary;
 
   @override
@@ -148,6 +153,7 @@ class MonoIconButton extends StatelessWidget {
             child: FocusRing(
               show: state.ring,
               radius: radius,
+              form: _isOnPicture(context) ? FocusRingForm.media : FocusRingForm.outside,
               child: SmoothBox(
                 decoration: BoxDecoration(
                   color: look.fill,
@@ -224,6 +230,17 @@ class MonoIconButton extends StatelessWidget {
       state,
       isIcon: true,
     );
+    if (_isOnPicture(context)) {
+      return (
+        fill: state.pressed
+            ? mono.color.mediaSelected
+            : state.hovered
+            ? mono.color.mediaHover
+            : look.fill,
+        border: look.border,
+        label: mono.color.mediaFg,
+      );
+    }
     // On an area with a tint, the usual fill of the hover does not show.
     final isActive = (state.hovered || state.pressed) && variant == MonoIconButtonVariant.ghost;
     final fill = isActive && TintedArea.of(context) ? mono.color.hoverOnFill : look.fill;
