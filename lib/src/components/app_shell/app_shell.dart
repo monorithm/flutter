@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/destination_stack.dart';
 import '../../app/mono_page_route.dart';
 import '../../app/mono_window.dart';
+import '../../app/page_keys.dart';
 import '../../app/page_shown.dart';
 import '../../app/shared_photo.dart';
 import '../../app/toast_layer.dart';
@@ -261,7 +262,7 @@ class MonoAppShell extends StatefulWidget {
   State<MonoAppShell> createState() => _MonoAppShellState();
 }
 
-class _MonoAppShellState extends State<MonoAppShell> {
+class _MonoAppShellState extends State<MonoAppShell> implements PageHost {
   final GlobalKey _content = GlobalKey();
   final GlobalKey _tabBar = GlobalKey();
   final Map<ShellPart, GlobalKey> _parts = {for (final part in ShellPart.values) part: GlobalKey()};
@@ -299,6 +300,18 @@ class _MonoAppShellState extends State<MonoAppShell> {
     _focus;
   }
 
+  PageKeysState? _keys;
+
+  @override
+  BuildContext? get shownPage => _focus.shownPage;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _keys?.remove(this);
+    _keys = context.findAncestorStateOfType<PageKeysState>()?..add(this);
+  }
+
   @override
   void didUpdateWidget(MonoAppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -309,6 +322,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
 
   @override
   void dispose() {
+    _keys?.remove(this);
     _focus.dispose();
     super.dispose();
   }

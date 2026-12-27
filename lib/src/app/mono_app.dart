@@ -10,6 +10,7 @@ import '../theme/mono_theme.dart';
 import '../theme/theme_defaults.dart';
 import '../tokens/tokens.g.dart';
 import 'mono_page_route.dart';
+import 'page_keys.dart';
 import 'scroll_behavior.dart';
 import 'shared_photo.dart';
 import 'status_bar_style.dart';
@@ -34,7 +35,7 @@ class MonoApp extends StatelessWidget {
     this.onUnknownRoute,
     this.navigatorObservers = const [],
     this.builder,
-    this.title = '',
+    this.title,
     this.onGenerateTitle,
     this.locale,
     this.localizationsDelegates,
@@ -60,7 +61,7 @@ class MonoApp extends StatelessWidget {
     super.key,
     required RouterConfig<Object> this.routerConfig,
     this.builder,
-    this.title = '',
+    this.title,
     this.onGenerateTitle,
     this.locale,
     this.localizationsDelegates,
@@ -118,8 +119,9 @@ class MonoApp extends StatelessWidget {
   /// Adds widgets between the theme and the pages.
   final TransitionBuilder? builder;
 
-  /// The name of the app for the system.
-  final String title;
+  /// The name of the app for the system. On the web it is the title of the browser tab. With null, the tab keeps the title of
+  /// the page.
+  final String? title;
 
   /// Makes the name of the app in the language of the user.
   final GenerateAppTitle? onGenerateTitle;
@@ -378,7 +380,9 @@ class _MonoRootState extends State<MonoRoot> {
                   child: AnnouncerHost(
                     child: TipLayer(
                       child: ToastLayer(
-                        child: FocusTraversalGroup(policy: _tabOrder, child: _photos(context)),
+                        child: PageKeys(
+                          child: FocusTraversalGroup(policy: _tabOrder, child: _photos(context)),
+                        ),
                       ),
                     ),
                   ),

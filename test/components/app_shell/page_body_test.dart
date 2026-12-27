@@ -261,4 +261,68 @@ void main() {
       }
     }
   });
+
+  group('the keys that scroll', () {
+    Widget shell(String name) => MonoAppShell(
+      label: 'Main $name',
+      contentLabel: name,
+      groups: [
+        MonoDestinationGroup(
+          destinations: [
+            MonoDestination(label: name, icon: const MonoIcon(MonoIcons.box)),
+            const MonoDestination(label: 'Next', icon: MonoIcon(MonoIcons.bag)),
+          ],
+        ),
+      ],
+      currentIndex: 0,
+      onSelected: (_) {},
+      builder: (context, index) => MonoPageBody(child: SizedBox(key: ValueKey('page $name'), height: 3000)),
+    );
+    ScrollPosition of(WidgetTester tester, String name) =>
+        Scrollable.of(tester.element(find.byKey(ValueKey('page $name')))).position;
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('move the page of a shell, with the focus on nothing or in the navigation', (tester) async {
+      await tester.pumpWidget(MonoApp(density: MonoDensity.pointer, home: shell('Orders')));
+      await tester.pumpAndSettle();
+      final page = of(tester, 'Orders');
+      expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
+      await press(tester, LogicalKeyboardKey.pageDown);
+      expect(page.pixels, greaterThan(300));
+      await press(tester, LogicalKeyboardKey.end);
+      expect(page.pixels, page.maxScrollExtent);
+      Focus.of(tester.element(find.text('Next'))).requestFocus();
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.home);
+      expect(page.pixels, 0);
+      await press(tester, LogicalKeyboardKey.pageDown);
+      expect(page.pixels, greaterThan(300));
+    });
+
+    testWidgets('move the page around, and not a shell that is a part of it', (tester) async {
+      await tester.pumpWidget(
+        MonoApp(
+          density: MonoDensity.pointer,
+          home: SingleChildScrollView(
+            primary: true,
+            child: Column(
+              key: const ValueKey('page around'),
+              children: [
+                for (final name in ['One', 'Two']) SizedBox(height: 700, child: shell(name)),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final page = of(tester, 'around');
+      await press(tester, LogicalKeyboardKey.end);
+      expect(page.pixels, page.maxScrollExtent);
+      expect(of(tester, 'One').pixels, 0);
+      expect(of(tester, 'Two').pixels, 0);
+    });
+  });
 }
