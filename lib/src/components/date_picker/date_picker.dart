@@ -533,6 +533,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       valueLocale: _texts.locale,
       staysAtStart: true,
       isTabular: true,
+      wraps: true,
       keyboardType: _keyboard,
       textInputAction: widget.textInputAction,
       autocorrect: false,
