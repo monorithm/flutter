@@ -200,7 +200,11 @@ class _MonoCardState extends State<MonoCard> with SingleTickerProviderStateMixin
       child: CardScope(
         interactive: isInteractive,
         loading: widget.loading,
-        child: _Sections(size: widget.size, children: widget.children),
+        // A `Text` that the app puts directly into the card has the same style as in a MonoCardBody.
+        child: DefaultTextStyle(
+          style: textStyleOf(context, MonoTextSize.body),
+          child: _Sections(size: widget.size, children: widget.children),
+        ),
       ),
     );
     final card = isInteractive
