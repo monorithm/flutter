@@ -238,6 +238,14 @@ extension MonoTester on WidgetTester {
     addTearDown(platformDispatcher.clearAllTestValues);
   }
 
+  /// The user wants lines that are [factor] times as high as the text. Null gives the lines of the design.
+  void useLineHeight(double? factor) {
+    // A null value from the setter stays, also after a new value. Thus a test must not set null.
+    platformDispatcher.clearLineHeightScaleFactorOverrideTestValue();
+    if (factor != null) platformDispatcher.lineHeightScaleFactorOverrideTestValue = factor;
+    addTearDown(platformDispatcher.clearLineHeightScaleFactorOverrideTestValue);
+  }
+
   /// Sends the Back of the system, for example the back button of an Android phone.
   Future<void> systemBack() async {
     await binding.handlePopRoute();

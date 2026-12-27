@@ -14,6 +14,7 @@ import 'package:monorithm_ui/src/icons/icons.g.dart';
 
 import '../../base/choice_form.dart';
 import '../../common/common_tests.dart';
+import '../../common/letters.dart';
 
 const _plans = [
   MonoRadioGroupOption(value: 'month', label: 'Monthly', description: 'Stop at any time', detail: '\u20ac12'),
@@ -384,6 +385,34 @@ void main() {
       }
     },
   );
+
+  testWidgets('radio-group/direction: the label and the detail of a card are on one baseline', (tester) async {
+    const options = [
+      MonoRadioGroupOption(value: 1, label: 'Monthly', description: 'Stop at any time', detail: r'$12'),
+      MonoRadioGroupOption(value: 2, label: 'Post', detail: 'Free'),
+    ];
+    for (final density in MonoDensity.values) {
+      for (final direction in TextDirection.values) {
+        for (final (textSize, lineHeight) in [(1.0, null), (1.3, null), (2.0, null), (1.0, 2.0)]) {
+          tester.useLineHeight(lineHeight);
+          await tester.pumpMono(
+            const MonoRadioGroup(label: 'Plan', variant: _cards, options: options),
+            around: Around(density: density, direction: direction, textSize: textSize),
+          );
+          final reason = '$density $direction $textSize $lineHeight';
+          for (final (label, detail) in [('Monthly', r'$12'), ('Post', 'Free')]) {
+            expect(baselineOf(tester, detail), closeTo(baselineOf(tester, label), 0.01), reason: '$label: $reason');
+            // The ring stays on the line of the label.
+            expect(
+              tester.getCenter(ring(label)).dy,
+              closeTo(lettersOf(tester, label).first.center.dy, 1),
+              reason: '$label: $reason',
+            );
+          }
+        }
+      }
+    }
+  });
 
   testWidgets('radio-group/motion: the dot grows with a spring, faster for a key, and at once with reduced motion', (
     tester,
