@@ -173,6 +173,52 @@ void main() {
     expect(moments, isEmpty);
   });
 
+  testWidgets('a quick scroll that starts on the control never shows the pressed look, also not after it', (
+    tester,
+  ) async {
+    final moments = await tester.pumpMono(
+      ListView(children: [control(side: 60), for (var i = 0; i < 30; i++) const SizedBox(height: 60)]),
+      alignment: null,
+    );
+    final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('look'))));
+    // A finger moves a little in each frame. The press starts after 100 ms, and the scroll starts before it.
+    for (final distance in [1.0, 3.0, 6.0, 12.0, 24.0]) {
+      await tester.pump(const Duration(milliseconds: 8));
+      await finger.moveBy(Offset(0, -distance));
+      await tester.pump();
+      expect(state.pressed, isFalse);
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(state.pressed, isFalse);
+    expect(presses, 0);
+    expect(moments, isEmpty);
+  });
+
+  testWidgets('in a list, a finger that leaves the control in the first 100 ms shows no pressed look', (tester) async {
+    await tester.pumpMono(ListView(children: [control(side: 60, target: false)]), alignment: null);
+    final center = tester.getCenter(find.byKey(const Key('look')));
+    Future<bool> pressedAfter(Offset way) async {
+      final finger = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 20));
+      if (way != Offset.zero) await finger.moveBy(way);
+      await tester.pump(const Duration(milliseconds: 100));
+      final isPressed = state.pressed;
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(state.pressed, isFalse);
+      return isPressed;
+    }
+
+    // The list has the full width, and it takes only a movement up or down.
+    final side = Offset(tester.getSize(find.byType(Pressable)).width, 0);
+    expect(await pressedAfter(side), isFalse);
+    expect(presses, 0);
+    expect(await pressedAfter(Offset.zero), isTrue, reason: 'The next finger is new');
+    expect(await pressedAfter(const Offset(4, 0)), isTrue);
+    expect(presses, 2);
+  });
+
   testWidgets('the target is 44 px for touch and 24 px for a pointer, and the look stays 20 px', (tester) async {
     for (final density in MonoDensity.values) {
       await tester.pumpMono(control(), around: Around(density: density));

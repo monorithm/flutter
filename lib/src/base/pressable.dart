@@ -229,8 +229,11 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   Offset _start = Offset.zero;
   bool _byFinger = false;
   Timer? _shortest;
-  bool _released = false;
+  // True from the press to its release or its cancel.
+  bool _isHeld = false;
   bool _isOver = true;
+  // The last movement before the press. In a list, the press starts after 100 ms.
+  TapMoveDetails? _early;
   TriggerScope? _trigger;
 
   bool get _enabled => widget.enabled && widget.onPressed != null;
@@ -297,18 +300,21 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   }
 
   void _onTapDown(TapDownDetails details) {
-    if (_acts) {
-      _released = false;
-      _isOver = true;
+    _start = details.globalPosition;
+    _byFinger = (details.kind ?? PointerDeviceKind.touch) == PointerDeviceKind.touch;
+    _isHeld = true;
+    _isOver = switch (_early) {
+      final early? => _isOn(early.localPosition, early.globalPosition),
+      null => true,
+    };
+    if (_acts && _isOver) {
       _shortest?.cancel();
       _shortest = Timer(context.mono.duration.press, () {
         _shortest = null;
-        if (_released || !_isOver) _setDown(false);
+        if (!_isHeld || !_isOver) _setDown(false);
       });
       _setDown(true);
     }
-    _start = details.globalPosition;
-    _byFinger = (details.kind ?? PointerDeviceKind.touch) == PointerDeviceKind.touch;
     if (widget.focusOnPress && widget.canRequestFocus && !_byFinger) _node.requestFocus();
   }
 
@@ -319,19 +325,22 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   }
 
   void _onTapMove(TapMoveDetails details) {
-    if (!_acts) return;
+    // Flutter tells a movement also before the press. When it becomes a scroll, there is no press and no cancel.
+    if (!_isHeld) _early = details;
+    if (!_isHeld || !_acts) return;
     _isOver = _isOn(details.localPosition, details.globalPosition);
     if (_shortest == null) _setDown(_isOver);
   }
 
   void _onTapUp(TapUpDetails details) {
     if (!_isOn(details.localPosition, details.globalPosition)) return _onTapCancel();
-    _released = true;
+    _isHeld = false;
     if (_shortest == null) _setDown(false);
     _press();
   }
 
   void _onTapCancel() {
+    _isHeld = false;
     _shortest?.cancel();
     _shortest = null;
     _setDown(false);
@@ -434,6 +443,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
               _Press: GestureRecognizerFactoryWithHandlers<_Press>(
                 () => _Press(debugOwner: this),
                 (press) => press
+                  ..onStart = (() => _early = null)
                   ..onTapDown = _onTapDown
                   ..onTapMove = _onTapMove
                   ..onTapUp = _onTapUp
@@ -488,12 +498,16 @@ abstract final class _Pointers {
 class _Press extends TapGestureRecognizer {
   _Press({super.debugOwner}) : super(preAcceptSlopTolerance: null, postAcceptSlopTolerance: null);
 
+  /// Called when the first pointer goes down, before the press.
+  VoidCallback? onStart;
+
   @override
   bool isPointerAllowed(PointerDownEvent event) => _Pointers.isFree(event, debugOwner) && super.isPointerAllowed(event);
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
     _Pointers.take(event, debugOwner);
+    if (state == GestureRecognizerState.ready) onStart?.call();
     super.addAllowedPointer(event);
   }
 }
