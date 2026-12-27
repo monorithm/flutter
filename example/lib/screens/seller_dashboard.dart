@@ -198,9 +198,7 @@ class _OverviewState extends State<_Overview> {
             MonoButton(
               variant: MonoButtonVariant.outline,
               startIcon: const MonoIcon(MonoIcons.export),
-              onPressed: () =>
-                  MonoToasts.of(context)
-                      .show(tone: MonoToastTone.success, title: 'Export is ready', text: 'orders.csv'),
+              onPressed: () => MonoToasts.of(context).show(title: 'Export is ready', text: 'orders.csv'),
               child: const Text('Export'),
             ),
           ],
@@ -382,10 +380,9 @@ class _OrdersPageState extends State<_OrdersPage> {
       _ready.addAll(numbers);
       _selected = {};
     });
-    MonoToasts.of(context).show(
-      tone: MonoToastTone.success,
-      title: numbers.length == 1 ? '${numbers.single} is ready for pickup' : '${numbers.length} orders are ready',
-    );
+    MonoToasts.of(
+      context,
+    ).show(title: numbers.length == 1 ? '${numbers.single} is ready for pickup' : '${numbers.length} orders are ready');
   }
 
   @override

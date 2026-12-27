@@ -24,7 +24,7 @@ class OrderScreen extends StatelessWidget {
   }
 
   void _close(BuildContext context, String result) {
-    MonoToasts.of(context).show(tone: MonoToastTone.success, title: result);
+    MonoToasts.of(context).show(title: result);
     Navigator.pop(context);
   }
 

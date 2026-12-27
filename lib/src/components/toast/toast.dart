@@ -18,11 +18,12 @@ export 'toast_queue.dart' show MonoToastAction, MonoToastTone;
 /// final toasts = MonoToasts.of(context);
 /// await hideProduct(product);
 /// toasts.show(
-///   tone: MonoToastTone.success,
 ///   title: 'Product hidden',
 ///   action: MonoToastAction(label: 'Undo', onPressed: () => showProduct(product)),
 /// );
 /// ```
+///
+/// With no tone, a toast shows a success. For a result that did not come, give [MonoToastTone.danger].
 ///
 /// For a message about the page, use a banner. For a message about a section or a field, use an alert.
 final class MonoToasts {
@@ -59,7 +60,7 @@ final class MonoToasts {
   /// Each call gives an object of its own, also for the same toast, and each [onDismiss] gets its message. Thus one part of the
   /// app does not close or change the message of a different part, for example "No connection".
   MonoToast show({
-    required MonoToastTone tone,
+    MonoToastTone tone = MonoToastTone.success,
     required String title,
     String? text,
     MonoToastAction? action,
@@ -91,9 +92,12 @@ final class MonoToast {
   /// Changes the full content of the toast in its position, for example a loading toast to its result. A result that closes
   /// after a time then gets its 5 s. After the toast closed, it does nothing.
   ///
+  /// A part that you do not give does not stay: the tone becomes [MonoToastTone.success], and the text and the action go away.
+  /// Thus give [MonoToastTone.loading] again while the task continues.
+  ///
   /// When a different part of the app shows the same toast, that toast stays as it is, and this one becomes a toast of its own.
   void update({
-    required MonoToastTone tone,
+    MonoToastTone tone = MonoToastTone.success,
     required String title,
     String? text,
     MonoToastAction? action,

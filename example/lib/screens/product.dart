@@ -33,7 +33,7 @@ class _ProductScreenState extends State<ProductScreen> {
     final buys = await showProductOptions(context, widget.product, _options);
     if (!mounted || buys == null) return;
     if (buys) return widget.onBuy();
-    MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Added to the cart', text: widget.product.title);
+    MonoToasts.of(context).show(title: 'Added to the cart', text: widget.product.title);
   }
 
   @override

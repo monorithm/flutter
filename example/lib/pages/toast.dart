@@ -23,7 +23,7 @@ final page = GalleryPage(
                 child: const Text('Info'),
               ),
               MonoButton(
-                onPressed: () => toasts.show(tone: MonoToastTone.success, title: 'Changes saved'),
+                onPressed: () => toasts.show(title: 'Changes saved'),
                 child: const Text('Success'),
               ),
               MonoButton(
@@ -47,7 +47,6 @@ final page = GalleryPage(
             row([
               MonoButton(
                 onPressed: () => toasts.show(
-                  tone: MonoToastTone.success,
                   title: 'Item hidden',
                   action: MonoToastAction(label: 'Undo', onPressed: () {}),
                 ),
@@ -57,7 +56,7 @@ final page = GalleryPage(
                 onPressed: () async {
                   final toast = toasts.show(tone: MonoToastTone.loading, title: 'Uploading 3 photos');
                   await Future<void>.delayed(const Duration(seconds: 2));
-                  toast.update(tone: MonoToastTone.success, title: '3 photos uploaded');
+                  toast.update(title: '3 photos uploaded');
                 },
                 child: const Text('Loading, then the result'),
               ),
