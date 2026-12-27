@@ -9,6 +9,7 @@ import '../../base/bottom_edge.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_value.dart';
+import '../../base/keyboard_space.dart';
 import '../../base/last_input.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
@@ -252,7 +253,8 @@ class MonoRichTextEditor extends StatefulWidget {
   State<MonoRichTextEditor> createState() => _MonoRichTextEditorState();
 }
 
-class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue<String, MonoRichTextEditor> {
+class _MonoRichTextEditorState extends State<MonoRichTextEditor>
+    with FieldValue<String, MonoRichTextEditor>, BarAboveKeyboard {
   late final EditorModel _model = EditorModel(value)
     ..onChanged = _onChanged
     ..onFormat = _onFormat;
@@ -393,6 +395,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
       _isInside = isInside;
       _isInText = isInText;
     });
+    tellBar();
     _tellFocus();
     if (leaves) {
       _isHeld = true;
@@ -500,10 +503,9 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
   @override
   Widget build(BuildContext context) {
     final error = shownError;
-    // The toolbar above the keyboard covers this height. The page then can scroll to the end of the field.
-    final covered = _isAbove(context) ? EditorToolbar.heightOf(context.mono) : 0.0;
     return Padding(
-      padding: EdgeInsets.only(bottom: covered),
+      // While the toolbar is out of the box, the parts of the page below the field stay at their place.
+      padding: EdgeInsets.only(bottom: showsBar ? barHeight : 0),
       child: FieldFrame(
         label: widget.label,
         optional: widget.optional,
@@ -572,7 +574,8 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
       : RichTextEditorGeometry(context.mono).textMaxHeight;
 
   /// rich-text-editor/keyboard-toolbar: the toolbar goes above the on-screen keyboard while the user writes.
-  bool _isAbove(BuildContext context) => _isInText && _canWrite && MediaQuery.viewInsetsOf(context).bottom > 0;
+  @override
+  double get barHeight => _isInText && _canWrite ? EditorToolbar.heightOf(context.mono) : 0;
 
   Widget _editor(BuildContext context, {required bool hasError}) {
     final mono = context.mono;
@@ -580,7 +583,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     final texts = _texts;
     final spoken = _spoken();
     final hasLimit = widget.limit != null && !widget.readOnly;
-    final isAbove = _isAbove(context);
+    final isAbove = showsBar;
     if (isAbove != _keyboardBar.isShowing) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) isAbove ? _keyboardBar.show() : _keyboardBar.hide();
@@ -638,7 +641,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
           overlayChildBuilder: (context) => PositionedDirectional(
             start: 0,
             end: 0,
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
+            bottom: barPlace,
             child: TextFieldTapRegion(child: isAbove ? toolbar(ToolbarPlace.keyboard) : const SizedBox.shrink()),
           ),
           child: Column(
@@ -647,7 +650,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
             children: [
               if (!widget.readOnly && !isAbove) TextFieldTapRegion(child: toolbar(ToolbarPlace.field)),
               BottomEdge(
-                barsAboveKeyboard: isAbove ? EditorToolbar.heightOf(mono) : 0,
+                barsAboveKeyboard: ownBarSpace,
                 child: _canWrite
                     ? SelectionMenu(key: _menu, text: _text, model: _model, texts: texts, child: text)
                     : text,

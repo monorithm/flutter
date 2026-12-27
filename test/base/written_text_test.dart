@@ -6,6 +6,7 @@ import 'package:monorithm_ui/rich_text.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/base/roving.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
+import 'package:monorithm_ui/src/components/rich_text_editor/toolbar.dart';
 
 import '../common/mono_tester.dart';
 import '../components/bottom_sheet/sheet_tester.dart';
@@ -144,7 +145,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.engine.isFull, isTrue);
         final header = tester.getRect(find.byType(SheetHeader));
-        final middle = (header.bottom + 1112 - 300) / 2;
+        // The sheet ends above the toolbar, which is directly above the keyboard.
+        final toolbar = tester.getRect(find.byType(EditorToolbar));
+        expect(toolbar.bottom, 1112 - 300);
+        final middle = (header.bottom + toolbar.top) / 2;
         final line = tester.prose.localToGlobal(tester.editor.caretLine.center).dy;
         expect(line, closeTo(middle, 1));
         expect(tester.getRect(find.byType(SheetHeader)), header);

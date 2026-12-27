@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/mono_window.dart';
 import '../../app/toast_layer.dart';
 import '../../base/anchored_surface.dart';
+import '../../base/bottom_edge.dart';
 import '../../base/drag.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
@@ -214,7 +215,7 @@ class _SheetViewState extends State<SheetView> {
     if (list == null || widget.engine.isDragged) return;
     final all = frame.placeInContent(box);
     final place = field.lineOfCaret?.shift(all.topLeft) ?? all;
-    final height = frame.contentHeight;
+    final height = frame.contentHeight + BottomEdge.leavingOf(context);
     final double move;
     if (place.height < height / 2) {
       move = place.center.dy - height / 2;
