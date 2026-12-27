@@ -1010,7 +1010,7 @@ void main() {
           meetsGuideline(MinimumTapTargetGuideline(size: Size.square(side), link: 'WCAG 2.5.8')),
         );
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectTextContrast(tester);
       }
     });
   }
