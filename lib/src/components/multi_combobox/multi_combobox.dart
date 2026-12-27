@@ -388,11 +388,11 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
 
   // The values.
 
-  void _change(List<T> next, String news) {
+  void _change(List<T> next, String news, MonoComboboxOption<T> option) {
     emitMoment(context, MonoMoment.select, source: 'multi-combobox');
     // A screen reader hears only the full-screen search while it is open.
     final place = _usesScreen && _surface.isOpen ? _screenNode.context : null;
-    announce(place ?? context, news);
+    announce(place ?? context, news, part: option.label, locale: option.locale);
     change(_Values(next));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dropNodes();
@@ -402,17 +402,22 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   void _add(MonoComboboxOption<T> option) {
     _picked[option.value] = option;
     final name = _namesOf([..._selected, option]).last;
-    _change([..._values, option.value], MonoLocalizations.of(context).multiComboboxAdded(name));
+    _change([..._values, option.value], MonoLocalizations.of(context).multiComboboxAdded(name), option);
   }
 
   void _remove(T value) {
     final index = _values.indexOf(value);
     if (index < 0) return;
-    final name = _namesOf(_selected)[index];
-    _change([
-      for (final other in _values)
-        if (other != value) other,
-    ], MonoLocalizations.of(context).multiComboboxRemoved(name));
+    final options = _selected;
+    final news = MonoLocalizations.of(context).multiComboboxRemoved(_namesOf(options)[index]);
+    _change(
+      [
+        for (final other in _values)
+          if (other != value) other,
+      ],
+      news,
+      options[index],
+    );
   }
 
   void _toggle(MonoComboboxOption<T> option) {

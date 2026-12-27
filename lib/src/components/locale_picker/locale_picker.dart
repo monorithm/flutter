@@ -28,7 +28,7 @@ import 'locale_tags.dart';
 /// The language of the texts and the region of the formats, as two choices, with a preview of the formats.
 ///
 /// - The value is one [Locale], for example en-DE. A new language does not change the region, and a new region does not change the
-///   language.
+///   language. The locale has a script where the region needs it, for example zh-Hans-HK for zh in Hong Kong.
 /// - With no [value] and no [initialValue], the two choices come from the languages of the device.
 ///
 /// On a phone, open the language page of the system, and not this picker: it changes the language of one app from iOS 13 and from
@@ -69,7 +69,7 @@ class MonoLocalePicker extends StatefulWidget {
   });
 
   /// The languages of the app, for example its `supportedLocales`. The region of a language has no effect: two locales with the same
-  /// language are one language.
+  /// language in the same script are one language, for example en-US and en-GB, or zh and zh-Hans.
   final List<Locale> languages;
 
   /// The region codes that the user can select, for example "DE".
@@ -222,7 +222,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   /// The first language of the device that the app has.
   Locale? get _systemLanguage {
     for (final locale in _system) {
-      final language = _languages.where((language) => isSameLanguage(language, locale)).firstOrNull;
+      final language = findLanguage(_languages, locale);
       if (language != null) return language;
     }
     return null;
@@ -243,7 +243,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   }
 
   /// The language in the list. Null: the app does not have it.
-  Locale? _selectedOf(Locale choice) => _languages.where((language) => isSameLanguage(language, choice)).firstOrNull;
+  Locale? _selectedOf(Locale choice) => findLanguage(_languages, choice);
 
   void _choose(MonoComboboxOption<Locale> option) {
     final choice = _choiceOf(value);
@@ -269,7 +269,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   /// The form reads the value when the field goes into it. Thus the languages are ready before this.
   void _readLanguages() {
     assert(widget.languages.isNotEmpty, 'A locale picker has one language or more.');
-    _languages = {for (final locale in widget.languages) languageOf(locale)}.toList();
+    _languages = languagesOf(widget.languages);
   }
 
   void _setSource() {

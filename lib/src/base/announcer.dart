@@ -4,6 +4,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import 'spoken.dart';
+
 /// Tells [message] to the screen reader one time, with no move of the focus.
 ///
 /// The nearest [AnnouncerHost] tells it: the app, or the modal surface that is open. [assertive] stops the message that the
@@ -15,11 +17,25 @@ import 'package:flutter/widgets.dart';
 /// one of them goes away. A component that tells about many things, for example about each file of a list, gives the thing as
 /// the source.
 ///
+/// The first place of [part] has the voice of [locale], for example the name of an option in its own language (see [voiced]).
+/// Android reads it. On iOS and on the web, Flutter gives only the text to the screen reader.
+///
 /// A component can call it while it builds, for example in `didUpdateWidget`. A [context] that is not in the tree does
 /// nothing.
-void announce(BuildContext context, String message, {bool assertive = false, Object? source}) {
+void announce(
+  BuildContext context,
+  String message, {
+  String? part,
+  Locale? locale,
+  bool assertive = false,
+  Object? source,
+}) {
   if (message.isEmpty || !context.mounted) return;
-  context.findAncestorStateOfType<AnnouncerHostState>()?.say(message, assertive: assertive, source: source ?? context);
+  context.findAncestorStateOfType<AnnouncerHostState>()?.say(
+    voiced(message, part: part, locale: locale),
+    assertive: assertive,
+    source: source ?? context,
+  );
 }
 
 /// The live region of a part of the screen. `MonoApp` has one, and each modal surface has its own one.
@@ -35,7 +51,7 @@ class AnnouncerHost extends StatefulWidget {
 }
 
 /// A message that waits.
-typedef _Waiting = ({String message, bool assertive, Object source});
+typedef _Waiting = ({AttributedString message, bool assertive, Object source});
 
 /// The state of an [AnnouncerHost]. It keeps the queue: the assertive messages, and then the polite ones.
 class AnnouncerHostState extends State<AnnouncerHost> {
@@ -44,11 +60,11 @@ class AnnouncerHostState extends State<AnnouncerHost> {
   static const Duration _hold = Duration(milliseconds: 1000); // ignore-rule: a time for a screen reader, not a motion
 
   final List<_Waiting> _queue = [];
-  String _message = '';
+  AttributedString _message = AttributedString('');
   Timer? _timer;
 
   /// Adds a message to the queue. A message that is in the queue, or that the region tells now, does not come again.
-  void say(String message, {required Object source, bool assertive = false}) {
+  void say(AttributedString message, {required Object source, bool assertive = false}) {
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
       // The region cannot change during a build.
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -60,18 +76,20 @@ class AnnouncerHostState extends State<AnnouncerHost> {
       unawaited(
         SemanticsService.sendAnnouncement(
           View.of(context),
-          message,
+          message.string,
           Directionality.of(context),
           assertiveness: Assertiveness.assertive,
         ),
       );
       return;
     }
+    final text = message.string;
     bool isOwn(_Waiting waiting) => waiting.source == source;
+    bool isSame(_Waiting waiting) => waiting.message.string == text;
     // The last message of a component is its state now. Thus "On" comes again after an "Off" that waits.
-    _queue.removeWhere((waiting) => isOwn(waiting) && waiting.message == message && (assertive || !waiting.assertive));
-    if (message == _message && !_queue.any(isOwn)) return;
-    if (_queue.where((waiting) => waiting.message == message).firstOrNull case final same?) {
+    _queue.removeWhere((waiting) => isOwn(waiting) && isSame(waiting) && (assertive || !waiting.assertive));
+    if (text == _message.string && !_queue.any(isOwn)) return;
+    if (_queue.where(isSame).firstOrNull case final same?) {
       if (same.assertive || !assertive) return;
       _queue.remove(same);
     }
@@ -91,8 +109,8 @@ class AnnouncerHostState extends State<AnnouncerHost> {
     _timer = null;
     if (!mounted) return;
     // A live region speaks when its label changes. Thus it becomes empty after each message.
-    setState(() => _message = _queue.isEmpty ? '' : _queue.removeAt(0).message);
-    if (_message.isNotEmpty) _timer = Timer(_hold, _next);
+    setState(() => _message = _queue.isEmpty ? AttributedString('') : _queue.removeAt(0).message);
+    if (_message.string.isNotEmpty) _timer = Timer(_hold, _next);
   }
 
   @override
@@ -102,18 +120,27 @@ class AnnouncerHostState extends State<AnnouncerHost> {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: [
-      widget.child,
-      // A node with no size is not in the semantics tree, thus the region has one pixel.
-      Positioned(
-        width: 1,
-        height: 1,
-        child: IgnorePointer(
-          child: Semantics(container: true, liveRegion: true, label: _message, child: const SizedBox.expand()),
+  Widget build(BuildContext context) {
+    final AttributedString(:string, :attributes) = _message;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        // A node with no size is not in the semantics tree, thus the region has one pixel.
+        Positioned(
+          width: 1,
+          height: 1,
+          child: IgnorePointer(
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: attributes.isEmpty ? string : null,
+              attributedLabel: attributes.isEmpty ? null : _message,
+              child: const SizedBox.expand(),
+            ),
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
