@@ -143,11 +143,10 @@ class StatusFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final formats = MonoFormats.of(context);
     Widget chip(String text, int? count, {required bool isOn, required String? next}) => MonoChip(
       key: ValueKey((next,)),
       label: text,
-      count: count == null ? null : formats.number(count),
+      count: count,
       pressed: isOn,
       onChanged: (_) {
         final status = isOn ? null : next;

@@ -542,12 +542,23 @@ void main() {
 
   testWidgets('a filter shows its count after the label, in the color of the label when it is on', (tester) async {
     for (final isOn in [false, true]) {
-      await tester.pumpMono(MonoChip(label: 'Paid', count: '26', pressed: isOn, onChanged: (_) {}));
+      await tester.pumpMono(MonoChip(label: 'Paid', count: 26, pressed: isOn, onChanged: (_) {}));
       final color = tester.monoAt(find.byType(MonoChip)).color;
       Color? of(String text) => tester.widget<Text>(find.text(text)).style?.color;
       expect(of('26'), isOn ? color.accentText : color.fgMuted);
       expect(tester.getTopLeft(find.text('26')).dx, greaterThan(tester.getTopRight(find.text('Paid')).dx));
       expect(tester.semanticsOf(find.byType(MonoChip)).label, 'Paid, 26');
+    }
+  });
+
+  testWidgets('the count of a filter has the format of the language', (tester) async {
+    for (final (locale, text) in [(const Locale('en'), '1,240'), (const Locale('de'), '1.240')]) {
+      await tester.pumpMono(
+        MonoChip(label: 'Paid', count: 1240, onChanged: (_) {}),
+        around: Around(locale: locale),
+      );
+      expect(find.text(text), findsOne);
+      expect(tester.semanticsOf(find.byType(MonoChip)).label, 'Paid, $text');
     }
   });
 
