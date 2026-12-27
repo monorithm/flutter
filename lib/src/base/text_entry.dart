@@ -26,6 +26,7 @@ class TextEntry extends StatefulWidget {
     this.autofocus = false,
     this.obscureText = false,
     this.placeholder,
+    this.placeholderLines,
     this.style,
     this.minLines,
     this.maxLines = 1,
@@ -74,6 +75,9 @@ class TextEntry extends StatefulWidget {
 
   /// An example of the text. It shows while the text is empty.
   final String? placeholder;
+
+  /// The most lines of the placeholder in a text with more lines. A longer one ends with an ellipsis. Null has no limit.
+  final int? placeholderLines;
 
   /// The style. The default is the body text.
   final TextStyle? style;
@@ -330,6 +334,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
           );
           // The box of a text with more lines is as high as its placeholder.
           final edge = widget.maxLines == 1 ? 0.0 : null;
+          final placeholderLines = widget.maxLines == 1 ? 1 : widget.placeholderLines;
           final entry = Stack(
             children: [
               if (text.isEmpty && widget.placeholder != null)
@@ -347,8 +352,8 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
                         textDirection: widget.textDirection ?? directionOf(widget.placeholder!),
                         textAlign: sideOf(TextAlign.start, layout),
                         locale: widget.locale,
-                        maxLines: widget.maxLines == 1 ? 1 : null,
-                        overflow: widget.maxLines == 1 ? TextOverflow.ellipsis : null,
+                        maxLines: placeholderLines,
+                        overflow: placeholderLines == null ? null : TextOverflow.ellipsis,
                       ),
                     ),
                   ),

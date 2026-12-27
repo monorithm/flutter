@@ -168,6 +168,7 @@ class SearchEntry extends StatelessWidget {
     required this.focusNode,
     this.autofocus = false,
     this.placeholder,
+    this.placeholderLines,
     this.enabled = true,
     this.valueLocale,
     this.autofillHints,
@@ -193,6 +194,9 @@ class SearchEntry extends StatelessWidget {
 
   /// An example of the text.
   final String? placeholder;
+
+  /// The most lines of the placeholder. Null has no limit.
+  final int? placeholderLines;
 
   /// False for a disabled field.
   final bool enabled;
@@ -251,6 +255,7 @@ class SearchEntry extends StatelessWidget {
         autofocus: autofocus,
         enabled: enabled,
         placeholder: placeholder,
+        placeholderLines: placeholderLines,
         minLines: 1,
         maxLines: null,
         inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
@@ -506,6 +511,8 @@ class SearchBar extends StatelessWidget {
                     controller: controller,
                     focusNode: focusNode,
                     placeholder: placeholder,
+                    // The options need the space, also with the largest text of a phone.
+                    placeholderLines: 2,
                     onChanged: onChanged,
                     onKeyEvent: onKeyEvent,
                     onAction: onAction,
