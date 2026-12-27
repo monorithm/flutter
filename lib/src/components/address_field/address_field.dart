@@ -175,12 +175,14 @@ class _MonoAddressFieldState extends AddressState {
             onFocusChange: widget.onFocusChange,
             builder: (context, tell) {
               tellGroup = tell;
-              return Align(
-                alignment: AlignmentDirectional.topStart,
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: formWidthOf(context)),
-                  child: LayoutBuilder(builder: _rows),
+              return FormWidth(
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: formWidthOf(context)),
+                    child: LayoutBuilder(builder: _rows),
+                  ),
                 ),
               );
             },

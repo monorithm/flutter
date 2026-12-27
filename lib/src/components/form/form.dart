@@ -380,7 +380,10 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
     );
     if (!isFixed) form = _Place(scrolls: scrolls, onWrong: _onPlace, child: form);
     // A field asks for its row only in the lists of the form.
-    form = NotificationListener<FormKeepAlive>(onNotification: (_) => true, child: form);
+    form = NotificationListener<FormKeepAlive>(
+      onNotification: (_) => true,
+      child: FormWidth(margin: padding.horizontal, child: form),
+    );
     return label == null
         ? form
         : Semantics(
