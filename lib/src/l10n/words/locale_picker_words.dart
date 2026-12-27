@@ -1,7 +1,12 @@
+import '../language_data.dart';
 import 'common_words.dart';
 
 /// The words of the locale picker.
 mixin LocalePickerWords on CommonWords {
+  /// The name of a language in the language of the app, for example "German" for de. [tag] can have a script: zh-Hant. Null: the name
+  /// is not known.
+  String? localePickerLanguageName(String tag) => languageData[tag]?.english;
+
   /// The number of the results.
   String localePickerCount(String count, int amount) => switch (amount) {
     0 => 'No languages',

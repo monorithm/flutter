@@ -43,6 +43,8 @@ class SearchPanel<T extends Object> extends StatefulWidget {
     this.emptyText,
     this.messages = const MonoComboboxMessages(),
     this.fills = false,
+    this.isInPage = false,
+    this.enabled = true,
   });
 
   /// The query, the options, and the active option.
@@ -79,6 +81,13 @@ class SearchPanel<T extends Object> extends StatefulWidget {
   /// True: the list takes the full height, as in the full-screen search.
   final bool fills;
 
+  /// True for a list that is always in view, and not on a surface. The parent gives the height, the selected option is in view
+  /// at the start, and a screen reader hears the number of results only after the user types.
+  final bool isInPage;
+
+  /// False: the user cannot select an option.
+  final bool enabled;
+
   @override
   State<SearchPanel<T>> createState() => _SearchPanelState<T>();
 }
@@ -93,6 +102,7 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   /// What the last message was for.
   Object? _state;
   String _shownQuery = '';
+  int? _shownSelected;
 
   OptionSearch<T> get _search => widget.search;
 
@@ -104,9 +114,16 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     _shownQuery = _search.query;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _showActive();
+      widget.isInPage ? _showSelected() : _showActive();
       _tellState();
     });
+  }
+
+  @override
+  void didUpdateWidget(SearchPanel<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isInPage || _search.query.isNotEmpty || _selectedIndex() == _shownSelected) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showSelected());
   }
 
   @override
@@ -124,6 +141,9 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     if (_shownQuery != _search.query) {
       _shownQuery = _search.query;
       if (_scroll.hasClients) _scroll.jumpTo(0);
+      if (widget.isInPage && _shownQuery.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _showSelected());
+      }
     }
     _tellState();
   }
@@ -170,6 +190,10 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     if (state == _state) return;
     _state = state;
     _settled?.cancel();
+    if (widget.isInPage && _search.query.isEmpty) {
+      _told = null;
+      return;
+    }
     _settled = Timer(context.mono.duration.searchWait, () {
       if (!mounted) return;
       final words = MonoLocalizations.of(context);
@@ -194,11 +218,22 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     if (withState && !option.enabled) option.disabledReason,
   ])!;
 
-  // The scroll to the active option.
+  // The scroll to an option.
 
-  void _showActive([int tries = 6]) {
-    final active = _search.list.active;
-    if (!mounted || active == null || !_scroll.hasClients) return;
+  int _selectedIndex() => _search.found.indexWhere((one) => widget.isSelected(one.option.value));
+
+  void _showSelected() {
+    if (!mounted) return;
+    final index = _shownSelected = _selectedIndex();
+    if (index >= 0) _show(() => index);
+  }
+
+  void _showActive() => _show(() => _search.list.active);
+
+  void _show(int? Function() indexOf, [int tries = 6]) {
+    if (!mounted || !_scroll.hasClients) return;
+    final active = indexOf();
+    if (active == null) return;
     final position = _scroll.position;
     // The name of the first group comes into view too.
     if (active == 0) return position.jumpTo(position.minScrollExtent);
@@ -219,7 +254,7 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     final top = box.localToGlobal(Offset.zero, ancestor: view).dy + position.pixels + (active - near) * height;
     position.jumpTo((top - view.size.height / 2).clamp(position.minScrollExtent, position.maxScrollExtent));
     WidgetsBinding.instance
-      ..addPostFrameCallback((_) => _showActive(tries - 1))
+      ..addPostFrameCallback((_) => _show(indexOf, tries - 1))
       ..ensureVisualUpdate();
   }
 
@@ -341,7 +376,7 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
         itemBuilder: (context, index) => items[index](context),
       ),
     );
-    if (widget.fills) return list;
+    if (widget.fills || widget.isInPage) return list;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: math.max(rows, geometry.listTargetHeight) + 2 * geometry.listPadding),
       child: list,
@@ -382,8 +417,8 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
       hint: option.enabled ? null : option.disabledReason,
       isActive: isActive,
       isSelected: isSelected,
-      onPressed: option.enabled ? () => widget.onChosen(option) : null,
-      onPointed: () => _point(index),
+      onPressed: option.enabled && widget.enabled ? () => widget.onChosen(option) : null,
+      onPointed: widget.enabled ? () => _point(index) : null,
       radius: mono.radius.md,
       border: Border.all(color: mono.color.lineStrong),
       minHeight: math.max(

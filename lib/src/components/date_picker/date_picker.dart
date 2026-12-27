@@ -13,6 +13,7 @@ import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
+import '../form/form_controller.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../l10n/scripts.dart';
@@ -78,6 +79,7 @@ class MonoDatePicker extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.form,
     this.autofillHints,
     this.textInputAction,
     this.onSubmitted,
@@ -157,6 +159,9 @@ class MonoDatePicker extends StatefulWidget {
 
   /// The name in the data of the form.
   final String? name;
+
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
 
   /// The data for the autofill of the system, for example [AutofillHints.birthday].
   final Iterable<String>? autofillHints;
@@ -495,6 +500,7 @@ class _MonoDatePickerState extends State<MonoDatePicker> {
       enabled: widget.enabled,
       isRequired: widget.isRequired,
       name: widget.name,
+      form: widget.form,
       validator: _validate,
       onSubmitted: widget.onSubmitted,
       placeholder: widget.placeholder ?? _sequence(words),

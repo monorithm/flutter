@@ -141,7 +141,12 @@ class _CalendarState extends State<Calendar> with FocusRingState {
   bool get _hasNext => _last < (widget.limits.max ?? MonoDate.last);
 
   void _turn(int step) {
-    if (step > 0 ? _hasNext : _hasPrevious) widget.onViewChanged(widget.texts.addMonths(_first, step));
+    if (step > 0 ? !_hasNext : !_hasPrevious) return;
+    final DateTexts(:month, :addMonths) = widget.texts;
+    final view = addMonths(_first, step);
+    widget.onViewChanged(view);
+    // The focus stays at the button, thus a screen reader does not read the new title by itself.
+    announce(context, [for (var index = 0; index < widget.months; index++) month(addMonths(view, index))].join(', '));
   }
 
   void _move(MonoDate to) {
@@ -360,7 +365,6 @@ class _CalendarState extends State<Calendar> with FocusRingState {
             child: Semantics(
               container: true,
               header: true,
-              liveRegion: true,
               label: widget.texts.month(month),
               excludeSemantics: true,
               child: Text(
