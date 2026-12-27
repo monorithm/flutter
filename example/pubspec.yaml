@@ -1,0 +1,33 @@
+name: monorithm_gallery
+description: "The gallery of monorithm_ui: one page for each component, with controls for the settings of the device."
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.3"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  monorithm_ui:
+    path: ../
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  # The package has these files, but it does not declare them. Thus an app gets the fonts only with these lines.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: packages/monorithm_ui/fonts/Inter.ttf
+        - asset: packages/monorithm_ui/fonts/Inter-Italic.ttf
+          style: italic
+    - family: JetBrains Mono
+      fonts:
+        - asset: packages/monorithm_ui/fonts/JetBrainsMono.ttf
+        - asset: packages/monorithm_ui/fonts/JetBrainsMono-Italic.ttf
+          style: italic
