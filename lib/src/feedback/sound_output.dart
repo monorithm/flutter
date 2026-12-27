@@ -79,10 +79,10 @@ abstract interface class MonoPlayingSound {
 const _first = [FeedbackSound.signature, FeedbackSound.success, FeedbackSound.error, FeedbackSound.ring];
 
 /// The time that the sound of the start waits for its file.
-const _launchWait = Duration(seconds: 1);
+const _launchWait = Duration(seconds: 1); // ignore-rule: a time of the program, not of the design
 
 /// The longest time that a player needs to load a file.
-const _loadLimit = Duration(seconds: 10);
+const _loadLimit = Duration(seconds: 10); // ignore-rule: a time of the program, not of the design
 
 /// The work on a sound between two frames, in a program with one thread.
 const _budget = Duration(milliseconds: 4); // ignore-rule: a time of the program, not of the design

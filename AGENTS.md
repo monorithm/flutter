@@ -30,6 +30,9 @@ Do not edit these files. Change their source, then start the tool again. CI fail
 - Put a part that more than one component uses in `lib/src/base/`. Look there before you write a new part.
 - Put each component in one folder, with snake_case file names. The file `lib/src/components/<name>/<name>.dart` is the public API of the component. The other files of the folder are private.
 - Put each text that the package writes in `lib/src/l10n/`. Put the root of the app, the page route, and the window in `lib/src/app/`.
+- Use a start side and an end side. A left side is wrong in a language from right to left.
+- To measure a text with a `TextPainter`, take its style from `shownStyleOf`. It has the options of the user, for example bold text and more space between the letters.
+- `test/tool/source_test.dart` finds these errors in `lib/`: a wrong import, a typed value of the design, a left or a right side, and a measured text without the options of the user. If a place has a good reason, write it at the end of the line: `// ignore-rule: <reason>`.
 - Write a documentation comment for each public name.
 - Give each component a page in the example app: `example/lib/pages/<name>.dart`.
 - To add a Flutter project, use `flutter create`, then edit the files. Do not write the project files by hand.

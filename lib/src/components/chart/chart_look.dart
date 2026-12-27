@@ -106,6 +106,7 @@ class ChartLook {
     bool isValue = false,
   }) {
     final own = directionOf(data, isValue ? TextDirection.ltr : direction);
+    // ignore-rule: the styles of the look have the options of the user
     return TextPainter(
       text: TextSpan(text: data, style: style),
       textDirection: own,

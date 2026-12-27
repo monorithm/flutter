@@ -83,7 +83,7 @@ class RecorderTake<T extends Object> implements DeviceUser {
   RecorderTake({required this.device, required this.row, required this.grip});
 
   /// The time that the library has for the end of a recording. The user is not a part of this wait.
-  static const Duration _patience = Duration(seconds: 30);
+  static const Duration _patience = Duration(seconds: 30); // ignore-rule: a time of the program, not of the design
 
   /// The microphone of the app.
   final MonoAudioRecorderDevice<T> device;

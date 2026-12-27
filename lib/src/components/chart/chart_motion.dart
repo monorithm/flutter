@@ -62,6 +62,7 @@ class ChartMotion {
       return;
     }
     final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    // ignore-rule: the contract tells one second (chart/motion-reduced)
     final isFrequent = _last != null && now - _last! < const Duration(seconds: 1);
     final from = _fit(positions, goal);
     _isStacked = stacked;
