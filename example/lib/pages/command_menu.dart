@@ -70,7 +70,7 @@ class _PageState extends State<_Page> {
   }
 
   /// A sample server. Its answer needs 600 ms.
-  Future<List<MonoCommandGroup>> _search(String query, Future<void> cancelled) async {
+  Future<List<MonoCommandGroup>> _search(String query, Future<void> canceled) async {
     await Future<void>.delayed(const Duration(milliseconds: 600));
     return [
       MonoCommandGroup(

@@ -155,7 +155,7 @@ class MonoFileUpload extends StatefulWidget {
   /// Tells a screen reader that the form needs a file. A [validator] examines it.
   final bool isRequired;
 
-  /// The files, if the app keeps them.
+  /// The files from the app. Null: the field keeps its own files. A change from files to null empties the field.
   final List<MonoUploadItem>? value;
 
   /// The files at the start and after a reset of the form.

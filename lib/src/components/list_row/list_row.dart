@@ -48,6 +48,25 @@ enum MonoListRowVariant {
 ///
 /// Use [MonoListRow.link] for a row that opens a page, and [MonoListRow.button] for a row that opens a surface of the same
 /// screen or that starts an action. Two rows or more are in a [MonoList].
+///
+/// The full row is one target, thus it has no place for a menu or for a second action. Put this control next to the row:
+///
+/// ```dart
+/// Row(
+///   children: [
+///     Expanded(child: MonoListRow.link(title: 'Black shirt', value: 'EUR 48.00', onPressed: open)),
+///     MonoMenu(
+///       label: 'Actions of Black shirt',
+///       items: [MonoMenuItem(label: 'Edit', onSelected: edit)],
+///       builder: (context, controller) => MonoIconButton(
+///         label: 'Actions of Black shirt',
+///         icon: const MonoIcon(MonoIcons.more),
+///         onPressed: controller.toggle,
+///       ),
+///     ),
+///   ],
+/// )
+/// ```
 class MonoListRow extends StatefulWidget {
   /// Makes a row that opens a page.
   const MonoListRow.link({

@@ -117,8 +117,8 @@ class MonoMultiCombobox<T extends Object> extends StatefulWidget {
   /// True tells a screen reader that the field is necessary. The form does not examine it: use [validator].
   final bool isRequired;
 
-  /// The values of the app, in the sequence of the selection. Null: the field keeps its own values. A value with no option shows
-  /// as its text.
+  /// The values of the app, in the sequence of the selection. Null: the field keeps its own values. A change from values to
+  /// null empties the field. A value with no option shows as its text.
   final List<T>? value;
 
   /// The values at the start and after a reset of the form.

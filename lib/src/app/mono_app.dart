@@ -19,8 +19,8 @@ import 'toast_layer.dart';
 /// The root of an app: the theme, the pages, the scroll, the messages for a screen reader, and the layers of the
 /// toasts and the tooltips.
 ///
-/// It uses the widgets layer of Flutter. An app with `MaterialApp` or `CupertinoApp` can put a [MonoRoot] in its builder in
-/// place of this widget.
+/// It uses the widgets layer of Flutter. An app with a different root, for example `MaterialApp` or `CupertinoApp`, uses a
+/// [MonoRoot] in place of this widget.
 class MonoApp extends StatelessWidget {
   /// Makes an app with a [Navigator].
   const MonoApp({
@@ -269,6 +269,21 @@ class _RtlLocalizations extends DefaultWidgetsLocalizations {
 
 /// All that the components need above the pages: the theme, the text, the scroll, the moments, the messages for a screen
 /// reader, and the layers of the toasts and the tooltips. [MonoApp] has one.
+///
+/// An app with a different root puts it in the builder of that root, and gives it the brightness of its own theme:
+///
+/// ```dart
+/// MaterialApp(
+///   themeMode: themeMode,
+///   builder: (context, child) => MonoRoot(brightness: Theme.of(context).brightness, child: child!),
+///   home: home,
+/// )
+/// ```
+///
+/// With no [brightness], it follows the setting of the device, and not the `themeMode` of a `MaterialApp`.
+///
+/// The components also show with no [MonoRoot]. But the toasts, the tooltips, the haptics, the sounds, and the messages for a
+/// screen reader need it.
 class MonoRoot extends StatefulWidget {
   /// Puts the parts around [child], for example around the navigator of an app.
   const MonoRoot({

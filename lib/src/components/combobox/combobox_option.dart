@@ -57,9 +57,9 @@ final class MonoComboboxGroup<T extends Object> {
 /// A search on a server. The answer has the options for [query], in the sequence of the list. An error shows a button that
 /// tries again.
 ///
-/// [cancelled] completes when the answer is no longer necessary, for example after the next key. Give it to the request, for
+/// [canceled] completes when the answer is no longer necessary, for example after the next key. Give it to the request, for
 /// example as the `abortTrigger` of the package `http`.
 typedef MonoComboboxSearch<T extends Object> = Future<List<MonoComboboxOption<T>>> Function(
   String query,
-  Future<void> cancelled,
+  Future<void> canceled,
 );

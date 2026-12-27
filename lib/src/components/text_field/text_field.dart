@@ -214,7 +214,7 @@ class MonoTextField extends StatefulWidget {
   /// The type of the value.
   final MonoTextFieldType type;
 
-  /// The text from the app. Null: the field keeps its own text.
+  /// The text from the app. Null: the field keeps its own text. A change from a text to null empties the field.
   final String? value;
 
   /// The text at the start and after a reset of the form.
@@ -295,6 +295,8 @@ class MonoTextField extends StatefulWidget {
 
   /// The key that moves the focus to the field, for example the slash key. It shows only on a computer. The app connects
   /// the key.
+  ///
+  /// This is not the sample text of an empty field: for that text, use [placeholder].
   final String? hint;
 
   /// The maximum number of characters. The field takes no more.
@@ -471,7 +473,8 @@ class MonoMoneyField extends StatelessWidget {
   /// The ISO 4217 code of the currency of the price, for example EUR. A change of the currency keeps the integer.
   final String currency;
 
-  /// The amount from the app in the minor unit. Null: the field keeps its own amount.
+  /// The amount from the app in the minor unit. Null: the field keeps its own amount. A change from an amount to null empties
+  /// the field.
   final int? value;
 
   /// The amount at the start and after a reset of the form.

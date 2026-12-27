@@ -198,7 +198,7 @@ class MonoRichTextEditor extends StatefulWidget {
   /// True: a screen reader tells that the field is necessary.
   final bool isRequired;
 
-  /// The Markdown of the app. Null: the field keeps its own text.
+  /// The Markdown of the app. Null: the field keeps its own text. A change from a text to null empties the field.
   final String? value;
 
   /// The Markdown at the start and after a reset of the form.

@@ -112,7 +112,33 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
   /// The two to five options.
   final List<MonoSegment<T>> segments;
 
-  /// The selected value. Null: the control keeps its own value.
+  /// The selected value. Null: the control keeps its own value. A change from a value to null selects the first option that is
+  /// not disabled.
+  ///
+  /// Thus null cannot be the value of an option. For an option such as System or All, use a value of your own, for example an
+  /// enumeration:
+  ///
+  /// ```dart
+  /// enum AppTheme {
+  ///   system('System', null),
+  ///   light('Light', Brightness.light),
+  ///   dark('Dark', Brightness.dark);
+  ///
+  ///   const AppTheme(this.label, this.brightness);
+  ///
+  ///   final String label;
+  ///
+  ///   /// The value for `MonoApp.brightness`. Null: the theme of the device.
+  ///   final Brightness? brightness;
+  /// }
+  ///
+  /// Widget buildControl(AppTheme theme, ValueChanged<AppTheme> onChanged) => MonoSegmentedControl<AppTheme>(
+  ///   label: 'Theme',
+  ///   segments: [for (final theme in AppTheme.values) MonoSegment(value: theme, label: theme.label)],
+  ///   value: theme,
+  ///   onChanged: onChanged,
+  /// );
+  /// ```
   final T? value;
 
   /// The selected value at the start and after a reset. The default is the first option that is not disabled.

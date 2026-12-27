@@ -33,23 +33,23 @@ enum MonoSoundLevel {
 /// - The sounds of the app must stop with the silent switch of the phone, and they must not stop the music of the user. On
 ///   iOS, this is the audio category `ambient`. On Android, it is the usage `assistance sonification`.
 ///
-/// In this example, `Engine` is the audio plugin of the app:
+/// In this example, `Engine`, `EngineSound`, and `EngineVoice` are from the audio plugin of the app:
 ///
 /// ```dart
 /// class AppSounds implements MonoSoundPlayer {
-///   final Map<String, Clip> _clips = {};
+///   final Map<String, EngineSound> _sounds = {};
 ///
 ///   @override
-///   Future<void> load(String name, Uint8List file) async => _clips[name] = await Engine.open(file);
+///   Future<void> load(String name, Uint8List file) async => _sounds[name] = await Engine.open(file);
 ///
 ///   @override
-///   MonoPlayingSound play(String name, {bool loops = false}) => AppSound(_clips[name]!.start(loops: loops));
+///   MonoPlayingSound play(String name, {bool loops = false}) => AppSound(_sounds[name]!.start(loops: loops));
 /// }
 ///
 /// class AppSound implements MonoPlayingSound {
 ///   AppSound(this.voice);
 ///
-///   final Voice voice;
+///   final EngineVoice voice;
 ///
 ///   @override
 ///   void stop(Duration fade) => voice.fadeOutAndStop(fade);

@@ -82,7 +82,10 @@ class MonoMenuChoiceGroup<T extends Object> extends MonoMenuSection {
   /// The values.
   final List<MonoMenuChoice<T>> items;
 
-  /// The value that applies. Null: no value applies.
+  /// The value that applies. Null: no value applies, and no item has the check.
+  ///
+  /// Thus null cannot be the value of an item. For an item such as All, use a value of your own, for example a member of an
+  /// enumeration.
   final T? value;
 
   /// Gets the value that the user selected, if it is a different one. The moment select comes first, then the menu closes.
