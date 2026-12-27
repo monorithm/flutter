@@ -136,7 +136,7 @@ class MonoAlert extends StatefulWidget {
 
 enum _Entrance { expand, fade, none }
 
-class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMixin {
+class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final AnimationController _motion = AnimationController(
     vsync: this,
     animationBehavior: AnimationBehavior.preserve,
@@ -147,6 +147,11 @@ class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMix
 
   /// The alert that the user closed.
   MonoAlert? _closed;
+
+  /// In a list that scrolls far away and back, the alert does not come in, vibrate, and speak a second time, and a closed one
+  /// does not come back.
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -224,7 +229,6 @@ class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMix
   }
 
   void _onMotion(AnimationStatus status) {
-    if (status == AnimationStatus.completed) return setState(() {});
     if (status != AnimationStatus.dismissed) return;
     final closed = _shown;
     setState(() => _closed = closed);
@@ -241,19 +245,22 @@ class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_closed != null) return const SizedBox.shrink();
-    final Widget content = FocusAfter(
-      child: FocusHome(child: _Box(_shown, onClose: _shown._hasClose ? _close : null)),
-    );
-    if (_fades) return FadeTransition(opacity: _motion, child: content);
-    final isOpen = _motion.isCompleted;
-    return ClipRect(
-      // At the end, the focus ring of a button at the edge shows fully.
-      clipBehavior: isOpen ? Clip.none : Clip.hardEdge,
+    // The same widgets for the two motions. Thus an action keeps its focus when the tone or the setting for the motion changes.
+    return FadeTransition(
+      opacity: _fades ? _motion : kAlwaysCompleteAnimation,
       child: SizeTransition(
-        sizeFactor: _motion.drive(CurveTween(curve: context.mono.easing.easeInOut)),
+        sizeFactor: _fades ? kAlwaysCompleteAnimation : _motion.drive(CurveTween(curve: context.mono.easing.easeInOut)),
         alignment: Alignment.topCenter,
-        child: content,
+        // A screen reader reads the text and the buttons of this alert, and then the next alert.
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: FocusAfter(
+            child: FocusHome(child: _Box(_shown, onClose: _shown._hasClose ? _close : null)),
+          ),
+        ),
       ),
     );
   }

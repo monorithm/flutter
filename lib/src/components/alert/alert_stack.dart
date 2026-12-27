@@ -26,9 +26,10 @@ final class MonoAlertBanner {
     this.secondLine,
     this.action,
     this.dismissible = false,
-  });
+  }) : assert(tone != MonoTone.highlight, 'A banner has a signal, or it is neutral'),
+       assert((tone == MonoTone.neutral) == (icon != null), 'Only a neutral banner has an icon of its own');
 
-  /// The name of the banner in its stack.
+  /// The name of the banner. Each banner of a stack has a different one.
   final String id;
 
   /// The type of the message.
@@ -105,7 +106,7 @@ class MonoAlertStack extends StatefulWidget {
   State<MonoAlertStack> createState() => _MonoAlertStackState();
 }
 
-class _MonoAlertStackState extends State<MonoAlertStack> {
+class _MonoAlertStackState extends State<MonoAlertStack> with AutomaticKeepAliveClientMixin {
   static const int _most = 2;
   static const List<MonoTone> _order = [
     MonoTone.danger,
@@ -120,6 +121,13 @@ class _MonoAlertStackState extends State<MonoAlertStack> {
 
   static String _wordsOf(MonoAlertBanner banner) => '${banner.title}\n${banner.text}';
 
+  /// A new message with the same id can come while the old one closes. It is not closed.
+  bool _isClosed(MonoAlertBanner banner) => _closed[banner.id] == _wordsOf(banner);
+
+  /// In a list that scrolls far away and back, a closed banner does not come back.
+  @override
+  bool get wantKeepAlive => true;
+
   @override
   void didUpdateWidget(MonoAlertStack oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -130,7 +138,7 @@ class _MonoAlertStackState extends State<MonoAlertStack> {
   List<MonoAlertBanner> get _open => [
     for (final tone in _order)
       for (final banner in widget.banners)
-        if (banner.tone == tone && !_closed.containsKey(banner.id)) banner,
+        if (banner.tone == tone && !_isClosed(banner)) banner,
   ];
 
   void _dismiss(MonoAlertBanner banner) {
@@ -154,9 +162,15 @@ class _MonoAlertStackState extends State<MonoAlertStack> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    assert(
+      widget.banners.map((banner) => banner.id).toSet().length == widget.banners.length,
+      'Two banners of a MonoAlertStack have the same id',
+    );
     final open = _open;
     final shown = open.take(_most).toList();
-    final again = widget.dismissedLabel != null && _closed.isNotEmpty && !open.any((banner) => banner.dismissible);
+    final again =
+        widget.dismissedLabel != null && widget.banners.any(_isClosed) && !open.any((banner) => banner.dismissible);
     if (shown.isEmpty && !again) return const SizedBox.shrink();
     final words = MonoLocalizations.of(context);
     return FocusAfter(

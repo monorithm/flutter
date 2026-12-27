@@ -399,6 +399,44 @@ void main() {
     }
   });
 
+  testWidgets('alert/keyboard: a screen reader reads each alert with its buttons, and then the next alert', (
+    tester,
+  ) async {
+    const names = ['One', 'Two', 'Three'];
+    for (final it in <Widget>[
+      Column(
+        children: [
+          for (final name in names)
+            banner(
+              title: name,
+              action: MonoAlertAction(label: 'Solve $name', onPressed: () {}),
+              onDismiss: () {},
+            ),
+        ],
+      ),
+      MonoAlertStack(
+        banners: [
+          for (final name in names)
+            MonoAlertBanner(
+              id: name,
+              title: name,
+              text: _text,
+              action: MonoAlertAction(label: 'Solve $name', onPressed: () {}),
+              dismissible: true,
+            ),
+        ],
+      ),
+    ]) {
+      await tester.pumpMono(it);
+      final shown = names.take(it is MonoAlertStack ? 2 : 3);
+      // The first one is the announcement of the app.
+      final spoken = tester.spoken().where((it) => RegExp('^(One|Two|Three)\\n|^Solve|^Close').hasMatch(it));
+      expect(spoken, [
+        for (final name in shown) ...[startsWith('$name\n'), startsWith('Solve $name'), startsWith('Close')],
+      ]);
+    }
+  });
+
   testWidgets('alert/action alert/disabled: one small button, and a disabled one tells its cause', (tester) async {
     await tester.pumpMono(inline(MonoTone.danger, action: retry()));
     var button = tester.widget<MonoButton>(find.byType(MonoButton));
@@ -571,6 +609,61 @@ void main() {
     expect(moments, [moment(MonoMoment.press, 'button'), moment(MonoMoment.press, 'icon-button')]);
   });
 
+  group('alert/time: in a list that scrolls away and comes back,', () {
+    final scroll = ScrollController();
+    tearDownAll(scroll.dispose);
+    Widget page(Widget alert) => ListView.builder(
+      controller: scroll,
+      itemCount: 60,
+      itemBuilder: (context, index) => index == 0 ? alert : SizedBox(height: 60, child: Text('Row $index')),
+    );
+    Future<void> scrollAwayAndBack(WidgetTester tester) async {
+      for (final offset in [2500.0, 0.0]) {
+        scroll.jumpTo(offset);
+        await tester.pump();
+        expect(find.text('Row 1'), offset == 0 ? findsOneWidget : findsNothing);
+      }
+    }
+
+    testWidgets('an open alert does not come in and does not speak a second time', (tester) async {
+      for (final it in [
+        inline(MonoTone.warning),
+        const MonoAlertStack(
+          banners: [MonoAlertBanner(id: 'a', tone: MonoTone.warning, title: _title, text: _text)],
+        ),
+      ]) {
+        final log = listen(tester);
+        final moments = await tester.pumpMono(page(it), alignment: null);
+        final full = tester.getSize(alert());
+        final heard = [...log];
+        await scrollAwayAndBack(tester);
+        expect(tester.getSize(alert()), full, reason: 'No motion');
+        await tester.pump(const Duration(seconds: 3));
+        expect(moments, [moment(MonoMoment.warning, 'alert')]);
+        expect(log, heard);
+        await tester.pumpMono(const SizedBox());
+      }
+    });
+
+    testWidgets('a banner that the user closed stays closed', (tester) async {
+      for (final it in [
+        banner(onDismiss: () {}),
+        const MonoAlertStack(
+          banners: [MonoAlertBanner(id: 'a', title: _title, text: _text, dismissible: true)],
+        ),
+      ]) {
+        await tester.pumpMono(page(it), alignment: null);
+        await tester.tap(close());
+        await tester.pumpAndSettle();
+        expect(find.text(_title), findsNothing);
+        await scrollAwayAndBack(tester);
+        await tester.pumpAndSettle();
+        expect(find.text(_title), findsNothing);
+        await tester.pumpMono(const SizedBox());
+      }
+    });
+  });
+
   testWidgets('alert/no-direct-feedback: no haptic and no sound', (tester) async {
     final calls = <String>[];
     final messenger = tester.binding.defaultBinaryMessenger
@@ -693,6 +786,27 @@ void main() {
       }
     });
 
+    testWidgets('the action keeps the focus with a different tone, and with reduced motion', (tester) async {
+      Widget build(MonoTone tone) => inline(tone, action: retry());
+      await tester.pumpMono(build(MonoTone.info));
+      await tester.tab();
+      final node = primaryFocus;
+      expect(hasFocus(find.byType(MonoButton)), isTrue);
+      for (final (tone, reducedMotion) in [
+        (MonoTone.warning, false),
+        (MonoTone.danger, false),
+        (MonoTone.warning, false),
+        (MonoTone.warning, true),
+        (MonoTone.warning, false),
+      ]) {
+        final height = tester.getSize(alert()).height;
+        await tester.pumpMono(build(tone), around: Around(reducedMotion: reducedMotion), settle: false);
+        expect(tester.getSize(alert()).height, height, reason: 'It shows already');
+        await tester.pumpAndSettle();
+        expect((primaryFocus, hasFocus(find.byType(MonoButton))), (node, true), reason: '$tone, $reducedMotion');
+      }
+    });
+
     testWidgets('when the app removes the alert or only its action', (tester) async {
       await show(tester);
       await tester.tab(times: 2);
@@ -805,6 +919,48 @@ void main() {
       expect(alert(), findsNothing);
       await tester.pumpMono(MonoAlertStack(banners: [item('warning', MonoTone.warning, title: 'A new problem')]));
       expect(find.text('A new problem'), findsOneWidget);
+    });
+
+    testWidgets('alert/time alert/stack-close: a message that comes while the banner closes shows after it', (
+      tester,
+    ) async {
+      final closed = <String>[];
+      Widget build(String title) => MonoAlertStack(
+        banners: [item('warning', MonoTone.warning, title: title)],
+        onDismiss: closed.add,
+        dismissedLabel: 'You closed all the messages.',
+      );
+      await tester.pumpMono(build('One'));
+      await tester.tap(closeOf('One'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpMono(build('Two'), settle: false);
+      expect(titles(tester), ['Two']);
+      expect(find.text('One'), findsOneWidget, reason: 'The old message goes away first');
+      await tester.pumpAndSettle();
+      expect(closed, ['warning']);
+      expect(find.text('Two'), findsOneWidget);
+      expect(find.text('You closed all the messages.'), findsNothing);
+      await press(tester, 'Two');
+      expect(alert(), findsNothing);
+      expect(find.text('You closed all the messages.'), findsOneWidget);
+    });
+
+    testWidgets('alert/icon: a tone or an icon that a banner cannot have is an error, and two banners with one id', (
+      tester,
+    ) async {
+      MonoAlertBanner make(MonoTone tone, {bool hasIcon = false}) => MonoAlertBanner(
+        id: 'a',
+        tone: tone,
+        icon: hasIcon ? const MonoIcon(MonoIcons.offline) : null,
+        title: 'Title',
+        text: 'Text',
+      );
+      expect(() => make(MonoTone.highlight), throwsAssertionError);
+      expect(() => make(MonoTone.neutral), throwsAssertionError);
+      expect(() => make(MonoTone.info, hasIcon: true), throwsAssertionError);
+      expect(make(MonoTone.neutral, hasIcon: true).tone, MonoTone.neutral);
+      await tester.pumpMono(MonoAlertStack(banners: [make(MonoTone.info), make(MonoTone.danger)]));
+      expect(tester.takeException(), isAssertionError);
     });
 
     group('alert/stack-focus:', () {
