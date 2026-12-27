@@ -1,8 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/icons.dart';
+import 'package:monorithm_ui/media.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
+import '../media/sample_playback.dart';
 import 'shop.dart';
 
 /// A comment below a video.
@@ -80,115 +81,58 @@ class _CommentsScreenState extends State<CommentsScreen> {
   );
 
   @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    final padding = MediaQuery.paddingOf(context);
-    // A video is dark in the two themes, thus the controls on it have the dark theme.
-    return MonoTheme(
-      brightness: Brightness.dark,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image(image: Product.bag.photo, fit: BoxFit.cover, excludeFromSemantics: true),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x99000000), Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
-                  stops: [0, 0.2, 0.5, 1],
-                ),
-              ),
-            ),
-            PositionedDirectional(
-              top: padding.top,
-              start: mono.space.x2,
+  Widget build(BuildContext context) => MonoVideoFeed(
+    label: 'Videos of the shop',
+    children: [
+      ListenableBuilder(
+        listenable: _comments,
+        builder: (context, _) {
+          final formats = MonoFormats.of(context);
+          final saves = 1204 + (_isSaved ? 1 : 0);
+          final count = _comments.list.length;
+          return MonoFeedVideo(
+            label: 'New woven pieces, by $shopName',
+            poster: Product.bag.photo,
+            duration: const Duration(seconds: 12),
+            createPlayback: () => SampleVideo(12, hue: Product.bag.hue, aspectRatio: 9 / 16),
+            heading: Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
               child: MonoIconButton(
                 label: 'Back',
                 icon: const MonoIcon(MonoIcons.back),
                 onPressed: () => Navigator.maybePop(context),
               ),
             ),
-            PositionedDirectional(
-              end: mono.space.x2,
-              bottom: padding.bottom + mono.space.x6,
-              child: ListenableBuilder(
-                listenable: _comments,
-                builder: (context, _) => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: mono.space.x3,
-                  children: [
-                    _Action(
-                      count: 1204 + (_isSaved ? 1 : 0),
-                      child: MonoIconButton(
-                        label: 'Save',
-                        size: MonoButtonSize.lg,
-                        icon: const MonoIcon(MonoIcons.save),
-                        pressedIcon: const MonoIcon(MonoIcons.saveFilled),
-                        pressed: _isSaved,
-                        onPressed: () => setState(() => _isSaved = !_isSaved),
-                      ),
-                    ),
-                    _Action(
-                      count: _comments.list.length,
-                      child: MonoIconButton(
-                        label: 'Comments',
-                        size: MonoButtonSize.lg,
-                        icon: const MonoIcon(MonoIcons.comment),
-                        onPressed: _open,
-                      ),
-                    ),
-                    MonoIconButton(
-                      label: 'Share',
-                      size: MonoButtonSize.lg,
-                      icon: const MonoIcon(MonoIcons.share),
-                      onPressed: () {},
-                    ),
-                  ],
-                ),
+            information: [
+              const MonoIdentityLine(name: shopName, kind: MonoAvatarKind.organization, verified: true),
+              const MonoText('New woven pieces are in the shop.'),
+              MonoText.rich([
+                MonoSpan(Product.bag.title, strong: true),
+                const MonoSpan(' \u00b7 '),
+                MonoSpan(price(context, Product.bag.price), tabular: true),
+              ], size: MonoTextSize.small),
+            ],
+            actions: [
+              MonoFeedAction(
+                label: 'Save, ${formats.number(saves)} saves',
+                icon: const MonoIcon(MonoIcons.save),
+                pressedIcon: const MonoIcon(MonoIcons.saveFilled),
+                count: formats.compact(saves),
+                pressed: _isSaved,
+                onPressed: () => setState(() => _isSaved = !_isSaved),
               ),
-            ),
-            PositionedDirectional(
-              start: mono.space.x4,
-              end: mono.space.x16 + mono.space.x4,
-              bottom: padding.bottom + mono.space.x6,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                spacing: mono.space.x3,
-                children: [
-                  const MonoIdentityLine(name: shopName, kind: MonoAvatarKind.organization, verified: true),
-                  const MonoText('New woven pieces are in the shop.'),
-                  MonoText.rich([
-                    MonoSpan(Product.bag.title, strong: true),
-                    const MonoSpan(' \u00b7 '),
-                    MonoSpan(price(context, Product.bag.price), tabular: true),
-                  ], size: MonoTextSize.small),
-                ],
+              MonoFeedAction(
+                label: 'Comments, ${formats.number(count)}',
+                icon: const MonoIcon(MonoIcons.comment),
+                count: formats.compact(count),
+                onPressed: _open,
               ),
-            ),
-          ],
-        ),
+              MonoFeedAction(label: 'Share', icon: const MonoIcon(MonoIcons.share), onPressed: () {}),
+            ],
+          );
+        },
       ),
-    );
-  }
-}
-
-/// A control on the video with its number below it.
-class _Action extends StatelessWidget {
-  const _Action({required this.count, required this.child});
-
-  final int count;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      child,
-      MonoText(MonoFormats.of(context).compact(count), size: MonoTextSize.small, tabular: true),
     ],
   );
 }

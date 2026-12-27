@@ -147,7 +147,7 @@ void main() {
 
   testWidgets('comments: the sheet, a like, and a new comment', (tester) async {
     await start(tester, const CommentsScreen());
-    await tester.tap(find.bySemanticsLabel('Comments'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Comments, ')));
     await tester.pumpAndSettle();
     await picture(tester, 'screen-comments-sheet');
     await tester.tap(find.bySemanticsLabel('Like the comment of Sam Rivera'));

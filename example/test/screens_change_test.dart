@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_gallery/media/sample_playback.dart';
 import 'package:monorithm_gallery/screens/comments.dart';
 import 'package:monorithm_gallery/screens/dashboard.dart';
 import 'package:monorithm_gallery/screens/edit_product.dart';
@@ -165,7 +166,7 @@ void main() {
 
   testWidgets('comments: a turn of the phone keeps the sheet, the text, and the focus', (tester) async {
     await _start(tester, const CommentsScreen());
-    await tester.tap(find.bySemanticsLabel('Comments'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Comments, ')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(EditableText), 'Beautiful');
     for (final size in [_turned, _phone, _desktop, _phone]) {
@@ -174,6 +175,22 @@ void main() {
       expect(find.textContaining('The colors are beautiful'), findsOneWidget, reason: '$size');
       expect(_focused()?.controller.text, 'Beautiful', reason: '$size');
     }
+  });
+
+  testWidgets('comments: the video continues while the comments are open', (tester) async {
+    await _start(tester, const CommentsScreen());
+    expect(find.text('New woven pieces are in the shop.'), findsOneWidget);
+    double played() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<SamplePicture>()
+        .single
+        .time;
+    await tester.tap(find.bySemanticsLabel(RegExp('^Comments, ')));
+    await tester.pumpAndSettle();
+    final before = played();
+    await tester.pump(const Duration(seconds: 2));
+    expect(played(), greaterThan(before));
   });
 
   testWidgets('product: a turn keeps the options, and Back closes the top sheet first', (tester) async {
