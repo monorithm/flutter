@@ -31,7 +31,9 @@ class _ProductScreenState extends State<ProductScreen> {
 
   Future<void> _choose() async {
     final buys = await showProductOptions(context, widget.product, _options);
-    if (buys ?? false) widget.onBuy();
+    if (!mounted || buys == null) return;
+    if (buys) return widget.onBuy();
+    MonoToasts.of(context).show(tone: MonoToastTone.success, title: 'Added to the cart', text: widget.product.title);
   }
 
   @override
@@ -57,12 +59,13 @@ class _ProductScreenState extends State<ProductScreen> {
         ),
         Expanded(
           child: ScreenBody(
-            footer: MonoButton(
-              variant: MonoButtonVariant.primary,
-              size: MonoButtonSize.lg,
-              block: true,
-              onPressed: _choose,
-              child: const Text('Choose the options'),
+            bar: MonoActionBar(
+              primary: MonoButton(
+                variant: MonoButtonVariant.primary,
+                size: MonoButtonSize.lg,
+                onPressed: _choose,
+                child: const Text('Choose the options'),
+              ),
             ),
             children: [
               ProductImage(product),
@@ -88,26 +91,44 @@ class _ProductScreenState extends State<ProductScreen> {
   }
 }
 
-/// The square photo of a product.
+/// The photo of a product. On the card and on the page, it has the same tag, thus it moves between the two.
 class ProductImage extends StatelessWidget {
-  const ProductImage(this.product, {super.key});
+  const ProductImage(this.product, {super.key, this.isShared = true, this.radius = MonoImageFrameRadius.lg});
 
   final Product product;
+  final bool isShared;
+  final MonoImageFrameRadius radius;
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 1,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(context.mono.radius.lg),
-      child: Image(image: product.photo, fit: BoxFit.cover, semanticLabel: product.title),
-    ),
+  Widget build(BuildContext context) => MonoImageFrame(
+    image: product.photo,
+    alt: product.title,
+    ratio: MonoImageFrameRatio.square,
+    radius: radius,
+    heroTag: isShared ? product : null,
   );
+}
+
+/// The ways to get a product.
+enum Delivery {
+  seller('Seller delivery to Berlin', '1 to 2 days', deliveryPrice),
+  express('Express delivery to Berlin', 'Today', 2 * deliveryPrice),
+  pickup('Pickup at the shop', 'Today', 0);
+
+  const Delivery(this.label, this.time, this.cost);
+
+  final String label;
+  final String time;
+  final int cost;
+
+  String details(BuildContext context) => '${cost == 0 ? 'Free' : price(context, cost)} \u00b7 $time';
 }
 
 /// The options of a product that the user selects. The content and the actions of the sheet read the same object.
 class ProductOptions extends ChangeNotifier {
   String _size = 'M';
   int _count = 1;
+  Delivery _delivery = Delivery.seller;
 
   String get size => _size;
   set size(String value) {
@@ -120,6 +141,12 @@ class ProductOptions extends ChangeNotifier {
     _count = value;
     notifyListeners();
   }
+
+  Delivery get delivery => _delivery;
+  set delivery(Delivery value) {
+    _delivery = value;
+    notifyListeners();
+  }
 }
 
 /// Opens the options of [product]. True: the user wants to buy it now.
@@ -130,7 +157,10 @@ Future<bool?> showProductOptions(BuildContext context, Product product, ProductO
   headerBuilder: (context) => Row(
     spacing: context.mono.space.x3,
     children: [
-      SizedBox.square(dimension: 56, child: ExcludeSemantics(child: ProductImage(product))),
+      SizedBox.square(
+        dimension: 56,
+        child: ExcludeSemantics(child: ProductImage(product, isShared: false, radius: MonoImageFrameRadius.md)),
+      ),
       Expanded(
         child: MonoText.rich([
           MonoSpan(price(context, product.price), tabular: true),
@@ -146,21 +176,18 @@ Future<bool?> showProductOptions(BuildContext context, Product product, ProductO
   ),
   footerBuilder: (context) => ListenableBuilder(
     listenable: options,
-    builder: (context, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.mono.space.x2,
-      children: [
-        MonoButton(
-          variant: MonoButtonVariant.primary,
-          size: MonoButtonSize.lg,
-          block: true,
-          onPressed: () => Navigator.pop(context, true),
-          child: Text('Buy now \u00b7 ${price(context, product.price * options.count)}'),
-        ),
+    builder: (context, _) => MonoActionBar(
+      layout: MonoActionBarLayout.stack,
+      primary: MonoButton(
+        variant: MonoButtonVariant.primary,
+        size: MonoButtonSize.lg,
+        onPressed: () => Navigator.pop(context, true),
+        child: Text('Buy now \u00b7 ${price(context, product.price * options.count)}'),
+      ),
+      secondary: [
         MonoButton(
           variant: MonoButtonVariant.outline,
           size: MonoButtonSize.lg,
-          block: true,
           onPressed: () => Navigator.pop(context, false),
           child: const Text('Add to cart'),
         ),
@@ -171,6 +198,23 @@ Future<bool?> showProductOptions(BuildContext context, Product product, ProductO
 
 class _Options extends StatelessWidget {
   const _Options({required this.product, required this.options});
+
+  void _selectDelivery(BuildContext context) => showMonoSheet<void>(
+    context: context,
+    title: 'Delivery',
+    builder: (context) => MonoRadioGroup<Delivery>(
+      label: 'How do you want to get it?',
+      initialValue: options.delivery,
+      onChanged: (value) {
+        if (value != null) options.delivery = value;
+        Navigator.pop(context);
+      },
+      options: [
+        for (final delivery in Delivery.values)
+          MonoRadioGroupOption(value: delivery, label: delivery.label, description: delivery.details(context)),
+      ],
+    ),
+  );
 
   final Product product;
   final ProductOptions options;
@@ -209,9 +253,9 @@ class _Options extends StatelessWidget {
         MonoListRow.button(
           variant: MonoListRowVariant.outline,
           start: const MonoIcon(MonoIcons.truck),
-          title: 'Seller delivery to Berlin',
-          text: '${price(context, deliveryPrice)} \u00b7 1 to 2 days',
-          onPressed: () {},
+          title: options.delivery.label,
+          text: options.delivery.details(context),
+          onPressed: () => _selectDelivery(context),
         ),
       ],
     );

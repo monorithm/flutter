@@ -20,33 +20,33 @@ class OrderScreen extends StatelessWidget {
       cancelLabel: 'Keep the order',
       variant: MonoDialogVariant.destructive,
     );
-    if (cancels && context.mounted) Navigator.pop(context);
+    if (cancels && context.mounted) _close(context, '${order.number} is canceled');
+  }
+
+  void _close(BuildContext context, String result) {
+    MonoToasts.of(context).show(tone: MonoToastTone.success, title: result);
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final mono = context.mono;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MonoAppBar.detail(title: order.number, backTo: backTo),
         Expanded(
           child: ScreenBody(
-            footer: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: mono.space.x2,
-              children: [
-                MonoButton(
-                  variant: MonoButtonVariant.primary,
-                  size: MonoButtonSize.lg,
-                  block: true,
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Mark as sent'),
-                ),
+            bar: MonoActionBar(
+              primary: MonoButton(
+                variant: MonoButtonVariant.primary,
+                size: MonoButtonSize.lg,
+                onPressed: () => _close(context, '${order.number} is marked as sent'),
+                child: const Text('Mark as sent'),
+              ),
+              secondary: [
                 MonoButton(
                   variant: MonoButtonVariant.ghost,
                   size: MonoButtonSize.lg,
-                  block: true,
                   onPressed: () => _cancel(context),
                   child: const Text('Cancel the order'),
                 ),

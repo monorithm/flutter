@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/icons.dart';
@@ -34,151 +32,186 @@ class SellerDashboardScreen extends StatefulWidget {
 }
 
 class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
+  int _index = 0;
   _Period _period = _Period.month;
 
-  /// The commands of the search: the orders, and the periods of the numbers.
-  List<MonoCommandGroup> get _commands => [
-    MonoCommandGroup(
-      label: 'Orders',
-      commands: [
-        for (final order in orders)
-          MonoCommand(
-            id: order.number,
-            label: order.customer,
-            icon: const MonoIcon(MonoIcons.receipt),
-            detail: order.number,
-            keywords: [order.state.label],
-            onSelected: () => _openOrder(context, order),
-          ),
-      ],
+  // The open search stays when a different window gives a different header.
+  final GlobalKey _search = GlobalKey();
+
+  /// The search for the orders and for the periods of the numbers. [context] is a place in the shell.
+  Widget _searchButton(BuildContext context) => MonoCommandMenu(
+    key: _search,
+    groups: [
+      MonoCommandGroup(
+        label: 'Orders',
+        commands: [
+          for (final order in orders)
+            MonoCommand(
+              id: order.number,
+              label: order.customer,
+              icon: const MonoIcon(MonoIcons.receipt),
+              detail: order.number,
+              keywords: [order.state.label],
+              onSelected: () => _openOrder(context, order),
+            ),
+        ],
+      ),
+      MonoCommandGroup(
+        label: 'Actions',
+        commands: [
+          for (final period in _Period.values)
+            MonoCommand(
+              id: period.name,
+              label: 'Show the numbers of ${period.label}',
+              icon: const MonoIcon(MonoIcons.calendar),
+              onSelected: () => setState(() {
+                _index = 0;
+                _period = period;
+              }),
+            ),
+        ],
+      ),
+    ],
+    builder: (context, controller) => MonoIconButton(
+      variant: MonoWindow.of(context).layout == MonoLayout.phone
+          ? MonoIconButtonVariant.ghost
+          : MonoIconButtonVariant.round,
+      label: 'Search',
+      icon: const MonoIcon(MonoIcons.search),
+      onPressed: controller.open,
     ),
-    MonoCommandGroup(
-      label: 'Actions',
-      commands: [
-        for (final period in _Period.values)
-          MonoCommand(
-            id: period.name,
-            label: 'Show the numbers of ${period.label}',
-            icon: const MonoIcon(MonoIcons.calendar),
-            onSelected: () => setState(() => _period = period),
-          ),
-      ],
-    ),
-  ];
+  );
+
+  /// The actions of the account, next to the control in a wide window and in a sheet on a phone.
+  Widget _account(Widget Function(VoidCallback open) builder) => MonoMenu(
+    label: 'Sam Rivera',
+    items: [
+      MonoMenuItem(label: 'Profile', icon: const MonoIcon(MonoIcons.user), onSelected: () {}),
+      MonoMenuItem(
+        label: 'Leave the demo',
+        icon: const MonoIcon(MonoIcons.back),
+        onSelected: () => Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst),
+      ),
+    ],
+    builder: (context, controller) => builder(controller.toggle),
+  );
 
   @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    final margin = MonoWindow.of(context).pageMargin;
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MonoAppBar.header(
-          brand: const Text(shopName),
-          end: [
-            MonoCommandMenu(
-              groups: _commands,
-              builder: (context, controller) => MonoIconButton(
-                variant: MonoIconButtonVariant.round,
-                label: 'Search',
-                icon: const MonoIcon(MonoIcons.search),
-                onPressed: controller.open,
-              ),
-            ),
-            MonoAvatarButton(name: 'Sam Rivera', onPressed: () => Navigator.maybePop(context)),
-          ],
-          child: const Text('Overview'),
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = math.min(constraints.maxWidth - 2 * margin, 1200.0);
-              final isWide = width >= 800;
-              return SingleChildScrollView(
-                primary: true,
-                padding: EdgeInsets.fromLTRB(margin, mono.space.x6, margin, mono.space.x8 + bottom),
-                child: Align(
-                  alignment: AlignmentDirectional.topStart,
-                  child: SizedBox(
-                    width: width,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: mono.space.x4,
-                      children: [
-                        _Head(period: _period, onChanged: (value) => setState(() => _period = value)),
-                        _Stats(_period, columns: isWide ? 4 : 2),
-                        if (isWide)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: mono.space.x4,
-                            children: const [
-                              Expanded(flex: 2, child: _Sales()),
-                              Expanded(child: _Categories()),
-                            ],
-                          )
-                        else ...const [_Sales(), _Categories()],
-                        const _OrdersCard(),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
+  Widget build(BuildContext context) => MonoAppShell(
+    label: 'Seller',
+    groups: const [
+      MonoDestinationGroup(
+        label: 'Sell',
+        destinations: [
+          MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.chart)),
+          MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.receipt), count: 12),
+          MonoDestination(label: 'Products', icon: MonoIcon(MonoIcons.bag)),
+          MonoDestination(label: 'Payouts', icon: MonoIcon(MonoIcons.wallet)),
+        ],
+      ),
+      MonoDestinationGroup(
+        label: 'Shop',
+        destinations: [
+          MonoDestination(label: 'Posts', icon: MonoIcon(MonoIcons.comment), inTabBar: false),
+          MonoDestination(label: 'Settings', icon: MonoIcon(MonoIcons.settings)),
+        ],
+      ),
+    ],
+    currentIndex: _index,
+    onSelected: (index) => setState(() => _index = index),
+    header: MonoAppBar.header(
+      start: const MonoAppShellToggle(),
+      end: [
+        Builder(builder: _searchButton),
+        _account((open) => MonoAvatarButton(name: 'Sam Rivera', onPressed: open)),
       ],
-    );
-  }
+      child: const Text(shopName),
+    ),
+    phoneHeaderBuilder: (context, index) => MonoAppBar.account(
+      switcher: _account((open) => MonoAppBarSwitcher(name: shopName, onPressed: open)),
+      end: [_searchButton(context)],
+    ),
+    builder: (context, index) => index == 0
+        ? _Overview(period: _period, onPeriod: (value) => setState(() => _period = value))
+        : const MonoPageBody(
+            child: MonoEmptyState(
+              icon: MonoIcon(MonoIcons.bag),
+              title: 'Not in this demo',
+              text: 'Only the overview has content.',
+            ),
+          ),
+  );
 }
 
+/// Opens an order.
 void _openOrder(BuildContext context, Order order) =>
-    Navigator.push(context, MonoPageRoute<void>(builder: (_) => OrderScreen(order, backTo: 'Overview')));
+    MonoAppShell.openDetail<void>(context, (_) => OrderScreen(order, backTo: 'Overview'));
 
-class _Head extends StatelessWidget {
-  const _Head({required this.period, required this.onChanged});
+class _Overview extends StatefulWidget {
+  const _Overview({required this.period, required this.onPeriod});
 
   final _Period period;
-  final ValueChanged<_Period> onChanged;
+  final ValueChanged<_Period> onPeriod;
 
   @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: mono.space.x4,
-      runSpacing: mono.space.x4,
+  State<_Overview> createState() => _OverviewState();
+}
+
+class _OverviewState extends State<_Overview> {
+  // The charts keep their state when a turn of a tablet puts them next to each other.
+  final GlobalKey _sales = GlobalKey();
+  final GlobalKey _categories = GlobalKey();
+
+  /// The width of the content from which the two charts are next to each other.
+  static const double _wideContent = 640;
+
+  @override
+  Widget build(BuildContext context) => MonoPageBody(
+    // An open side sheet makes the content narrower, thus the width of the window is not sufficient to select the columns.
+    child: LayoutBuilder(builder: (context, constraints) => _parts(context, constraints.maxWidth >= _wideContent)),
+  );
+
+  Widget _parts(BuildContext context, bool isWide) {
+    final gap = context.mono.space.x4;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: gap,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: mono.space.x1,
-          children: const [
-            MonoHeading('Overview', level: 1),
-            MonoText(
-              'The sales in this period, the orders to send, and the next payout.',
-              color: MonoTextColor.secondary,
-            ),
-          ],
-        ),
-        Wrap(
-          spacing: mono.space.x3,
-          runSpacing: mono.space.x3,
-          children: [
+        MonoPageHead(
+          title: 'Overview',
+          text: 'The sales in this period, the orders to send, and the next payout.',
+          actions: [
             MonoSegmentedControl<_Period>(
               label: 'Period',
-              value: period,
-              onChanged: onChanged,
+              value: widget.period,
+              onChanged: widget.onPeriod,
               segments: [for (final period in _Period.values) MonoSegment(value: period, label: period.label)],
             ),
             MonoButton(
               variant: MonoButtonVariant.outline,
               startIcon: const MonoIcon(MonoIcons.export),
-              onPressed: () {},
+              onPressed: () =>
+                  MonoToasts.of(context)
+                      .show(tone: MonoToastTone.success, title: 'Export is ready', text: 'orders.csv'),
               child: const Text('Export'),
             ),
           ],
         ),
+        _Stats(widget.period, columns: isWide ? 4 : 2),
+        if (isWide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: gap,
+            children: [
+              Expanded(flex: 2, child: _Sales(key: _sales)),
+              Expanded(child: _Categories(key: _categories)),
+            ],
+          )
+        else ...[
+          _Sales(key: _sales),
+          _Categories(key: _categories),
+        ],
+        const _OrdersCard(),
       ],
     );
   }
@@ -215,7 +248,7 @@ class _Stats extends StatelessWidget {
 
 /// A chart has its own title and its own frame, thus it is not in a card.
 class _Sales extends StatelessWidget {
-  const _Sales();
+  const _Sales({super.key});
 
   @override
   Widget build(BuildContext context) => MonoChart(
@@ -232,7 +265,7 @@ class _Sales extends StatelessWidget {
 }
 
 class _Categories extends StatelessWidget {
-  const _Categories();
+  const _Categories({super.key});
 
   @override
   Widget build(BuildContext context) => MonoCard(

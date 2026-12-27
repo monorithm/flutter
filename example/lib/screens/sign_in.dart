@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
@@ -20,28 +21,24 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  static const _code = '+49';
-
-  String _number = '';
+  /// The number in E.164, or null while it is not complete.
+  String? _number;
   bool _isSending = false;
 
-  static String _digits(String text) => text.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp('^0'), '');
-
-  static String? _validate(String text) {
-    final count = _digits(text).length;
-    return count >= 6 && count <= 11 ? null : 'Enter 6 to 11 digits after $_code. For example, 30 123456.';
-  }
-
   Future<void> _send() async {
+    final number = _number;
+    if (number == null || _isSending) return;
     setState(() => _isSending = true);
     await Future<void>.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
     setState(() => _isSending = false);
+    // The user can close the page while the code goes out.
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
     await Navigator.push(
       context,
       MonoPageRoute<void>(
         builder: (_) => _CodeScreen(
-          number: '$_code ${_number.trim().replaceFirst(RegExp('^0'), '')}',
+          number: MonoPhoneField.format(number, locale: Localizations.localeOf(context)),
           onSignedIn: widget.onSignedIn,
         ),
       ),
@@ -52,30 +49,22 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final product = widget.product;
-    // With a large text or a low window, the action keeps its place and the legal text scrolls with the content.
-    final isTight = MediaQuery.textScalerOf(context).scale(1) > 1.3 || MediaQuery.sizeOf(context).height < 640;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _CloseBar(),
         Expanded(
           child: ScreenBody(
-            footer: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: mono.space.x4,
-              children: [
-                MonoButton(
-                  variant: MonoButtonVariant.primary,
-                  size: MonoButtonSize.lg,
-                  block: true,
-                  loading: _isSending,
-                  loadingLabel: 'Sending the code',
-                  disabledReason: 'Enter your phone number first.',
-                  onPressed: _validate(_number) == null ? _send : null,
-                  child: const Text('Send code'),
-                ),
-                if (!isTight) const _Legal(),
-              ],
+            bar: MonoActionBar(
+              primary: MonoButton(
+                variant: MonoButtonVariant.primary,
+                size: MonoButtonSize.lg,
+                loading: _isSending,
+                loadingLabel: 'Sending the code',
+                disabledReason: 'Enter your phone number first.',
+                onPressed: _number == null ? null : _send,
+                child: const Text('Send code'),
+              ),
             ),
             gap: mono.space.x6,
             children: [
@@ -91,18 +80,20 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                 ],
               ),
-              if (product != null) _BuyNotice(product),
-              MonoTextField(
+              if (product != null)
+                MonoAlert(
+                  title: 'Sign in to buy ${product.title}',
+                  text: 'After the sign-in, you go back to the product.',
+                ),
+              MonoPhoneField(
                 label: 'Phone number',
-                type: MonoTextFieldType.phone,
-                prefix: _code,
-                placeholder: '30 123456',
+                defaultCountry: 'DE',
                 help: 'Other users cannot see your number.',
-                validator: _validate,
+                textInputAction: TextInputAction.send,
                 onChanged: (value) => setState(() => _number = value),
-                onSubmitted: (value) => _validate(value) == null ? _send() : null,
+                onSubmitted: (_) => _send(),
               ),
-              if (isTight) const _Legal(),
+              const _Legal(),
             ],
           ),
         ),
@@ -125,7 +116,6 @@ class _Legal extends StatelessWidget {
     ],
     size: MonoTextSize.small,
     color: MonoTextColor.muted,
-    align: TextAlign.center,
   );
 }
 
@@ -138,8 +128,9 @@ class _CloseBar extends StatelessWidget {
     final mono = context.mono;
     final safe = MediaQuery.paddingOf(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(mono.space.x2 + safe.left, safe.top, mono.space.x4 + safe.right, 0),
-      child: ConstrainedBox(
+      padding: EdgeInsets.only(left: safe.left, top: safe.top, right: safe.right),
+      child: Container(
+        padding: EdgeInsetsDirectional.only(start: mono.space.x2, end: mono.space.x4),
         constraints: BoxConstraints(minHeight: mono.size.header),
         child: Row(
           children: [
@@ -150,38 +141,6 @@ class _CloseBar extends StatelessWidget {
             ),
             const Spacer(),
             MonoTextLink('Help', color: MonoTextLinkColor.secondary, onPressed: () {}),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Tells what comes after the sign-in. An alert takes its place when the package has it.
-class _BuyNotice extends StatelessWidget {
-  const _BuyNotice(this.product);
-
-  final Product product;
-
-  @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    return DecoratedBox(
-      decoration: BoxDecoration(color: mono.color.accentSoft, borderRadius: BorderRadius.circular(mono.radius.lg)),
-      child: Padding(
-        padding: EdgeInsets.all(mono.space.x3),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: mono.space.x3,
-          children: [
-            MonoIcon(MonoIcons.bag, color: mono.color.accentText),
-            Expanded(
-              child: MonoText.rich([
-                const MonoSpan('Sign in to buy '),
-                MonoSpan(product.title, strong: true),
-                const MonoSpan('. After sign-in, you go back to the product.'),
-              ], size: MonoTextSize.small),
-            ),
           ],
         ),
       ),
