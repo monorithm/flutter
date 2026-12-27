@@ -208,6 +208,8 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     if (_isLow != (_wasLow ?? _isLow)) _reveal(animate: false);
     _wasLow = _isLow;
     final view = context.findRenderObject()! as RenderBox;
+    // The page is below a different page from its first frame. The view measures again when it is built for the screen.
+    if (!view.hasSize) return;
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
     final bar = _bar.currentContext?.findRenderObject() as RenderBox?;
