@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
+import '../../app/page_shown.dart';
 import '../../base/kept_focus.dart';
 
 /// The parts of an app shell, in the sequence of Tab.
@@ -83,6 +84,19 @@ class ShellFocus {
     }
   }
 
+  /// Gives the focus to the page that shows in the content. The keys of the keyboard then scroll this page.
+  void focusContent() => content.descendants.firstWhere(_isPage, orElse: () => content).requestFocus();
+
+  /// True for the home of the focus in a page that shows. The pages of an inner navigator come first in the descendants.
+  static bool _isPage(FocusNode node) {
+    final context = node.context;
+    return context != null &&
+        node.canRequestFocus &&
+        node.parent == node.enclosingScope &&
+        FocusHome.maybeOf(context) == node &&
+        isPageShown(context);
+  }
+
   /// True for a new page in the content, or for a new navigator: no control of the page has the focus.
   bool _isEmptyPage(FocusNode node) {
     if (!node.ancestors.contains(content)) return false;
@@ -153,6 +167,6 @@ class ShellFocus {
       ).firstOrNull,
       _ => null,
     };
-    (next ?? content).requestFocus();
+    next == null ? focusContent() : next.requestFocus();
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../base/announcer.dart';
 import '../base/last_input.dart';
+import '../base/tab_order.dart';
 import '../feedback/moments.dart';
 import '../l10n/scripts.dart';
 import '../theme/mono_theme.dart';
@@ -278,6 +279,8 @@ class MonoRoot extends StatefulWidget {
 }
 
 class _MonoRootState extends State<MonoRoot> {
+  final PageTabOrder _tabOrder = PageTabOrder();
+
   @override
   void initState() {
     super.initState();
@@ -312,7 +315,11 @@ class _MonoRootState extends State<MonoRoot> {
               child: ColoredBox(
                 color: context.mono.color.bg,
                 child: AnnouncerHost(
-                  child: TipLayer(child: ToastLayer(child: _photos(context))),
+                  child: TipLayer(
+                    child: ToastLayer(
+                      child: FocusTraversalGroup(policy: _tabOrder, child: _photos(context)),
+                    ),
+                  ),
                 ),
               ),
             ),

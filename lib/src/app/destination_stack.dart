@@ -15,14 +15,15 @@ import 'status_bar_tap.dart';
 /// tab-bar/motion). Next to a rail or a sidebar, the old content goes out and then the new content comes in (clause
 /// app-shell/page-motion). A press or a key ends the motion. A hidden content has no focus, no semantics, and no animation, and `Visibility.of` is false in it.
 class DestinationStack extends StatefulWidget {
-  /// Shows the content [index] of [count] contents.
-  const DestinationStack({super.key, required this.index, required this.count, required this.builder});
+  /// Shows the content [index] of the destinations [names].
+  const DestinationStack({super.key, required this.index, required this.names, required this.builder});
 
   /// The current destination.
   final int index;
 
-  /// The number of the destinations.
-  final int count;
+  /// The names of the destinations, all different. A name is the key of its content: when the app adds a destination before it, the
+  /// content keeps its state.
+  final List<String> names;
 
   /// Builds the content of a destination, for the first time when the user goes to it.
   final IndexedWidgetBuilder builder;
@@ -37,11 +38,14 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
     value: 1,
     animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onStatus);
-  late final Set<int> _visited = {widget.index};
-  int? _old;
+  late final Set<String> _visited = {?_nameOf(widget)};
+  String? _old;
 
   /// The two steps of the motion, or null for a cross-fade.
   FadeSteps? _steps;
+
+  /// The name of the current destination, or null when the index has no destination.
+  static String? _nameOf(DestinationStack stack) => stack.index < 0 ? null : stack.names.elementAtOrNull(stack.index);
 
   @override
   void initState() {
@@ -54,18 +58,19 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
   @override
   void didUpdateWidget(DestinationStack oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _visited
-      ..add(widget.index)
-      ..removeWhere((index) => index >= widget.count);
-    if (_old case final old? when old >= widget.count) _old = null;
-    if (oldWidget.index == widget.index) return;
+    final before = _nameOf(oldWidget);
+    final now = _nameOf(widget);
+    if (now != null) _visited.add(now);
+    _visited.retainAll(widget.names);
+    if (!widget.names.contains(_old)) _old = null;
+    if (before == now) return;
     // A destination that the app removed has no content that can go out.
-    if (OpenSurfaces.any || oldWidget.index >= widget.count) {
+    if (OpenSurfaces.any || !widget.names.contains(before)) {
       _old = null;
       _fade.value = 1;
       return;
     }
-    _old = oldWidget.index;
+    _old = before;
     final mono = context.mono;
     final hasTabBar = MonoWindow.of(context).layout == MonoLayout.phone;
     _steps = hasTabBar ? null : FadeSteps(mono, reduced: reducedMotionOf(context));
@@ -107,20 +112,21 @@ class _DestinationStackState extends State<DestinationStack> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     // The current content is the last one, thus it is above the old one.
-    final contents = [..._visited.where((index) => index != widget.index && index != _old), ?_old, widget.index];
+    final now = _nameOf(widget);
+    final contents = [..._visited.where((name) => name != now && name != _old), ?_old, ?now];
     return Stack(
       fit: StackFit.expand,
       children: [
-        for (final index in contents)
+        for (final name in contents)
           Visibility(
-            key: ValueKey(index),
-            visible: index == widget.index || index == _old,
+            key: ValueKey(name),
+            visible: name == now || name == _old,
             maintainState: true,
             child: _Content(
-              current: index == widget.index,
+              current: name == now,
               fade: _fade,
               steps: _steps,
-              child: Builder(builder: (context) => widget.builder(context, index)),
+              child: Builder(builder: (context) => widget.builder(context, widget.names.indexOf(name))),
             ),
           ),
       ],

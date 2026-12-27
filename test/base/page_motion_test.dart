@@ -349,7 +349,7 @@ void main() {
         tester,
         home: DestinationStack(
           index: 0,
-          count: 2,
+          names: const ['a', 'b'],
           builder: (_, index) => index == 0 ? _inner(innerKey, 'inner 0') : const Center(child: Text('one')),
         ),
       );
@@ -358,7 +358,7 @@ void main() {
         tester,
         home: DestinationStack(
           index: 1,
-          count: 2,
+          names: const ['a', 'b'],
           builder: (_, index) => index == 0 ? _inner(innerKey, 'inner 0') : const Center(child: Text('one')),
         ),
       );
@@ -544,7 +544,7 @@ void main() {
       Future<void> go(int index) => tester.pumpMono(
         DestinationStack(
           index: index,
-          count: 3,
+          names: const ['a', 'b', 'c'],
           builder: (_, index) {
             if (!built.contains(index)) built.add(index);
             return ListView(children: [SizedBox(height: 4000, child: Text('content $index'))]);

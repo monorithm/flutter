@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/destination_stack.dart';
 import '../../app/mono_page_route.dart';
 import '../../app/mono_window.dart';
+import '../../app/page_shown.dart';
 import '../../app/shared_photo.dart';
 import '../../app/toast_layer.dart';
 import '../../base/destination.dart';
@@ -11,6 +12,7 @@ import '../../base/destination_control.dart';
 import '../../base/kept_focus.dart';
 import '../../base/shell_scope.dart';
 import '../../base/spoken.dart';
+import '../../base/tab_order.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
 import '../../l10n/localizations.dart';
@@ -130,12 +132,17 @@ class MonoAppShell extends StatefulWidget {
   final int maxCount;
 
   /// The app bar. Put a [MonoAppShellToggle] at its start.
+  ///
+  /// Give the [MonoAppBar] itself, not a widget that builds it. Else the shell does not know that the bar has the title of the
+  /// page, and you must set [MonoPageHead.titleInBar].
   final Widget? header;
 
-  /// Builds the app bar of a destination below 768 px. The default is [header].
+  /// Builds the app bar of a destination below 768 px. The default is [header]. Give the [MonoAppBar] itself, as for [header].
   final IndexedWidgetBuilder? phoneHeaderBuilder;
 
-  /// The app bar of the current screen below 768 px, with a router. The default is [header].
+  /// The app bar of the current screen below 768 px, with a router. The default is [header]. Give the [MonoAppBar] itself, as for
+  /// [header]. Back closes the page on top in the navigator of the
+  /// content. With no such navigator, give `onBack`.
   final Widget? phoneHeader;
 
   /// True for a detail screen of a router: below 768 px, no tab bar shows. Give a [phoneHeader] with Back.
@@ -192,7 +199,12 @@ class MonoAppShell extends StatefulWidget {
 class _MonoAppShellState extends State<MonoAppShell> {
   final GlobalKey _content = GlobalKey();
   final GlobalKey _tabBar = GlobalKey();
-  final Map<int, GlobalKey<DestinationPagesState>> _pages = {};
+  final Map<String, GlobalKey<DestinationPagesState>> _pages = {};
+  final PageTabOrder _tabOrder = PageTabOrder();
+  late final OrderedTraversalPolicy _partOrder = OrderedTraversalPolicy(
+    secondary: _tabOrder,
+    requestFocusCallback: showFocused,
+  );
   late final ShellFocus _focus = ShellFocus(layout: () => _layout, current: () => _labelAt(widget.currentIndex));
   late bool _own = widget.initialCollapsed;
   MonoLayout _layout = MonoLayout.phone;
@@ -203,7 +215,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
   List<MonoDestination> get _destinations => [for (final group in widget.groups) ...group.destinations];
 
   /// The pages of the current destination, or null with a router.
-  DestinationPagesState? get _current => _pages[widget.currentIndex]?.currentState;
+  DestinationPagesState? get _current => _pages[_labelAt(widget.currentIndex)]?.currentState;
 
   String? _labelAt(int index) => index < 0 ? null : _destinations.elementAtOrNull(index)?.label;
 
@@ -216,8 +228,9 @@ class _MonoAppShellState extends State<MonoAppShell> {
   @override
   void didUpdateWidget(MonoAppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _focus.keepOnly({for (final destination in _destinations) destination.label});
-    _pages.removeWhere((index, _) => widget.builder == null || index >= _destinations.length);
+    final labels = {for (final destination in _destinations) destination.label};
+    _focus.keepOnly(labels);
+    _pages.removeWhere((label, _) => widget.builder == null || !labels.contains(label));
   }
 
   @override
@@ -233,6 +246,22 @@ class _MonoAppShellState extends State<MonoAppShell> {
 
   /// With a router, the app shows the first level.
   ValueChanged<int>? get _reselect => widget.builder == null ? widget.onReselected : _onReselected;
+
+  /// The navigator of a router that shows in the content, or null.
+  NavigatorState? _navigatorOfRouter() {
+    NavigatorState? result;
+    void visit(Element element) {
+      if (result != null) return;
+      if (element is StatefulElement && element.state is NavigatorState && isPageShown(element)) {
+        result = element.state as NavigatorState;
+      } else {
+        element.visitChildElements(visit);
+      }
+    }
+
+    _content.currentContext?.visitChildElements(visit);
+    return result;
+  }
 
   void _onReselected(int index) {
     _current?.showFirstLevel();
@@ -252,8 +281,23 @@ class _MonoAppShellState extends State<MonoAppShell> {
     if (free != _tabBarHeight) setState(() => _tabBarHeight = free);
   });
 
+  /// Finds a label that two destinations have.
+  bool _hasDifferentLabels() {
+    final labels = <String>{};
+    for (final destination in _destinations) {
+      if (!labels.add(destination.label)) {
+        throw FlutterError(
+          'Two destinations of a MonoAppShell have the label "${destination.label}". '
+          'Give each destination a different label, also in different groups.',
+        );
+      }
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
+    assert(_hasDifferentLabels());
     final mono = context.mono;
     final geometry = AppShellGeometry(mono);
     final data = MediaQuery.of(context);
@@ -268,13 +312,19 @@ class _MonoAppShellState extends State<MonoAppShell> {
         : null;
     final bar = hasOwnDetail ? null : phoneHeader ?? widget.header;
     final hasTabBar = isPhone && !widget.detail && !hasOwnDetail;
-    final isTyping = data.viewInsets.bottom > 0;
-    final inner = data.removeViewPadding(
-      removeTop: bar != null,
-      removeLeft: !isPhone && isLtr,
-      removeRight: !isPhone && !isLtr,
-      removeBottom: hasTabBar && !isTyping,
-    );
+    // A tab bar that comes back can have a different height.
+    if (!hasTabBar) _tabBarHeight = null;
+    // The keyboard covers the tab bar. While it comes in, and with the low bar of a hardware keyboard, the tab bar still shows.
+    final isTyping = data.viewInsets.bottom > (_tabBarHeight ?? mono.size.tabBar) + safe.bottom;
+    final isAboveTabBar = hasTabBar && !isTyping;
+    final inner = data
+        .removeViewInsets(removeBottom: isAboveTabBar)
+        .removeViewPadding(
+          removeTop: bar != null,
+          removeLeft: !isPhone && isLtr,
+          removeRight: !isPhone && !isLtr,
+          removeBottom: isAboveTabBar,
+        );
     return MonoSideSheetSpace(
       child: ShellScope(
         layout: _layout,
@@ -287,7 +337,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
           child: ColoredBox(
             color: mono.color.bg,
             child: FocusTraversalGroup(
-              policy: OrderedTraversalPolicy(),
+              policy: _partOrder,
               child: CustomMultiChildLayout(
                 delegate: ShellLayout(
                   direction: direction,
@@ -328,7 +378,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
                       ),
                     ),
                   if (bar != null) _part(ShellPart.header, bar),
-                  _part(ShellPart.skip, SkipLink(label: widget.skipLabel, onPressed: _focus.content.requestFocus)),
+                  _part(ShellPart.skip, SkipLink(label: widget.skipLabel, onPressed: _focus.focusContent)),
                 ],
               ),
             ),
@@ -348,7 +398,7 @@ class _MonoAppShellState extends State<MonoAppShell> {
       includeSemantics: false,
       child: FocusTraversalOrder(
         order: NumericFocusOrder(part.index.toDouble()),
-        child: FocusTraversalGroup(child: child),
+        child: FocusTraversalGroup(policy: _tabOrder, child: child),
       ),
     ),
   );
@@ -392,12 +442,15 @@ class _MonoAppShellState extends State<MonoAppShell> {
       container: true,
       explicitChildNodes: true,
       child: builder == null
-          ? SharedPhotoScope(child: widget.child!)
+          ? NavigatorPopHandler(
+              onPopWithResult: (_) => _navigatorOfRouter()?.maybePop(),
+              child: SharedPhotoScope(child: widget.child!),
+            )
           : DestinationStack(
               index: widget.currentIndex,
-              count: _destinations.length,
+              names: [for (final destination in _destinations) destination.label],
               builder: (context, index) => DestinationPages(
-                key: _pages[index] ??= GlobalKey(),
+                key: _pages[_labelAt(index)!] ??= GlobalKey(),
                 isCurrent: index == widget.currentIndex,
                 onDetail: _onDetail,
                 builder: (context) => builder(context, index),

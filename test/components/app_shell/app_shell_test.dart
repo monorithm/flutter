@@ -145,7 +145,9 @@ void main() {
     if (control != null) return control.destination.label;
     final own = find.byWidgetPredicate((widget) => widget is Text && (widget.data?.startsWith('[') ?? false));
     if (own.evaluate().isNotEmpty) return tester.widget<Text>(own).data;
-    return focus()?.debugLabel;
+    // The home of the focus in a page is the content.
+    final label = focus()?.debugLabel;
+    return label == 'focus home' ? 'app shell content' : label;
   }
 
   ScrollPosition scroll(WidgetTester tester) => tester
