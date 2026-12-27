@@ -1264,6 +1264,36 @@ void main() {
     }
   });
 
+  for (final container in MonoOverlayContainer.values) {
+    testWidgets('menu/moment: the app removes an open menu, and gets its close (${container.name})', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      final opens = <bool>[];
+      Widget build({required bool shows}) => shows
+          ? MonoMenu(
+              label: 'Item actions',
+              controller: controller,
+              container: container,
+              onOpenChanged: opens.add,
+              items: items(),
+              builder: (context, menu) => MonoButton(onPressed: menu.toggle, child: const Text('Actions')),
+            )
+          : const SizedBox();
+      final moments = await tester.pumpMono(build(shows: true), around: _tablet);
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(menu(), findsOne);
+      await tester.pumpMono(build(shows: false), around: _tablet, moments: moments);
+      expect(moments, [moment(MonoMoment.open, 'menu'), moment(MonoMoment.close, 'menu')]);
+      expect(opens, [true, false]);
+      expect(controller.isOpen, isFalse);
+      // The menu comes back closed.
+      await tester.pumpMono(build(shows: true), around: _tablet, moments: moments);
+      expect(menu(), findsNothing);
+      expect(moments, hasLength(2));
+    });
+  }
+
   testWidgets('menu/no-direct-feedback: the menu calls no service of the platform', (tester) async {
     final calls = <String>[];
     final messenger = tester.binding.defaultBinaryMessenger;

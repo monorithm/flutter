@@ -59,12 +59,14 @@ class MonoOverlayController extends ChangeNotifier {
 /// Tells that [host] shows the surface of [controller].
 void hostSurface(MonoOverlayController controller, Object host) => controller._host = host;
 
-/// Closes [controller] after the frame, because [host] went away together with the surface. Else the surface opens again by
-/// itself when its trigger comes back. A different host that shows the surface now keeps it open.
-void leaveSurface(MonoOverlayController controller, Object host) {
-  if (!controller.isOpen) return;
+/// Closes [controller] after the frame, because [host] went away together with the surface, and then calls [onClose]. Else the
+/// surface opens again by itself when its trigger comes back. A different host that shows the surface now keeps it open.
+void leaveSurface(MonoOverlayController controller, Object host, {VoidCallback? onClose}) {
+  if (!controller.isOpen && onClose == null) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (controller._host == host && !controller._isDisposed) controller.close();
+    if (controller._host != host) return;
+    if (!controller._isDisposed) controller.close();
+    onClose?.call();
   });
 }
 
@@ -226,6 +228,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   FocusNode? _opener;
   FocusNode? _home;
   VoidCallback? _endTip;
+  MonoMomentHandler? _moments;
   bool _open = false;
 
   /// The last place of the trigger that the page showed.
@@ -268,6 +271,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
 
   @override
   void deactivate() {
+    // After this, the state finds nothing in the tree.
+    if (_open && widget.emitsMoments) _moments = momentsAt(context);
     // The trigger goes away together with the focus in its surface. The part of the page around it gets the focus.
     if (_scope.hasFocus) {
       final home = _home;
@@ -280,6 +285,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
 
   @override
   void dispose() {
+    // The app removes the trigger of an open surface.
+    if (_open) _moments?.call(MonoMomentEvent(MonoMoment.close, source: widget.source));
     OpenSurfaces.instance.remove(this);
     _leavePage();
     _back.release();

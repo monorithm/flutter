@@ -111,13 +111,19 @@ class _FeedbackScope extends InheritedTheme {
 /// Emits [moment] from the component [source]. This is the only way to a haptic and to a sound.
 ///
 /// Call it one time, at the time that the contract names, for example at the release of a press.
-void emitMoment(BuildContext context, MonoMoment moment, {String? variant, required String source}) {
+void emitMoment(BuildContext context, MonoMoment moment, {String? variant, required String source}) =>
+    momentsAt(context)(MonoMomentEvent(moment, variant: variant, source: source));
+
+/// The function that gives the moments of a component at [context] to the app. A component that goes out of the tree gets it before
+/// that, for example for the moment close of an open menu that the app removes.
+MonoMomentHandler momentsAt(BuildContext context) {
   final scope = context.getInheritedWidgetOfExactType<_FeedbackScope>();
-  if (scope == null) return;
-  final event = MonoMomentEvent(moment, variant: variant, source: source);
-  // A field can get its error during a build, and no handler can call setState then.
-  final scheduler = SchedulerBinding.instance;
-  scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks
-      ? scheduler.addPostFrameCallback((_) => scope.emit(event))
-      : scope.emit(event);
+  return (event) {
+    if (scope == null) return;
+    // A field can get its error during a build, and no handler can call setState then.
+    final scheduler = SchedulerBinding.instance;
+    scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks
+        ? scheduler.addPostFrameCallback((_) => scope.emit(event))
+        : scope.emit(event);
+  };
 }

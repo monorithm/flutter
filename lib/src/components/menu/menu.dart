@@ -75,6 +75,8 @@ class MonoMenu extends StatefulWidget {
   final MonoOverlayController? controller;
 
   /// Tells that the menu opened or closed. The moments open and close come first.
+  ///
+  /// It also tells the close when the app removes an open menu, for example together with its row or its page.
   final ValueChanged<bool>? onOpenChanged;
 
   /// Builds the trigger.

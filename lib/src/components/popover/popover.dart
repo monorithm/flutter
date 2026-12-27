@@ -109,6 +109,8 @@ class MonoPopover extends StatefulWidget {
   final MonoOverlayController? controller;
 
   /// Tells that the popover opened or closed. The moments open and close come first.
+  ///
+  /// It also tells the close when the app removes an open popover, for example together with its row or its page.
   final ValueChanged<bool>? onOpenChanged;
 
   /// The control that gets the focus at the open. The default is the first control. In a bottom sheet, it is the title, because

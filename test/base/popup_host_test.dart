@@ -146,6 +146,47 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Content'), findsNothing);
       });
+
+      testWidgets('a new layout that gives the controller to a different host keeps the surface open', (tester) async {
+        final controller = MonoOverlayController();
+        addTearDown(controller.dispose);
+        await tester.pumpMono(popup(controller: controller));
+        controller.open();
+        await tester.pumpAndSettle();
+        // The key of the host is a different one, thus its state is a new one.
+        host = GlobalKey();
+        await tester.pumpMono(popup(controller: controller));
+        await tester.pumpAndSettle();
+        expect(controller.isOpen, isTrue);
+        expect(find.text('Content'), findsOne);
+      });
+
+      testWidgets('an app that gives a controller, and takes it away again, keeps the state of the surface', (
+        tester,
+      ) async {
+        final controller = MonoOverlayController();
+        addTearDown(controller.dispose);
+        await tester.pumpMono(popup());
+        await tester.tap(find.byType(Pressable).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Content'), findsOne);
+        // The controller of the app is closed.
+        await tester.pumpMono(popup(controller: controller));
+        await tester.pumpAndSettle();
+        expect(find.text('Content'), findsNothing);
+        await tester.pumpMono(popup());
+        await tester.pumpAndSettle();
+        expect(find.text('Content'), findsNothing);
+        await tester.pumpMono(popup(controller: controller));
+        controller.open();
+        await tester.pumpAndSettle();
+        await tester.pumpMono(popup());
+        await tester.pumpAndSettle();
+        expect(find.text('Content'), findsOne);
+        host.currentState!.close();
+        await tester.pumpAndSettle();
+        expect(find.text('Content'), findsNothing);
+      });
     });
   }
 

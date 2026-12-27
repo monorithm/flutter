@@ -109,6 +109,7 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
   final MonoOverlayController _sheet = MonoOverlayController();
   final FocusNode _trigger = FocusNode(debugLabel: 'popup trigger', canRequestFocus: false, skipTraversal: true);
   VoidCallback? _endTip;
+  List<State> _around = const [];
   bool _open = false;
   bool _inSheet = false;
   bool _wantsSheet = false;
@@ -126,7 +127,7 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_changed);
+    _listen();
     _anchored.addListener(_closed);
     _sheet.addListener(_closed);
     if (_controller.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
@@ -143,13 +144,38 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
     (oldWidget.controller ?? _own)?.removeListener(_changed);
-    _controller.addListener(_changed);
+    _own?.dispose();
+    // With no controller of the app, an open surface stays open.
+    _own = widget.controller == null ? MonoOverlayController(isOpen: _open) : null;
+    _listen();
     _changed();
+  }
+
+  void _listen() {
+    _controller.addListener(_changed);
+    hostSurface(_controller, this);
+  }
+
+  @override
+  void deactivate() {
+    if (_open) _around = _statesAround();
+    super.deactivate();
+  }
+
+  /// The states that go out of the tree together with the component of this host. The nearest one is that of the component.
+  List<State> _statesAround() {
+    final states = <State>[];
+    context.visitAncestorElements((element) {
+      if (element is StatefulElement) states.add(element.state);
+      return true;
+    });
+    return states.skip(1).toList();
   }
 
   @override
   void dispose() {
     _controller.removeListener(_changed);
+    if (_open) _tellRemoval();
     _endTip?.call();
     _own?.dispose();
     _anchored.dispose();
@@ -157,6 +183,21 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
     _trigger.dispose();
     super.dispose();
   }
+
+  /// The app removes the control while its surface is open. The app gets the close when it can change its state again.
+  void _tellRemoval() => leaveSurface(
+    _controller,
+    this,
+    onClose: () {
+      try {
+        widget.onOpenChanged?.call(false);
+      } on Object {
+        // The function can belong to a state that ended together with the control, for example to its row. Such a state cannot
+        // change.
+        if (_around.every((state) => state.mounted)) rethrow;
+      }
+    },
+  );
 
   void _changed() {
     if (!mounted || _open == _controller.isOpen) return;

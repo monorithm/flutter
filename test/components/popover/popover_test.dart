@@ -806,6 +806,65 @@ void main() {
     }
   });
 
+  for (final container in MonoOverlayContainer.values) {
+    testWidgets('popover/moment: the app removes an open popover, and gets its close (${container.name})', (
+      tester,
+    ) async {
+      final opens = <bool>[];
+      Widget build({required bool shows}) =>
+          shows ? popover(container: container, onOpenChanged: opens.add) : const SizedBox();
+      final moments = await tester.pumpMono(build(shows: true), around: _tablet);
+      await openByPress(tester);
+      await tester.pumpMono(build(shows: false), around: _tablet, moments: moments);
+      expect(moments, [moment(MonoMoment.open, 'popover'), moment(MonoMoment.close, 'popover')]);
+      expect(opens, [true, false]);
+    });
+
+    testWidgets('a page gets the close when a row goes away with its open popover (${container.name})', (tester) async {
+      final opens = <String>[];
+      Widget page({required int count}) => ListView.builder(
+        itemCount: count,
+        itemBuilder: (context, i) => _Row(
+          child: popover(container: container, onOpenChanged: (open) => opens.add('$i $open')),
+        ),
+      );
+      await tester.pumpMono(page(count: 2), around: _tablet);
+      await tester.tap(trigger().last);
+      await tester.pumpAndSettle();
+      expect(opens, ['1 true']);
+      await tester.pumpMono(page(count: 1), around: _tablet);
+      expect(opens, ['1 true', '1 false']);
+    });
+
+    testWidgets(
+      'an open popover that goes away with the state that gets its close gives no error (${container.name})',
+      (tester) async {
+        final opens = <bool>[];
+        await tester.pumpMono(
+          _Row(
+            onOpenChanged: opens.add,
+            builder: (changed) => popover(container: container, onOpenChanged: changed),
+          ),
+          around: _tablet,
+        );
+        await openByPress(tester);
+        expect(find.text('open'), findsOne);
+        await tester.pumpMono(const SizedBox(), around: _tablet);
+        expect(opens, [true, false]);
+      },
+    );
+
+    testWidgets('an error of the app in onOpenChanged is not hidden (${container.name})', (tester) async {
+      Widget build({required bool shows}) => shows
+          ? popover(container: container, onOpenChanged: (open) => open ? null : throw StateError('of the app'))
+          : const SizedBox();
+      await tester.pumpMono(build(shows: true), around: _tablet);
+      await openByPress(tester);
+      await tester.pumpMono(build(shows: false), around: _tablet);
+      expect(tester.takeException(), isStateError);
+    });
+  }
+
   // n/a popover/forced-colors: Flutter has no forced colors.
   // n/a popover/tv: the package has no TV app.
   // n/a popover/car: the package has no app for a car.
@@ -832,3 +891,30 @@ Future<void> _ask(BuildContext context) => showMonoDialog(
   confirmLabel: 'Yes',
   cancelLabel: 'No',
 );
+
+/// A row of an app. With a [builder], it shows if its popover is open.
+class _Row extends StatefulWidget {
+  const _Row({this.child, this.builder, this.onOpenChanged});
+
+  final Widget? child;
+  final Widget Function(ValueChanged<bool> changed)? builder;
+  final ValueChanged<bool>? onOpenChanged;
+
+  @override
+  State<_Row> createState() => _RowState();
+}
+
+class _RowState extends State<_Row> {
+  bool _open = false;
+
+  void _changed(bool open) {
+    widget.onOpenChanged?.call(open);
+    setState(() => _open = open);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [Text(_open ? 'open' : 'closed'), ?widget.child, ?widget.builder?.call(_changed)],
+  );
+}
