@@ -731,47 +731,60 @@ void main() {
     }
   });
 
-  testWidgets('dialog/lost-origin: a row of a sheet goes away, and the focus goes to the next row of the sheet', (
-    tester,
-  ) async {
-    final rows = ValueNotifier(['One', 'Two', 'Three']);
-    addTearDown(rows.dispose);
-    await tester.pumpMono(
-      Builder(
-        builder: (context) => MonoButton(
-          onPressed: () => unawaited(
-            showMonoSheet<void>(
-              context: context,
-              title: 'Files',
-              builder: (context) => ValueListenableBuilder(
-                valueListenable: rows,
-                builder: (context, names, _) => Column(
-                  children: [
-                    for (final row in names)
-                      _Opener(
-                        key: ValueKey(row),
-                        name: row,
-                        onResult: (_) => rows.value = [...rows.value]..remove(row),
-                      ),
-                  ],
+  testWidgets(
+    'dialog/lost-origin: a row of a sheet goes away, and after a key the focus goes to the next row of the sheet',
+    (tester) async {
+      final rows = ValueNotifier(['One', 'Two', 'Three']);
+      addTearDown(rows.dispose);
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MonoButton(
+            onPressed: () => unawaited(
+              showMonoSheet<void>(
+                context: context,
+                title: 'Files',
+                builder: (context) => ValueListenableBuilder(
+                  valueListenable: rows,
+                  builder: (context, names, _) => Column(
+                    children: [
+                      for (final row in names)
+                        _Opener(
+                          key: ValueKey(row),
+                          name: row,
+                          onResult: (_) => rows.value = [...rows.value]..remove(row),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            child: const Text('Open'),
           ),
-          child: const Text('Open'),
         ),
-      ),
-      around: _phone,
-    );
-    await tester.tap(open);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(MonoButton, 'Two'));
-    await tester.pumpAndSettle();
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
-    expect(find.text('Files'), findsOneWidget, reason: 'The sheet stays');
-    expect(hasFocus(tester, find.widgetWithText(MonoButton, 'Three')), isTrue);
-  });
+        around: _phone,
+      );
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      final focused = <String, bool>{};
+      for (final (row, next, byKey) in [('One', 'Two', true), ('Two', 'Three', false)]) {
+        for (final button in [find.widgetWithText(MonoButton, row), confirm]) {
+          if (byKey) {
+            focusIn(tester, button);
+            await tester.pump();
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          } else {
+            await tester.tap(button);
+          }
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('Files'), findsOneWidget, reason: 'The sheet stays');
+        expect(find.text(row), findsNothing);
+        focused[next] = hasFocus(tester, find.widgetWithText(MonoButton, next));
+      }
+      // After a press, the user did not select the next row, and Space must not press it.
+      expect(focused, {'Two': true, 'Three': false});
+    },
+  );
 
   testWidgets('the page goes away while the dialog is open', (tester) async {
     await tester.pumpMono(const _Opener(), around: _desktop);
