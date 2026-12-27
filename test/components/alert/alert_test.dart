@@ -105,6 +105,46 @@ void main() {
     }
   });
 
+  /// The messages of the live region, one after the other, in [seconds].
+  Future<List<String>> heard(WidgetTester tester, {int seconds = 8}) async {
+    final log = <String>[];
+    for (var i = 0; i < seconds * 10; i++) {
+      for (final it in tester.widgetList<Semantics>(find.byType(Semantics))) {
+        final label = it.properties.label;
+        if (it.properties.liveRegion == true &&
+            label != null &&
+            label.isNotEmpty &&
+            (log.isEmpty || log.last != label)) {
+          log.add(label);
+        }
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    return log;
+  }
+
+  testWidgets('alert/announce: two alerts that show at the same time are both told where the live region tells them', (
+    tester,
+  ) async {
+    // As on a system that has no announcement for an app: all goes through the live region.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpMono(
+      const Column(
+        children: [
+          MonoAlert(title: 'First', text: 'Text'),
+          MonoAlert(tone: MonoTone.danger, title: 'Second', text: 'Text'),
+          MonoAlert(tone: MonoTone.danger, title: 'Third', text: 'Text'),
+        ],
+      ),
+      settle: false,
+    );
+    final log = await heard(tester);
+    for (final title in ['First', 'Second', 'Third']) {
+      expect(log.where((it) => it.contains(title)), hasLength(1), reason: '$title in $log');
+    }
+  });
+
   testWidgets('alert/announce: one time, danger stops the speech, and a turn of the phone tells nothing', (
     tester,
   ) async {
