@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../feedback/feedback_output.dart';
 import 'playback.dart';
 
 /// What the app learns from a [PlaybackSession].
@@ -21,7 +22,10 @@ enum PlaybackEvent {
 
 /// The item of one player on the screen: what the user wants, and what the [MonoPlayback] of the app does.
 ///
-/// One item with sound plays at a time. When a session starts, the session that played before stops and keeps its time.
+/// One item with sound plays at a time. When a session starts, the session that played before stops and keeps its time. While an
+/// item plays with sound, the short sounds of the app are quiet.
+///
+/// Two sessions can have the same item, for example a list and the page of one voice note. They play and stop together.
 class PlaybackSession extends ChangeNotifier {
   /// Makes a session with no item. [onEvent] never comes while the tree changes.
   PlaybackSession({required this.onEvent, this.returnsToStart = false, this.loops = false, this._hasSound = true});
@@ -35,7 +39,19 @@ class PlaybackSession extends ChangeNotifier {
   /// True: the item starts again at its end, and it tells no end.
   final bool loops;
 
+  /// The session that has the turn to play with sound.
   static PlaybackSession? _current;
+
+  /// The sessions that have an item.
+  static final Set<PlaybackSession> _all = {};
+
+  static List<PlaybackSession> _sessionsOf(MonoPlayback playback) => [
+    for (final session in _all)
+      if (identical(session._playback, playback)) session,
+  ];
+
+  /// The items that got a pause before their start. A library can tell the start later: it is then not a new start.
+  static final Expando<bool> _stopped = Expando();
 
   /// Stops the item that plays with sound, for example when a recording starts.
   static void stopCurrent() => _current?.pause();
@@ -46,17 +62,21 @@ class PlaybackSession extends ChangeNotifier {
 
   /// The user pressed play, or the item plays.
   bool _wanted = false;
-
-  /// The item plays: the app got [PlaybackEvent.play], and it gets an end or a pause.
-  bool _running = false;
+  bool _isRunning = false;
   bool _failed = false;
   bool _reloads = false;
 
   /// During a new load: the state is no longer the old failure.
   bool _isClear = false;
 
+  /// The library repaired the item after a failure, with no press of the user.
+  bool _isRepaired = false;
+
   /// The user stopped the wait.
   bool _quiet = false;
+
+  /// The item goes from its end to its start for the next loop, and it does not play now.
+  bool _goesAround = false;
 
   /// The time of a move that is not complete.
   Duration? _target;
@@ -64,9 +84,23 @@ class PlaybackSession extends ChangeNotifier {
   int _seeks = 0;
   int _loads = 0;
   double _speed = 1;
+  bool _hasStarted = false;
   bool _hasSound;
   bool _reads = false;
   bool _isDisposed = false;
+
+  /// The item plays: the app got [PlaybackEvent.play], and it gets an end or a pause.
+  bool get _running => _isRunning;
+  set _running(bool running) {
+    _isRunning = running;
+    _setSilence();
+  }
+
+  /// The short sounds of the app do not play over an item with sound.
+  void _setSilence() {
+    final silence = FeedbackQuiet.instance;
+    _isRunning && _hasSound ? silence.hold(this) : silence.release(this);
+  }
 
   /// The item. Null: the app does not have it now, for example because it asks for the address.
   MonoPlayback? get playback => _playback;
@@ -76,7 +110,7 @@ class PlaybackSession extends ChangeNotifier {
     final old = _playback;
     if (identical(old, next)) return;
     if (old != null) {
-      _stop(old);
+      _leave(old);
       _wanted = false;
     }
     _playback = next;
@@ -84,28 +118,39 @@ class PlaybackSession extends ChangeNotifier {
     _seeks++;
     _target = null;
     _resume = Duration.zero;
-    _reloads = _quiet = false;
+    _reloads = _quiet = _isRepaired = _goesAround = _hasStarted = false;
     _seen = next?.state ?? const MonoPlaybackState();
     _failed = _seen.isFailed;
     if (next == null) return;
+    _all.add(this);
     next.addListener(_onChange);
-    if (_speed != 1) next.setSpeed(_speed);
-    if (_wanted && !_failed) {
-      // The user pressed play before the app had the item.
-      next.play();
-    } else if (_seen.isPlaying) {
-      _wanted = _running = true;
+    // An item keeps its speed. An item with the usual speed gets the one that the user selected here.
+    if (next.speed != 1) {
+      _speed = next.speed;
+    } else if (_speed != 1) {
+      next.speed = _speed;
+    }
+    if (_failed) return;
+    if (_seen.isPlaying) {
+      if (_wanted) scheduleMicrotask(() => _tell(PlaybackEvent.play));
+      _wanted = _running = _hasStarted = true;
       scheduleMicrotask(_takeTurn);
+    } else if (_wanted) {
+      // The user pressed play before the app had the item.
+      _hasStarted = true;
+      next.play();
     }
   }
 
-  /// Leaves [old]: a widget no longer shows it.
-  void _stop(MonoPlayback old) {
+  /// Leaves [old]: a widget no longer shows it. A different widget with the same item continues it.
+  void _leave(MonoPlayback old) {
     old.removeListener(_onChange);
+    _all.remove(this);
+    final other = _sessionsOf(old).where((session) => session._wanted).firstOrNull;
     final wasRunning = _running;
     _running = false;
-    if ((wasRunning || _wanted) && !old.isDisposed) old.pause();
-    if (identical(_current, this)) _current = null;
+    if (other == null && (wasRunning || _wanted)) _halt(old);
+    if (identical(_current, this)) _current = other != null && other._hasSound ? other : null;
     if (wasRunning && !_isDisposed) scheduleMicrotask(() => _tell(PlaybackEvent.pause));
   }
 
@@ -157,12 +202,16 @@ class PlaybackSession extends ChangeNotifier {
     return _seen.isEnded || length != null && _seen.position >= length;
   }
 
+  /// True after the first play or the first move of the item in this session.
+  bool get hasStarted => _hasStarted;
+
   /// The speed.
-  double get speed => _speed;
+  double get speed => _playback?.speed ?? _speed;
   set speed(double speed) {
-    if (_speed == speed) return;
+    final playback = _playback;
+    if (playback != null && playback.isDisposed) return;
     _speed = speed;
-    _playback?.setSpeed(speed);
+    playback?.speed = speed;
     notifyListeners();
   }
 
@@ -170,6 +219,7 @@ class PlaybackSession extends ChangeNotifier {
   set hasSound(bool hasSound) {
     if (_hasSound == hasSound) return;
     _hasSound = hasSound;
+    _setSilence();
     if (hasSound && _wanted) {
       _takeTurn();
     } else if (!hasSound && identical(_current, this)) {
@@ -181,7 +231,9 @@ class PlaybackSession extends ChangeNotifier {
     if (!_hasSound || !_wanted || _isDisposed) return;
     final before = _current;
     _current = this;
-    if (before != null && !identical(before, this)) before.pause();
+    if (before == null || identical(before, this)) return;
+    final isSameItem = _playback != null && identical(before._playback, _playback);
+    if (!isSameItem) before.pause();
   }
 
   /// Plays or pauses the item.
@@ -189,39 +241,53 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Starts the item, also from its end. With no item, it starts when the app gives it.
   void play() {
-    if (_failed) return;
+    final playback = _playback;
+    if (_failed || playback != null && playback.isDisposed) return;
     final wasEnded = isEnded;
     _wanted = true;
-    _quiet = false;
+    _quiet = _isRepaired = false;
     _takeTurn();
-    final playback = _playback;
-    // A new load starts the item at its end.
-    if (playback != null && !_reloads) {
-      if (wasEnded) _goTo(playback, Duration.zero);
-      playback.play();
+    if (playback != null) {
+      _hasStarted = true;
+      _stopped[playback] = null;
+      // A new load starts the item at its end.
+      if (!_reloads) {
+        if (wasEnded) _goTo(playback, Duration.zero);
+        playback.play();
+      }
     }
     notifyListeners();
   }
 
   /// Stops the item at its time, or the wait for it.
   void pause() {
-    _wanted = false;
-    _quiet = true;
     final playback = _playback;
-    if (playback != null && !playback.isDisposed) playback.pause();
-    notifyListeners();
+    if (playback != null) _halt(playback);
+    for (final session in playback == null ? [this] : _sessionsOf(playback)) {
+      session
+        .._wanted = session._goesAround = false
+        .._quiet = true
+        .._onChange()
+        ..notifyListeners();
+    }
+  }
+
+  void _halt(MonoPlayback playback) {
+    if (_wanted && !playback.state.isPlaying) _stopped[playback] = true;
+    if (!playback.isDisposed) playback.pause();
   }
 
   /// Goes to a time. An item that plays and goes to its end is at its end, as after the last sound.
   void seek(Duration to) {
     final playback = _playback;
     final length = duration;
-    if (playback == null || length == null || _failed || _reloads) return;
+    if (playback == null || playback.isDisposed || length == null || _failed || _reloads) return;
     final time = to.isNegative
         ? Duration.zero
         : to > length
         ? length
         : to;
+    _hasStarted = true;
     _goTo(playback, time);
     if (_running && time == length) _end(playback);
     notifyListeners();
@@ -230,30 +296,33 @@ class PlaybackSession extends ChangeNotifier {
   void _goTo(MonoPlayback playback, Duration time) {
     final move = ++_seeks;
     _target = time;
-    unawaited(
-      playback.seek(time).whenComplete(() {
-        if (_isDisposed || move != _seeks) return;
-        _target = null;
-        _seen = playback.state.copyWith(isPlaying: _seen.isPlaying);
-        notifyListeners();
-        _onChange();
-      }),
-    );
+    void onMoved() {
+      if (_isDisposed || move != _seeks) return;
+      _target = null;
+      _seen = playback.state.copyWith(isPlaying: _seen.isPlaying);
+      notifyListeners();
+      _onChange();
+    }
+
+    // A library can refuse a move. The time of the state then shows again.
+    Future.sync(() => playback.seek(time)).then((_) => onMoved(), onError: (_) => onMoved());
   }
 
   /// Loads the item again after a failure, and goes to the last time. It starts only if the user pressed play before.
   void retry() {
     final playback = _playback;
-    if (!_failed || playback == null) return;
+    if (!_failed || playback == null || playback.isDisposed) return;
     final load = ++_loads;
     final resume = _resume;
     _failed = false;
     _reloads = true;
-    _isClear = _quiet = false;
+    _isClear = _quiet = _isRepaired = false;
     _target = resume;
+    // The press takes the turn, and not the end of the load: an item that the user starts during the load then plays.
+    _takeTurn();
     notifyListeners();
     void onLoaded({required bool isFailed}) {
-      if (_isDisposed || load != _loads) return;
+      if (_isDisposed || load != _loads || playback.isDisposed) return;
       _reloads = false;
       if (isFailed || playback.state.isFailed) {
         _fail(resume);
@@ -261,12 +330,10 @@ class PlaybackSession extends ChangeNotifier {
         // A library can keep its state of before the failure.
         _seen = playback.state.copyWith(isPlaying: false);
         _target = null;
-        if (_speed != 1) playback.setSpeed(_speed);
+        final speed = playback.speed;
+        if (speed != 1) playback.speed = speed;
         if (resume > Duration.zero) _goTo(playback, resume);
-        if (_wanted) {
-          _takeTurn();
-          playback.play();
-        }
+        if (_wanted) playback.play();
         _onChange();
       }
       notifyListeners();
@@ -301,15 +368,24 @@ class PlaybackSession extends ChangeNotifier {
     } else if (now.isFailed) {
       if (!_failed) _fail(last);
     } else {
-      _failed = false;
-      // During a move, the state can have the end of before the move.
-      if (_running && now.isEnded && _target == null) {
+      final wasFailed = _failed;
+      if (wasFailed) {
+        // The library or the app loaded the item again.
+        _failed = false;
+        _isRepaired = true;
+        if (!now.isPlaying) _wanted = false;
+      }
+      if (now.isPlaying && !now.isEnded) _goesAround = false;
+      if (!_running) {
+        if (now.isPlaying && (wasFailed || !before.isPlaying)) {
+          _onStart(playback);
+        } else if (!now.isPlaying && before.isPlaying) {
+          _stopped[playback] = null;
+        }
+      } else if (now.isEnded && _target == null) {
+        // During a move, the state can have the end of before the move.
         _end(playback);
-      } else if (!_running && now.isPlaying && !before.isPlaying) {
-        _running = _wanted = true;
-        _takeTurn();
-        _tell(PlaybackEvent.play);
-      } else if (_running && !now.isPlaying) {
+      } else if (!now.isPlaying && !_goesAround) {
         // The user, a different item, the app, or the system stopped it.
         _running = _wanted = false;
         _tell(PlaybackEvent.pause);
@@ -318,15 +394,40 @@ class PlaybackSession extends ChangeNotifier {
     if (!_isDisposed) notifyListeners();
   }
 
+  /// The library started the item: after a press on play, or by itself, for example from the controls on the lock screen.
+  void _onStart(MonoPlayback playback) {
+    final current = _current;
+    final hasOther = _hasSound && current != null && current._wanted && !identical(current._playback, playback);
+    final isOld = _stopped[playback] ?? _isRepaired && hasOther;
+    _isRepaired = false;
+    if (isOld) {
+      // The user stopped the item before it started, or started a different one after its failure.
+      _wanted = false;
+      return playback.pause();
+    }
+    _running = _wanted = _hasStarted = true;
+    _quiet = false;
+    _takeTurn();
+    _tell(PlaybackEvent.play);
+  }
+
   void _end(MonoPlayback playback) {
-    if (loops) {
+    // A library that cannot go to the start stays at the end. The item then stops.
+    if (loops && !_goesAround) {
+      _goesAround = true;
       _goTo(playback, Duration.zero);
       return playback.play();
     }
-    _running = _wanted = false;
-    if (playback.state.isPlaying) playback.pause();
+    final sessions = _sessionsOf(playback).where((session) => session._running).toList();
+    for (final session in sessions) {
+      session._running = session._wanted = false;
+    }
+    // Some libraries still play at the end: after the move to the start, the item would start again.
+    playback.pause();
     if (returnsToStart) _goTo(playback, Duration.zero);
-    _tell(PlaybackEvent.end);
+    for (final session in sessions) {
+      session._tell(loops ? PlaybackEvent.pause : PlaybackEvent.end);
+    }
   }
 
   void _fail(Duration last) {
@@ -342,7 +443,7 @@ class PlaybackSession extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    if (_playback case final playback?) _stop(playback);
+    if (_playback case final playback?) _leave(playback);
     if (identical(_current, this)) _current = null;
     super.dispose();
   }

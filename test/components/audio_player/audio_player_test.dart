@@ -12,23 +12,15 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/playback_session.dart';
 import 'package:monorithm_ui/src/base/press_scale.dart';
-import 'package:monorithm_ui/src/base/scrubber.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/audio_player/audio_waveform.dart';
 
 import '../../base/announcements.dart';
 import '../../base/fake_playback.dart';
 import '../../common/common_tests.dart';
+import 'audio_tester.dart';
 
 const _long = 'Cannot play the audio of this conversation at this time';
-
-extension on WidgetTester {
-  /// The item told its state, and the next frame shows it.
-  Future<void> next() async {
-    await idle();
-    await pump();
-  }
-}
 
 /// Peaks that count their reads.
 class _Peaks extends ListBase<double> {
@@ -47,43 +39,7 @@ class _Peaks extends ListBase<double> {
   void operator []=(int index, double value) => throw UnsupportedError('read only');
 }
 
-/// One player and what the app gets from it.
-class _Player {
-  _Player([FakeSound? sound]) : sound = sound ?? FakeSound() {
-    addTearDown(() {
-      if (!this.sound.isDisposed) this.sound.dispose();
-    });
-  }
-
-  final FakeSound sound;
-  final List<String> events = [];
-
-  Widget call({
-    String label = 'Voice note',
-    MonoPlayback? playback,
-    bool hasSource = true,
-    List<double>? peaks,
-    Duration? duration,
-  }) => MonoAudioPlayer(
-    key: ValueKey(label),
-    label: label,
-    playback: hasSource ? playback ?? sound : null,
-    peaks: peaks,
-    duration: duration,
-    onPlay: () => events.add('play'),
-    onPause: () => events.add('pause'),
-    onEnded: () => events.add('ended'),
-    onError: () => events.add('error'),
-  );
-}
-
-Finder get play => find.bySemanticsLabel('Play audio');
-Finder get pause => find.bySemanticsLabel('Pause audio');
-Finder get retry => find.bySemanticsLabel('Try again');
-
 void main() {
-  final wave = find.byType(Scrubber);
-  Finder speed([String text = '1\u00d7']) => find.bySemanticsLabel('Playback speed $text');
   final surface = find.descendant(of: find.byType(MonoAudioPlayer), matching: find.byType(DecoratedBox)).first;
   bool hasFocus(WidgetTester tester, Finder finder) =>
       tester.semanticsOf(finder).flagsCollection.isFocused.toBoolOrNull() ?? false;
@@ -93,20 +49,15 @@ void main() {
     return Offset(rect.left + place * rect.width, rect.center.dy);
   }
 
-  Future<void> tapPlay(WidgetTester tester) async {
-    await tester.tap(play);
-    await tester.next();
-  }
-
   testWidgets('audio-player/role: a group with the name of the item, and a control with the name of its action', (
     tester,
   ) async {
-    final player = _Player();
+    final player = AudioItem();
     await tester.pumpMono(player(label: 'Voice note, 12 May'));
     final group = tester.semanticsOf(find.byType(MonoAudioPlayer));
     expect(group.label, 'Voice note, 12 May');
     expect(tester.semanticsOf(play), isSemantics(label: 'Play audio', isButton: true, hasTapAction: true));
-    await tapPlay(tester);
+    await tester.touch(play);
     expect(play, findsNothing);
     expect(tester.semanticsOf(pause), isSemantics(label: 'Pause audio', isButton: true));
     player.sound.fail();
@@ -115,7 +66,7 @@ void main() {
   });
 
   testWidgets('audio-player/no-autoplay: nothing starts with no press', (tester) async {
-    final player = _Player(FakeSound(null));
+    final player = AudioItem(FakeSound(null));
     await tester.pumpMono(player(), settle: false);
     player.sound.send(const MonoPlaybackState(duration: Duration(seconds: 9)));
     await tester.pumpAndSettle();
@@ -126,7 +77,7 @@ void main() {
   testWidgets('audio-player/one-item: an item that starts stops the item before it, and this one keeps its time', (
     tester,
   ) async {
-    final first = _Player(), second = _Player();
+    final first = AudioItem(), second = AudioItem();
     await tester.pumpMono(
       Column(
         children: [
@@ -166,7 +117,7 @@ void main() {
     });
 
     testWidgets('audio-player/waveform: the played part is strong and the remaining part is faint', (tester) async {
-      final player = _Player(FakeSound(40));
+      final player = AudioItem(FakeSound(40));
       await tester.pumpMono(player(peaks: const [1]));
       player.sound.playTo(20);
       await tester.next();
@@ -177,7 +128,7 @@ void main() {
     });
 
     testWidgets('audio-player/waveform: with no data, one line shows the two parts', (tester) async {
-      final player = _Player(FakeSound(40));
+      final player = AudioItem(FakeSound(40));
       await tester.pumpMono(player());
       player.sound.playTo(10);
       await tester.next();
@@ -192,7 +143,7 @@ void main() {
     });
 
     testWidgets('audio-player/waveform: the number of the bars follows the width', (tester) async {
-      await tester.pumpMono(_Player()(peaks: const [1]));
+      await tester.pumpMono(AudioItem()(peaks: const [1]));
       final painter = tester.renderObject<RenderCustomPaint>(_painted).painter!;
       for (final MapEntry(key: width, value: count) in {
         288.0: 72,
@@ -211,7 +162,7 @@ void main() {
     });
 
     testWidgets('audio-player/waveform: the peaks are read one time', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       final peaks = _Peaks();
       await tester.pumpMono(player(peaks: peaks));
       final reads = peaks.reads;
@@ -228,7 +179,7 @@ void main() {
 
   group('audio-player/seek', () {
     testWidgets('audio-player/seek: a slider with the time and the length as its value', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
       player.sound.playTo(14);
       await tester.next();
@@ -256,7 +207,7 @@ void main() {
     });
 
     testWidgets('audio-player/seek: a press moves to its time', (tester) async {
-      final player = _Player(FakeSound(100));
+      final player = AudioItem(FakeSound(100));
       await tester.pumpMono(player());
       await tester.tapAt(at(tester, 0.25));
       await tester.next();
@@ -266,7 +217,7 @@ void main() {
     });
 
     testWidgets('audio-player/seek: a drag shows the time, and it moves at the release', (tester) async {
-      final player = _Player(FakeSound(100));
+      final player = AudioItem(FakeSound(100));
       await tester.pumpMono(player());
       final drag = await tester.startGesture(at(tester, 0.1));
       await drag.moveTo(at(tester, 0.3));
@@ -289,7 +240,7 @@ void main() {
     });
 
     testWidgets('audio-player/seek: a drag that the system takes away changes nothing', (tester) async {
-      final player = _Player(FakeSound(100));
+      final player = AudioItem(FakeSound(100));
       await tester.pumpMono(player());
       final drag = await tester.startGesture(at(tester, 0.1));
       await drag.moveTo(at(tester, 0.5));
@@ -301,7 +252,7 @@ void main() {
     });
 
     testWidgets('audio-player/seek: a scroll that starts on the waveform changes nothing', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
       await tester.pumpMono(ListView(controller: scroll, children: [player(), const SizedBox(height: 3000)]));
@@ -314,7 +265,7 @@ void main() {
     testWidgets('audio-player/seek: the keys move 5 seconds, Home goes to the start, and End to the end', (
       tester,
     ) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
       await tester.tab();
       await tester.tab();
@@ -345,7 +296,7 @@ void main() {
     });
 
     testWidgets('audio-player/seek: with no length, the waveform is not a control', (tester) async {
-      final player = _Player(FakeSound(null)..send(const MonoPlaybackState()));
+      final player = AudioItem(FakeSound(null)..send(const MonoPlaybackState()));
       await tester.pumpMono(player());
       expect(tester.semanticsOf(wave), isSemantics(isSlider: true, isEnabled: false, hasEnabledState: true, value: ''));
       await tester.tapAt(at(tester, 0.5));
@@ -363,9 +314,9 @@ void main() {
     testWidgets('audio-player/seek: a slow item shows the new time immediately, and the time does not go back', (
       tester,
     ) async {
-      final player = _Player(FakeSound(100));
+      final player = AudioItem(FakeSound(100));
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.seeks = Completer();
       await tester.tapAt(at(tester, 0.5));
       await tester.next();
@@ -384,7 +335,7 @@ void main() {
     tester,
   ) async {
     for (final direction in TextDirection.values) {
-      final player = _Player(FakeSound(100));
+      final player = AudioItem(FakeSound(100));
       await tester.pumpMono(player(), around: Around(direction: direction));
       final isLtr = direction == TextDirection.ltr;
       expect(tester.getCenter(play).dx < tester.getCenter(wave).dx, isLtr);
@@ -401,15 +352,15 @@ void main() {
 
   group('audio-player/time', () {
     testWidgets('audio-player/time: the length before the first play, then the current time', (tester) async {
-      final player = _Player(FakeSound(null)..send(const MonoPlaybackState()));
+      final player = AudioItem(FakeSound(null)..send(const MonoPlaybackState()));
       await tester.pumpMono(player());
-      expect(find.textContaining(':'), findsNothing);
+      expect(find.textContaining(':').hitTestable(), findsNothing);
       await tester.pumpMono(player(duration: const Duration(seconds: 62)));
       expect(find.text('1:02').hitTestable(), findsOneWidget);
       player.sound.send(const MonoPlaybackState(duration: Duration(seconds: 61)));
       await tester.next();
       expect(find.text('1:01').hitTestable(), findsOneWidget, reason: 'The item knows its length better');
-      await tapPlay(tester);
+      await tester.touch(play);
       expect(find.text('0:00').hitTestable(), findsOneWidget);
       player.sound.playTo(3.9);
       await tester.next();
@@ -417,10 +368,10 @@ void main() {
     });
 
     testWidgets('audio-player/time: a change of the time does not move the other parts', (tester) async {
-      final player = _Player(FakeSound(3700));
+      final player = AudioItem(FakeSound(3700));
       await tester.pumpMono(player());
       final place = tester.getRect(wave);
-      await tapPlay(tester);
+      await tester.touch(play);
       for (final time in [0, 11, 59, 88, 600, 3599, 3600]) {
         player.sound.playTo(time);
         await tester.next();
@@ -433,15 +384,15 @@ void main() {
 
   group('audio-player/end', () {
     testWidgets('audio-player/end: the player stops at the start', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.playTo(41);
       await tester.next();
       player.sound.end();
       await tester.next();
       expect(player.events, ['play', 'ended']);
-      expect(player.sound.calls, ['play', 'seek 0:00:00.000000']);
+      expect(player.sound.calls, ['play', 'pause', 'seek 0:00:00.000000']);
       expect(play, findsOneWidget);
       expect(valueOf(tester), '0:00 of 0:42');
     });
@@ -449,15 +400,15 @@ void main() {
     testWidgets('audio-player/end: a library that sends a pause before the end, and one that continues at the end', (
       tester,
     ) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound
         ..send(player.sound.state.copyWith(isPlaying: false))
         ..send(player.sound.state.copyWith(isEnded: true));
       await tester.next();
       expect(player.events, ['play', 'ended']);
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.send(player.sound.state.copyWith(isEnded: true));
       await tester.next();
       expect(player.events, ['play', 'ended', 'play', 'ended']);
@@ -467,7 +418,7 @@ void main() {
     testWidgets('audio-player/end: an item that does not play stays at its end, and play then starts at the start', (
       tester,
     ) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
       await tester.dragFrom(at(tester, 0.5), Offset(tester.getSize(wave).width, 0));
       await tester.next();
@@ -476,15 +427,15 @@ void main() {
       expect(valueOf(tester), '0:42 of 0:42');
       expect(player.events, isEmpty);
       player.sound.calls.clear();
-      await tapPlay(tester);
+      await tester.touch(play);
       expect(player.sound.calls, ['seek 0:00:00.000000', 'play']);
       expect(player.events, ['play']);
     });
 
     testWidgets('audio-player/end: a move of an item that plays to its end is an end', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       await tester.dragFrom(at(tester, 0.5), Offset(tester.getSize(wave).width, 0));
       await tester.pumpAndSettle();
       expect(player.events, ['play', 'ended']);
@@ -494,7 +445,7 @@ void main() {
   });
 
   testWidgets('audio-player/speed: 1, 1.5, 2, and then 1 again', (tester) async {
-    final player = _Player();
+    final player = AudioItem();
     final moments = await tester.pumpMono(player());
     for (final text in ['1.5\u00d7', '2\u00d7', '1\u00d7']) {
       await tester.tap(find.textContaining('\u00d7'));
@@ -506,14 +457,14 @@ void main() {
     expect(moments, List.filled(3, moment(MonoMoment.select, 'audio-player')));
     // A new item gets the speed of the user.
     await tester.tap(find.textContaining('\u00d7'));
-    final next = _Player();
+    final next = AudioItem();
     await tester.pumpMono(player(playback: next.sound));
     expect(next.sound.calls, ['speed 1.5']);
   });
 
   group('audio-player/loading', () {
     testWidgets('audio-player/loading: the spinner shows after its delay, and a press stops the wait', (tester) async {
-      final player = _Player(FakeSound(null));
+      final player = AudioItem(FakeSound(null));
       await tester.pumpMono(player(), settle: false);
       final color = tester.element(find.byType(MonoAudioPlayer).first).mono.color;
       Color line() => (tester.renderObject<RenderCustomPaint>(_painted).painter! as dynamic).remaining as Color;
@@ -525,7 +476,7 @@ void main() {
       expect(find.byType(Spinner), findsOneWidget);
       expect(tester.semanticsOf(play).value, 'Loading');
       expect(line(), color.selected);
-      await tapPlay(tester);
+      await tester.touch(play);
       expect(pause, findsOneWidget);
       expect(find.byType(Spinner), findsOneWidget);
       await tester.tap(pause);
@@ -537,9 +488,9 @@ void main() {
     });
 
     testWidgets('audio-player/loading: a wait in the middle', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.send(player.sound.state.copyWith(isWaiting: true, position: const Duration(seconds: 3)));
       await tester.next();
       expect(find.byType(Spinner), findsOneWidget);
@@ -553,15 +504,15 @@ void main() {
     testWidgets('audio-player/loading: an item that loads with no press and has a length shows no spinner', (
       tester,
     ) async {
-      final player = _Player(FakeSound(null));
+      final player = AudioItem(FakeSound(null));
       await tester.pumpMono(player(duration: const Duration(seconds: 9)));
       expect(find.byType(Spinner), findsNothing);
     });
 
     testWidgets('a press before the app has the item starts it one time', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player(hasSource: false), settle: false);
-      await tapPlay(tester);
+      await tester.touch(play);
       expect(pause, findsOneWidget);
       expect(find.byType(Spinner), findsOneWidget);
       await tester.pumpMono(player(), settle: false);
@@ -572,7 +523,7 @@ void main() {
     });
 
     testWidgets('a press on an item that loads in the same frame starts it one time', (tester) async {
-      final player = _Player(FakeSound(null));
+      final player = AudioItem(FakeSound(null));
       await tester.pumpMono(player(), settle: false);
       await tester.tap(play);
       player.sound.send(player.sound.state.copyWith(isWaiting: false, duration: const Duration(seconds: 9)));
@@ -585,9 +536,9 @@ void main() {
 
   group('audio-player/failed', () {
     testWidgets('audio-player/failed: the fill, the problem, and Try again, told one time', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       final told = listen(tester);
       player.sound.fail();
       await tester.pumpAndSettle();
@@ -603,9 +554,9 @@ void main() {
     });
 
     testWidgets('audio-player/failed: Try again loads the item, and it continues at the last time', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.playTo(12);
       await tester.next();
       player.sound
@@ -630,7 +581,7 @@ void main() {
     testWidgets('audio-player/failed: an item that the user did not start does not start after Try again', (
       tester,
     ) async {
-      final player = _Player(FakeSound()..fail());
+      final player = AudioItem(FakeSound()..fail());
       await tester.pumpMono(player());
       await tester.tap(retry);
       await tester.pumpAndSettle();
@@ -639,7 +590,7 @@ void main() {
     });
 
     testWidgets('audio-player/failed: a second failure of the load, also as an error of the load', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player());
       player.sound
         ..loads = Completer()
@@ -657,7 +608,7 @@ void main() {
       tester,
     ) async {
       for (final steps in [1, 2, 3]) {
-        final player = _Player();
+        final player = AudioItem();
         await tester.pumpMono(player(label: '$steps'));
         for (var i = 0; i < steps; i++) {
           await tester.tab();
@@ -673,7 +624,7 @@ void main() {
     });
 
     testWidgets('audio-player/failed: a failure in the middle of a drag ends the drag', (tester) async {
-      final player = _Player(FakeSound(100));
+      final player = AudioItem(FakeSound(100));
       await tester.pumpMono(player());
       final drag = await tester.startGesture(at(tester, 0.1));
       await drag.moveTo(at(tester, 0.9));
@@ -690,9 +641,9 @@ void main() {
     });
 
     testWidgets('Try again of an old item, and its last time, do not go to a new item', (tester) async {
-      final player = _Player(), next = _Player(FakeSound(30));
+      final player = AudioItem(), next = AudioItem(FakeSound(30));
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.playTo(20);
       await tester.next();
       player.sound
@@ -712,11 +663,11 @@ void main() {
 
   testWidgets('audio-player/size: the loading state and the failed state have the same size', (tester) async {
     for (final density in MonoDensity.values) {
-      final player = _Player();
+      final player = AudioItem();
       final around = Around(density: density);
       await tester.pumpMono(player(), around: around);
       final size = tester.getSize(find.byType(MonoAudioPlayer));
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.send(player.sound.state.copyWith(isWaiting: true));
       await tester.pump(const Duration(seconds: 1));
       expect(tester.getSize(find.byType(MonoAudioPlayer)), size);
@@ -728,7 +679,7 @@ void main() {
   });
 
   testWidgets('audio-player/keyboard: the control, the waveform, and the speed, each with the ring', (tester) async {
-    final player = _Player();
+    final player = AudioItem();
     await tester.pumpMono(player());
     for (final part in [play, wave, speed()]) {
       await tester.tab();
@@ -751,7 +702,7 @@ void main() {
 
   testWidgets('audio-player/density: the round control is 40 px for pointer and 44 px for touch', (tester) async {
     for (final MapEntry(key: density, value: size) in {MonoDensity.pointer: 40.0, MonoDensity.touch: 44.0}.entries) {
-      await tester.pumpMono(_Player()(), around: Around(density: density));
+      await tester.pumpMono(AudioItem()(), around: Around(density: density));
       expect(tester.getSize(find.byType(PressScale).first), Size.square(size));
     }
   });
@@ -760,9 +711,9 @@ void main() {
 
   testWidgets('audio-player/motion: the icon grows from 0.8, and with reduced motion it only fades', (tester) async {
     for (final reduced in [false, true]) {
-      final player = _Player();
+      final player = AudioItem();
       await tester.pumpMono(player(), around: Around(reducedMotion: reduced));
-      await tapPlay(tester);
+      await tester.touch(play);
       await tester.pump(const Duration(milliseconds: 1));
       final icon = find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.pause);
       double scale() => tester
@@ -782,9 +733,9 @@ void main() {
   testWidgets('audio-player/moment: a press on the control is a press, and the other changes emit nothing', (
     tester,
   ) async {
-    final player = _Player();
+    final player = AudioItem();
     final moments = await tester.pumpMono(player());
-    await tapPlay(tester);
+    await tester.touch(play);
     await tester.tapAt(at(tester, 0.5));
     player.sound.end();
     await tester.pumpAndSettle();
@@ -797,7 +748,7 @@ void main() {
 
   group('changes of the item', () {
     testWidgets('a source that goes away stops the item, and it does not start again by itself', (tester) async {
-      final first = _Player(), second = _Player();
+      final first = AudioItem(), second = AudioItem();
       Widget both({required bool hasSource}) => Column(
         children: [
           first(label: 'First', hasSource: hasSource),
@@ -818,7 +769,7 @@ void main() {
     });
 
     testWidgets('a wait for a source ends when a different item starts', (tester) async {
-      final first = _Player(), second = _Player();
+      final first = AudioItem(), second = AudioItem();
       Widget both({required bool hasSource}) => Column(
         children: [
           first(label: 'First', hasSource: hasSource),
@@ -836,9 +787,9 @@ void main() {
     });
 
     testWidgets('a new item starts at its beginning and does not play', (tester) async {
-      final player = _Player(), next = _Player(FakeSound(30));
+      final player = AudioItem(), next = AudioItem(FakeSound(30));
       await tester.pumpMono(player());
-      await tapPlay(tester);
+      await tester.touch(play);
       player.sound.playTo(20);
       await tester.next();
       // The app also disposes the old item before the build.
@@ -851,7 +802,7 @@ void main() {
     });
 
     testWidgets('a player that goes away stops its item', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       var changes = 0;
       await tester.pumpMono(
         ListenableBuilder(
@@ -863,7 +814,7 @@ void main() {
           child: player(),
         ),
       );
-      await tapPlay(tester);
+      await tester.touch(play);
       await tester.pumpMono(ListenableBuilder(listenable: player.sound, builder: (context, _) => Text('${changes++}')));
       await tester.next();
       expect(tester.takeException(), isNull, reason: 'A listener in the tree gets the pause after the frame');
@@ -872,7 +823,7 @@ void main() {
     });
 
     testWidgets('an item that plays in a list continues out of view', (tester) async {
-      final player = _Player();
+      final player = AudioItem();
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
       await tester.pumpMono(
@@ -884,7 +835,7 @@ void main() {
           ],
         ),
       );
-      await tapPlay(tester);
+      await tester.touch(play);
       scroll.jumpTo(5000);
       await tester.pumpAndSettle();
       expect(player.sound.state.isPlaying, isTrue);
@@ -894,7 +845,7 @@ void main() {
     });
 
     testWidgets('an item that plays at the first build shows Pause', (tester) async {
-      final player = _Player(FakeSound()..play());
+      final player = AudioItem(FakeSound()..play());
       await tester.pumpMono(player());
       expect(pause, findsOneWidget);
       expect(player.events, isEmpty);
@@ -902,9 +853,9 @@ void main() {
   });
 
   Map<String, WidgetBuilder> samples() => {
-    'played': (context) => _Player(FakeSound(3723)..playTo(1200))(peaks: const [0.4, 1, 0.2]),
-    'loading': (context) => _Player(FakeSound(null))(label: _long),
-    'failed': (context) => _Player(FakeSound()..fail())(label: _long),
+    'played': (context) => AudioItem(FakeSound(3723)..playTo(1200))(peaks: const [0.4, 1, 0.2]),
+    'loading': (context) => AudioItem(FakeSound(null))(label: _long),
+    'failed': (context) => AudioItem(FakeSound()..fail())(label: _long),
   };
   sizeTests('audio-player', samples());
   targetTests('audio-player', samples());
@@ -917,7 +868,7 @@ void main() {
   );
 
   testWidgets('a mouse on the control and on the speed shows a different fill', (tester) async {
-    await tester.pumpMono(_Player()(), around: const Around(density: MonoDensity.pointer));
+    await tester.pumpMono(AudioItem()(), around: const Around(density: MonoDensity.pointer));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
