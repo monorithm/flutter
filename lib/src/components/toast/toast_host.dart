@@ -254,6 +254,9 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
       to = isBack ? page.lastOrNull : page.firstOrNull;
     }
     if (to == null) return KeyEventResult.ignored;
+    // As in each change to a different navigator: the next Tab into the page then starts at the first control, and not at
+    // this one.
+    if (!isHere) focused.unfocus();
     _goTo(to);
     return KeyEventResult.handled;
   }
@@ -266,12 +269,33 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     return !OpenSurfaces.any && (route == null || route is PageRoute);
   }
 
-  /// The first or the last control in the Tab sequence around [node].
-  static FocusNode? _edge(FocusNode node, {required bool isLast}) {
-    final policy = FocusTraversalGroup.maybeOf(node.context!) ?? ReadingOrderTraversalPolicy();
-    return isLast
-        ? policy.findLastFocus(node, ignoreCurrentFocus: true)
-        : policy.findFirstFocus(node, ignoreCurrentFocus: true);
+  /// The first or the last control in the Tab sequence of the page of [node].
+  FocusNode? _edge(FocusNode node, {required bool isLast}) {
+    FocusNode? edge = _pageScope(node);
+    // The first or the last item can be a navigator in the page. Its own first or last control is then the result.
+    while (edge is FocusScopeNode) {
+      final scope = edge;
+      final policy = FocusTraversalGroup.maybeOf(scope.context!) ?? ReadingOrderTraversalPolicy();
+      edge = isLast
+          ? policy.findLastFocus(scope, ignoreCurrentFocus: true)
+          : policy.findFirstFocus(scope, ignoreCurrentFocus: true);
+      // A navigator with no control gives itself.
+      if (edge == scope) return null;
+    }
+    return edge;
+  }
+
+  /// The scope of the full page. A page can have a navigator in it, for example the content of an app shell. Tab goes from
+  /// the last control of this navigator to the next control of the page, and not to the toasts.
+  FocusScopeNode _pageScope(FocusNode node) {
+    var scope = node.nearestScope!;
+    while (scope.traversalEdgeBehavior != TraversalEdgeBehavior.closedLoop) {
+      final around = scope.enclosingScope;
+      final place = around?.context;
+      if (around == null || place == null || ModalRoute.of(place) == null) break;
+      scope = around;
+    }
+    return scope;
   }
 
   // The place.
