@@ -346,7 +346,7 @@ These parts have the same work as the widgets of Material that you know:
 
 - **Sheets:** on a computer, `showMonoSheet` opens the sheet at the end side of the window. `MonoSideSheetSpace` makes the page smaller while the sheet is open. A page of a `MonoPageRoute` does this without the widget.
 - **Toasts:** `MonoToastSpace` keeps the toasts above a control at the bottom edge.
-- **Pages:** `MonoPageRoute` gives a page the motion of the design. For named routes, make it in `onGenerateRoute` with `MonoPageRoute<void>(settings: settings, builder: ...)`.
+- **Pages:** `MonoPageRoute` gives a page the motion of the design. For named routes, make it in `onGenerateRoute` with `MonoPageRoute<void>(settings: settings, builder: ...)`. `Navigator.pop` closes a page of a `MonoPageRoute` or a `MonoPage` together with a popover, a menu, or a select that is open on it. On a `MaterialPageRoute`, a pop with no result closes only the open part: close this part before the page.
 - **Widgets of Material on a page of this package:** the page has no `Material`. Put a `Material` with `type: MaterialType.transparency` around a widget that needs one, for example a `TextFormField`.
 - **Forms:** `MonoFormField.raw` puts a field of Material, or of a different package, into a `MonoForm`.
 - **Fonts:** the components use the fonts of the design, and not the font of the `ThemeData`. To use Inter in all widgets, [add the fonts](#add-the-fonts) and give `fontFamily: 'Inter'` to the `ThemeData`.
