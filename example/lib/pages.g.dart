@@ -4,6 +4,7 @@ import 'gallery.dart';
 import 'pages/app_bar.dart' as app_bar_page;
 import 'pages/avatar.dart' as avatar_page;
 import 'pages/badge.dart' as badge_page;
+import 'pages/bottom_sheet.dart' as bottom_sheet_page;
 import 'pages/button.dart' as button_page;
 import 'pages/card.dart' as card_page;
 import 'pages/checkbox.dart' as checkbox_page;
@@ -13,11 +14,13 @@ import 'pages/empty_state.dart' as empty_state_page;
 import 'pages/icon_button.dart' as icon_button_page;
 import 'pages/icons.dart' as icons_page;
 import 'pages/identity_line.dart' as identity_line_page;
+import 'pages/meter.dart' as meter_page;
 import 'pages/motion.dart' as motion_page;
 import 'pages/option_group.dart' as option_group_page;
 import 'pages/progress.dart' as progress_page;
 import 'pages/radio_group.dart' as radio_group_page;
 import 'pages/segmented_control.dart' as segmented_control_page;
+import 'pages/slider.dart' as slider_page;
 import 'pages/switch.dart' as switch_page;
 import 'pages/tab_bar.dart' as tab_bar_page;
 import 'pages/tabs.dart' as tabs_page;
@@ -33,6 +36,7 @@ final List<GalleryPage> pages = [
   app_bar_page.page,
   avatar_page.page,
   badge_page.page,
+  bottom_sheet_page.page,
   button_page.page,
   card_page.page,
   checkbox_page.page,
@@ -42,11 +46,13 @@ final List<GalleryPage> pages = [
   icon_button_page.page,
   icons_page.page,
   identity_line_page.page,
+  meter_page.page,
   motion_page.page,
   option_group_page.page,
   progress_page.page,
   radio_group_page.page,
   segmented_control_page.page,
+  slider_page.page,
   switch_page.page,
   tab_bar_page.page,
   tabs_page.page,
