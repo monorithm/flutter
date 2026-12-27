@@ -23,10 +23,13 @@ import 'last_input.dart';
 /// With one [FocusAfter] in another one, the outer one decides when the two go away together.
 class FocusAfter extends StatefulWidget {
   /// Watches [child].
-  const FocusAfter({super.key, this.accepts, required this.child});
+  const FocusAfter({super.key, this.accepts, this.home, required this.child});
 
   /// The controls that can get the focus after a key. Null permits each control of the page.
   final bool Function(FocusNode node)? accepts;
+
+  /// The place that gets the focus in place of a [FocusHome], for example the rows of a table for a control of its toolbar.
+  final FocusNode? home;
 
   /// The part that can go away.
   final Widget child;
@@ -134,15 +137,17 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
 
   void _give(FocusNode focused, FocusScopeNode scope, {required bool byKey, required bool isCovered}) {
     // Below an open page, the scope has the control that had the focus before.
-    if (!_isThere(scope) || (isCovered ? scope.hasFocus : scope.focusedChild != null)) return;
+    // The scope can still have the control that lost the focus.
+    if (!_isThere(scope) || (isCovered ? scope.hasFocus : (scope.focusedChild ?? focused) != focused)) return;
     final above = isCovered ? FocusManager.instance.primaryFocus : null;
-    // A global key moved the part to a different place.
-    final next = mounted
+    // A global key moved the part to a different place, or a different part has the same node now.
+    final stays = mounted || _isThere(focused);
+    final next = stays
         ? focused
         : byKey
         ? _next(focused)
         : null;
-    if (next != null && !mounted && !isCovered && _places.every((place) => place.shows)) {
+    if (next != null && !stays && !isCovered && _places.every((place) => place.shows)) {
       next.requestFocus();
       // The function of Flutter for a traversal always moves the control to the edge at the end.
       for (final edge in const [
@@ -153,7 +158,7 @@ class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMi
       }
       return;
     }
-    (next ?? _homes.where(_isThere).firstOrNull)?.requestFocus();
+    (next ?? [?widget.home, ..._homes].where(_isThere).firstOrNull)?.requestFocus();
     // The open page keeps the focus. The two requests are in one step, thus no control gets a change.
     above?.requestFocus();
   }
