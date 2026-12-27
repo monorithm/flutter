@@ -254,6 +254,28 @@ void main() {
     expect(await tester.wayOfTab(back: true), ['Note', 'Open', 'Search', 'City', 'Name', 'Close']);
   }, variant: TargetPlatformVariant.desktop());
 
+  testWidgets(
+    'bottom-sheet/side-sheet: the pages of a navigator in the sheet have its width, and Tab goes out of them',
+    (tester) async {
+      final steps = Column(children: [field('Name'), field('City')]);
+      await tester.openSheet(
+        SheetOpener(
+          child: SizedBox(
+            height: 300,
+            child: Navigator(onGenerateRoute: (_) => MonoPageRoute<void>(builder: (_) => steps)),
+          ),
+        ),
+        around: pointer,
+      );
+      expect(tester.getSize(find.byType(MonoTextField).first).width, 300);
+      await focusOn(tester, 'Name');
+      expect(await tester.wayOfTab(), ['City', 'Open', 'Close', 'Name']);
+      await escape(tester);
+      expect(sheet, findsNothing);
+    },
+    variant: TargetPlatformVariant.desktop(),
+  );
+
   testWidgets('bottom-sheet/close-ways: with no side sheet, Escape in a text field closes the surface around it', (
     tester,
   ) async {
