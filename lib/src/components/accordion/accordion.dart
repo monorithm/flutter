@@ -23,7 +23,8 @@ class MonoAccordionSection<T extends Object> {
   /// One line below the title that tells what is in the section, for example "Two to four days".
   final String? summary;
 
-  /// The content. It shows only while the section is open, and it keeps its state while the section is closed.
+  /// The content. It shows only while the section is open, and it keeps its state while the section is closed. In a `MonoForm`,
+  /// the fields in a closed section are part of the form, and the summary of the errors opens the section.
   ///
   /// Never put an amount, a total, a warning, or a necessary action in it: show them outside the accordion.
   final Widget content;
@@ -74,7 +75,7 @@ class MonoAccordion<T extends Object> extends StatefulWidget {
   /// The sections that are open at the start, when the accordion keeps the state.
   final Set<T> initialValue;
 
-  /// Called when the user opens or closes a section, with the open sections.
+  /// Called when the user opens or closes a section, also from the summary of a form, with the open sections.
   final ValueChanged<Set<T>>? onChanged;
 
   /// The level of the headers: the level after the heading above the accordion.
@@ -147,7 +148,10 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
     // A press with a finger does not move the focus. It is the last touch.
     if (!_nodes.values.any((nodes) => nodes.area.hasFocus)) _within = (value: value, inContent: false);
     final opens = !_open.contains(value);
-    final next = widget.multiple ? {..._open.where((open) => open != value), if (opens) value} : {if (opens) value};
+    _change(widget.multiple ? {..._open.where((open) => open != value), if (opens) value} : {if (opens) value});
+  }
+
+  void _change(Set<T> next) {
     if (widget.value == null) {
       setState(() {
         _own = next;
@@ -303,6 +307,7 @@ class _MonoAccordionState<T extends Object> extends State<MonoAccordion<T>> {
                 header: (_nodes[section.value] ??= _Nodes()).header,
                 area: _nodes[section.value]!.area,
                 onPressed: () => _press(section.value),
+                onOpen: () => _change({if (widget.multiple) ..._open, section.value}),
                 onTouched: () => _within = (value: section.value, inContent: true),
                 onMove: (change) => _onMove(section.value, change),
               ),

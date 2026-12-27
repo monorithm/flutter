@@ -23,6 +23,7 @@ import 'form_engine.dart';
 class FormSummaryController {
   final FocusNode _node = FocusNode(debugLabel: 'form summary', skipTraversal: true);
   final GlobalKey _area = GlobalKey();
+  final GlobalKey _title = GlobalKey();
 
   /// True when the summary or an error in it has the focus.
   bool get hasFocus => _node.hasFocus;
@@ -30,12 +31,19 @@ class FormSummaryController {
   /// Moves the focus to the summary, and brings its title into view with no motion.
   void show({required double margin}) {
     final area = _area.currentContext;
-    if (area == null) return;
+    final title = _title.currentContext;
+    if (area == null || title == null) return;
     _node.requestFocus();
     unawaited(bringIntoView(area, margin: margin, animate: false));
+    // An area that is higher than the view can stay with its middle in view.
+    unawaited(bringIntoView(title, margin: margin + _inset(area, title), animate: false));
     // On a phone, the keyboard focus does not move the screen reader.
     area.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
   }
+
+  /// The distance from the top edge of the area to its title.
+  static double _inset(BuildContext area, BuildContext title) =>
+      (title.findRenderObject()! as RenderBox).localToGlobal(Offset.zero, ancestor: area.findRenderObject()).dy;
 
   /// Takes the focus from an error that is not in [problems].
   void keepFocus(List<FormProblem> problems) {
@@ -129,7 +137,10 @@ class FormSummary extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           // The name of the group is the title.
-                          ExcludeSemantics(child: DirectedText(title, style: titleStyle)),
+                          ExcludeSemantics(
+                            key: controller._title,
+                            child: DirectedText(title, style: titleStyle),
+                          ),
                           for (final (index, problem) in problems.indexed)
                             _Row(problem, key: ValueKey(problem.field ?? index), onPressed: onPressed),
                         ],

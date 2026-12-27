@@ -5,23 +5,27 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/drag.dart';
+import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
+import '../../base/reveal.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 
 /// The content of one view.
-typedef TabPanel = ({Object? id, String label, Widget child});
+typedef TabPanel = ({Object? id, String label, bool enabled, Widget child});
 
-/// The panels of the tabs. Only the selected one shows, and each one that the user saw keeps its state.
+/// The panels of the tabs. Only the selected one shows, and each one that the user saw keeps its state. In a form, each panel
+/// of an enabled tab is in the tree from the start, thus the form knows its fields.
 class TabPanels extends StatefulWidget {
   /// Makes the panels.
   const TabPanels({
     super.key,
     required this.panels,
     required this.selected,
+    required this.onOpen,
     required this.onSwipe,
     required this.onFocusLost,
   });
@@ -31,6 +35,9 @@ class TabPanels extends StatefulWidget {
 
   /// The index of the panel that shows, or null.
   final int? selected;
+
+  /// Called with the index of a panel when a form goes to a field in it.
+  final ValueChanged<int> onOpen;
 
   /// Called with 1 for the next view and with -1 for the previous one. Null: the user cannot swipe.
   final ValueChanged<int>? onSwipe;
@@ -51,6 +58,7 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
         ..addStatusListener((status) {
           if (status.isCompleted) setState(() => _leaving = null);
         });
+
   late final Set<Object?> _seen = {if (widget.selected != null) widget.selectedId};
   final Map<Object?, FocusNode> _nodes = {};
 
@@ -136,13 +144,15 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    final isInForm = FormScope.isAround(context);
     final panels = Stack(
       // A panel gets the width of the tabs, and their height when it is limited.
       fit: StackFit.passthrough,
       alignment: AlignmentDirectional.topStart,
       children: [
-        for (var index = 0; index < widget.panels.length; index++)
-          if (_seen.contains(widget.panels[index].id)) _panel(widget.panels[index], selected: index == widget.selected),
+        for (final (index, panel) in widget.panels.indexed)
+          if (_seen.contains(panel.id) || (isInForm && panel.enabled))
+            _panel(index, selected: index == widget.selected),
       ],
     );
     final media = MediaQuery.of(context);
@@ -172,7 +182,8 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
     );
   }
 
-  Widget _panel(TabPanel panel, {required bool selected}) {
+  Widget _panel(int index, {required bool selected}) {
+    final panel = widget.panels[index];
     final leaves = !selected && _leaving != null && _leaving!.id == panel.id;
     return Visibility(
       key: ValueKey(panel.id),
@@ -193,7 +204,10 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
             excluding: !selected,
             child: ExcludeFocus(
               excluding: !selected,
-              child: _PanelFocus(label: panel.label, id: panel.id, nodes: _nodes, child: panel.child),
+              child: ClosedPart(
+                onOpen: selected ? null : () => widget.onOpen(index),
+                child: _PanelFocus(label: panel.label, id: panel.id, nodes: _nodes, child: panel.child),
+              ),
             ),
           ),
         ),

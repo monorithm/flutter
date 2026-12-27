@@ -5,13 +5,14 @@ import 'package:flutter/widgets.dart';
 import 'form.dart';
 import 'form_engine.dart';
 
-/// The data of a form: the name and the value of each field, and of the action that sent the form.
+/// The data of a form: the name and the value of each field, and the action that sent the form.
 @immutable
 final class MonoFormData {
   /// Makes the data.
   MonoFormData(Map<String, Object?> values, {this.action}) : values = Map.unmodifiable(values);
 
-  /// The value of each field that has a name and is not disabled.
+  /// The value of each field that has a name and is not disabled. While an animation puts one field in the place of another one
+  /// with the same name, it is the value of the new field.
   final Map<String, Object?> values;
 
   /// The action of the button that sent the form, or null for the primary action.
@@ -61,7 +62,8 @@ class MonoFormController implements Listenable {
   /// )
   /// ```
   ///
-  /// A value that the app gives to a field is not a change of the user.
+  /// A value that the app gives to a field is not a change of the user, for example the answer of a server that comes later than
+  /// the form. After the user changed the field, it is the answer to this change, and the change stays until the next send.
   bool get isChanged => _engine.isChanged;
 
   /// Examines the fields and sends the form, the same as a press on the primary action.
@@ -71,6 +73,8 @@ class MonoFormController implements Listenable {
   void submit({String? action, bool validate = true}) => _engine.submit(action: action, validate: validate);
 
   /// Gives each field its first value and removes each error.
+  ///
+  /// While the app sends the data, [isSending] stays true until its answer, but the errors of this answer do not show.
   void reset() => _engine.reset();
 
   @override

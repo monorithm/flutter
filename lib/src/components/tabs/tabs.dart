@@ -34,7 +34,8 @@ class MonoTab<T extends Object> {
   /// The cause of the disabled state, for a screen reader. Also show the cause near the tabs.
   final String? disabledReason;
 
-  /// The content. It comes into the tree when the user selects the tab for the first time.
+  /// The content. It comes into the tree when the user selects the tab for the first time. In a `MonoForm`, it is there from
+  /// the start, unless the tab is disabled: thus its fields are part of the form, and the summary of the errors opens the tab.
   final Widget panel;
 }
 
@@ -79,7 +80,7 @@ class MonoTabs<T extends Object> extends StatefulWidget {
   /// The selected view at the start. The default is the first view that is not disabled.
   final T? initialValue;
 
-  /// Called when the user selects a different view.
+  /// Called when the user selects a different view, also from the summary of a form.
   final ValueChanged<T>? onChanged;
 
   /// True: on a touch device, a swipe on the panel also goes to the next view or to the previous one. Do not use it when a
@@ -128,8 +129,12 @@ class _MonoTabsState<T extends Object> extends State<MonoTabs<T>> {
     final tab = widget.tabs[index];
     if (!tab.enabled || tab.value == _current) return;
     emitMoment(context, MonoMoment.select, source: 'tabs');
-    if (widget.value == null) setState(() => _own = tab.value);
-    widget.onChanged?.call(tab.value);
+    _show(tab.value);
+  }
+
+  void _show(T value) {
+    if (widget.value == null) setState(() => _own = value);
+    widget.onChanged?.call(value);
   }
 
   void _swipe(int step) {
@@ -148,8 +153,11 @@ class _MonoTabsState<T extends Object> extends State<MonoTabs<T>> {
     final index = widget.tabs.indexWhere((tab) => tab.value == current);
     final selected = index < 0 ? null : index;
     final panels = TabPanels(
-      panels: [for (final tab in widget.tabs) (id: tab.value, label: tab.label, child: tab.panel)],
+      panels: [
+        for (final tab in widget.tabs) (id: tab.value, label: tab.label, enabled: tab.enabled, child: tab.panel),
+      ],
       selected: selected,
+      onOpen: (index) => _show(widget.tabs[index].value),
       onSwipe: widget.swipeable ? _swipe : null,
       onFocusLost: () => _strip.currentState?.focusSelected(),
     );

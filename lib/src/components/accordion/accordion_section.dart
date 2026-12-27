@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
+import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
@@ -32,6 +33,7 @@ class AccordionSectionView extends StatefulWidget {
     required this.header,
     required this.area,
     required this.onPressed,
+    required this.onOpen,
     required this.onTouched,
     required this.onMove,
   });
@@ -66,6 +68,9 @@ class AccordionSectionView extends StatefulWidget {
   /// The action of the header.
   final VoidCallback onPressed;
 
+  /// Opens the section with no press, when a form goes to a field in its content.
+  final VoidCallback onOpen;
+
   /// Called for each pointer that goes down in the content.
   final VoidCallback onTouched;
 
@@ -77,17 +82,18 @@ class AccordionSectionView extends StatefulWidget {
 }
 
 class _AccordionSectionViewState extends State<AccordionSectionView> {
-  /// The content comes into the tree at the first open. Then it stays there, with its state.
-  late bool _wasOpen = widget.open;
+  /// The content comes into the tree at the first open, or at the start in a form. Then it stays there, with its state.
+  late bool _isBuilt = widget.open;
 
   @override
   void didUpdateWidget(AccordionSectionView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _wasOpen = _wasOpen || widget.open;
+    _isBuilt = _isBuilt || widget.open;
   }
 
   @override
   Widget build(BuildContext context) {
+    _isBuilt = _isBuilt || FormScope.isAround(context);
     final mono = context.mono;
     final geometry = AccordionGeometry(mono);
     final time = reducedMotionOf(context) ? Duration.zero : mono.duration.base;
@@ -115,7 +121,8 @@ class _AccordionSectionViewState extends State<AccordionSectionView> {
             keepsContent: true,
             duration: time,
             onMove: widget.onMove,
-            child: _wasOpen ? _content(context, geometry, name) : const SizedBox(width: double.infinity),
+            onOpen: widget.onOpen,
+            child: _isBuilt ? _content(context, geometry, name) : const SizedBox(width: double.infinity),
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
@@ -43,8 +44,8 @@ export 'form_section.dart' show MonoFormSection;
 /// [secondary] sends the form with an action of its own, for example "Save as a draft".
 ///
 /// The form scrolls by itself and fills the place that it gets, thus it is not in a scroll view. On a phone its actions then
-/// stay at the bottom edge, above the on-screen keyboard. For a form in a scroll view, set [scrolls] to false: then the
-/// actions are at the end of the fields.
+/// stay at the bottom edge, above the on-screen keyboard. For a form in a scroll view or in `showMonoSheet`, set [scrolls] to
+/// false: then the actions are at the end of the fields.
 class MonoForm extends StatefulWidget {
   /// Makes a form.
   const MonoForm({
@@ -80,6 +81,12 @@ class MonoForm extends StatefulWidget {
   /// Examines all the data, for example two fields together, and gives the errors by name. The form calls it when the user
   /// moves the focus out of a field, when the user corrects a value, and before the send. The validator of a field operates
   /// too.
+  ///
+  /// The empty name is an error of the full form. It shows only in the summary, until the check does not give it any more:
+  ///
+  /// ```dart
+  /// validator: (data) => {'': data['email'] == '' && data['phone'] == '' ? 'Enter an email or a phone number.' : null},
+  /// ```
   final MonoFormErrors? Function(MonoFormData data)? validator;
 
   /// Called before a reset. False stops it.
@@ -109,7 +116,8 @@ class MonoForm extends StatefulWidget {
   /// The name of the form for a screen reader. With a name, the form is a landmark.
   final String? semanticLabel;
 
-  /// False for a form in a scroll view of the page.
+  /// False for a form in a scroll view of the page, or in a sheet that scrolls by itself. A form that scrolls needs a limited
+  /// height.
   final bool scrolls;
 
   /// Controls the scroll of the form.
@@ -120,6 +128,13 @@ class MonoForm extends StatefulWidget {
   final EdgeInsetsGeometry padding;
 
   /// The fields and the sections.
+  ///
+  /// Each field that is in the tree gives its value and its errors, also in a closed `MonoAccordion` or in a tab that the user
+  /// did not open. A lazy list, for example `ListView.builder`, builds a field only near the view. A field that was never built
+  /// is not in the data, and the form does not examine it. After its first build, it stays in the form.
+  ///
+  /// Each name is there one time. When an animation puts one field in the place of another one, for example in an
+  /// `AnimatedSwitcher`, the two can have the same name: only the new field counts.
   final List<Widget> children;
 
   /// The answer of [onSubmit] that ends the send with no success and no error, for example when the user says no to a
@@ -159,7 +174,7 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
   final GlobalKey _fields = GlobalKey();
   final GlobalKey _bar = GlobalKey();
   final FormSummaryController _summary = FormSummaryController();
-  List<FormProblem> _problems = const [];
+  List<FormProblem> get _problems => _engine.problems;
 
   @override
   void initState() {
@@ -201,15 +216,8 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
   }
 
   void _onEngine() {
-    final problems = _engine.problems;
-    if (_summary.hasFocus) {
-      if (problems.isEmpty) {
-        _engine.focusFirst();
-      } else {
-        _summary.keepFocus(problems);
-      }
-    }
-    setState(() => _problems = problems);
+    if (_summary.hasFocus) _problems.isEmpty ? _engine.focusFirst() : _summary.keepFocus(_problems);
+    setState(() {});
   }
 
   @override
@@ -279,7 +287,7 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
       ),
     );
     final label = widget.semanticLabel;
-    final form = _ControllerScope(
+    Widget form = _ControllerScope(
       controller: _controller,
       child: FormScope(
         registry: _engine,
@@ -297,6 +305,9 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
             : _column(context, fields, bar),
       ),
     );
+    if (widget.scrolls) form = _LimitedHeight(window: MediaQuery.sizeOf(context).height, child: form);
+    // A field asks for its row only in the lists of the form.
+    form = NotificationListener<FormKeepAlive>(onNotification: (_) => true, child: form);
     return label == null
         ? form
         : Semantics(container: true, explicitChildNodes: true, role: SemanticsRole.form, label: label, child: form);
@@ -340,13 +351,76 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
       ),
     );
     if (!widget.scrolls) return column;
+    // A sheet ends above the keyboard, and it gives the safe area as the padding.
+    final covered = _isInSheet(context) ? MediaQuery.paddingOf(context).bottom : BottomEdge.of(context);
     return SideClip(
       child: SingleChildScrollView(
         controller: widget.scrollController,
         clipBehavior: Clip.none,
-        padding: widget.padding.add(EdgeInsets.only(bottom: BottomEdge.of(context))),
+        padding: widget.padding.add(EdgeInsets.only(bottom: covered)),
         child: column,
       ),
     );
+  }
+
+  static bool _isInSheet(BuildContext context) {
+    var isIn = false;
+    context.visitAncestorElements(
+      (element) => !(isIn = element is RenderObjectElement && element.renderObject is SurfaceOnItsWay),
+    );
+    return isIn;
+  }
+}
+
+/// The place of a form that scrolls. With no limited height, for example in a scroll view, it tells the developer what to do,
+/// and the form gets the height of the window. Thus there is one error, and not a series of errors about the layout.
+class _LimitedHeight extends SingleChildRenderObjectWidget {
+  const _LimitedHeight({required this.window, required super.child});
+
+  final double window;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderLimitedHeight(window);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLimitedHeight renderObject) => renderObject.window = window;
+}
+
+class _RenderLimitedHeight extends RenderProxyBox {
+  _RenderLimitedHeight(this._window);
+
+  double _window;
+  set window(double value) {
+    if (value == _window) return;
+    _window = value;
+    markNeedsLayout();
+  }
+
+  bool _isTold = false;
+
+  BoxConstraints _limit(BoxConstraints outer) =>
+      outer.hasBoundedHeight ? outer : outer.copyWith(maxHeight: math.max(outer.minHeight, _window));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      child?.getDryLayout(_limit(constraints)) ?? _limit(constraints).smallest;
+
+  @override
+  void performLayout() {
+    if (!constraints.hasBoundedHeight && !_isTold) {
+      _isTold = true;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: FlutterError(
+            'A MonoForm that scrolls needs a limited height.\n'
+            'In a scroll view or in showMonoSheet, set MonoForm.scrolls to false.',
+          ),
+          library: 'monorithm_ui',
+        ),
+      );
+    }
+    final inner = _limit(constraints);
+    child?.layout(inner, parentUsesSize: true);
+    size = child?.size ?? inner.smallest;
   }
 }
