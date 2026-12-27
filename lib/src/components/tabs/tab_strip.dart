@@ -51,6 +51,9 @@ class TabStrip extends StatefulWidget {
 /// The state of a [TabStrip].
 class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
   final ScrollController _scroll = ScrollController();
+
+  /// Changes when the tabs or the list get a different width, also with no new widget, for example for a larger text.
+  final ValueNotifier<ScrollMetrics?> _metrics = ValueNotifier(null);
   final GlobalKey _row = GlobalKey();
   final Map<Object?, FocusNode> _nodes = {};
 
@@ -126,7 +129,7 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
     });
   }
 
-  /// Scrolls until all of the tab shows, with its focus ring.
+  /// Scrolls until all of the tab shows, with its focus ring. At an end of the list, the ring is outside of the list.
   void _show(int? index, {bool animates = true}) {
     if (index == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -140,9 +143,8 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
       }
       final ring = _ringSpace(context.mono);
       final tab = box.tabRect(index);
-      final width = box.size.width + 2 * ring;
       final isRtl = position.axisDirection == AxisDirection.left;
-      final start = isRtl ? width - tab.right - 2 * ring : tab.left;
+      final start = (isRtl ? box.size.width - tab.right : tab.left) - ring;
       final end = start + tab.width + 2 * ring;
       final view = position.viewportDimension;
       final double to;
@@ -171,6 +173,7 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
     _left.dispose();
     _width.dispose();
     _scroll.dispose();
+    _metrics.dispose();
     super.dispose();
   }
 
@@ -186,35 +189,41 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
           bottom: BorderSide(color: mono.color.line, width: geometry.listLine),
         ),
       ),
-      // The focus ring shows above and below the list.
+      // The first tab starts at the edge of the list, thus its focus ring shows outside of the list.
       child: ClipRect(
-        clipper: _StripClipper(ring),
-        child: SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsetsDirectional.only(start: ring, end: ring, bottom: geometry.listLine),
-          child: Semantics(
-            role: tabs.isEmpty ? null : SemanticsRole.tabBar,
-            container: true,
-            explicitChildNodes: true,
-            label: widget.label,
-            child: RovingGroup(
-              axis: Axis.horizontal,
-              visitsDisabled: true,
-              returnsToSelected: true,
-              scrollsIntoView: false,
-              child: TabRow(
-                key: _row,
-                selected: widget.selected,
-                left: _left,
-                width: _width,
-                gap: mono.space.x6,
-                color: mono.color.fgStrong,
-                height: geometry.indicatorHeight,
-                radius: geometry.indicatorRadius,
-                overlap: geometry.indicatorOverlap,
-                children: [for (var index = 0; index < tabs.length; index++) _tab(context, index)],
+        clipper: _StripClipper(_scroll, _metrics, ring, Directionality.of(context)),
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            _metrics.value = notification.metrics;
+            return false;
+          },
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: EdgeInsets.only(bottom: geometry.listLine),
+            child: Semantics(
+              role: tabs.isEmpty ? null : SemanticsRole.tabBar,
+              container: true,
+              explicitChildNodes: true,
+              label: widget.label,
+              child: RovingGroup(
+                axis: Axis.horizontal,
+                visitsDisabled: true,
+                returnsToSelected: true,
+                scrollsIntoView: false,
+                child: TabRow(
+                  key: _row,
+                  selected: widget.selected,
+                  left: _left,
+                  width: _width,
+                  gap: mono.space.x6,
+                  color: mono.color.fgStrong,
+                  height: geometry.indicatorHeight,
+                  radius: geometry.indicatorRadius,
+                  overlap: geometry.indicatorOverlap,
+                  children: [for (var index = 0; index < tabs.length; index++) _tab(context, index)],
+                ),
               ),
             ),
           ),
@@ -372,17 +381,28 @@ class _Count extends StatelessWidget {
   }
 }
 
-/// Cuts the list only at its sides.
+/// Cuts the list at its sides. At an end of the scroll, the focus ring of the first or of the last tab shows after the side.
 class _StripClipper extends CustomClipper<Rect> {
-  const _StripClipper(this.ring);
+  _StripClipper(this.scroll, Listenable metrics, this.ring, this.direction)
+    : super(reclip: Listenable.merge([scroll, metrics]));
 
+  final ScrollController scroll;
   final double ring;
+  final TextDirection direction;
 
   @override
-  Rect getClip(Size size) => Rect.fromLTRB(0, -ring, size.width, size.height + ring);
+  Rect getClip(Size size) {
+    var (start, end) = (ring, ring);
+    if (scroll.hasClients && scroll.position.hasContentDimensions) {
+      start = (ring - scroll.position.extentBefore).clamp(0, ring);
+      end = (ring - scroll.position.extentAfter).clamp(0, ring);
+    }
+    return EdgeInsetsDirectional.fromSTEB(start, ring, end, ring).resolve(direction).inflateRect(Offset.zero & size);
+  }
 
+  // The widths of the tabs can be different with each new widget.
   @override
-  bool shouldReclip(_StripClipper oldClipper) => ring != oldClipper.ring;
+  bool shouldReclip(_StripClipper oldClipper) => true;
 }
 
 /// A [RenderTabRow] with its tabs.
