@@ -75,6 +75,9 @@ final class MonoSegment<T extends Object> {
 ///   onChanged: (value) => setState(() => period = value),
 /// )
 /// ```
+///
+/// A test finds an option with `find.bySemanticsLabel('7d')`, because the label is there two times: the hidden one holds the
+/// width of the strong text.
 class MonoSegmentedControl<T extends Object> extends StatefulWidget {
   /// Makes a control for one value.
   const MonoSegmentedControl({
@@ -197,9 +200,17 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
   Widget build(BuildContext context) {
     final segments = widget.segments;
     assert(segments.length >= 2 && segments.length <= 5, 'A segmented control has two to five segments');
+    assert(
+      {for (final segment in segments) segment.value}.length == segments.length,
+      'Two segments of a MonoSegmentedControl have the same value',
+    );
     final mono = context.mono;
     final geometry = SegmentedControlGeometry(mono);
     final index = segments.indexWhere((segment) => segment.value == value);
+    assert(
+      widget.value == null || segments.any((segment) => segment.value == widget.value),
+      'The value ${widget.value} is not in the segments of the MonoSegmentedControl',
+    );
     final block = widget.block ?? MonoWindow.of(context).layout == MonoLayout.phone;
     final track = IntrinsicWidth(
       child: IntrinsicHeight(
