@@ -106,7 +106,12 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
     this.onFocusChange,
   });
 
-  /// The name of the group for a screen reader, for example "Period".
+  /// The name of the group for a screen reader, for example "Period". It does not show, because the segments usually tell it. If
+  /// the user must see the name, put a text above the control:
+  ///
+  /// ```dart
+  /// ExcludeSemantics(child: MonoText('Theme', size: MonoTextSize.small, strong: true)),
+  /// ```
   final String label;
 
   /// The two to five options.
