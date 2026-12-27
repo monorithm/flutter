@@ -95,4 +95,35 @@ void main() {
       expect(find.text('Next step'), findsOneWidget);
     });
   }
+
+  testWidgets('the keyboard does not cover the selected option of a full-screen search', (tester) async {
+    final page = MonoCombobox<int>(
+      label: 'Field',
+      initialValue: 28,
+      options: [for (var i = 0; i < 30; i++) MonoComboboxOption(value: i, label: 'Option $i')],
+    );
+    final list = find.byType(CustomScrollView);
+    Finder row(int number) => find.descendant(of: list.last, matching: find.text('Option $number'));
+    Future<void> keyboard(double height) async {
+      for (final part in height > 0 ? [0.3, 0.7, 1.0] : [0.0]) {
+        await tester.pumpMono(page, around: Around(keyboard: 336 * part), settle: false);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpMono(page);
+    await tester.tapAt(_box(tester));
+    await tester.pumpAndSettle();
+    await keyboard(336);
+    expect(tester.getRect(row(28)).bottom, lessThanOrEqualTo(844 - 336));
+
+    // The user scrolls to a different option, and then goes back to the text.
+    await keyboard(0);
+    await tester.drag(list.last, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    final before = tester.getRect(row(2)).top;
+    await keyboard(336);
+    expect(tester.getRect(row(2)).top, before);
+  });
 }
