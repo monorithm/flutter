@@ -26,8 +26,18 @@ import 'action_bar.dart';
 /// - The control with the focus, and the line that the user writes, never go below the bar.
 class MonoActionBarView extends StatefulWidget {
   /// Shows [child] above [bar].
-  MonoActionBarView({super.key, required this.bar, this.flush = false, this.controller, required Widget child})
-    : slivers = [SliverToBoxAdapter(child: child)];
+  MonoActionBarView({
+    super.key,
+    required this.bar,
+    this.flush = false,
+    this.maxWidth,
+    this.controller,
+    required Widget child,
+  }) : slivers = [
+         SliverToBoxAdapter(
+           child: _Limited(maxWidth: maxWidth, child: child),
+         ),
+       ];
 
   /// Shows slivers above [bar], for example a long list.
   const MonoActionBarView.slivers({
@@ -36,7 +46,7 @@ class MonoActionBarView extends StatefulWidget {
     this.flush = false,
     this.controller,
     required this.slivers,
-  });
+  }) : maxWidth = null;
 
   /// The bar.
   final MonoActionBar bar;
@@ -44,6 +54,9 @@ class MonoActionBarView extends StatefulWidget {
   /// True in a page with the margin of the app shell: the bar has no padding at its sides, thus the actions align with the
   /// content. The fill and the line go over the margin.
   final bool flush;
+
+  /// The largest width of the content and of the actions, at the start side. The fill and the line keep the full width.
+  final double? maxWidth;
 
   /// Controls the scroll of the content.
   final ScrollController? controller;
@@ -68,6 +81,9 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
 
   /// True in a sheet, which moves up together with the keyboard.
   bool _followsKeyboard = false;
+
+  /// True when the page is wider than this view and its margins, for example for a column in the middle of a wide window.
+  bool _isColumn = false;
 
   double _covered = 0;
   double? _viewport;
@@ -127,8 +143,18 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     final below = math.max<double>(0, media.size.height - view.localToGlobal(Offset(0, view.size.height)).dy);
     final bar = _bar.currentContext?.findRenderObject() as RenderBox?;
     final barHeight = bar == null ? 0.0 : math.max<double>(0, bar.size.height - _covered);
-    if ((below - _below).abs() < 0.5 && keyboard == _belowKeyboard && (barHeight - _barHeight).abs() < 0.5) return;
+    final page = Navigator.maybeOf(context)?.context.findRenderObject();
+    final margin = MonoWindow.of(context).pageMargin;
+    final isColumn =
+        widget.flush && page is RenderBox && page.hasSize && page.size.width > view.size.width + 2 * margin + 1;
+    if ((below - _below).abs() < 0.5 &&
+        keyboard == _belowKeyboard &&
+        (barHeight - _barHeight).abs() < 0.5 &&
+        isColumn == _isColumn) {
+      return;
+    }
     setState(() {
+      _isColumn = isColumn;
       if (keyboard != _belowKeyboard) {
         _followsKeyboard = (below - _below - (keyboard - _belowKeyboard)).abs() < 1;
       }
@@ -199,7 +225,13 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     // In a low window, the keyboard makes the view smaller, and the safe area is at the end of the content.
     _covered = isLow && keyboard > 0 ? 0 : covered;
     _measure();
-    final bar = _Bar(key: _bar, flush: widget.flush, covered: _covered, child: widget.bar);
+    final bar = _Bar(
+      key: _bar,
+      flush: widget.flush,
+      fills: !_isColumn,
+      covered: _covered,
+      child: _Limited(maxWidth: widget.maxWidth, child: widget.bar),
+    );
     return Listener(
       onPointerDown: (_) => _pointers++,
       onPointerUp: _onPointerEnd,
@@ -248,11 +280,34 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
   }
 }
 
-/// The bar with its fill, its line, and the space for the safe area or for the keyboard.
+/// A child at the start side with a largest width.
+class _Limited extends StatelessWidget {
+  const _Limited({required this.maxWidth, required this.child});
+
+  final double? maxWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (maxWidth) {
+    null => child,
+    final maxWidth => Align(
+      alignment: AlignmentDirectional.topStart,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: child,
+      ),
+    ),
+  };
+}
+
+/// The bar with its fill, its line, and the space for the safe area or for the keyboard. A column in a wide page has no
+/// fill, because the user would see a box in the middle of the page.
 class _Bar extends StatelessWidget {
-  const _Bar({super.key, required this.flush, required this.covered, required this.child});
+  const _Bar({super.key, required this.flush, required this.fills, required this.covered, required this.child});
 
   final bool flush;
+  final bool fills;
   final double covered;
   final Widget child;
 
@@ -263,10 +318,10 @@ class _Bar extends StatelessWidget {
     final padding = mono.space.x4;
     return CustomPaint(
       painter: _BarPainter(
-        fill: mono.color.surface,
+        fill: fills ? mono.color.surface : null,
         line: mono.color.lineSubtle,
         lineWidth: line,
-        margin: flush ? MonoWindow.of(context).pageMargin : 0,
+        margin: flush && fills ? MonoWindow.of(context).pageMargin : 0,
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(flush ? 0 : padding, line + padding, flush ? 0 : padding, padding + covered),
@@ -280,7 +335,7 @@ class _Bar extends StatelessWidget {
 class _BarPainter extends CustomPainter {
   const _BarPainter({required this.fill, required this.line, required this.lineWidth, required this.margin});
 
-  final Color fill;
+  final Color? fill;
   final Color line;
   final double lineWidth;
   final double margin;
@@ -288,9 +343,8 @@ class _BarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final area = Rect.fromLTRB(-margin, 0, size.width + margin, size.height);
-    canvas
-      ..drawRect(area, Paint()..color = fill)
-      ..drawRect(area.topLeft & Size(area.width, lineWidth), Paint()..color = line);
+    if (fill case final fill?) canvas.drawRect(area, Paint()..color = fill);
+    canvas.drawRect(area.topLeft & Size(area.width, lineWidth), Paint()..color = line);
   }
 
   @override
