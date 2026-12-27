@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
 import '../../base/spoken.dart';
+import '../../base/tells_when_shown.dart';
 import '../../base/text_style.dart';
 import '../../base/value_track.dart';
 import '../../l10n/formats.dart';
@@ -72,7 +73,7 @@ class MonoProgressBar extends StatefulWidget {
   State<MonoProgressBar> createState() => _MonoProgressBarState();
 }
 
-class _MonoProgressBarState extends State<MonoProgressBar> {
+class _MonoProgressBarState extends State<MonoProgressBar> with TellsWhenShown {
   String? _told;
 
   /// The part that is done, or null when the amount is not known.
@@ -98,12 +99,12 @@ class _MonoProgressBarState extends State<MonoProgressBar> {
   }
 
   /// Not each change of the value.
-  void _tell() {
+  void _tell() => whenShown(() {
     final text = _part == 1 ? widget.resultLabel ?? widget.label : widget.label;
     if (_told == text) return;
     _told = text;
     announce(context, text);
-  }
+  });
 
   @override
   Widget build(BuildContext context) {

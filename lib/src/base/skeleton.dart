@@ -6,6 +6,7 @@ import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
 import 'announcer.dart';
 import 'motion.dart';
+import 'tells_when_shown.dart';
 import 'text_style.dart';
 
 /// The region of content that loads. All shapes in it have one shimmer.
@@ -43,7 +44,7 @@ class _Region extends StatefulWidget {
   State<_Region> createState() => _RegionState();
 }
 
-class _RegionState extends State<_Region> with SingleTickerProviderStateMixin {
+class _RegionState extends State<_Region> with SingleTickerProviderStateMixin, TellsWhenShown {
   /// Goes one time from 0 to 1 in the time limit of the shimmer. It also runs with reduced motion, for the status text.
   late final AnimationController _clock =
       AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve)..addStatusListener((status) {
@@ -57,10 +58,12 @@ class _RegionState extends State<_Region> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) announce(context, widget.label);
+    if (!_started) whenShown(_tell);
     _started = true;
     _run();
   }
+
+  void _tell() => announce(context, widget.label);
 
   /// With reduced motion and with no status text, there is nothing to measure.
   void _run() {
@@ -73,7 +76,7 @@ class _RegionState extends State<_Region> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(_Region oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.label != widget.label) announce(context, widget.label);
+    if (oldWidget.label != widget.label) whenShown(_tell);
     _run();
   }
 

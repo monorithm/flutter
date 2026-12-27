@@ -414,11 +414,14 @@ class _MonoComposerState extends State<MonoComposer> with FieldValue<String, Mon
 
   /// Emits the moment of an error one time, when the error shows.
   void _tellProblem() {
-    final shows = _problem != null;
-    if (shows && !_showedProblem && !(form?.isQuiet ?? false)) {
-      emitMoment(context, MonoMoment.error, source: _source);
+    final isQuiet = form?.isQuiet ?? false;
+    if (_problem == null) {
+      _showedProblem = false;
+    } else if (!_showedProblem && (isQuiet || Visibility.of(context))) {
+      // In a closed tab or section, the moment waits.
+      _showedProblem = true;
+      if (!isQuiet) emitMoment(context, MonoMoment.error, source: _source);
     }
-    _showedProblem = shows;
     updateStay();
   }
 

@@ -11,6 +11,7 @@ import '../../base/focus_after.dart';
 import '../../base/kept_focus.dart';
 import '../../base/motion.dart';
 import '../../base/spoken.dart';
+import '../../base/tells_when_shown.dart';
 import '../../base/text_style.dart';
 import '../../base/tinted_area.dart';
 import '../../base/tone.dart';
@@ -136,7 +137,8 @@ class MonoAlert extends StatefulWidget {
 
 enum _Entrance { expand, fade, none }
 
-class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+class _MonoAlertState extends State<MonoAlert>
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin, TellsWhenShown {
   late final AnimationController _motion = AnimationController(
     vsync: this,
     animationBehavior: AnimationBehavior.preserve,
@@ -164,9 +166,7 @@ class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMix
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    _enter();
+    if (!_started) whenShown(_enter);
   }
 
   @override
@@ -174,10 +174,13 @@ class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMix
     super.didUpdateWidget(oldWidget);
     if (_motion.status == AnimationStatus.reverse) return;
     if (_closed case final closed?) {
-      if (!widget._hasWordsOf(closed)) _enter();
+      whenShown(() {
+        if (!widget._hasWordsOf(closed)) _enter();
+      });
       return;
     }
-    if (!widget._hasWordsOf(_shown) || widget.tone != _shown.tone) _tell(widget);
+    final isNew = !widget._hasWordsOf(_shown) || widget.tone != _shown.tone;
+    if (_started && isNew) whenShown(() => _tell(widget));
     _shown = widget;
   }
 
@@ -190,6 +193,7 @@ class _MonoAlertState extends State<MonoAlert> with SingleTickerProviderStateMix
   bool get _fades => _entrance == _Entrance.fade || reducedMotionOf(context);
 
   void _enter() {
+    _started = true;
     _closed = null;
     _shown = widget;
     final mono = context.mono;
