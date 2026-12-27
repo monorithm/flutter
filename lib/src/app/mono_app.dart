@@ -362,7 +362,7 @@ class _MonoRootState extends State<MonoRoot> {
     child: MonoFeedbackOutput(
       haptics: widget.haptics,
       sound: widget.sound,
-      player: widget.soundPlayer,
+      soundPlayer: widget.soundPlayer,
       isRecording: widget.isRecording,
       child: MonoFeedback(
         onMoment: widget.onMoment,

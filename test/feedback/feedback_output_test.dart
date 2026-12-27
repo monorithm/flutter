@@ -90,7 +90,7 @@ void main() {
       MonoFeedbackOutput(
         haptics: haptics,
         sound: sound,
-        player: hasPlayer ? player : null,
+        soundPlayer: hasPlayer ? player : null,
         isRecording: isRecording,
         child: around?.call(page) ?? page,
       ),
@@ -424,7 +424,7 @@ void main() {
     final inner = _Player();
     await show(
       tester,
-      around: (child) => MonoFeedbackOutput(sound: MonoSoundLevel.all, player: inner, child: child),
+      around: (child) => MonoFeedbackOutput(sound: MonoSoundLevel.all, soundPlayer: inner, child: child),
     );
     emit(MonoMoment.error);
     expect(haptics, ['errorNotification']);

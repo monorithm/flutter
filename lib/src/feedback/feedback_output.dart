@@ -21,20 +21,21 @@ void resetFeedbackClock() => feedbackClock = _elapsed;
 /// Starts the haptic and the sound of each moment of the components below it.
 ///
 /// `MonoApp` and `MonoRoot` have one, around all their pages. Below a different one, only the inner one starts them, with the
-/// options of the two: each option can only remove an output. With no [player], the inner one has the player of the outer one.
-/// The options of the device always win.
+/// options of the two: each option can only remove an output. With no [soundPlayer], the inner one has the player of the outer
+/// one. The options of the device always win.
 ///
 /// - The haptics are for the app of a phone or of a tablet. A page in a browser has none. They stop while the app is not in
 ///   front.
-/// - The sounds need the [player] of the app. They stop on a phone while the app is not in front, because the notifications
-///   of the system then have their own sound. On a desktop, they also play while a different window is in front.
+/// - The sounds need the [soundPlayer] of the app. They stop on a phone while the app is not in front, because the
+///   notifications of the system then have their own sound. On a desktop, they also play while a different window is in
+///   front.
 class MonoFeedbackOutput extends StatefulWidget {
   /// Starts the haptics and the sounds of the moments in [child].
   const MonoFeedbackOutput({
     super.key,
     this.haptics = true,
     this.sound = MonoSoundLevel.alerts,
-    this.player,
+    this.soundPlayer,
     this.isRecording = false,
     required this.child,
   });
@@ -46,7 +47,7 @@ class MonoFeedbackOutput extends StatefulWidget {
   final MonoSoundLevel sound;
 
   /// Plays the sounds. With null, the app has no sounds. Keep one object: a new player loads all the sounds again.
-  final MonoSoundPlayer? player;
+  final MonoSoundPlayer? soundPlayer;
 
   /// True while the microphone or the camera of the app records, and in a call: no haptic and no sound starts. The recorder of
   /// the package does it itself.
@@ -70,7 +71,7 @@ class _MonoFeedbackOutputState extends State<MonoFeedbackOutput> with WidgetsBin
 
   bool get _hasHaptics => widget.haptics && (_outer?.haptics ?? true);
   bool get _isRecording => widget.isRecording || (_outer?.isRecording ?? false);
-  MonoSoundPlayer? get _player => widget.player ?? _outer?.player;
+  MonoSoundPlayer? get _player => widget.soundPlayer ?? _outer?.player;
   MonoSoundLevel get _level {
     final outer = _outer?.sound ?? widget.sound;
     return outer.index < widget.sound.index ? outer : widget.sound;
