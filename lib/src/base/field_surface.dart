@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 
 import '../app/mono_window.dart';
 import '../components/bottom_sheet/sheet_route.dart';
+import '../feedback/feedback.g.dart';
+import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
 import 'anchored_surface.dart';
@@ -17,11 +19,13 @@ import 'full_screen.dart';
 /// - The field and its surface are one field: [onFocusChange] gives one message when the focus comes in, and one message when
 ///   it goes out. A move between the field and its surface gives no message.
 /// - It emits the moments open and close.
+/// - When the app removes a field with an open surface, the surface goes away, and the app gets the close after the frame.
 /// - Escape that the user holds closes only the surface, and not the dialog around the field.
 class FieldSurface extends StatefulWidget {
   /// Opens [surface] or [sheet] for the field that [builder] makes.
   const FieldSurface({
     super.key,
+    required this.field,
     required this.controller,
     required this.source,
     required this.label,
@@ -40,6 +44,9 @@ class FieldSurface extends StatefulWidget {
     this.onFocusChange,
     required this.builder,
   });
+
+  /// The state of the field. The states around it are those of the app.
+  final State field;
 
   /// Opens and closes the surface.
   final MonoOverlayController controller;
@@ -108,11 +115,14 @@ class _FieldSurfaceState extends State<FieldSurface> {
 
   /// True after Escape closed the surface, until the next press of the key.
   bool _isEscapeOver = false;
+  List<State> _around = const [];
+
+  bool get _isOpen => _next.isOpen || _modal.isOpen;
 
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_onController);
+    _listen();
     _next.addListener(_onSurface);
     _modal.addListener(_onSurface);
   }
@@ -122,13 +132,27 @@ class _FieldSurfaceState extends State<FieldSurface> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
     oldWidget.controller.removeListener(_onController);
+    _listen();
+  }
+
+  void _listen() {
     widget.controller.addListener(_onController);
+    hostSurface(widget.controller, this);
+  }
+
+  @override
+  void deactivate() {
+    if (_isOpen) _around = statesAround(context).skipWhile((state) => state != widget.field).skip(1).toList();
+    super.deactivate();
   }
 
   @override
   void dispose() {
     FieldFocus.forget(_followFocus);
     widget.controller.removeListener(_onController);
+    if (_isOpen) {
+      leaveSurface(widget.controller, this, around: _around, onClose: () => widget.onOpenChanged?.call(false));
+    }
     _next.dispose();
     _modal.dispose();
     super.dispose();
@@ -139,14 +163,14 @@ class _FieldSurfaceState extends State<FieldSurface> {
       _isEscapeOver = HardwareKeyboard.instance.isLogicalKeyPressed(LogicalKeyboardKey.escape);
       _next.close();
       _modal.close();
-    } else if (!_next.isOpen && !_modal.isOpen) {
+    } else if (!_isOpen) {
       (MonoWindow.of(context).opensSheets ? _modal : _next).open();
     }
   }
 
   // Escape, Back, or a press outside closed the surface.
   void _onSurface() {
-    if (!_next.isOpen && !_modal.isOpen) widget.controller.close();
+    if (!_isOpen) widget.controller.close();
     if (widget.screen == null || _modal.isOpen == _wasModalOpen) return;
     _wasModalOpen = _modal.isOpen;
     _onModal(_wasModalOpen);
@@ -226,6 +250,28 @@ class _FieldSurfaceState extends State<FieldSurface> {
       onOpenChanged: _onModal,
       child: next,
     );
+  }
+}
+
+/// Opens the picker of the system for [field] with [pick]. The moments and the app get the open and the close, also when the app
+/// removes the field while the picker is open.
+Future<void> showSystemPicker(
+  State field, {
+  required String source,
+  required ValueChanged<bool>? Function() onOpenChanged,
+  required Future<void> Function() pick,
+}) async {
+  final around = statesAround(field.context);
+  var moments = momentsAt(field.context);
+  moments(MonoMomentEvent(MonoMoment.open, source: source));
+  onOpenChanged()?.call(true);
+  try {
+    await pick();
+  } finally {
+    // The app can have a new function for the moments.
+    if (field.mounted) moments = momentsAt(field.context);
+    moments(MonoMomentEvent(MonoMoment.close, source: source));
+    callLate(() => onOpenChanged()?.call(false), around);
   }
 }
 

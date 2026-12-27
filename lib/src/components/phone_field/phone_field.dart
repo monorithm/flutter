@@ -165,6 +165,8 @@ class MonoPhoneField extends StatefulWidget {
   final ValueChanged<bool>? onFocusChange;
 
   /// Called when the list of the countries opens and when it closes.
+  ///
+  /// It also tells the close when the app removes the field while the list is open, for example together with its page.
   final ValueChanged<bool>? onOpenChanged;
 
   /// An E.164 number for a reader: "030 123456" in its own country, and "+49 30 123456" in a different one.
@@ -647,6 +649,7 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
       leading: _button,
       sample: example,
       boxBuilder: (context, box) => FieldSurface(
+        field: this,
         controller: _surface,
         source: 'phone-field',
         label: words.phoneFieldCountries,

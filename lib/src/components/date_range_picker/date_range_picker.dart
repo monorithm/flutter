@@ -181,6 +181,8 @@ class MonoDateRangePicker extends StatefulWidget {
   final ValueChanged<bool>? onFocusChange;
 
   /// Called when the picker opens and when it closes.
+  ///
+  /// It also tells the close when the app removes the field while the picker is open, for example together with its page.
   final ValueChanged<bool>? onOpenChanged;
 
   @override
@@ -736,6 +738,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
       enabled: isEnabled,
       onLabelPressed: fieldFocusNode.requestFocus,
       child: FieldSurface(
+        field: this,
         controller: _surface,
         source: 'date-range-picker',
         label: widget.label,
