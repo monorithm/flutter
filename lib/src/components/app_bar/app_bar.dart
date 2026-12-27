@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/bar_text.dart';
 import '../../base/directed_text.dart';
+import '../../base/shell_scope.dart';
 import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
@@ -105,6 +106,9 @@ class MonoAppBar extends StatelessWidget {
   /// The actions at the end side. On a phone, show two or less, and put the other ones in a menu.
   final List<Widget> end;
 
+  /// True when the title of the bar is the main heading of the screen. The head of a page then shows no title on a phone.
+  bool get hasMainHeading => title != null && headingLevel == 1;
+
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
@@ -185,6 +189,7 @@ class MonoAppBar extends StatelessWidget {
       );
     }
     if (start == null) return null;
+    if (start case final WindowPart part when !part.showsIn(context)) return null;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: gap,

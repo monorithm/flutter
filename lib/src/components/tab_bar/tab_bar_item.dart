@@ -4,16 +4,14 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/count.dart';
 import '../../base/destination.dart';
+import '../../base/destination_control.dart';
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/held_size.dart';
 import '../../base/motion.dart';
 import '../../base/press_scale.dart';
 import '../../base/pressable.dart';
-import '../../base/roving.dart';
-import '../../base/spoken.dart';
 import '../../base/text_style.dart';
-import '../../feedback/feedback.g.dart';
 import '../../icons/mono_icon.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
@@ -56,28 +54,13 @@ class TabBarItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final words = MonoLocalizations.of(context);
     final formats = MonoFormats.of(context);
-    final items = destination.count ?? 0;
-    final badge = items > 0
-        ? destination.badgeLabel ?? words.commonNew(formats.number(items), items)
-        : destination.hasDot
-        ? destination.badgeLabel ?? words.commonNewItems
-        : null;
-    return RovingItem(
-      selected: current,
-      builder: (context, node, _) => Pressable(
-        source: 'tab-bar',
-        focusNode: node,
-        role: PressRole.link,
-        target: false,
-        // A press on the current destination changes nothing, thus it has no moment.
-        moment: current ? null : MonoMoment.select,
-        onPressed: destination.enabled ? onPressed : null,
-        label: joinSpoken(context, [destination.label, badge]),
-        value: words.commonPosition(formats.number(position), formats.number(count)),
-        hint: destination.enabled ? null : destination.disabledReason ?? words.commonDisabled,
-        selected: current,
-        builder: _look,
-      ),
+    return DestinationControl(
+      source: 'tab-bar',
+      destination: destination,
+      current: current,
+      value: words.commonPosition(formats.number(position), formats.number(count)),
+      onPressed: onPressed,
+      builder: _look,
     );
   }
 

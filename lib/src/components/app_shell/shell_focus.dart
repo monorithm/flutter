@@ -1,0 +1,150 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../app/mono_window.dart';
+import '../../base/kept_focus.dart';
+
+/// The parts of an app shell, in the sequence of Tab.
+enum ShellPart {
+  /// The link that goes to the content.
+  skip,
+
+  /// The app bar.
+  header,
+
+  /// The sidebar or the rail.
+  navigation,
+
+  /// The screen.
+  content,
+
+  /// The tab bar.
+  tabBar,
+}
+
+/// Keeps the focus when a bar or a screen of an app shell goes away.
+///
+/// - A destination that shows in a different bar keeps the focus, because the bars have the same focus nodes.
+/// - A destination with no place in the new bar gives the focus to the current destination.
+/// - A control of an app bar that goes away with a change of the window gives it to the app bar that shows.
+/// - Each other control that goes away gives it to the content.
+/// - A page that opens does not take the focus from a bar.
+class ShellFocus {
+  /// Watches the focus. Call [dispose].
+  ShellFocus({required this.layout, required this.current}) {
+    FocusManager.instance.addListener(_onFocus);
+  }
+
+  /// The layout that shows now.
+  final MonoLayout Function() layout;
+
+  /// The label of the current destination.
+  final String? Function() current;
+
+  /// The node of each part. It only tells where the focus is.
+  final Map<ShellPart, FocusNode> areas = {
+    for (final part in ShellPart.values)
+      part: FocusNode(debugLabel: 'app shell ${part.name}', canRequestFocus: false, skipTraversal: true),
+  };
+
+  /// The node of the content. It is not a Tab stop.
+  final FocusNode content = FocusNode(debugLabel: 'app shell content', skipTraversal: true);
+
+  final Map<String, FocusNode> _destinations = {};
+  ({FocusNode node, ShellPart part, String? label, MonoLayout layout})? _last;
+
+  /// The controls that had the focus before.
+  final Expando<bool> _before = Expando();
+  bool _isDisposed = false;
+
+  /// The node of a destination. It is the same one in each bar.
+  FocusNode nodeOf(String label) => _destinations[label] ??= FocusNode(debugLabel: 'destination');
+
+  /// Forgets the nodes of the destinations that went away.
+  void keepOnly(Set<String> labels) {
+    final gone = _destinations.keys.toSet().difference(labels);
+    if (gone.isEmpty) return;
+    final nodes = [for (final label in gone) _destinations.remove(label)!];
+    // The controls are in the tree until the end of the frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final node in nodes) {
+        node.dispose();
+      }
+    });
+  }
+
+  /// Ends the watch.
+  void dispose() {
+    _isDisposed = true;
+    FocusManager.instance.removeListener(_onFocus);
+    for (final node in [...areas.values, content, ..._destinations.values]) {
+      node.dispose();
+    }
+  }
+
+  /// True for the scope of a new page in the content: no control of the page has the focus.
+  bool _isEmptyPage(FocusNode node) =>
+      node is FocusScopeNode && node.focusedChild == null && node.ancestors.contains(content);
+
+  /// True when no control has the focus.
+  bool _isNowhere(FocusNode? node) => node == null || content.ancestors.contains(node) || _isEmptyPage(node);
+
+  static bool _shows(FocusNode node) => node.canRequestFocus && (node.context?.mounted ?? false);
+
+  void _onFocus() {
+    final focused = FocusManager.instance.primaryFocus;
+    final last = _last;
+    if (_isNowhere(focused)) {
+      if (last == null) return;
+      // A page that opens takes the focus from a bar. The bar gets it back at once.
+      if (focused != null && _isEmptyPage(focused) && last.part != ShellPart.content && _shows(last.node)) {
+        return last.node.requestFocus();
+      }
+      return _settleSoon();
+    }
+    final part = ShellPart.values.where((part) => areas[part]!.hasFocus).firstOrNull;
+    if (part != null) {
+      if (last != null && !_shows(last.node) && part != last.part && _before[focused!] == true) {
+        // The control went away, and Flutter gave the focus to the one that had it before that. This is correct only for a
+        // control of the content, in the same layout.
+        if (part == ShellPart.skip || last.layout != layout()) {
+          focused.unfocus();
+          return _settleSoon();
+        }
+      }
+      _before[focused!] = true;
+      final label = _destinations.entries.where((entry) => entry.value == focused).firstOrNull?.key;
+      _last = (node: focused, part: part, label: label, layout: layout());
+    } else if (focused!.ancestors.contains(content.nearestScope)) {
+      _last = null;
+    }
+    // Else a sheet or a dialog has the focus.
+  }
+
+  /// First, the parts of the page and an `autofocus` can take the focus.
+  void _settleSoon() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) => scheduleMicrotask(() => scheduleMicrotask(() => scheduleMicrotask(_settle))))
+    ..ensureVisualUpdate();
+
+  void _settle() {
+    final last = _last;
+    final focused = FocusManager.instance.primaryFocus;
+    if (_isDisposed || last == null || !_isNowhere(focused) || content.context == null) return;
+    _last = null;
+    // A press on an empty place, or the app, took the focus away. The control still shows.
+    if (_shows(last.node) && !(focused != null && _isEmptyPage(focused))) return;
+    final next = switch (last.part) {
+      ShellPart.navigation || ShellPart.tabBar => [
+        last.label,
+        current(),
+      ].map((label) => _destinations[label]).nonNulls.where(_shows).firstOrNull,
+      // A control that the app removes, for example Back, comes with a new screen.
+      ShellPart.header when last.layout != layout() => readingOrder(
+        areas[ShellPart.header]!.traversalDescendants,
+      ).firstOrNull,
+      _ => null,
+    };
+    (next ?? content).requestFocus();
+  }
+}
