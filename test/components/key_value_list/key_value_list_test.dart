@@ -239,4 +239,62 @@ void main() {
   final samples = <String, WidgetBuilder>{'a record': (_) => const MonoKeyValueList(items: _items)};
   sizeTests('key-value-list', samples);
   contrastTests('key-value-list', samples);
+
+  group('after the review:', () {
+    RenderParagraph paragraph(WidgetTester tester, String words) =>
+        tester.renderObject(find.textContaining(words, findRichText: true).first);
+
+    List<TextBox> linesOf(RenderParagraph text) => text.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: text.text.toPlainText(includeSemanticsLabels: false).length),
+    );
+
+    for (final (name, make) in [
+      ('link', (String text) => MonoTextLink(text, onPressed: () {}) as Widget),
+      ('MonoText', (String text) => MonoText(text) as Widget),
+      ('Text', (String text) => Text(text) as Widget),
+    ]) {
+      testWidgets('key-value-list/layout: the lines of a long $name end at the end side', (tester) async {
+        await tester.pumpMono(
+          SizedBox(
+            width: 288,
+            child: MonoKeyValueList(
+              items: [
+                MonoKeyValueItem.widget('Parcel', make('The parcel with the number PX 1048 and a long name today')),
+              ],
+            ),
+          ),
+        );
+        final text = paragraph(tester, 'The parcel');
+        final lines = linesOf(text);
+        expect(lines.map((it) => it.top).toSet().length, greaterThan(1));
+        expect(text.localToGlobal(Offset(lines.last.right, 0)).dx, moreOrLessEquals(288 + 51, epsilon: 8));
+      });
+    }
+
+    testWidgets('key-value-list/direction: a phone number keeps its sequence from right to left', (tester) async {
+      await tester.pumpMono(
+        const MonoKeyValueList(items: [MonoKeyValueItem('Phone', '+233 24 555 0100')]),
+        around: const Around(direction: TextDirection.rtl),
+      );
+      final text = paragraph(tester, '+233');
+      double left(int at) => text.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).single.left;
+      expect(left(1), lessThan(left(13)));
+    });
+
+    testWidgets('key-value-list/role: the spoken text of a row that is not a badge or a text', (tester) async {
+      await tester.pumpMono(
+        const MonoKeyValueList(
+          items: [
+            MonoKeyValueItem.widget(
+              'Status',
+              Align(alignment: AlignmentDirectional.centerEnd, child: MonoBadge('Paid')),
+              hasControl: false,
+            ),
+            MonoKeyValueItem.widget('Customer', MonoText('Alex Kim')),
+          ],
+        ),
+      );
+      expect(tester.spoken(), ['Status\nPaid', 'Customer\nAlex Kim']);
+    });
+  });
 }
