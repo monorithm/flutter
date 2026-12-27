@@ -52,6 +52,38 @@ void main() {
     expect(find.text('content', skipOffstage: false), findsNothing);
   });
 
+  testWidgets('the parent gets each change of the height before its layout', (tester) async {
+    for (final time in [const Duration(milliseconds: 200), Duration.zero]) {
+      for (final open in [true, false]) {
+        var sum = 0.0;
+        var before = 0.0;
+        double height() => tester.getSize(find.byType(Reveal)).height;
+        Widget build(bool open) => Reveal(
+          key: ValueKey(time),
+          open: open,
+          keepsContent: true,
+          duration: time,
+          onMove: (change) {
+            before = height();
+            sum += change;
+          },
+          child: const SizedBox(width: 100, height: 100),
+        );
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(build(!open));
+        final start = height();
+        await tester.pumpMono(build(open), settle: false);
+        for (var frame = 0; frame < 15; frame++) {
+          final last = height();
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(start + sum, closeTo(height(), 0.01), reason: '$time, frame $frame');
+          if (height() != last) expect(before, last);
+        }
+        expect(sum, open ? 100 : -100);
+      }
+    }
+  });
+
   testWidgets('with reduced motion, the height changes at once and the content fades', (tester) async {
     const around = Around(reducedMotion: true);
     await show(tester, open: false, around: around);
