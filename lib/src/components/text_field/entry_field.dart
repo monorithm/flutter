@@ -1089,7 +1089,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (maximum == null || height == null) return maximum;
     // Flutter rounds the height of a line, thus the field measures it.
     final painter = TextPainter(
-      text: TextSpan(text: ' ', style: partStyleOf(context, style)),
+      text: TextSpan(text: ' ', style: shownStyleOf(context, style)),
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
     );
@@ -1102,15 +1102,15 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   /// The width that the sample and the placeholder need in [style], with the caret.
   double _widthOfSample(BuildContext context, TextStyle style) {
-    final part = partStyleOf(context, style);
+    final shown = shownStyleOf(context, style);
     final scaler = MediaQuery.textScalerOf(context);
     final texts = {?widget.sample, ?widget.placeholder};
-    final source = (part, scaler, texts.join('\n'));
+    final source = (shown, scaler, texts.join('\n'));
     if (_sampleWidth case final known? when known.source == source) return known.width;
     var width = 0.0;
     for (final text in texts) {
       final painter = TextPainter(
-        text: TextSpan(text: text, style: part),
+        text: TextSpan(text: text, style: shown),
         textDirection: widget.isLeftToRight ? TextDirection.ltr : directionOf(text),
         textScaler: scaler,
         locale: Localizations.maybeLocaleOf(context),
