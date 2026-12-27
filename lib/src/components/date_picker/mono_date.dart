@@ -132,6 +132,12 @@ class DateLimits {
   bool permits(MonoDate date) =>
       (min == null || date >= min!) && (max == null || date <= max!) && (isAvailable?.call(date) ?? true);
 
+  /// True when the first or the last permitted day of [old] moved past [date]. A first limit did not move, for example when the app
+  /// gets its limits after its date.
+  bool movedPast(MonoDate date, DateLimits old) =>
+      (min != null && old.min != null && date >= old.min! && date < min!) ||
+      (max != null && old.max != null && date <= old.max! && date > max!);
+
   /// The nearest day between the first and the last permitted day.
   MonoDate clamp(MonoDate date) => switch ((min, max)) {
     (final min?, _) when date < min => min,
