@@ -8,7 +8,7 @@ typedef Hands = ({int count, Offset center, double distance});
 /// One or two fingers on the photo of the viewer: a swipe, a movement of a photo with zoom, or a pinch.
 ///
 /// - One finger starts after the slop. With no zoom, only a sideways movement starts it.
-/// - A second finger starts at once. A later one does nothing.
+/// - A second finger starts at once, also when the first one moved up or down before. A later one does nothing.
 /// - Each finger that comes or goes starts a new part of the gesture, thus the photo does not jump.
 class PhotoGestureRecognizer extends OneSequenceGestureRecognizer {
   /// Makes the recognizer.
@@ -26,13 +26,19 @@ class PhotoGestureRecognizer extends OneSequenceGestureRecognizer {
   /// The fingers moved.
   void Function(Hands hands)? onMove;
 
-  /// The last finger went away. The velocity is that of one finger, else it is zero.
+  /// The user released the last finger. The velocity is that of one finger, else it is zero.
   void Function(Velocity velocity)? onRelease;
+
+  /// The system took the last finger away, for example for its own gesture.
+  void Function()? onCancel;
 
   final Map<int, Offset> _fingers = {};
   VelocityTracker? _velocity;
   Offset _start = Offset.zero;
   bool _holds = false;
+
+  /// The first finger moved up or down. It starts no swipe, but a second finger can come.
+  bool _isUpDown = false;
 
   Hands get _hands {
     final [first, ...rest] = _fingers.values.toList();
@@ -50,6 +56,7 @@ class PhotoGestureRecognizer extends OneSequenceGestureRecognizer {
     _fingers[event.pointer] = event.localPosition;
     if (_fingers.length == 1) {
       _start = event.localPosition;
+      _isUpDown = false;
       _velocity = ReleaseVelocityTracker.withKind(event.kind)..addPosition(event.timeStamp, event.localPosition);
     } else {
       _velocity = null;
@@ -71,27 +78,26 @@ class PhotoGestureRecognizer extends OneSequenceGestureRecognizer {
       _velocity?.addPosition(event.timeStamp, event.localPosition);
       if (_holds) return onMove?.call(_hands);
       final moved = event.localPosition - _start;
-      if (moved.distance < slop) return;
-      // The photo does not jump at the end of the slop.
+      if (_isUpDown || moved.distance < slop) return;
       if (hasZoom() || moved.dx.abs() > moved.dy.abs()) {
+        // The photo does not jump at the end of the slop.
         _hold();
       } else {
-        _end(event.pointer);
+        _isUpDown = true;
       }
     } else if (event is PointerUpEvent || event is PointerCancelEvent) {
-      if (event is PointerCancelEvent) _velocity = null;
-      _end(event.pointer);
+      _end(event.pointer, isCancelled: event is PointerCancelEvent);
     }
   }
 
-  void _end(int pointer) {
+  void _end(int pointer, {bool isCancelled = false}) {
     if (_fingers.remove(pointer) == null) return;
     if (_holds && _fingers.isNotEmpty) {
       _velocity = null;
       onHold?.call(_hands);
     } else if (_holds) {
       _holds = false;
-      onRelease?.call(_velocity?.getVelocity() ?? Velocity.zero);
+      isCancelled ? onCancel?.call() : onRelease?.call(_velocity?.getVelocity() ?? Velocity.zero);
     } else {
       resolvePointer(pointer, GestureDisposition.rejected);
     }

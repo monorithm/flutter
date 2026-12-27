@@ -75,8 +75,20 @@ class PhotoTrackState extends State<PhotoTrack> with SingleTickerProviderStateMi
   @override
   void didUpdateWidget(PhotoTrack oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_held case final held?) {
+      if (oldWidget.index == widget.index && oldWidget.count == widget.count) return;
+      if (widget.count < 2) {
+        // The row takes no finger now, thus no release comes.
+        _held = null;
+        _goBack(moves: false);
+      } else {
+        // The finger keeps its distance from the photo of the app.
+        _held = held + widget.index - oldWidget.index;
+        moveBy(0);
+      }
+      return;
+    }
     if (oldWidget.index == widget.index && _place.value <= widget.count - 1) return;
-    if (isHeld) return;
     // One photo further: the row moves. A photo that is further away shows at once, because the row would show each photo
     // between the two. The photo that the app removed does not show again.
     final isNear = (oldWidget.index - widget.index).abs() == 1 && _place.value <= widget.count - 1;
@@ -106,10 +118,15 @@ class PhotoTrackState extends State<PhotoTrack> with SingleTickerProviderStateMi
     }
   }
 
-  /// A finger takes the row.
+  /// The places of the photo before and of the photo after. One swipe moves one photo.
+  (double, double) get _ends =>
+      (math.max(0, widget.index - 1).toDouble(), math.min(widget.count - 1, widget.index + 1).toDouble());
+
+  /// A finger takes the row, also a row that goes back from its end.
   void hold() {
     _place.stop();
-    setState(() => _held = _place.value);
+    final (first, last) = _ends;
+    setState(() => _held = Zoom.unband(_place.value, first, last));
   }
 
   /// The finger moved by [dx] logical pixels.
@@ -117,15 +134,18 @@ class PhotoTrackState extends State<PhotoTrack> with SingleTickerProviderStateMi
     final held = _held;
     if (held == null || _width <= 0) return;
     final next = _held = held - dx / _width * _way;
-    // One swipe moves one photo.
-    _place.value = Zoom.band(
-      next,
-      math.max(0, widget.index - 1).toDouble(),
-      math.min(widget.count - 1, widget.index + 1).toDouble(),
-    );
+    final (first, last) = _ends;
+    _place.value = Zoom.band(next, first, last);
   }
 
-  /// The finger went away with a [velocity] in logical pixels per second.
+  /// The user did not release the finger: the system took it away, or a second finger came. The row goes back to its photo.
+  void cancel() {
+    if (!isHeld) return;
+    setState(() => _held = null);
+    _goBack();
+  }
+
+  /// The user released the finger with a [velocity] in logical pixels per second.
   void release([double velocity = 0]) {
     if (!isHeld) return;
     final speed = _width > 0 ? -velocity / _width * _way : 0.0;
@@ -216,8 +236,8 @@ class PhotoTrackState extends State<PhotoTrack> with SingleTickerProviderStateMi
               ..supportedDevices = const {PointerDeviceKind.touch, PointerDeviceKind.stylus}
               ..onStart = ((_) => hold())
               ..onUpdate = ((details) => moveBy(details.primaryDelta ?? 0))
-              ..onEnd = ((details) => release(drag.isCancelled ? 0 : details.primaryVelocity ?? 0))
-              ..onCancel = release,
+              ..onEnd = ((details) => drag.isCancelled ? cancel() : release(details.primaryVelocity ?? 0))
+              ..onCancel = cancel,
           ),
           // Two fingers on a trackpad.
           HorizontalDragGestureRecognizer: GestureRecognizerFactoryWithHandlers<HorizontalDragGestureRecognizer>(
@@ -227,7 +247,7 @@ class PhotoTrackState extends State<PhotoTrack> with SingleTickerProviderStateMi
               ..onStart = ((_) => hold())
               ..onUpdate = ((details) => moveBy(details.primaryDelta ?? 0))
               ..onEnd = ((details) => release(details.primaryVelocity ?? 0))
-              ..onCancel = release,
+              ..onCancel = cancel,
           ),
         },
         child: sized,

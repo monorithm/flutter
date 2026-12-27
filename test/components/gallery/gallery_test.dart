@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -9,102 +7,25 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/image_states.dart';
 import 'package:monorithm_ui/src/base/media_button.dart';
-import 'package:monorithm_ui/src/base/spinner.dart';
-import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/gallery/gallery.dart';
 import 'package:monorithm_ui/src/components/gallery/gallery_parts.dart';
-import 'package:monorithm_ui/src/components/gallery/gallery_viewer.dart';
-import 'package:monorithm_ui/src/components/gallery/photo_track.dart';
-import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/image_frame/image_frame.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
-
-/// A photo of 800 x 1000 pixels that loads at once, or when the test tells it.
-class _Photo extends ImageProvider<_Photo> {
-  _Photo(this.id, {this.waits = false, this.fails = false});
-
-  final int id;
-  final bool waits;
-  bool fails;
-  final Completer<void> ready = Completer();
-  static final List<int> loads = [];
-  static late ui.Image image;
-
-  @override
-  Future<_Photo> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
-
-  @override
-  ImageStreamCompleter loadImage(_Photo key, ImageDecoderCallback decode) {
-    loads.add(id);
-    if (fails) return OneFrameImageStreamCompleter(Future<ImageInfo>.error(StateError('no photo')));
-    final info = ImageInfo(image: image.clone());
-    return OneFrameImageStreamCompleter(waits ? ready.future.then((_) => info) : SynchronousFuture(info));
-  }
-}
-
-const _wide = Windows.tablet;
-const _narrow = Windows.phone;
+import 'gallery_samples.dart';
 
 void main() {
-  setUpAll(() async => _Photo.image = await createTestImage(width: 800, height: 1000));
-  setUp(_Photo.loads.clear);
+  makePhotos();
 
-  List<MonoGalleryPhoto> photos(int count, {Map<int, String> alts = const {}}) => [
-    for (var i = 0; i < count; i++) MonoGalleryPhoto(image: _Photo(i), alt: alts[i]),
-  ];
-  Widget gallery(
-    List<MonoGalleryPhoto> photos, {
-    int? index,
-    int initialIndex = 0,
-    ValueChanged<int>? onIndexChanged,
-    bool keeps = false,
-  }) => Align(
-    alignment: Alignment.topCenter,
-    child: SizedBox(
-      width: 360,
-      child: MonoGallery(
-        // Without it, a second gallery in one test keeps the photo of the first one.
-        key: keeps ? null : UniqueKey(),
-        title: 'Travel bag',
-        photos: photos,
-        index: index,
-        initialIndex: initialIndex,
-        onIndexChanged: onIndexChanged,
-      ),
-    ),
-  );
-
-  final frame = find.byType(PhotoTrack);
-  final viewer = find.byType(GalleryViewer);
-  final stage = find.descendant(of: viewer, matching: find.byType(PhotoTrack));
-  Finder media(String label) => find.byWidgetPredicate((widget) => widget is MediaButton && widget.label == label);
-  Finder action(String label) => find.byWidgetPredicate((widget) => widget is MonoIconButton && widget.label == label);
-  String counter(WidgetTester tester) => tester.widget<PhotoCounter>(find.byType(PhotoCounter)).text;
   double opacityOf(WidgetTester tester, Finder of) =>
       tester.widget<Opacity>(find.ancestor(of: of, matching: find.byType(Opacity)).first).opacity;
-  String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
-  // The scale and the place of the photo in the viewer.
-  (double, Offset) zoomOf(WidgetTester tester) {
-    final photo = tester.getRect(photoIn(stage));
-    final box = tester.getRect(stage);
-    return (photo.width / box.width, photo.center - box.center);
-  }
-
-  Future<void> open(WidgetTester tester) async {
-    await tester.tap(frame);
-    await tester.pumpAndSettle();
-    // Else the next tap is the second one of a double tap.
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(viewer, findsOne);
-  }
 
   testWidgets('gallery/role: a group with a name, a list of photos, and each photo has a name', (tester) async {
     await tester.pumpMono(
       gallery(photos(6, alts: {0: 'Front'})),
-      around: const Around(size: _wide),
+      around: const Around(size: wide),
     );
     expect(tester.semanticsOf(find.byType(MonoGallery)).label, 'Travel bag');
     final list = find.byWidgetPredicate(
@@ -112,7 +33,7 @@ void main() {
     );
     expect(tester.semanticsOf(list).value, 'Photo 1 of 6');
     expect(tester.spoken(), containsAllInOrder(['Travel bag', 'Photo 1 of 6', 'Front']));
-    await tester.pumpMono(gallery(photos(6), initialIndex: 1), around: const Around(size: _wide));
+    await tester.pumpMono(gallery(photos(6), initialIndex: 1), around: const Around(size: wide));
     final item = find.byWidgetPredicate(
       (widget) => widget is Semantics && widget.properties.role == SemanticsRole.listItem,
     );
@@ -121,7 +42,7 @@ void main() {
   });
 
   testWidgets('gallery/thumbnails: a column at the start side, and the current one has a ring', (tester) async {
-    await tester.pumpMono(gallery(photos(14), initialIndex: 1), around: const Around(size: _wide));
+    await tester.pumpMono(gallery(photos(14), initialIndex: 1), around: const Around(size: wide));
     final column = find.byType(PhotoThumbnails);
     final photo = tester.getRect(frame);
     final all = tester.getRect(find.byType(MonoGallery));
@@ -163,7 +84,7 @@ void main() {
     }
     expect(counter(tester), '13 / 14');
     expect(focused(), 'thumbnail 12');
-    await tester.pumpMono(gallery(photos(14)), around: const Around(size: _narrow));
+    await tester.pumpMono(gallery(photos(14)), around: const Around(size: narrow));
     expect(column, findsNothing);
     expect(find.byType(PhotoRing), findsOne);
   });
@@ -171,7 +92,7 @@ void main() {
   testWidgets('gallery/arrows: they show with the pointer or with the focus, and one is disabled at each end', (
     tester,
   ) async {
-    await tester.pumpMono(gallery(photos(3)), around: const Around(size: _wide));
+    await tester.pumpMono(gallery(photos(3)), around: const Around(size: wide));
     final (previous, next) = (media('Previous photo'), media('Next photo'));
     expect(opacityOf(tester, next), 0);
     // With a finger, the press goes to the photo.
@@ -206,7 +127,7 @@ void main() {
       reason: 'A disabled arrow keeps the focus',
     );
     // A screen reader can use an arrow that does not show.
-    await tester.pumpMono(gallery(photos(3)), around: const Around(size: _narrow));
+    await tester.pumpMono(gallery(photos(3)), around: const Around(size: narrow));
     tester.semantics.tap(find.semantics.byLabel('Next photo'));
     await tester.pumpAndSettle();
     expect(counter(tester), '2 / 3');
@@ -215,7 +136,7 @@ void main() {
   testWidgets('gallery/keys: one stop for the row and one for the thumbnails, and the focus moves with the photo', (
     tester,
   ) async {
-    await tester.pumpMono(gallery(photos(3)), around: const Around(size: _wide));
+    await tester.pumpMono(gallery(photos(3)), around: const Around(size: wide));
     await tester.tab();
     expect(focused(), 'thumbnail 0');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -236,12 +157,101 @@ void main() {
     expect(focused(), 'thumbnail 1');
     // In the viewer, the keys operate from each control.
     await tester.tab();
-    await open(tester);
+    await openViewer(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
     expect(find.descendant(of: viewer, matching: find.text('3 / 3')), findsOne);
     await tester.tab();
     expect(focused(), 'photos of the viewer');
+  });
+
+  group('gallery/keys: with more thumbnails than the column can show,', () {
+    final column = find.byType(PhotoThumbnails);
+    Future<void> scroll(WidgetTester tester, double dy) async {
+      final wheel = TestPointer(9, PointerDeviceKind.mouse)..hover(tester.getCenter(column));
+      await tester.sendEventToBinding(wheel.scroll(Offset(0, dy)));
+      await tester.pumpAndSettle();
+    }
+
+    bool shows(WidgetTester tester, String thumbnail) {
+      final node = FocusManager.instance.rootScope.descendants.where((node) => node.debugLabel == thumbnail).single;
+      return tester.getRect(column).inflate(1).contains(node.rect.topLeft) &&
+          tester.getRect(column).inflate(1).contains(node.rect.bottomRight);
+    }
+
+    testWidgets('the user scrolls away from the thumbnail with the focus: the keys go to the next photo', (
+      tester,
+    ) async {
+      await tester.pumpMono(gallery(photos(200), width: 700), around: const Around(size: wide));
+      await tester.tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect((focused(), counter(tester)), ('thumbnail 1', '2 / 200'));
+      await scroll(tester, 5000);
+      expect(focused(), 'thumbnail 1', reason: 'The focus stays');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect((focused(), counter(tester)), ('thumbnail 2', '3 / 200'));
+      expect(shows(tester, 'thumbnail 2'), isTrue);
+      // The Tab key goes from there to the photos, and back.
+      await scroll(tester, 5000);
+      await tester.tab();
+      expect(focused(), 'photos');
+      await tester.tab(back: true);
+      await tester.pumpAndSettle();
+      expect(focused(), 'thumbnail 2');
+      expect(shows(tester, 'thumbnail 2'), isTrue);
+    });
+
+    testWidgets('the Tab key stops at the thumbnail of the photo, also when it is out of view', (tester) async {
+      await tester.pumpMono(
+        gallery(photos(200), width: 700, initialIndex: 150, keeps: true),
+        around: const Around(size: wide),
+      );
+      await tester.tab();
+      await tester.pumpAndSettle();
+      expect(focused(), 'thumbnail 150');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await scroll(tester, -9000);
+      await tester.tab();
+      await tester.pumpAndSettle();
+      expect(focused(), 'thumbnail 150');
+      expect(shows(tester, 'thumbnail 150'), isTrue);
+      // It is one stop, thus the next one is the row of the photos.
+      await tester.tab();
+      expect(focused(), 'photos');
+      // The app goes to a photo that never was in view.
+      await scroll(tester, -9000);
+      await tester.pumpMono(gallery(photos(200), width: 700, index: 77, keeps: true), around: const Around(size: wide));
+      await tester.pumpAndSettle();
+      expect(shows(tester, 'thumbnail 77'), isTrue);
+      await tester.tab(back: true);
+      await tester.pumpAndSettle();
+      expect(focused(), 'thumbnail 77');
+    });
+
+    testWidgets('the Tab key does not scroll the page to a different place', (tester) async {
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      final list = photos(200);
+      await tester.pumpMono(
+        SingleChildScrollView(
+          controller: page,
+          child: Column(children: [gallery(list, width: 700, keeps: true), const SizedBox(height: 4000)]),
+        ),
+        around: const Around(size: wide),
+      );
+      await scroll(tester, 5000);
+      await tester.tab();
+      await tester.pumpAndSettle();
+      expect(focused(), 'thumbnail 0');
+      expect(page.offset, 0);
+      await scroll(tester, 5000);
+      await tester.tab();
+      await tester.tab(back: true);
+      await tester.pumpAndSettle();
+      expect((focused(), page.offset), ('thumbnail 0', 0));
+    });
   });
 
   group('gallery/swipe:', () {
@@ -258,7 +268,7 @@ void main() {
       final changes = <int>[];
       final moments = await tester.pumpMono(
         gallery(photos(4), onIndexChanged: changes.add),
-        around: const Around(size: _narrow),
+        around: const Around(size: narrow),
       );
       expect(
         tester.widget<ClipRRect>(find.ancestor(of: frame, matching: find.byType(ClipRRect)).first).borderRadius,
@@ -285,7 +295,7 @@ void main() {
     });
 
     testWidgets('a short and slow swipe goes back, and the row has a limit at its end', (tester) async {
-      await tester.pumpMono(gallery(photos(2)), around: const Around(size: _narrow));
+      await tester.pumpMono(gallery(photos(2)), around: const Around(size: narrow));
       final image = find.byType(MonoImageFrame).first;
       final before = tester.getRect(image).left;
       var finger = await hold(tester, frame, -40);
@@ -300,11 +310,80 @@ void main() {
       expect((counter(tester), tester.getRect(image).left), ('1 / 2', before));
     });
 
+    testWidgets('a finger that takes the row on its way back from the end does not move it', (tester) async {
+      await tester.pumpMono(gallery(photos(2)), around: const Around(size: narrow));
+      final image = find.byType(MonoImageFrame).first;
+      final start = tester.getRect(image).left;
+      final finger = await hold(tester, frame, 170);
+      await tester.pump(const Duration(milliseconds: 60));
+      await finger.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final before = tester.getRect(image).left;
+      expect(before, greaterThan(start + 10), reason: 'It is on its way back');
+      final again = await hold(tester, frame, 3);
+      expect(tester.getRect(image).left, closeTo(before + 1, 0.01));
+      await again.up();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(image).left, start);
+    });
+
+    testWidgets('the system takes the finger away: the row goes back to its photo', (tester) async {
+      final changes = <int>[];
+      await tester.pumpMono(
+        gallery(photos(3), onIndexChanged: changes.add),
+        around: const Around(size: narrow),
+      );
+      final finger = await tester.startGesture(tester.getCenter(frame) + const Offset(100, 0));
+      await moveBy(tester, {finger: const Offset(-260, 0)});
+      expect(placeOf(tester, frame).abs(), greaterThan(0.2), reason: 'The row follows the finger');
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(changes, isEmpty);
+      expect(counter(tester), '1 / 3');
+      expect(placeOf(tester, frame), closeTo(0, 0.001));
+    });
+
+    testWidgets('the app removes photos during a swipe: the photo fills the frame', (tester) async {
+      final list = photos(4);
+      Future<void> show(List<MonoGalleryPhoto> photos, {int first = 0}) => tester.pumpMono(
+        gallery(photos, initialIndex: first, keeps: true),
+        around: const Around(size: narrow),
+      );
+      await show(list.sublist(0, 2));
+      var finger = await hold(tester, frame, -150);
+      expect(placeOf(tester, frame).abs(), greaterThan(0.2));
+      await show([list[0]]);
+      expect(placeOf(tester, frame), closeTo(0, 0.001), reason: 'One photo stays');
+      await finger.moveBy(const Offset(-50, 0));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(placeOf(tester, frame), closeTo(0, 0.001));
+      // New photos come: the row operates again.
+      await show(list);
+      await tester.fling(frame, const Offset(-150, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(counter(tester), '2 / 4');
+      expect(placeOf(tester, frame), closeTo(0, 0.001));
+      // The finger is between the photos 3 and 4, and two photos stay: it keeps its distance from the last one.
+      await tester.fling(frame, const Offset(-150, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(counter(tester), '3 / 4');
+      finger = await hold(tester, frame, -90);
+      await show(list.sublist(0, 2));
+      expect(counter(tester), '2 / 2');
+      expect(placeOf(tester, frame), closeTo(-90 / 360 / 3, 0.001), reason: 'The end of the row');
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(counter(tester), '2 / 2');
+      expect(placeOf(tester, frame), closeTo(0, 0.001));
+    });
+
     testWidgets('if the app keeps the old photo, the row goes back to it', (tester) async {
       final asked = <int>[];
       await tester.pumpMono(
         gallery(photos(3), index: 0, onIndexChanged: asked.add),
-        around: const Around(size: _narrow),
+        around: const Around(size: narrow),
       );
       final before = tester.getRect(find.byType(MonoImageFrame).first).left;
       await tester.fling(frame, const Offset(-200, 0), 1200);
@@ -324,7 +403,7 @@ void main() {
             const SizedBox(height: 2000),
           ],
         ),
-        around: const Around(size: _narrow),
+        around: const Around(size: narrow),
       );
       final top = tester.getRect(frame).top;
       await tester.dragFrom(tester.getCenter(frame), const Offset(-20, -90));
@@ -362,7 +441,7 @@ void main() {
 
   testWidgets('gallery/dots: the counter always shows, and dots show for six photos or less', (tester) async {
     final dots = find.byType(PhotoDots);
-    await tester.pumpMono(gallery(photos(6), initialIndex: 1), around: const Around(size: _narrow));
+    await tester.pumpMono(gallery(photos(6), initialIndex: 1), around: const Around(size: narrow));
     expect(counter(tester), '2 / 6');
     final mono = tester.monoAt(frame);
     final each = find.descendant(of: dots, matching: find.byType(DecoratedBox));
@@ -374,278 +453,71 @@ void main() {
     expect(tester.getRect(each.first).top - tester.getRect(frame).bottom, 12);
     final (photo, pill) = (tester.getRect(frame), tester.getRect(find.byType(PhotoCounter)));
     expect((pill.top - photo.top, photo.right - pill.right, pill.height), (12, 12, 22));
-    await tester.pumpMono(gallery(photos(7)), around: const Around(size: _narrow));
+    await tester.pumpMono(gallery(photos(7)), around: const Around(size: narrow));
     expect(dots, findsNothing);
     expect(counter(tester), '1 / 7');
-    await tester.pumpMono(gallery(photos(6)), around: const Around(size: _wide));
+    await tester.pumpMono(gallery(photos(6)), around: const Around(size: wide));
     expect(dots, findsNothing);
     expect(tester.getRect(frame).bottom - tester.getRect(find.byType(PhotoCounter)).bottom, 12);
-    await tester.pumpMono(gallery(photos(1)), around: const Around(size: _narrow));
+    await tester.pumpMono(gallery(photos(1)), around: const Around(size: narrow));
     expect(dots, findsNothing);
     expect(find.byType(PhotoCounter), findsNothing);
   });
 
-  testWidgets('gallery/viewer: a press on the photo or on the action shows the complete photo', (tester) async {
-    await tester.pumpMono(
-      gallery(photos(3), initialIndex: 1),
-      around: const Around(size: _narrow, brightness: Brightness.light),
-    );
-    await open(tester);
-    expect(find.descendant(of: viewer, matching: find.text('2 / 3')), findsOne);
-    expect(tester.getSize(viewer), _narrow);
-    expect(tester.monoAt(find.descendant(of: viewer, matching: stage)).brightness, Brightness.dark);
-    final image = find.descendant(of: stage, matching: find.byType(RawImage)).first;
-    expect(tester.widget<RawImage>(image).fit, BoxFit.contain);
-    expect(tester.semanticsOf(viewer).label, 'Travel bag');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(viewer, findsNothing);
-    await tester.pumpMono(gallery(photos(3)), around: const Around(size: _wide));
-    await tester.tap(media('Open the full-screen viewer'));
-    await tester.pumpAndSettle();
-    expect(viewer, findsOne);
+  for (final direction in TextDirection.values) {
+    testWidgets('gallery/dots: the action of the viewer does not cover the counter (${direction.name})', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        gallery(photos(3)),
+        around: Around(size: narrow, direction: direction),
+      );
+      final expand = media('Open the full-screen viewer');
+      await tester.tab();
+      while (focused() != 'open the viewer') {
+        await tester.tab();
+      }
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, expand), 1);
+      final (photo, button) = (tester.getRect(frame), tester.getRect(expand));
+      expect(button.overlaps(tester.getRect(find.byType(PhotoCounter))), isFalse);
+      expect(direction == TextDirection.ltr ? button.left - photo.left : photo.right - button.right, 12);
+      expect(button.overlaps(tester.getRect(media('Previous photo'))), isFalse);
+    });
+  }
+
+  testWidgets('gallery/target: the icon of the action of the viewer is 16 px in each window', (tester) async {
+    for (final size in [wide, narrow]) {
+      await tester.pumpMono(gallery(photos(3)), around: Around(size: size));
+      expect(tester.widget<MediaButton>(media('Open the full-screen viewer')).iconSize, 16);
+    }
   });
 
-  testWidgets('gallery/close: Escape, Back, and the action close it, and the gallery shows the same photo', (
-    tester,
-  ) async {
-    await tester.pumpMono(gallery(photos(4)), around: const Around(size: _wide));
-    Future<void> closes(Future<void> Function() close, String photo) async {
-      await tester.tap(media('Open the full-screen viewer'));
-      await tester.pumpAndSettle();
-      expect(focused(), 'close the viewer');
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      await close();
-      await tester.pumpAndSettle();
-      expect(viewer, findsNothing);
-      expect((counter(tester), focused()), (photo, 'open the viewer'));
+  testWidgets('a photo with no image and no size is an error that tells the cause', (tester) async {
+    for (final photo in [const MonoGalleryPhoto(sizes: {}), const MonoGalleryPhoto(sizes: {}, alt: 'Front')]) {
+      await tester.pumpMono(gallery([...photos(1), photo]), settle: false);
+      expect(
+        tester.takeException(),
+        isAssertionError.having((error) => error.message, 'message', contains('no image and no size')),
+      );
+      await tester.pumpMono(const SizedBox());
     }
-
-    await closes(() => tester.sendKeyEvent(LogicalKeyboardKey.escape), '2 / 4');
-    await closes(() => tester.binding.handlePopRoute(), '3 / 4');
-    await closes(() => tester.tap(action('Close the full-screen viewer')), '4 / 4');
-  });
-
-  group('gallery/zoom:', () {
-    Future<void> show(WidgetTester tester, {Around around = const Around(size: _narrow)}) async {
-      await tester.pumpMono(gallery(photos(3), initialIndex: 1), around: around);
-      await open(tester);
-    }
-
-    Future<void> doubleTap(WidgetTester tester, Offset at) async {
-      await tester.tapAt(at);
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.tapAt(at);
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('a double tap changes between the complete photo and 2 times', (tester) async {
-      await show(tester);
-      final at = tester.getCenter(stage) + const Offset(60, 40);
-      await doubleTap(tester, at);
-      expect(zoomOf(tester), (2.0, const Offset(-60, -40)), reason: 'The part below the finger stays');
-      await tester.pump(const Duration(milliseconds: 400));
-      await doubleTap(tester, at);
-      expect(zoomOf(tester), (1, Offset.zero));
-      // Two slow taps, and two taps at different places.
-      await tester.tapAt(at);
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.tapAt(at);
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.tapAt(at - const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, 1);
-      await tester.pump(const Duration(milliseconds: 400));
-    });
-
-    testWidgets('the tap that opens the viewer is the first tap of a double tap', (tester) async {
-      await tester.pumpMono(gallery(photos(3)), around: const Around(size: _narrow));
-      final at = tester.getCenter(frame);
-      await tester.tapAt(at);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tapAt(at);
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, 2);
-    });
-
-    testWidgets('a pinch zooms from 1 to 4 times, and it does not show the next photo', (tester) async {
-      await show(tester);
-      final center = tester.getCenter(stage);
-      final one = await tester.startGesture(center - const Offset(40, 0));
-      final two = await tester.startGesture(center + const Offset(40, 0));
-      for (var i = 0; i < 10; i++) {
-        await one.moveBy(const Offset(-4, 0));
-        await two.moveBy(const Offset(4, 0));
-        await tester.pump(const Duration(milliseconds: 60));
-      }
-      expect(zoomOf(tester).$1, closeTo(2, 0.001));
-      await one.up();
-      // One finger stays: it moves the photo, and nothing jumps.
-      final before = zoomOf(tester).$2;
-      await two.moveBy(const Offset(-30, 0));
-      await tester.pump();
-      expect(zoomOf(tester).$2.dx, closeTo(before.dx - 30, 0.001));
-      await two.up();
-      await tester.pumpAndSettle();
-      expect(find.descendant(of: viewer, matching: find.text('2 / 3')), findsOne);
-      expect(zoomOf(tester).$1, closeTo(2, 0.001));
-    });
-
-    testWidgets('a photo with zoom follows the finger 1 : 1 and stays in view', (tester) async {
-      await show(tester);
-      await doubleTap(tester, tester.getCenter(stage));
-      final finger = await tester.startGesture(tester.getCenter(stage));
-      await finger.moveBy(const Offset(0, 8));
-      await finger.moveBy(const Offset(50, 0));
-      await tester.pump();
-      expect(zoomOf(tester).$2.dx, closeTo(50, 0.001));
-      await finger.moveBy(const Offset(400, 0));
-      await tester.pump();
-      final width = tester.getSize(stage).width;
-      expect(zoomOf(tester).$2.dx, closeTo(width / 2 + (450 - width / 2) / 3, 0.001));
-      await finger.up();
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$2.dx, closeTo(width / 2, 0.01), reason: 'The photo goes back to its edge');
-      expect(find.descendant(of: viewer, matching: find.text('2 / 3')), findsOne);
-      // The phone turns.
-      tester.view.physicalSize = Size(_narrow.height, _narrow.width) * tester.view.devicePixelRatio;
-      await tester.pumpAndSettle();
-      final photo = Zoomed.of(tester, stage);
-      expect(photo.scale, 2);
-      expect(photo.gapX, lessThanOrEqualTo(0.01));
-      expect(photo.gapY, lessThanOrEqualTo(0.01));
-    });
-
-    testWidgets('the actions, the keys, and the wheel, and a different photo starts with no zoom', (tester) async {
-      await show(tester, around: const Around(size: _wide));
-      final (smaller, larger) = (action('Zoom out'), action('Zoom in'));
-      expect(tester.widget<MonoIconButton>(smaller).onPressed, isNull);
-      await tester.tap(larger);
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, 1.5);
-      for (final key in [LogicalKeyboardKey.equal, LogicalKeyboardKey.numpadAdd, LogicalKeyboardKey.equal]) {
-        await tester.sendKeyEvent(key);
-      }
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, 4);
-      expect(tester.widget<MonoIconButton>(larger).onPressed, isNull);
-      await tester.sendKeyEvent(LogicalKeyboardKey.minus);
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, closeTo(4 / 1.5, 0.001));
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, 1);
-      final wheel = TestPointer(9, PointerDeviceKind.mouse)..hover(tester.getCenter(stage));
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendEventToBinding(wheel.scroll(const Offset(0, -80)));
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, closeTo(2.2255, 0.001));
-      await tester.sendEventToBinding(wheel.scroll(const Offset(30, 0)));
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$2.dx, closeTo(-30, 0.001));
-      final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
-      await pad.panZoomStart(tester.getCenter(stage));
-      for (var i = 1; i <= 5; i++) {
-        await pad.panZoomUpdate(tester.getCenter(stage), scale: 1 - i * 0.15);
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await pad.panZoomEnd();
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester), (1, Offset.zero), reason: 'A pinch on a trackpad');
-    });
-
-    testWidgets('a swipe in the viewer, and the app changes the photos', (tester) async {
-      final list = photos(3);
-      await tester.pumpMono(gallery(list, keeps: true), around: const Around(size: _narrow));
-      await open(tester);
-      await tester.fling(stage, const Offset(-150, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(find.descendant(of: viewer, matching: find.text('2 / 3')), findsOne);
-      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
-      await tester.pumpAndSettle();
-      expect(zoomOf(tester).$1, 1.5);
-      await tester.pumpMono(gallery([list[0], list[2]], keeps: true), around: const Around(size: _narrow));
-      await tester.pumpAndSettle();
-      expect(find.descendant(of: viewer, matching: find.text('2 / 2')), findsOne);
-      expect(zoomOf(tester).$1, 1);
-      await tester.pumpMono(gallery(const [], keeps: true), around: const Around(size: _narrow));
-      await tester.pumpAndSettle();
-      expect(viewer, findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+    await tester.pumpMono(gallery([MonoGalleryPhoto(image: Photo(1), sizes: const {})]));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('gallery/load: a photo loads when it is near the frame', (tester) async {
-    final list = [for (var i = 0; i < 6; i++) MonoGalleryPhoto(image: _Photo(i, waits: true))];
-    await tester.pumpMono(gallery(list), around: const Around(size: _narrow), settle: false);
+    final list = [for (var i = 0; i < 6; i++) MonoGalleryPhoto(image: Photo(i, waits: true))];
+    await tester.pumpMono(gallery(list), around: const Around(size: narrow), settle: false);
     await tester.pump();
-    expect(_Photo.loads.toSet(), {0}, reason: 'Only the first photo loads at once');
-    (list[0].image! as _Photo).ready.complete();
+    expect(Photo.loads.toSet(), {0}, reason: 'Only the first photo loads at once');
+    (list[0].image! as Photo).ready.complete();
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(_Photo.loads.toSet(), {0, 1});
+    expect(Photo.loads.toSet(), {0, 1});
     await tester.fling(frame, const Offset(-200, 0), 1200);
     await tester.pump(const Duration(seconds: 1));
-    expect(_Photo.loads.toSet(), {0, 1, 2});
-  });
-
-  testWidgets('gallery/load: the viewer shows the photo of the gallery until the larger one is loaded', (tester) async {
-    final (small, large, largest) = (_Photo(370), _Photo(800, waits: true), _Photo(1600, fails: true));
-    final sizes = {370: small, 800: large, 1600: largest};
-    await tester.pumpMono(
-      gallery([MonoGalleryPhoto(sizes: sizes)]),
-      around: const Around(size: _narrow),
-    );
-    expect(tester.view.devicePixelRatio, 1);
-    expect(_Photo.loads, [370]);
-    await tester.tap(frame);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
-    expect(_Photo.loads, [370, 800]);
-    final spinner = find.descendant(of: stage, matching: find.byType(Spinner));
-    final images = find.descendant(of: stage, matching: find.byType(RawImage));
-    expect(spinner, findsOne);
-    expect(tester.widgetList<RawImage>(images).where((image) => image.image != null), hasLength(1));
-    large.ready.complete();
-    await tester.pumpAndSettle();
-    expect(spinner, findsNothing);
-    // A photo with zoom needs more pixels. If they do not load, the photo stays.
-    for (var i = 0; i < 4; i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
-    }
-    await tester.pumpAndSettle();
-    expect(_Photo.loads, contains(1600));
-    expect(find.descendant(of: viewer, matching: find.byType(MonoButton)), findsNothing);
-    expect(tester.widgetList<RawImage>(images).where((image) => image.image != null), isNotEmpty);
-  });
-
-  testWidgets('a photo that does not load has the action Try again, also in the viewer', (tester) async {
-    final photo = _Photo(1, fails: true);
-    await tester.pumpMono(
-      gallery([MonoGalleryPhoto(image: photo), ...photos(1)]),
-      around: const Around(size: _narrow),
-    );
-    expect(find.text('Cannot show the image'), findsOne);
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expect(viewer, findsNothing, reason: 'A press on the action does not open the viewer');
-    await tester.tapAt(tester.getTopLeft(frame) + const Offset(20, 20));
-    await tester.pumpAndSettle();
-    final retry = find.descendant(of: viewer, matching: find.byType(MonoButton));
-    expect(retry, findsOne);
-    photo.fails = false;
-    await tester.tab();
-    while (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MonoButton>() == null) {
-      await tester.tab();
-    }
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(retry, findsNothing);
-    expect(focused(), 'photos of the viewer');
+    expect(Photo.loads.toSet(), {0, 1, 2});
   });
 
   testWidgets('gallery/announce: an arrow, a key, or a thumbnail tells the text and the position', (tester) async {
@@ -656,7 +528,7 @@ void main() {
         .where((label) => label.isNotEmpty);
     await tester.pumpMono(
       gallery(photos(5, alts: {1: 'Back'})),
-      around: const Around(size: _wide),
+      around: const Around(size: wide),
     );
     await tester.tab();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -667,7 +539,7 @@ void main() {
     await tester.pump();
     expect(live(), ['Travel bag, photo 3 of 5']);
     await tester.pumpAndSettle(const Duration(seconds: 1));
-    await open(tester);
+    await openViewer(tester);
     await tester.pumpAndSettle(const Duration(seconds: 1));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
@@ -683,7 +555,7 @@ void main() {
     for (final (density, size) in [(MonoDensity.pointer, 36.0), (MonoDensity.touch, 44.0)]) {
       await tester.pumpMono(
         gallery(photos(3)),
-        around: Around(size: _wide, density: density),
+        around: Around(size: wide, density: density),
       );
       final expand = find.descendant(of: media('Open the full-screen viewer'), matching: find.byType(SizedBox)).first;
       expect(tester.getSize(expand), Size.square(size));
@@ -697,7 +569,7 @@ void main() {
   });
 
   testWidgets('gallery/direction: in a right-to-left layout, the first photo is at the right', (tester) async {
-    const around = Around(size: _wide, direction: TextDirection.rtl);
+    const around = Around(size: wide, direction: TextDirection.rtl);
     await tester.pumpMono(gallery(photos(3)), around: around);
     expect(tester.getRect(find.byType(PhotoThumbnails)).left, greaterThan(tester.getRect(frame).right));
     await tester.tab(times: 2);
@@ -708,7 +580,7 @@ void main() {
     await tester.fling(frame, const Offset(200, 0), 1200);
     await tester.pumpAndSettle();
     expect(counter(tester), '3 / 3');
-    await open(tester);
+    await openViewer(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
     expect(find.descendant(of: viewer, matching: find.text('2 / 3')), findsOne);
@@ -718,7 +590,7 @@ void main() {
     for (final reduced in [false, true]) {
       await tester.pumpMono(
         gallery(photos(3)),
-        around: Around(size: _narrow, reducedMotion: reduced),
+        around: Around(size: narrow, reducedMotion: reduced),
       );
       final image = find.byType(MonoImageFrame).first;
       final before = tester.getRect(frame).left;
@@ -735,7 +607,7 @@ void main() {
       final now = tester.widgetList<FractionalTranslation>(find.byType(FractionalTranslation));
       expect(now.any((photo) => photo.translation == Offset.zero), reduced);
       await tester.pumpAndSettle();
-      await open(tester);
+      await openViewer(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.equal);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
@@ -756,7 +628,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    final moments = await tester.pumpMono(gallery(photos(4)), around: const Around(size: _wide));
+    final moments = await tester.pumpMono(gallery(photos(4)), around: const Around(size: wide));
     Future<void> gives(Future<void> Function() act, List<Object> expected) async {
       moments.clear();
       await act();
@@ -787,16 +659,16 @@ void main() {
 
   testWidgets('the app removes photos: the focus stays in the gallery', (tester) async {
     final list = photos(4);
-    await tester.pumpMono(gallery(list, initialIndex: 3, keeps: true), around: const Around(size: _wide));
+    await tester.pumpMono(gallery(list, initialIndex: 3, keeps: true), around: const Around(size: wide));
     await tester.tab();
     expect(focused(), 'thumbnail 3');
-    await tester.pumpMono(gallery(list.sublist(0, 2), keeps: true), around: const Around(size: _wide));
+    await tester.pumpMono(gallery(list.sublist(0, 2), keeps: true), around: const Around(size: wide));
     await tester.pumpAndSettle();
     expect((focused(), counter(tester)), ('thumbnail 1', '2 / 2'));
-    await tester.pumpMono(gallery(list.sublist(0, 2), keeps: true), around: const Around(size: _narrow));
+    await tester.pumpMono(gallery(list.sublist(0, 2), keeps: true), around: const Around(size: narrow));
     await tester.pumpAndSettle();
     expect(focused(), 'photos');
-    await tester.pumpMono(gallery(const [], keeps: true), around: const Around(size: _narrow));
+    await tester.pumpMono(gallery(const [], keeps: true), around: const Around(size: narrow));
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(MonoGallery)).height, closeTo(450, 1), reason: 'The place of the photo stays');
   });
@@ -810,50 +682,5 @@ void main() {
   };
   sizeTests('gallery', samples);
   targetTests('gallery', samples);
-  backTests(
-    'gallery',
-    page: (_) => gallery(photos(3)),
-    open: (tester) async {
-      await tester.tap(frame);
-      await tester.pumpAndSettle();
-    },
-    surface: () => viewer,
-  );
-}
-
-/// The photo that is in the frame.
-Finder photoIn(Finder track) => find
-    .descendant(
-      of: find.descendant(
-        of: track,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is FractionalTranslation && widget.translation.dx.abs() < 0.001,
-        ),
-      ),
-      matching: find.byType(ImageStates),
-    )
-    .first;
-
-/// The gap between the photo with a zoom and the edges of its stage.
-class Zoomed {
-  Zoomed(this.scale, this.gapX, this.gapY);
-
-  factory Zoomed.of(WidgetTester tester, Finder stage) {
-    final box = tester.getRect(stage);
-    final view = tester.getRect(photoIn(stage));
-    final scale = view.width / box.width;
-    final fitted = applyBoxFit(BoxFit.contain, const Size(800, 1000), box.size).destination * scale;
-    final photo = Rect.fromCenter(center: view.center, width: fitted.width, height: fitted.height);
-    double gap(double start, double end, double from, double to) =>
-        end - start < to - from ? 0 : [start - from, to - end].reduce((a, b) => a > b ? a : b);
-    return Zoomed(
-      scale,
-      gap(photo.left, photo.right, box.left, box.right),
-      gap(photo.top, photo.bottom, box.top, box.bottom),
-    );
-  }
-
-  final double scale;
-  final double gapX;
-  final double gapY;
+  contrastTests('gallery', samples);
 }
