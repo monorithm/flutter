@@ -63,7 +63,7 @@ void main() {
       ),
     );
     expect(
-      tester.getSemantics(button()),
+      tester.nodeOf(button()),
       isSemantics(label: 'Search', isButton: true, isEnabled: true, hasTapAction: true, isFocusable: true),
     );
     await tester.hover(button());
@@ -135,7 +135,7 @@ void main() {
     expect(on.label, off.label, reason: 'The name does not change with the state');
     expect(on.value, isNot(off.value));
     expect(off.value, isNotEmpty, reason: 'A phone reads no state for a button that is off');
-    expect(tester.getSemantics(button()), isSemantics(isButton: true, isSelected: true, hasToggledState: false));
+    expect(tester.nodeOf(button()), isSemantics(isButton: true, isSelected: true, hasToggledState: false));
   });
 
   testWidgets('icon-button/round icon-button/primary icon-button/destructive: the variant sets the look', (
@@ -231,7 +231,7 @@ void main() {
     expect(tester.widget<Opacity>(find.byType(Opacity).first).opacity, tester.monoAt(button()).opacity.disabled);
     await tester.tab();
     expect(
-      tester.getSemantics(button()),
+      tester.nodeOf(button()),
       isSemantics(label: 'Delete the photo', hint: 'Select a photo first', isEnabled: false, isFocused: true),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

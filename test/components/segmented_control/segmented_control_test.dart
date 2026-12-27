@@ -46,12 +46,12 @@ void main() {
 
   testWidgets('segmented-control/role segmented-control/name: a group with radio buttons', (tester) async {
     await tester.pumpMono(const MonoSegmentedControl(label: 'Period', segments: periods, initialValue: '30d'));
-    final group = tester.getSemantics(control()).getSemanticsData();
+    final group = tester.nodeOf(control()).getSemanticsData();
     expect(group.label, 'Period');
     expect(group.role, SemanticsRole.radioGroup);
     for (final option in periods) {
       expect(
-        tester.getSemantics(segment(option.value)),
+        tester.nodeOf(segment(option.value)),
         isSemantics(
           label: option.label,
           isInMutuallyExclusiveGroup: true,
@@ -387,7 +387,7 @@ void main() {
   ) async {
     await tester.pumpMono(const MonoSegmentedControl(label: 'View', segments: withDisabled));
     expect(
-      tester.getSemantics(segment('map')),
+      tester.nodeOf(segment('map')),
       isSemantics(label: 'Map', hint: 'No item has a location', isEnabled: false, hasTapAction: false),
     );
     final opacity = tester.widget<Opacity>(find.descendant(of: segment('map'), matching: find.byType(Opacity)).first);
