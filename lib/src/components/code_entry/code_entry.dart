@@ -480,7 +480,7 @@ class _MonoCodeEntryState extends State<MonoCodeEntry>
             KeyboardBar(focusNode: _node, onDone: _node.unfocus, child: _row(context, error)),
             _MessageSpace(
               textSize: MediaQuery.textScalerOf(context).scale(muted.fontSize!),
-              lineHeight: muted.height!,
+              lineHeight: lineHeightOf(context, muted),
               child: message == null ? null : _message(context, message, muted, isError: error != null),
             ),
             if (widget.timer case final timer?)
@@ -693,7 +693,7 @@ class _RenderMessageSpace extends RenderProxyBox {
 
   double _heightIn(double width, double own) {
     final lines = (_usual * _textSize / width).clamp(1, _maxLines).ceil();
-    return [lines * _textSize * _lineHeight, own, if (width == _width) _held].reduce(math.max);
+    return [lines * _lineHeight, own, if (width == _width) _held].reduce(math.max);
   }
 
   @override

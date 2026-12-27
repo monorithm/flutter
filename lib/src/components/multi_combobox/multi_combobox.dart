@@ -730,12 +730,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   }) {
     final mono = context.mono;
     final geometry = MultiComboboxGeometry(mono);
-    final scaler = MediaQuery.textScalerOf(context);
-    double lineOf(MonoTextSize size) {
-      final style = textStyleOf(context, size);
-      return scaler.scale(style.fontSize!) * (style.height ?? 1);
-    }
-
+    double lineOf(MonoTextSize size) => lineHeightOf(context, textStyleOf(context, size));
     final line = math.max(mono.size.controlMd - 2 * geometry.fieldBorder, lineOf(MonoTextSize.body));
     final space = geometry.fieldBorder + (line - math.max(geometry.chipHeight, lineOf(MonoTextSize.small))) / 2;
     final rest = _values.length - widget.maxChips;

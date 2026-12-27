@@ -64,6 +64,15 @@ TextStyle spacedStyleOf(BuildContext context, TextStyle style) => style.copyWith
 /// [style] as [Text] shows it with all options of the user, for a TextPainter that measures a text for a layout.
 TextStyle shownStyleOf(BuildContext context, TextStyle style) => spacedStyleOf(context, partStyleOf(context, style));
 
+/// The height of one line of [style] with the text size and the text spacing of the user, for example to put an icon at
+/// the center of the first line.
+///
+/// - [textScaler] is the scaler of the text, when it is not the text size of the user.
+double lineHeightOf(BuildContext context, TextStyle style, {TextScaler? textScaler}) {
+  final shown = spacedStyleOf(context, style);
+  return (textScaler ?? MediaQuery.textScalerOf(context)).scale(shown.fontSize!) * shown.height!;
+}
+
 /// The text size of the user as a factor of the body text, for example 1.6 for 160 %.
 double textFactorOf(BuildContext context) {
   final body = context.mono.fontSize.body;

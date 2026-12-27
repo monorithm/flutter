@@ -111,7 +111,7 @@ class _Step extends StatelessWidget {
     final small = textStyleOf(context, MonoTextSize.caption, color: color.fgMuted);
     // The center of the mark is at the center of the first line. A line can be higher than the mark, for example with a
     // larger text of the user. Then the mark goes down.
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final line = lineHeightOf(context, style);
     final markTop = math.max(0.0, (line - geometry.markSize) / 2);
     final textTop = math.max(0.0, (geometry.markSize - line) / 2);
     return Semantics(

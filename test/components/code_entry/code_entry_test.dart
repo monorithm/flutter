@@ -702,6 +702,19 @@ void main() {
       }
     });
 
+    testWidgets('code-entry/motion: with higher lines of the user, an error moves nothing below the boxes', (
+      tester,
+    ) async {
+      tester.platformDispatcher.lineHeightScaleFactorOverrideTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      double timer() => tester.getTopLeft(find.text('0:42')).dy;
+      await tester.pumpMono(const MonoCodeEntry(timer: '0:42'));
+      final before = timer();
+      await tester.pumpMono(const MonoCodeEntry(timer: '0:42', error: _wrong));
+      expect(find.text(_wrong), findsOneWidget);
+      expect(timer(), before);
+    });
+
     testWidgets('code-entry/error-name code-entry/error-read: each box tells the error, and the text is live', (
       tester,
     ) async {

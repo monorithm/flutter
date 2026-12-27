@@ -298,7 +298,7 @@ class _Box extends StatelessWidget {
         ? (geometry.bannerPaddingBlock, geometry.bannerPaddingStart, geometry.bannerPaddingEnd)
         : (geometry.inlinePaddingBlock, geometry.inlinePaddingInline, geometry.inlinePaddingInline);
     final title = textStyleOf(context, MonoTextSize.body, color: color.fgStrong, weight: mono.fontWeight.strong);
-    final line = MediaQuery.textScalerOf(context).scale(title.fontSize!) * title.height!;
+    final line = lineHeightOf(context, title);
     final action = alert.action;
     final closeSpace = hasClose ? geometry.iconGap - geometry.actionsGap : 0.0;
     return DecoratedBox(
