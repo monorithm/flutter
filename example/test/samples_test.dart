@@ -85,6 +85,62 @@ void main() {
     });
   }
 
+  testWidgets('Composer: the number in the text is the number of the counter', (tester) async {
+    await _open(tester, 'Composer');
+    final text = tester
+        .widgetList<EditableText>(find.byType(EditableText, skipOffstage: false))
+        .map((field) => field.controller.text)
+        .singleWhere((text) => text.startsWith('The counter shows'));
+    expect(RegExp(r'\d+').firstMatch(text)![0], '${text.length}');
+    expect(find.text('${text.length} / 60', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('App shell: the order of the detail screen is not a row with a different number of items', (
+    tester,
+  ) async {
+    await _open(tester, 'App shell');
+    final bar = find.byWidgetPredicate((widget) => widget is MonoAppBar && widget.backTo == 'Orders');
+    final title = tester
+        .widgetList<Text>(find.descendant(of: bar, matching: find.byType(Text)))
+        .map((text) => text.data ?? '')
+        .firstWhere((text) => text.startsWith('Order '));
+    expect(find.descendant(of: bar, matching: find.text(title)), findsOneWidget);
+    expect(find.text(title, skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('File upload: the error tells the number of photos that are missing', (tester) async {
+    await _open(tester, 'File upload');
+    Finder error(String text) => find.textContaining(text, findRichText: true, skipOffstage: false);
+    await tester.tap(find.text('Send'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(error('Add one more photo'), findsWidgets);
+    final field = find.byWidgetPredicate((widget) => widget is MonoFileUpload && widget.label == 'Photos of the item');
+    tester.widget<MonoFileUpload>(field).onChanged!([tester.widget<MonoFileUpload>(field).value!.first]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(error('Add two more photos'), findsWidgets);
+    expect(error('Add one more photo'), findsNothing);
+  });
+
+  testWidgets('Phone field: the sample with the digits of the locale shows them, and the field accepts them', (
+    tester,
+  ) async {
+    await _open(tester, 'Phone field');
+    final field = find.byWidgetPredicate(
+      (widget) => widget is MonoPhoneField && widget.locale == const Locale('ar', 'EG'),
+    );
+    final digits = RegExp(r'^[\u0660-\u0669]+$');
+    final sample = find.descendant(
+      of: field,
+      matching: find.byWidgetPredicate((widget) => widget is Text && digits.hasMatch(widget.data ?? '')),
+    );
+    expect(sample, findsOneWidget);
+    final entry = find.descendant(of: field, matching: find.byType(EditableText));
+    await tester.enterText(entry, tester.widget<Text>(sample).data!);
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.widget<EditableText>(entry).controller.text, '10 01234567');
+  });
+
   testWidgets('a destination has the same icon on each page', (tester) async {
     final icons = <String, Set<String>>{};
     for (final page in pages) {

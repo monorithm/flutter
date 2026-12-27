@@ -12,17 +12,17 @@ class _Page extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const GallerySection(
+      GallerySection(
         title: 'One order',
         children: [
           MonoKeyValueList(
             items: [
-              MonoKeyValueItem('Customer', 'Alex Kim'),
-              MonoKeyValueItem('Delivery', 'Courier'),
-              MonoKeyValueItem.widget('Status', MonoBadge('Shipped', tone: MonoTone.highlight)),
-              MonoKeyValueItem('Note', null),
-              MonoKeyValueItem('Address', '12 Long Street, the second floor, the door on the left side'),
-              MonoKeyValueItem('Total', '120.00', numeric: true, strong: true),
+              const MonoKeyValueItem('Customer', 'Alex Kim'),
+              const MonoKeyValueItem('Delivery', 'Courier'),
+              const MonoKeyValueItem.widget('Status', MonoBadge('Shipped', tone: MonoTone.highlight)),
+              const MonoKeyValueItem('Note', null),
+              const MonoKeyValueItem('Address', '12 Long Street, the second floor, the door on the left side'),
+              MonoKeyValueItem('Total', MonoFormats.of(context).money(120, 'EUR'), numeric: true, strong: true),
             ],
           ),
         ],

@@ -239,7 +239,7 @@ class _OverviewState extends State<_Overview> {
   }
 }
 
-/// The sales of the period day by day, and of the same number of days before it.
+/// The sum of the sales from the start of the period to each point, and the same for the days before it.
 class _Sales extends StatelessWidget {
   const _Sales(this.shop, this.period, {super.key});
 
@@ -264,7 +264,7 @@ class _Sales extends StatelessWidget {
     return MonoCard(
       children: [
         MonoChart(
-          title: 'Sales, day by day',
+          title: 'Sum of the sales',
           summary:
               '${roundPrice(context, sales)} in these $days days. That is ${formats.percent(change.abs(), decimals: 0)} '
               '${change < 0 ? 'less' : 'more'} than in the $days days before.',
@@ -273,7 +273,7 @@ class _Sales extends StatelessWidget {
             for (var day = step; day <= days; day += step) DateTime(now.year, now.month, now.day - days + day),
           ]),
           categoryLabel: 'Day',
-          valueLabel: 'Sum of the sales (EUR)',
+          valueLabel: 'Amount (EUR)',
           format: const MonoChartFormat.money(currency, decimals: 0),
           series: [
             MonoChartSeries(label: 'This period', values: sums()),

@@ -44,7 +44,7 @@ class _PageState extends State<_Page> {
         title: 'The rows of a list',
         children: [
           MonoList(
-            label: 'Orders to send',
+            label: 'Open orders',
             children: [
               for (final order in _orders)
                 if (!_sent.contains(order.name))
@@ -125,9 +125,9 @@ class _PageState extends State<_Page> {
         children: [
           MonoCard(
             children: [
-              const MonoCardHeader(title: 'Orders to send', headingLevel: 3),
+              const MonoCardHeader(title: 'Open orders', headingLevel: 3),
               MonoList(
-                label: 'Orders to send',
+                label: 'Open orders',
                 flush: true,
                 children: [
                   for (final order in _orders)

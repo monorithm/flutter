@@ -216,7 +216,14 @@ class _WithErrorState extends State<_WithError> {
         onUpload: _upload,
         limits: const MonoUploadLimits(count: 6),
         help: 'Four photos or more give a better result.',
-        error: _sent && _items.length < 3 ? 'Add one more photo' : null,
+        error: !_sent
+            ? null
+            : switch (_items.length) {
+                0 => 'Add three photos',
+                1 => 'Add two more photos',
+                2 => 'Add one more photo',
+                _ => null,
+              },
         value: _items,
         onChanged: (items) => setState(() => _items = items),
       ),

@@ -21,7 +21,12 @@ class CartButton extends StatelessWidget {
   Widget build(BuildContext context) => MonoIconButton(
     label: 'Cart',
     icon: const MonoIcon(MonoIcons.bag),
-    badge: shop.cart.isEmpty ? null : '${Amounts(shop.cart).count} products',
+    badge: shop.cart.isEmpty
+        ? null
+        : switch (Amounts(shop.cart).count) {
+            1 => '1 product',
+            final count => '$count products',
+          },
     onPressed: () => _open(context),
   );
 }
