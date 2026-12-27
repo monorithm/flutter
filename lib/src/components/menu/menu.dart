@@ -15,7 +15,8 @@ import 'menu_items.dart';
 import 'menu_list.dart';
 
 export '../../base/popup_host.dart' show MonoOverlayContainer;
-export 'menu_items.dart' show MonoMenuChoice, MonoMenuChoiceGroup, MonoMenuGroup, MonoMenuItem, MonoMenuSection;
+export 'menu_items.dart'
+    show MonoMenuChoice, MonoMenuChoiceGroup, MonoMenuGroup, MonoMenuItem, MonoMenuOptionGroup, MonoMenuSection;
 
 /// The actions of an item, for example of a row or a card, or the values of a filter chip.
 ///
@@ -109,7 +110,12 @@ class _MonoMenuState extends State<MonoMenu> {
     final host = _host.currentState!;
     // A second press while the menu closes does nothing.
     if (!host.isOpen) return;
-    emitMoment(context, MonoMoment.select, source: 'menu');
+    final source = MenuSource.of(context);
+    if (entry.isOption) {
+      emitMoment(context, MonoMoment.toggle, source: source, variant: entry.checked! ? 'off' : 'on');
+      return entry.onSelected!();
+    }
+    emitMoment(context, MonoMoment.select, source: source);
     host.closeThen(entry.onSelected!);
   }
 
@@ -137,7 +143,7 @@ class _MonoMenuState extends State<MonoMenu> {
     return PopupHost(
       key: _host,
       controller: widget.controller,
-      source: 'menu',
+      source: MenuSource.of(context),
       label: widget.label,
       container: widget.container,
       gap: geometry.menuOffset,
