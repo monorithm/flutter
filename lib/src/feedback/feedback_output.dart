@@ -67,7 +67,7 @@ class _MonoFeedbackOutputState extends State<MonoFeedbackOutput> with WidgetsBin
   final HapticOutput _haptics = HapticOutput(() => feedbackClock());
   final SoundOutput _sounds = SoundOutput(() => feedbackClock());
 
-  _OutputScope? _outer;
+  OutputScope? _outer;
 
   bool get _hasHaptics => widget.haptics && (_outer?.haptics ?? true);
   bool get _isRecording => widget.isRecording || (_outer?.isRecording ?? false);
@@ -87,7 +87,7 @@ class _MonoFeedbackOutputState extends State<MonoFeedbackOutput> with WidgetsBin
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _outer = context.dependOnInheritedWidgetOfExactType<_OutputScope>();
+    _outer = context.dependOnInheritedWidgetOfExactType<OutputScope>();
     _update();
   }
 
@@ -134,39 +134,69 @@ class _MonoFeedbackOutputState extends State<MonoFeedbackOutput> with WidgetsBin
       _haptics.stopRing();
       return _sounds.stopRing();
     }
-    final output = momentOutputs[event.moment]!;
-    final haptic = event.variant == 'off' ? output.hapticOff ?? output.haptic : output.haptic;
+    final (:haptic, :sound) = _outputOf(event.moment, event.variant);
     if (haptic != null) _haptics.play(haptic);
-    if (output.sound case final sound?) _sounds.play(sound);
+    if (sound != null) _sounds.play(sound);
   }
 
   @override
-  Widget build(BuildContext context) => _OutputScope(
+  Widget build(BuildContext context) => OutputScope(
     haptics: _hasHaptics,
     sound: _level,
     player: _player,
     isRecording: _isRecording,
+    play: _play,
     child: MonoFeedback(onMoment: _play, child: widget.child),
   );
 }
 
-/// The options of an output, for the outputs below it.
-class _OutputScope extends InheritedWidget {
-  const _OutputScope({
+/// The haptic and the sound of the design for [moment].
+({HapticPattern? haptic, FeedbackSound? sound}) _outputOf(MonoMoment moment, String? variant) {
+  final output = momentOutputs[moment]!;
+  return (haptic: variant == 'off' ? output.hapticOff ?? output.haptic : output.haptic, sound: output.sound);
+}
+
+/// The options of an output, for the outputs below it and for [MonoFeedback.outputOf].
+class OutputScope extends InheritedWidget {
+  /// Gives the options to [child].
+  const OutputScope({
+    super.key,
     required this.haptics,
     required this.sound,
     required this.player,
     required this.isRecording,
+    required this.play,
     required super.child,
   });
 
+  /// The options of the output and of the outputs above it.
   final bool haptics;
+
+  /// The option for the sounds.
   final MonoSoundLevel sound;
+
+  /// The player.
   final MonoSoundPlayer? player;
+
+  /// True stops all.
   final bool isRecording;
 
+  /// The function of the output that gets the moments.
+  final MonoMomentHandler play;
+
+  /// The nearest options.
+  static OutputScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<OutputScope>();
+
+  /// The names of the haptic and of the sound that [moment] plays with these options.
+  ({String? haptic, String? sound}) namesOf(MonoMoment moment, String? variant) {
+    final (haptic: pattern, sound: tone) = _outputOf(moment, variant);
+    final hasPattern = pattern != null && haptics && !isRecording && hasHaptic(pattern);
+    final hasTone = tone != null && player != null && !isRecording && sound.plays(tone);
+    return (haptic: hasPattern ? pattern.name : null, sound: hasTone ? tone.name : null);
+  }
+
   @override
-  bool updateShouldNotify(_OutputScope oldWidget) =>
+  bool updateShouldNotify(OutputScope oldWidget) =>
       haptics != oldWidget.haptics ||
       sound != oldWidget.sound ||
       player != oldWidget.player ||
