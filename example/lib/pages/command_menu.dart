@@ -41,7 +41,7 @@ class _PageState extends State<_Page> {
       label: 'Pages',
       commands: [
         _command('Orders', icon: MonoIcons.receipt, detail: '3 new', keywords: ['Sales']),
-        _command('Products', icon: MonoIcons.box, keywords: ['Stock', 'Items']),
+        _command('Products', icon: MonoIcons.tag, keywords: ['Stock', 'Items']),
         _command('Customers', icon: MonoIcons.user, keywords: ['People']),
         _command('Payment methods', icon: MonoIcons.cash, detail: 'Settings'),
       ],
