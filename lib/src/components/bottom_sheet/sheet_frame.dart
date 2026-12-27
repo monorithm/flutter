@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/toast_layer.dart';
 import '../../base/bottom_edge.dart';
 import 'sheet_engine.dart';
 import 'sheet_scroll.dart';
@@ -440,6 +441,23 @@ class RenderSheetFrame extends RenderBox
     // The footer stays at the bottom edge. Below the lowest snap point it goes down with the sheet.
     final low = engine.points.isEmpty ? 0.0 : engine.points.first.x;
     return size.height - height - (_footerStays ? _keyboard : 0) + math.max(0, low - _x);
+  }
+
+  /// The place of a bottom sheet at its snap point, for the toasts. Null for a side sheet, and while the sheet goes out.
+  ///
+  /// At Peek, the sheet shows only its header and one row, thus no toast covers it. [isDialog] is true for a dialog, and
+  /// [keyboard] is the height of the on-screen keyboard in the window.
+  SheetPlace? placeFor({required bool isDialog, required double keyboard}) {
+    if (_isSide || !attached || !hasSize || engine.points.isEmpty || engine.isLeaving) return null;
+    final window = getTransformTo(null);
+    Rect from(double height) =>
+        MatrixUtils.transformRect(window, Rect.fromLTRB(_left, size.height - height, _left + _width, size.height));
+    return SheetPlace(
+      sheet: from(engine.rest),
+      footerTop: from(_heightOf(SheetPart.footer) + (_footerStays ? _keyboard : 0)).top,
+      keyboard: keyboard,
+      isWhole: isDialog || !_isCut || engine.snap == MonoSheetSnap.peek,
+    );
   }
 
   /// The part of the content that shows.

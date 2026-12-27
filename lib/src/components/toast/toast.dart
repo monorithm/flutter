@@ -8,9 +8,9 @@ export 'toast_queue.dart' show MonoToastAction, MonoToastTone;
 
 /// The toasts of the app. A toast confirms a result that the user cannot see on the screen.
 ///
-/// The toasts are above each page and each dialog, at the bottom edge of the window. A maximum of three show at the same
-/// time, and the others wait. A toast closes after 5 s, or after 20 s with a screen reader. A toast with an action, a danger
-/// toast, and a loading toast stay until the user closes them.
+/// The toasts are above each page and each dialog, at the bottom edge of the window. On a phone, they move out of a sheet, thus
+/// they cover no action of it. A maximum of three show at the same time, and the others wait. A toast closes after 5 s, or
+/// after 20 s with a screen reader. A toast with an action, a danger toast, and a loading toast stay until the user closes them.
 ///
 /// Get the toasts before an `await`. They stay correct when the page goes away.
 ///
@@ -29,7 +29,9 @@ export 'toast_queue.dart' show MonoToastAction, MonoToastTone;
 final class MonoToasts {
   MonoToasts._(this._layer) {
     outsideBuild(() {
-      if (_layer.mounted) _layer.host = (context) => ToastHost(queue: _queue);
+      if (!_layer.mounted) return;
+      final sheets = _layer.sheets;
+      _layer.host = (context) => ToastHost(queue: _queue, sheets: sheets);
     });
   }
 

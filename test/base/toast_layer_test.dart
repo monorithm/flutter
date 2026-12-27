@@ -72,4 +72,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(layer.space.value, const EdgeInsetsDirectional.only(bottom: 56));
   });
+
+  testWidgets('a bottom sheet gives its place while it shows', (tester) async {
+    final navigatorKey = GlobalKey<NavigatorState>();
+    const place = SheetPlace(sheet: Rect.fromLTRB(0, 422, 390, 844), footerTop: 784, keyboard: 0, isWhole: false);
+    SheetPlace? now = place;
+    Future<void> show({bool hasSheet = true}) => tester.pumpMono(
+      Column(
+        children: [
+          const ToastSpace(child: Text('page')),
+          if (hasSheet) ToastSpace(sheet: () => now, child: const Text('sheet')),
+        ],
+      ),
+      navigatorKey: navigatorKey,
+      alignment: null,
+    );
+    await show();
+    final layer = ToastLayer.maybeOf(tester.element(find.text('page')))!;
+    expect(layer.space.value, EdgeInsetsDirectional.zero);
+    expect(layer.sheets, [place]);
+    now = null;
+    expect(layer.sheets, isEmpty, reason: 'The sheet goes out');
+    now = place;
+
+    // Below a full page, the sheet does not count. Below a dialog, it does.
+    navigatorKey.currentState!.push(MonoPageRoute<void>(builder: (_) => const Text('two')));
+    await tester.pumpAndSettle();
+    expect(layer.sheets, isEmpty);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    navigatorKey.currentState!.push(RawDialogRoute<void>(pageBuilder: (_, _, _) => const Text('dialog')));
+    await tester.pumpAndSettle();
+    expect(layer.sheets, [place]);
+    await show(hasSheet: false);
+    expect(layer.sheets, isEmpty);
+  });
 }

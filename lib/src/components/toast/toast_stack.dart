@@ -3,6 +3,38 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// The room for the toasts, and the part of it at the bottom edge that a sheet uses. Each height starts at the bottom edge.
+@immutable
+final class ToastRoom {
+  /// Makes the room.
+  const ToastRoom({required this.height, this.sheet = 0, this.footer = 0});
+
+  /// The height from the lowest place for a toast to the highest one.
+  final double height;
+
+  /// The height of a sheet that shows all its content, or 0.
+  final double sheet;
+
+  /// The height of the footer of a sheet, or 0.
+  final double footer;
+
+  /// The same room when a toast above the sheet covers the control with the focus.
+  ToastRoom get low => ToastRoom(height: height, footer: footer);
+
+  /// The place of the lowest toast. [toasts] is the height of all the toasts.
+  ///
+  /// The toasts are above the sheet. With too little space there, they are at the top of the room, where a sheet has its title
+  /// and not its actions. They never cover the footer.
+  double floorFor(double toasts) {
+    if (sheet <= 0) return footer;
+    return sheet + toasts <= height ? sheet : math.max(footer, height - toasts);
+  }
+
+  /// True when no toast moves by a pixel between the two rooms.
+  bool isLike(ToastRoom other) =>
+      (height - other.height).abs() < 0.5 && (sheet - other.sheet).abs() < 0.5 && (footer - other.footer).abs() < 0.5;
+}
+
 /// The toasts above each other, the last one at the bottom. A toast that goes out keeps its place, and the others close up.
 ///
 /// The layout knows the new places immediately. The toasts then move to them with [mover], only as a paint.
@@ -11,6 +43,7 @@ class ToastStack extends MultiChildRenderObjectWidget {
   const ToastStack({
     super.key,
     required this.gap,
+    required this.room,
     required this.lift,
     required this.mover,
     required this.curve,
@@ -21,7 +54,10 @@ class ToastStack extends MultiChildRenderObjectWidget {
   /// The gap between two toasts.
   final double gap;
 
-  /// The free space below the last toast.
+  /// The room for the toasts.
+  final ToastRoom room;
+
+  /// The least free space below the last toast, for the control with the focus.
   final double lift;
 
   /// The controller of the move. The layout starts it.
@@ -35,11 +71,12 @@ class ToastStack extends MultiChildRenderObjectWidget {
 
   @override
   RenderToastStack createRenderObject(BuildContext context) =>
-      RenderToastStack(gap: gap, lift: lift, mover: mover, curve: curve, moves: moves);
+      RenderToastStack(gap: gap, room: room, lift: lift, mover: mover, curve: curve, moves: moves);
 
   @override
   void updateRenderObject(BuildContext context, RenderToastStack renderObject) => renderObject
     ..gap = gap
+    ..room = room
     ..lift = lift
     ..mover = mover
     ..curve = curve
@@ -82,6 +119,7 @@ class RenderToastStack extends RenderBox
   /// Makes the layout.
   RenderToastStack({
     required this._gap,
+    required this._room,
     required this._lift,
     required this._mover,
     required this._curve,
@@ -92,6 +130,13 @@ class RenderToastStack extends RenderBox
   set gap(double value) {
     if (_gap == value) return;
     _gap = value;
+    markNeedsLayout();
+  }
+
+  ToastRoom _room;
+  set room(ToastRoom value) {
+    if (_room.isLike(value)) return;
+    _room = value;
     markNeedsLayout();
   }
 
@@ -119,6 +164,10 @@ class RenderToastStack extends RenderBox
   bool moves;
 
   bool _waits = false;
+
+  /// The height of all the toasts that stay, and the space below them.
+  double _toasts = 0;
+  double _floor = 0;
 
   void _moved() {
     _place();
@@ -165,8 +214,10 @@ class RenderToastStack extends RenderBox
   @override
   double computeMaxIntrinsicWidth(double height) => 0;
 
-  double _heightFor(double Function(RenderBox child) heightOf) {
-    var height = _lift;
+  double _floorFor(double toasts) => math.max(_lift, _room.floorFor(toasts));
+
+  double _toastsFor(double Function(RenderBox child) heightOf) {
+    var height = 0.0;
     var count = 0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
       if ((child.parentData! as ToastSlotData).leaves) continue;
@@ -174,6 +225,11 @@ class RenderToastStack extends RenderBox
       count++;
     }
     return height + math.max(0, count - 1) * _gap;
+  }
+
+  double _heightFor(double Function(RenderBox child) heightOf) {
+    final toasts = _toastsFor(heightOf);
+    return _floorFor(toasts) + toasts;
   }
 
   @override
@@ -191,12 +247,16 @@ class RenderToastStack extends RenderBox
   @override
   void performLayout() {
     final inner = BoxConstraints.tightFor(width: constraints.maxWidth);
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      child.layout(inner, parentUsesSize: true);
+    }
+    _toasts = _toastsFor((child) => child.size.height);
+    _floor = _floorFor(_toasts);
     final to = <ToastSlotData, double>{};
-    var bottom = _lift;
+    var bottom = _floor;
     var changes = false;
     var isEmpty = true;
     for (var child = lastChild; child != null; child = childBefore(child)) {
-      child.layout(inner, parentUsesSize: true);
       final data = child.parentData! as ToastSlotData;
       if (data.leaves && data._to != null) {
         to[data] = _now(data);
@@ -241,10 +301,14 @@ class RenderToastStack extends RenderBox
   bool hitTest(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
 
-  /// The places of the toasts after the move, with no lift, in the coordinates of the stack. Those that go out do not count.
-  List<Rect> get places => [
+  /// The height of all the toasts. Those that go out do not count.
+  double get toasts => _toasts;
+
+  /// The places of the toasts after the move, in the coordinates of the stack, when the lowest one is [floor] above the bottom
+  /// edge. Those that go out do not count.
+  List<Rect> placesAt(double floor) => [
     for (var child = firstChild; child != null; child = childAfter(child))
       if (child.parentData case ToastSlotData(leaves: false, :final _to?))
-        Rect.fromLTWH(0, size.height - (_to - _lift) - child.size.height, child.size.width, child.size.height),
+        Offset(0, size.height - (_to - _floor + floor) - child.size.height) & child.size,
   ];
 }

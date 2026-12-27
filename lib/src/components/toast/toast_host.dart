@@ -17,6 +17,7 @@ import '../../base/visible_part.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../bottom_sheet/sheet_header.dart';
 import '../bottom_sheet/sheet_route.dart';
 import '../bottom_sheet/side_space.dart';
 import 'toast_item.dart';
@@ -50,15 +51,18 @@ ToastEntry? _entryOf(FocusNode? node) => node?.context?.findAncestorWidgetOfExac
 
 /// The area of the toasts. It fills the window, and a press next to a toast goes to the page.
 ///
-/// It runs the timers, keeps the toasts out of the bars and away from the control with the focus, and gives a keyboard the
-/// way to the toasts: Tab from the last control of the page, and F6 from each place. When a toast closes, the focus and the
-/// cursor of a screen reader go back to the page.
+/// It runs the timers, keeps the toasts out of the bars and the sheets and away from the control with the focus, and gives a
+/// keyboard the way to the toasts: Tab from the last control of the page, and F6 from each place. When a toast closes, the
+/// focus and the cursor of a screen reader go back to the page.
 class ToastHost extends StatefulWidget {
   /// Shows the toasts of [queue].
-  const ToastHost({super.key, required this.queue});
+  const ToastHost({super.key, required this.queue, required this.sheets});
 
   /// The toasts.
   final ToastQueue queue;
+
+  /// The bottom sheets before the first build. Thus also the first toast of the app comes in at its place.
+  final List<SheetPlace> sheets;
 
   @override
   State<ToastHost> createState() => _ToastHostState();
@@ -83,6 +87,13 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
 
   /// The space below the toasts, thus they do not cover the control with the focus.
   double _lift = 0;
+
+  /// True when the toasts are not above a sheet, because they cover the control there.
+  bool _isLow = false;
+
+  /// The bottom sheets below the toasts, and the room in the last build.
+  late List<SheetPlace> _sheets = widget.sheets;
+  ToastRoom _room = const ToastRoom(height: 0);
   bool _watches = false;
 
   /// Android moves the cursor of the screen reader by itself when the part with it goes away. A move before that has no effect.
@@ -145,6 +156,7 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
     _hovered.removeWhere((entry) => entry.phase != ToastPhase.shows);
     _fingers.removeWhere((_, entry) => entry.phase != ToastPhase.shows);
     _runTimers();
+    _sheets = _layer?.sheets ?? const [];
     _rebuild();
   }
 
@@ -380,68 +392,114 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
 
   // The place.
 
-  /// Examines the place of the control with the focus after each frame while toasts show, because the page can scroll or change
-  /// its layout. It asks for no frame.
+  /// Examines the sheets and the control with the focus after each frame while toasts show, because a sheet opens, a page
+  /// scrolls, or a layout changes. It asks for no frame.
   void _watch() {
     if (_watches) return;
     _watches = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _watches = false;
       if (!mounted || _queue.items.isEmpty) return;
-      _updateLift();
+      _updatePlace();
       _watch();
     });
   }
 
-  /// A toast never fully covers the control with the focus: then the toasts go above it.
-  void _updateLift() {
-    if (_scope.hasFocus) return;
+  void _updatePlace() {
     final stack = _stackKey.currentContext?.findRenderObject();
+    if (stack is! RenderToastStack || !stack.hasSize) return;
+    _sheets = _layer?.sheets ?? const [];
+    final room = _roomIn(_edgesAt(MediaQuery.viewInsetsOf(context).bottom));
+    // The toasts do not go away from a user who is at one of them.
+    final (:lift, :isLow) = _scope.hasFocus ? (lift: _lift, isLow: _isLow) : _besideFocus(stack, room);
+    if ((lift - _lift).abs() <= 0.5 && isLow == _isLow && room.isLike(_room)) return;
+    setState(() {
+      _lift = lift;
+      _isLow = isLow;
+    });
+  }
+
+  /// A toast never fully covers the control with the focus: then the toasts go above it. With too little space there, for
+  /// example at the top of the window, they go to their usual place.
+  ({double lift, bool isLow}) _besideFocus(RenderToastStack stack, ToastRoom room) {
+    const none = (lift: 0.0, isLow: false);
     final place = _from?.context;
-    final control = place != null && place.mounted ? place.findRenderObject() : null;
-    var lift = 0.0;
-    if (stack is RenderToastStack && stack.hasSize && control is RenderBox) {
-      // A scroll view can hide a part of the control.
-      final visible = visiblePartOf(control);
-      final rect = MatrixUtils.transformRect(control.getTransformTo(null), visible);
-      final start = stack.localToGlobal(Offset.zero);
-      final covers = stack.places.any((place) {
-        final toast = place.shift(start).inflate(0.5);
-        return toast.contains(rect.topLeft) && toast.contains(rect.bottomRight);
-      });
-      if (covers && !visible.isEmpty) lift = start.dy + stack.size.height - rect.top + context.mono.space.x4;
+    if (place == null || !place.mounted) return none;
+    final control = place.findRenderObject();
+    if (control is! RenderBox) return none;
+    // A scroll view can hide a part of the control.
+    final visible = visiblePartOf(control);
+    if (visible.isEmpty) return none;
+    final rect = MatrixUtils.transformRect(control.getTransformTo(null), visible);
+    final start = stack.localToGlobal(Offset.zero);
+    bool covers(double floor) => stack.placesAt(floor).any((place) {
+      final toast = place.shift(start).inflate(0.5);
+      return toast.contains(rect.topLeft) && toast.contains(rect.bottomRight);
+    });
+    if (!covers(room.floorFor(stack.toasts))) return none;
+    final lift = start.dy + stack.size.height - rect.top + context.mono.space.x4;
+    if (lift + stack.toasts <= room.height || covers(room.footer)) return (lift: lift, isLow: false);
+    // The title of a sheet can have the focus, but it is not a control.
+    final isTitle = _from == place.findAncestorWidgetOfExactType<SheetHeader>()?.titleNode;
+    return (lift: 0, isLow: !isTitle);
+  }
+
+  /// The edges of the window that the toasts keep free: the bars, a side sheet, the safe area, the margin, and a keyboard with
+  /// the height [keyboard].
+  EdgeInsets _edgesAt(double keyboard) {
+    final window = MonoWindow.of(context);
+    final direction = Directionality.of(context);
+    final bars = (_layer?.space.value ?? EdgeInsetsDirectional.zero).resolve(direction);
+    final safe = MediaQuery.viewPaddingOf(context);
+    final corner = direction == TextDirection.ltr ? window.size.width : 0.0;
+    return besideHinge(
+          EdgeInsets.fromLTRB(
+            math.max(safe.left, bars.left),
+            math.max(safe.top, bars.top),
+            math.max(safe.right, bars.right),
+            math.max(keyboard, safe.bottom + bars.bottom),
+          ),
+          window.size,
+          window.hinge,
+          Rect.fromLTWH(corner, window.size.height, 0, 0),
+        ) +
+        EdgeInsets.all(context.mono.space.x4);
+  }
+
+  double _widthIn(EdgeInsets edges) {
+    final window = MonoWindow.of(context);
+    final room = math.max(0.0, window.size.width - edges.horizontal);
+    return window.opensSheets ? room : math.min(room, ToastGeometry(context.mono).containerWidth);
+  }
+
+  /// The room in [edges], with the bottom sheets that are below the toasts.
+  ToastRoom _roomIn(EdgeInsets edges) {
+    final size = MonoWindow.of(context).size;
+    final width = _widthIn(edges);
+    final left = Directionality.of(context) == TextDirection.ltr ? size.width - edges.right - width : edges.left;
+    var sheet = 0.0, footer = 0.0;
+    for (final place in _sheets) {
+      // On the other side of a fold.
+      if (place.sheet.left >= left + width || place.sheet.right <= left) continue;
+      // A toast is as far from a sheet as from the edge of the window.
+      final bottom = size.height - _edgesAt(place.keyboard).bottom + context.mono.space.x4;
+      footer = math.max(footer, bottom - place.footerTop);
+      if (place.isWhole) sheet = math.max(sheet, bottom - place.sheet.top);
     }
-    if ((lift - _lift).abs() > 0.5) setState(() => _lift = lift);
+    return ToastRoom(height: math.max(0, size.height - edges.vertical), sheet: sheet, footer: footer);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_queue.items.isEmpty) {
       _lift = 0;
+      _isLow = false;
       return const SizedBox.shrink();
     }
     _watch();
     final mono = context.mono;
-    final geometry = ToastGeometry(mono);
-    final window = MonoWindow.of(context);
-    final media = MediaQuery.of(context);
-    final direction = Directionality.of(context);
-    final margin = mono.space.x4;
-    final bars = (_layer?.space.value ?? EdgeInsetsDirectional.zero).resolve(direction);
-    final safe = media.viewPadding;
-    final corner = direction == TextDirection.ltr ? window.size.width : 0.0;
-    final free = besideHinge(
-      EdgeInsets.fromLTRB(
-        math.max(safe.left, bars.left),
-        math.max(safe.top, bars.top),
-        math.max(safe.right, bars.right),
-        math.max(media.viewInsets.bottom, safe.bottom + bars.bottom),
-      ),
-      window.size,
-      window.hinge,
-      Rect.fromLTWH(corner, window.size.height, 0, 0),
-    );
-    final room = math.max(0.0, window.size.width - free.horizontal - 2 * margin);
+    final edges = _edgesAt(MediaQuery.viewInsetsOf(context).bottom);
+    final room = _room = _roomIn(edges);
     final reduced = reducedMotionOf(context);
     _move.duration = mono.duration.base;
     return Semantics(
@@ -458,15 +516,16 @@ class _ToastHostState extends State<ToastHost> with SingleTickerProviderStateMix
             reverse: true,
             primary: false,
             hitTestBehavior: HitTestBehavior.deferToChild,
-            padding: free + EdgeInsets.all(margin),
+            padding: edges,
             child: Align(
               alignment: AlignmentDirectional.bottomEnd,
               heightFactor: 1,
               child: SizedBox(
-                width: window.opensSheets ? room : math.min(room, geometry.containerWidth),
+                width: _widthIn(edges),
                 child: ToastStack(
                   key: _stackKey,
-                  gap: geometry.stackGap,
+                  gap: ToastGeometry(mono).stackGap,
+                  room: _isLow ? room.low : room,
                   lift: _lift,
                   mover: _move,
                   curve: mono.easing.easeInOut,
