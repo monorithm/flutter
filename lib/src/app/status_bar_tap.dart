@@ -9,11 +9,17 @@ import 'page_shown.dart';
 void scrollPageToTop(BuildContext context) {
   final scroll = PrimaryScrollController.maybeOf(context);
   if (scroll == null || !scroll.hasClients || scroll.positions.length > 1) return;
+  scrollToStart(context, scroll.position);
+}
+
+/// Scrolls the view of [position] to its start.
+void scrollToStart(BuildContext context, ScrollPosition position) {
+  final start = position.minScrollExtent;
   if (reducedMotionOf(context)) {
-    scroll.jumpTo(0);
+    position.jumpTo(start);
   } else {
     final mono = context.mono;
-    scroll.animateTo(0, duration: travelTime(mono, scroll.offset), curve: mono.easing.easeOut);
+    position.animateTo(start, duration: travelTime(mono, position.pixels - start), curve: mono.easing.easeOut);
   }
 }
 

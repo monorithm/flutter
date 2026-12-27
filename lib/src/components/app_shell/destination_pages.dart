@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/main_scroll.dart';
 import '../../app/mono_page_route.dart';
 import '../../app/shared_photo.dart';
 import '../../app/status_bar_tap.dart';
@@ -57,7 +58,9 @@ class DestinationPagesState extends State<DestinationPages> {
     if (navigator == null) return;
     var top = _topOf(navigator);
     if (top.isFirst) {
-      if (_first.currentContext case final page?) scrollPageToTop(page);
+      if (_first.currentContext case final page?) {
+        if (mainScrollOf(page) case final position?) scrollToStart(page, position);
+      }
       return;
     }
     while (!top.isFirst) {
@@ -104,12 +107,7 @@ class DestinationPagesState extends State<DestinationPages> {
           settings: settings,
           builder: (context) => KeyedSubtree(
             key: _first,
-            // On a computer too, a list with no controller goes to its top.
-            child: PrimaryScrollController(
-              controller: PrimaryScrollController.of(context),
-              automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
-              child: Builder(builder: widget.builder),
-            ),
+            child: Builder(builder: widget.builder),
           ),
         ),
       ),
