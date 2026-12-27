@@ -59,9 +59,9 @@ final page = GalleryPage(
         title: 'Sizes',
         children: [
           _Column([
-            MonoSelect(label: 'Small', options: _options, size: MonoSelectSize.small, initialValue: 'office'),
+            MonoSelect(label: 'Small', options: _options, size: MonoSelectSize.sm, initialValue: 'office'),
             MonoSelect(label: 'Medium', options: _options, initialValue: 'office'),
-            MonoSelect(label: 'Large', options: _options, size: MonoSelectSize.large, initialValue: 'office'),
+            MonoSelect(label: 'Large', options: _options, size: MonoSelectSize.lg, initialValue: 'office'),
           ]),
         ],
       ),
