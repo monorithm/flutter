@@ -66,7 +66,8 @@ class ChoiceRow extends StatelessWidget {
   /// The minimum height. The default is `size.targetMin`. A card around the row has its own one.
   final double? minHeight;
 
-  /// A part at the end side, for example a price. It goes below the text when there is too little space.
+  /// A part at the end side, for example a price. Its text is on the baseline of the label, and a part with no text is at the
+  /// center of the first line. It goes below the text when there is too little space.
   final Widget? end;
 
   @override
@@ -116,7 +117,8 @@ class ChoiceRow extends StatelessWidget {
                         end: dim(end!),
                         gap: gap,
                         runGap: mono.space.x05,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        endCenter: line / 2,
                       ),
               ),
               if (markAtEnd) mark,

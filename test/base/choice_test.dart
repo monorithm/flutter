@@ -7,6 +7,7 @@ import 'package:monorithm_ui/src/tokens/geometry.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../common/common_tests.dart';
+import '../common/letters.dart';
 
 void main() {
   const mark = SizedBox.square(key: Key('mark'), dimension: 20);
@@ -67,6 +68,31 @@ void main() {
         around: const Around(size: Windows.narrow, textSize: 2),
       );
       expect(tester.getSize(find.byType(ChoiceRow)).height, greaterThan(140));
+    });
+
+    testWidgets('a text at the end is on the baseline of the label, and an icon is on the center of its first line', (
+      tester,
+    ) async {
+      const icon = SizedBox.square(key: ValueKey('icon'), dimension: 20);
+      const small = Text('New', style: TextStyle(fontSize: 11, height: 1));
+      Future<double> show(Widget? end, MonoDensity density) async {
+        await tester.pumpMono(
+          ChoiceRow(mark: mark, label: 'Alerts', description: 'A message', end: end),
+          around: Around(density: density),
+        );
+        final line = lettersOf(tester, 'Alerts').single.center.dy;
+        expect(tester.getCenter(markPlace).dy, closeTo(line, 1), reason: '$density $end');
+        return line - tester.getRect(find.byType(ChoiceRow)).top;
+      }
+
+      for (final density in MonoDensity.values) {
+        final line = await show(null, density);
+        // The label does not move for an end part.
+        expect(await show(icon, density), line);
+        expect(tester.getCenter(find.byKey(const ValueKey('icon'))).dy, closeTo(tester.getCenter(markPlace).dy, 0.5));
+        expect(await show(small, density), line);
+        expect(baselineOf(tester, 'New'), closeTo(baselineOf(tester, 'Alerts'), 0.01));
+      }
     });
 
     testWidgets('a disabled row has a dim label, and the cause stays readable', (tester) async {
