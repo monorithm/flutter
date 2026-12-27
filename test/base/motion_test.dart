@@ -260,6 +260,20 @@ void main() {
       expect(tester.getSize(find.byType(Reveal)).height, 0);
     }
   });
+
+  testWidgets('cross fade: a change back in the middle continues from the opacity that the user sees', (tester) async {
+    Widget sample(String id) => CrossFade(id: id, child: Text(id));
+    double opacity(String id) =>
+        tester.widget<Opacity>(find.ancestor(of: find.text(id), matching: find.byType(Opacity)).first).opacity;
+    await tester.pumpMono(sample('play'));
+    await tester.pumpMono(sample('pause'), settle: false);
+    await tester.pump(const Duration(milliseconds: 40));
+    final before = opacity('play');
+    expect(before, inExclusiveRange(0.1, 1));
+    await tester.pumpMono(sample('play'), settle: false);
+    await tester.pump();
+    expect(opacity('play'), closeTo(before, 0.1));
+  });
 }
 
 class _Counted extends StatefulWidget {
