@@ -325,7 +325,9 @@ class _PlainCopyState extends State<_PlainCopy> {
   }
 
   @override
-  Widget build(BuildContext context) => SelectionContainer(delegate: _selection, child: widget.child);
+  Widget build(BuildContext context) => SelectionContainer.maybeOf(context) == null
+      ? widget.child
+      : SelectionContainer(delegate: _selection, child: widget.child);
 }
 
 class _TableSelection extends StaticSelectionContainerDelegate {

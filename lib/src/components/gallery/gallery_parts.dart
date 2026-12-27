@@ -311,7 +311,7 @@ class PhotoThumbnailsState extends State<PhotoThumbnails> {
 
   /// The thumbnail of the photo comes into view in its column. The page does not scroll.
   void _show() {
-    if (!_scroll.hasClients) return;
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return;
     final gap = GalleryGeometry(context.mono).thumbnailGap;
     final position = _scroll.position;
     final extent = _extent(context);
@@ -341,7 +341,8 @@ class PhotoThumbnailsState extends State<PhotoThumbnails> {
     final color = mono.color;
     final geometry = GalleryGeometry(mono);
     final model = widget.model;
-    if (_shown != model.index) {
+    // In a page below a different page, the column can have no layout. It shows the thumbnail when the page comes.
+    if (_shown != model.index && TickerMode.valuesOf(context).enabled) {
       _shown = model.index;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _show();

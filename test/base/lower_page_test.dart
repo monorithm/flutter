@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import '../common/common_tests.dart';
@@ -73,6 +74,25 @@ void main() {
     final tab = tester.getRect(find.text('Part number 9'));
     expect(tab.left, greaterThanOrEqualTo(0));
     expect(tab.right, lessThanOrEqualTo(const Around().size.width));
+  });
+
+  testWidgets('the table of a chart in a lower page shows after Back', (tester) async {
+    await open(
+      tester,
+      const MonoChart(
+        title: 'Trips',
+        view: MonoChartView.table,
+        categories: MonoChartCategories.names(['North', 'South', 'West']),
+        categoryLabel: 'Region',
+        series: [
+          MonoChartSeries(label: 'Bus', values: [3, 9, 5]),
+          MonoChartSeries(label: 'Train', values: [4, 2, 6]),
+        ],
+      ),
+    );
+    await goBack(tester);
+    // Only the table has the name of this region.
+    expect(find.textContaining('West'), findsOneWidget);
   });
 
   testWidgets('a part of a lower page tells its place before the layout, for example to a selection', (tester) async {
