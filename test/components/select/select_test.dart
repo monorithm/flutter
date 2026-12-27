@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/gestures.dart';
@@ -348,6 +349,87 @@ void main() {
     });
   });
 
+  testWidgets('select/form: an option that went away or that is not available is empty for the validator too', (
+    tester,
+  ) async {
+    for (final options in [
+      _options.sublist(0, 2),
+      [
+        ..._options.sublist(0, 2),
+        const MonoSelectOption(value: 'office', label: 'Office', enabled: false, disabledReason: 'Closed'),
+      ],
+    ]) {
+      final form = TestForm();
+      final checked = <String?>[];
+      Widget page(List<MonoSelectOption<String>> options) => FormScope(
+        registry: form,
+        child: MonoSelect(
+          label: 'Category',
+          name: 'category',
+          options: options,
+          value: 'office',
+          placeholder: 'Select one',
+          validator: (value) {
+            checked.add(value);
+            return value == null ? 'Select a category' : null;
+          },
+        ),
+      );
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(page(_options), around: _desktop);
+      expect([form.check(), form.values['category']], [true, 'office']);
+      await tester.pumpMono(page(options), around: _desktop);
+      expect([tester.takeException(), form.values['category']], [isNull, isNull]);
+      expect(find.text('Select one'), options.length == 2 ? findsOneWidget : findsNothing);
+      expect(
+        [form.check(), checked],
+        [
+          false,
+          ['office', null],
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Select a category'), findsOneWidget);
+    }
+  });
+
+  testWidgets('select/form: a select in a different place belongs to its form', (tester) async {
+    final form = MonoFormController();
+    addTearDown(form.dispose);
+    await tester.pumpMono(
+      MonoSelect(label: 'Category', name: 'category', options: _options, initialValue: 'home', form: form),
+    );
+    expect(form.values, {'category': 'home'});
+  });
+
+  testWidgets('select: the first value must be in the options, and a later one can be different', (tester) async {
+    await tester.pumpMono(const MonoSelect(label: 'Category', options: _options, value: 'shop'));
+    expect(tester.takeException(), isAssertionError);
+    await tester.pumpMono(const SizedBox());
+    await tester.pumpMono(const MonoSelect(label: 'Category', options: _options, value: 'home'));
+    await tester.pumpMono(
+      const MonoSelect(label: 'Category', options: _options, value: 'shop', placeholder: 'Select one'),
+    );
+    expect([tester.takeException(), find.text('Select one')], [isNull, findsOneWidget]);
+  });
+
+  testWidgets('select/use: a very long list tells the developer one time to use a combobox', (tester) async {
+    final messages = <String>[];
+    final print = debugPrint;
+    debugPrint = (text, {wrapWidth}) => messages.add(text!);
+    for (final count in [200, 201, 202]) {
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(
+        MonoSelect<int>(
+          label: 'Item',
+          options: [for (var i = 0; i < count; i++) MonoSelectOption(value: i, label: 'Item $i')],
+        ),
+      );
+    }
+    debugPrint = print;
+    expect(messages.where((text) => text.contains('MonoCombobox')), [contains('201 options')]);
+  });
+
   group('select: the list', () {
     testWidgets('select/keyboard: Enter, Space, and the arrows open the list at the value, or at the first option', (
       tester,
@@ -420,6 +502,32 @@ void main() {
       expect(_list, findsNothing);
       expect(changes, isEmpty);
       expect(Focus.of(tester.element(_box)).hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('select/escape: a key that the user holds closes only the list, and the next press closes the dialog', (
+      tester,
+    ) async {
+      const escape = LogicalKeyboardKey.escape;
+      for (final around in [_desktop, const Around()]) {
+        final key = GlobalKey<NavigatorState>();
+        await tester.pumpMono(const SizedBox(), around: around, navigatorKey: key);
+        final sheet = showMonoSheet<void>(context: key.currentContext!, title: 'Filter', builder: (_) => _select());
+        await tester.pumpAndSettle();
+        await open(tester);
+        await tester.sendKeyDownEvent(escape);
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 3; i++) {
+          await tester.sendKeyRepeatEvent(escape);
+          await tester.pumpAndSettle();
+        }
+        await tester.sendKeyUpEvent(escape);
+        expect([_list.evaluate().length, find.text('Filter').evaluate().length], [0, 1], reason: '$around');
+        await tester.sendKeyEvent(escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Filter'), findsNothing, reason: '$around');
+        await sheet;
+        await tester.pumpMono(const SizedBox());
+      }
     });
 
     testWidgets('select/escape: Tab closes with no change and goes to the next control', (tester) async {
@@ -825,6 +933,50 @@ void main() {
       expect(_list, findsNothing);
       expect(moments.map((event) => event.moment), [MonoMoment.open, MonoMoment.select, MonoMoment.close]);
       expect(find.text('Garden'), findsOneWidget);
+    });
+
+    testWidgets('select/system-picker: a function of the app opens the picker of the system on a phone', (
+      tester,
+    ) async {
+      final asked = <String?>[];
+      final changes = <String?>[];
+      final opens = <bool>[];
+      var answer = Completer<String?>();
+      Widget page() => MonoSelect(
+        label: 'Category',
+        options: _options,
+        initialValue: 'home',
+        onChanged: changes.add,
+        onOpenChanged: opens.add,
+        systemPicker: (context, value) {
+          asked.add(value);
+          return answer.future;
+        },
+      );
+      final moments = await tester.pumpMono(page());
+      await open(tester);
+      await open(tester);
+      expect(asked, ['home']);
+      expect(_list, findsNothing);
+      answer.complete('garden');
+      await tester.pumpAndSettle();
+      expect(changes, ['garden']);
+      expect(opens, [true, false]);
+      expect(moments.map((event) => event.moment), [MonoMoment.open, MonoMoment.select, MonoMoment.close]);
+      // The user closes the picker, or the picker gives a value that is not in the options.
+      for (final next in [null, 'shop']) {
+        answer = Completer();
+        await open(tester);
+        answer.complete(next);
+        await tester.pumpAndSettle();
+      }
+      expect(asked, ['home', 'garden', 'garden']);
+      expect(changes, ['garden']);
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(page(), around: _desktop);
+      await open(tester);
+      expect(_list, findsWidgets);
+      expect(asked.length, 3);
     });
 
     testWidgets('select/surfaces: the label, the texts, and the value are the same on each device', (tester) async {

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
@@ -24,6 +26,7 @@ import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../bottom_sheet/sheet_header.dart';
 import '../bottom_sheet/sheet_route.dart';
+import '../form/form_controller.dart';
 import 'select_list.dart';
 
 /// The height of a [MonoSelect].
@@ -71,9 +74,10 @@ final class MonoSelectOption<T extends Object> {
   final String? disabledReason;
 }
 
-/// A field for one option from a short list. For a long list, use a combobox.
+/// A field for one option from a short list. For a list of more than approximately 100 options, use a `MonoCombobox`: it has a
+/// search, and it builds only the rows on the screen.
 ///
-/// - The list opens next to the field. On a phone, it is a bottom sheet.
+/// - The list opens next to the field. On a phone, it is a bottom sheet, or the picker of [systemPicker].
 /// - The value comes from [value] and [onChanged], or the field keeps it from [initialValue] on.
 /// - In a form, [name] is the key of the value, and [validator] examines it.
 class MonoSelect<T extends Object> extends StatefulWidget {
@@ -96,7 +100,9 @@ class MonoSelect<T extends Object> extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.form,
     this.autofillHints = const [],
+    this.systemPicker,
     this.focusNode,
     this.onFocusChange,
     this.onOpenChanged,
@@ -105,7 +111,8 @@ class MonoSelect<T extends Object> extends StatefulWidget {
   /// The label above the field.
   final String label;
 
-  /// The options, in the sequence of the list. The values are different.
+  /// The options, in the sequence of the list. The values are different. The select builds a row for each option at the
+  /// open, thus give approximately 100 options or less.
   final List<MonoSelectOption<T>> options;
 
   /// The text while no option is selected, for example "Select a category".
@@ -133,6 +140,9 @@ class MonoSelect<T extends Object> extends StatefulWidget {
   final bool isRequired;
 
   /// The value of the app. Null: the field keeps its own value.
+  ///
+  /// The first value must be in [options], if there are options. Later, the options can change: the field shows the
+  /// [placeholder] for a value with no option, and the form sends no value for it.
   final T? value;
 
   /// The value at the start and after a reset of the form.
@@ -150,9 +160,16 @@ class MonoSelect<T extends Object> extends StatefulWidget {
   /// The name in the data of the form.
   final String? name;
 
+  /// The form of a select that is not below its form.
+  final MonoFormController? form;
+
   /// The data of the field for the autofill of the system, for example `AutofillHints.countryName`. The autofill selects the
   /// option with the same value or the same name. The field and a text field must be in the same `AutofillGroup`.
   final Iterable<String> autofillHints;
+
+  /// Opens the picker of the system on a phone, for example with a plugin of the app. It gets the value of now, and it gives
+  /// the new value, or null for no change. Null: a bottom sheet opens.
+  final Future<T?> Function(BuildContext context, T? value)? systemPicker;
 
   /// The focus of the field.
   final FocusNode? focusNode;
@@ -172,6 +189,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
   final ListNavigator _list = ListNavigator();
   final FocusNode _listNode = FocusNode(debugLabel: 'select list');
   FocusNode? _ownNode;
+  bool _isPicking = false;
 
   @override
   FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'select'));
@@ -188,18 +206,23 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,
+    form: engineOf(widget.form),
   );
 
   MonoSelectOption<T>? get _selected => widget.options.where((option) => option.value == value).firstOrNull;
 
-  // An option that is not available sends no value.
+  // An option that went away or that is not available gives no value. The form and the validator get the same one.
   @override
-  Object? get formValue => (_selected?.enabled ?? false) ? value : null;
+  T? get formValue => (_selected?.enabled ?? false) ? value : null;
+
+  @override
+  String? errorOf(T? value) => super.errorOf(formValue);
 
   @override
   void initState() {
     super.initState();
     assert(_isCorrect(widget.value ?? widget.initialValue), 'The check tells the cause.');
+    assert(_tellsLength(), 'It is always true.');
     LastInput.instance.hold();
     _surface.addListener(_onSurface);
   }
@@ -223,12 +246,27 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
   // The list.
 
   bool _isCorrect(T? given) {
-    final values = {for (final option in widget.options) option.value};
-    assert(values.length == widget.options.length, 'Two options of the select "${widget.label}" have equal values.');
     // The options can come later than the value.
     assert(
-      values.isEmpty || given == null || values.contains(given),
+      widget.options.isEmpty || given == null || widget.options.any((option) => option.value == given),
       'The select "${widget.label}" has no option with the value $given.',
+    );
+    return true;
+  }
+
+  bool _hasDifferentValues() {
+    final values = {for (final option in widget.options) option.value};
+    return values.length == widget.options.length;
+  }
+
+  static bool _didTellLength = false;
+
+  bool _tellsLength() {
+    if (_didTellLength || widget.options.length <= 200) return true;
+    _didTellLength = true;
+    debugPrint(
+      'The select "${widget.label}" has ${widget.options.length} options, and it builds a row for each one. '
+      'Use a MonoCombobox for more than approximately 100 options.',
     );
     return true;
   }
@@ -238,6 +276,33 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     labelOf: (index) => widget.options[index].label,
     idOf: (index) => widget.options[index].value,
   );
+
+  void _toggle() => _surface.isOpen ? _surface.close() : _open();
+
+  void _open() {
+    final pick = widget.systemPicker;
+    pick != null && MonoWindow.of(context).isPhone ? unawaited(_pick(pick)) : _surface.open();
+  }
+
+  Future<void> _pick(Future<T?> Function(BuildContext context, T? value) pick) async {
+    if (_isPicking) return;
+    _isPicking = true;
+    // The keyboard of a different field closes.
+    fieldFocusNode.requestFocus();
+    emitMoment(context, MonoMoment.open, source: 'select');
+    widget.onOpenChanged?.call(true);
+    try {
+      final next = await pick(context, value);
+      final index = next == null ? -1 : widget.options.indexWhere((option) => option.value == next);
+      if (mounted && index >= 0) _choose(index, inSheet: false);
+    } finally {
+      _isPicking = false;
+      if (mounted) {
+        emitMoment(context, MonoMoment.close, source: 'select');
+        widget.onOpenChanged?.call(false);
+      }
+    }
+  }
 
   void _onSurface() {
     if (!_surface.isOpen) return setState(() {});
@@ -262,7 +327,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     final keyboard = HardwareKeyboard.instance;
     final opens = key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp;
     if (opens && !keyboard.isControlPressed && !keyboard.isMetaPressed && !keyboard.isShiftPressed) {
-      _surface.open();
+      _open();
       return KeyEventResult.handled;
     }
     // The keys that move in a list do not type. They have no text.
@@ -271,7 +336,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     _list.active = widget.options.indexWhere((option) => option.value == value);
     if (_list.onKey(event, typeahead: true) == KeyEventResult.ignored) return KeyEventResult.ignored;
     final found = _list.active;
-    _surface.open();
+    _open();
     _list.active = found ?? _list.active;
     return KeyEventResult.handled;
   }
@@ -331,7 +396,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     final mono = context.mono;
     final geometry = SelectGeometry(mono);
     final side = mono.space.x4 - geometry.optionPadding;
-    assert(_isCorrect(widget.value), 'The check tells the cause.');
+    assert(_hasDifferentValues(), 'Two options of the select "${widget.label}" have equal values.');
     _setItems();
     return FieldFrame(
       label: widget.label,
