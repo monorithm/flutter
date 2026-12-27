@@ -135,13 +135,19 @@ class MonoAppBar extends StatelessWidget {
     final isHeader = _variant == _Variant.header;
     final hasLine = isHeader || _variant == _Variant.detail;
     final gap = isHeader ? geometry.headerGap : geometry.phoneGap;
+    // In a wide window, the title or the icon of Back is in line with the content of the page.
+    final margin = isHeader ? null : BarMargin.maybeOf(context);
+    final aroundIcon = (mono.size.controlMd - mono.size.iconNav) / 2;
     final padding = EdgeInsetsDirectional.only(
       start: switch (_variant) {
         _Variant.header => geometry.headerPadding,
-        _Variant.primary || _Variant.account => geometry.primaryPaddingStart,
-        _Variant.detail || _Variant.cover => geometry.detailPaddingStart,
+        _Variant.primary || _Variant.account => margin ?? geometry.primaryPaddingStart,
+        _Variant.detail || _Variant.cover => margin == null ? geometry.detailPaddingStart : margin - aroundIcon,
       },
-      end: isHeader ? geometry.headerPadding : geometry.phonePaddingEnd,
+      end: switch (margin) {
+        null => isHeader ? geometry.headerPadding : geometry.phonePaddingEnd,
+        final margin => margin - aroundIcon,
+      },
     );
     final start = _start(context, gap);
     final content = _content(context);

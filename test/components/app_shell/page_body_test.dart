@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 import '../../common/common_tests.dart';
@@ -104,5 +105,113 @@ void main() {
     final save = tester.getRect(find.widgetWithText(MonoButton, 'Save the product'));
     expect(save.left, 16);
     expect(save.bottom, _phone.size.height - 16);
+  });
+
+  // The place of the content below the bar, below the head, and in line with the bar.
+  Widget withHead({
+    MonoAppBar? bar = const MonoAppBar.primary(title: 'Orders'),
+    MonoPageHead head = const MonoPageHead(title: 'Orders'),
+    bool hasSlivers = false,
+    bool scrolls = true,
+    double? maxWidth,
+  }) {
+    const rows = SizedBox(key: ValueKey('content'), height: 20);
+    return hasSlivers
+        ? MonoPageBody.slivers(
+            appBar: bar,
+            head: head,
+            maxWidth: maxWidth,
+            slivers: const [SliverToBoxAdapter(child: rows)],
+          )
+        : MonoPageBody(
+            appBar: bar,
+            head: head,
+            maxWidth: maxWidth,
+            scrolls: scrolls,
+            child: const Align(alignment: Alignment.topCenter, child: rows),
+          );
+  }
+
+  testWidgets('on a phone, a head with only the title of the bar takes no space', (tester) async {
+    for (final (hasSlivers, scrolls) in [(false, true), (true, true), (false, false)]) {
+      await tester.pumpMono(
+        withHead(hasSlivers: hasSlivers, scrolls: scrolls),
+        around: _phone,
+        alignment: null,
+      );
+      expect(find.text('Orders'), findsOneWidget);
+      expect(tester.getRect(content).top - tester.getRect(find.byType(MonoAppBar)).bottom, 16);
+    }
+  });
+
+  testWidgets('on a phone, a head with a text has 16 px below it', (tester) async {
+    await tester.pumpMono(
+      withHead(
+        head: const MonoPageHead(title: 'Orders', text: 'All orders of December'),
+      ),
+      around: _phone,
+      alignment: null,
+    );
+    expect(find.text('Orders'), findsOneWidget);
+    expect(tester.getRect(content).top - tester.getRect(find.byType(MonoPageHead)).bottom, 16);
+  });
+
+  testWidgets('in a wide window, the head has 24 px below it, with and without an app bar', (tester) async {
+    for (final bar in [null, const MonoAppBar.primary(title: 'Shop')]) {
+      for (final (hasSlivers, scrolls) in [(false, true), (true, true), (false, false)]) {
+        await tester.pumpMono(
+          withHead(bar: bar, hasSlivers: hasSlivers, scrolls: scrolls),
+          around: _wide,
+          alignment: null,
+        );
+        final head = tester.getRect(find.byType(MonoPageHead));
+        expect(head.top, bar == null ? 28 : 52 + 28);
+        expect(tester.getRect(content).top - head.bottom, 24);
+      }
+    }
+  });
+
+  testWidgets('in a wide window, the title, Back, and the actions of the bar are in line with the content', (
+    tester,
+  ) async {
+    final edit = MonoIconButton(label: 'Edit', icon: const MonoIcon(MonoIcons.edit), onPressed: () {});
+    Rect icon(String name) => tester.getRect(
+      find.descendant(
+        of: find.byWidgetPredicate((widget) => widget is MonoIconButton && widget.label == name),
+        matching: find.byType(MonoIcon),
+      ),
+    );
+    for (final density in MonoDensity.values) {
+      for (final direction in TextDirection.values) {
+        for (final (width, maxWidth) in [(800.0, null), (1440.0, null), (1440.0, 560.0)]) {
+          final around = Around(size: Size(width, 900), density: density, direction: direction);
+          final isLeftToRight = direction == TextDirection.ltr;
+          await tester.pumpMono(
+            withHead(
+              bar: MonoAppBar.primary(title: 'Orders', end: [edit]),
+              maxWidth: maxWidth,
+            ),
+            around: around,
+            alignment: null,
+          );
+          final body = tester.getRect(find.byType(MonoPageHead));
+          final title = tester.getRect(find.text('Orders').first);
+          expect(isLeftToRight ? title.left : title.right, isLeftToRight ? body.left : body.right);
+          final end = icon('Edit');
+          expect(isLeftToRight ? end.right : end.left, isLeftToRight ? body.right : body.left);
+
+          await tester.pumpMono(
+            withHead(
+              bar: const MonoAppBar.detail(title: 'Order 1042'),
+              maxWidth: maxWidth,
+            ),
+            around: around,
+            alignment: null,
+          );
+          final back = icon('Back');
+          expect(isLeftToRight ? back.left : back.right, isLeftToRight ? body.left : body.right);
+        }
+      }
+    }
   });
 }

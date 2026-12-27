@@ -8,6 +8,7 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../action_bar/action_bar.dart';
 import '../app_bar/app_bar.dart';
+import 'page_head.dart';
 
 /// The content of a screen: it scrolls, it has the margins of the window, and it is never wider than 1200 px.
 ///
@@ -16,10 +17,8 @@ import '../app_bar/app_bar.dart';
 ///
 /// ```dart
 /// MonoPageBody(
-///   child: Column(
-///     crossAxisAlignment: CrossAxisAlignment.stretch,
-///     children: [MonoPageHead(title: 'Orders'), OrderList()],
-///   ),
+///   head: MonoPageHead(title: 'Orders', actions: [ExportButton()]),
+///   child: OrderList(),
 /// )
 /// ```
 ///
@@ -41,6 +40,7 @@ class MonoPageBody extends StatelessWidget {
     super.key,
     required Widget this.child,
     this.appBar,
+    this.head,
     this.actionBar,
     this.maxWidth,
     this.scrolls = true,
@@ -57,6 +57,7 @@ class MonoPageBody extends StatelessWidget {
     super.key,
     required List<Widget> this.slivers,
     this.appBar,
+    this.head,
     this.actionBar,
     this.maxWidth,
     this.controller,
@@ -73,7 +74,13 @@ class MonoPageBody extends StatelessWidget {
   /// bar. Do not put the bar and the body into a column: the space of the status bar is then there two times.
   ///
   /// Give the [MonoAppBar] itself, not a widget that builds it. Else a [MonoPageHead] does not know that the bar has the title.
+  ///
+  /// In a window of 768 px or more, the title, Back, and the actions of the bar are in line with the content.
   final Widget? appBar;
+
+  /// The head of the page: the title, one line of text, and the actions. It scrolls with the content, and the content starts
+  /// below it with the correct space. When the app bar of a phone has the title, a head with only a title takes no space.
+  final MonoPageHead? head;
 
   /// The actions of the page. They stay at the bottom edge, above the on-screen keyboard, in line with the content.
   final MonoActionBar? actionBar;
@@ -99,65 +106,113 @@ class MonoPageBody extends StatelessWidget {
     final all = MediaQuery.viewPaddingOf(context);
     final safe = appBar == null ? all : all.copyWith(top: 0);
     final bottom = math.max(safe.bottom, MediaQuery.viewInsetsOf(context).bottom);
-    final isBelowPhoneBar =
-        window.layout == MonoLayout.phone && (appBar != null || (PageBarScope.maybeOf(context)?.hasPhoneBar ?? true));
-    final body = LayoutBuilder(
+    final isPhone = window.layout == MonoLayout.phone;
+    final isBelowPhoneBar = isPhone && (appBar != null || (PageBarScope.maybeOf(context)?.hasPhoneBar ?? true));
+    final head = switch (this.head) {
+      null => null,
+      final head => _HeadWithSpace(head: head, space: isPhone ? mono.space.x4 : mono.space.x6),
+    };
+
+    Widget body(double side) {
+      final sides = EdgeInsets.only(
+        left: safe.left + side,
+        right: safe.right + side,
+      ); // ignore-rule: sides of the device
+      final block = EdgeInsets.only(
+        top: safe.top + (isBelowPhoneBar ? mono.space.x4 : geometry.contentPaddingStart),
+        bottom: geometry.contentPaddingEnd,
+      );
+      if (!scrolls) {
+        return Padding(
+          padding: sides,
+          child: head == null
+              ? child
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: block.top),
+                      child: head,
+                    ),
+                    Expanded(child: child!),
+                  ],
+                ),
+        );
+      }
+      final content = child == null ? null : SliverToBoxAdapter(child: child);
+      final sliver = head == null && content != null
+          ? content
+          : SliverMainAxisGroup(
+              slivers: [
+                if (head != null) SliverToBoxAdapter(child: head),
+                if (content == null) ...slivers! else content,
+              ],
+            );
+      if (actionBar case final bar?) {
+        return Padding(
+          padding: sides,
+          child: MonoActionBarView.slivers(
+            bar: bar,
+            flush: true,
+            controller: controller ?? PrimaryScrollController.maybeOf(context),
+            slivers: [SliverPadding(padding: block, sliver: sliver)],
+          ),
+        );
+      }
+      return CustomScrollView(
+        controller: controller,
+        primary: controller == null,
+        slivers: [
+          SliverPadding(
+            padding: sides + block + EdgeInsets.only(bottom: bottom),
+            sliver: sliver,
+          ),
+        ],
+      );
+    }
+
+    return LayoutBuilder(
       builder: (context, constraints) {
         final free = constraints.maxWidth - safe.left - safe.right;
         final side = switch (maxWidth) {
-          null => window.pageMargin + math.max(0, (free - mono.size.contentMaxWidth) / 2),
+          null => window.pageMargin + math.max(0.0, (free - mono.size.contentMaxWidth) / 2),
           final width => math.max(window.pageMargin, (free - width) / 2),
         };
-        final sides = EdgeInsets.only(
-          left: safe.left + side,
-          right: safe.right + side,
-        ); // ignore-rule: sides of the device
-        final block = EdgeInsets.only(
-          top: safe.top + (isBelowPhoneBar ? mono.space.x4 : geometry.contentPaddingStart),
-          bottom: geometry.contentPaddingEnd,
-        );
-        final sliver = child == null ? SliverMainAxisGroup(slivers: slivers!) : SliverToBoxAdapter(child: child);
-        if (!scrolls) return Padding(padding: sides, child: child);
-        if (actionBar case final bar?) {
-          return Padding(
-            padding: sides,
-            child: MonoActionBarView.slivers(
-              bar: bar,
-              flush: true,
-              controller: controller ?? PrimaryScrollController.maybeOf(context),
-              slivers: [SliverPadding(padding: block, sliver: sliver)],
-            ),
-          );
-        }
-        return CustomScrollView(
-          controller: controller,
-          primary: controller == null,
-          slivers: [
-            SliverPadding(
-              padding: sides + block + EdgeInsets.only(bottom: bottom),
-              sliver: sliver,
+        if (appBar == null) return body(side);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            isPhone ? appBar : BarMargin(side: side, child: appBar),
+            Expanded(
+              child: MediaQuery.removeViewPadding(
+                context: context,
+                removeTop: true,
+                child: PageBarScope(
+                  hasPhoneBar: true,
+                  hasTitle: appBar is MonoAppBar && appBar.hasMainHeading,
+                  child: body(side),
+                ),
+              ),
             ),
           ],
         );
       },
     );
-    if (appBar == null) return body;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        appBar,
-        Expanded(
-          child: MediaQuery.removeViewPadding(
-            context: context,
-            removeTop: true,
-            child: PageBarScope(
-              hasPhoneBar: true,
-              hasTitle: appBar is MonoAppBar && appBar.hasMainHeading,
-              child: body,
-            ),
-          ),
-        ),
-      ],
-    );
   }
+}
+
+/// The head of a page and the space below it. With no head on the screen, there is no space.
+class _HeadWithSpace extends StatelessWidget {
+  const _HeadWithSpace({required this.head, required this.space});
+
+  final MonoPageHead head;
+  final double space;
+
+  @override
+  Widget build(BuildContext context) => head.showsIn(context)
+      ? Padding(
+          padding: EdgeInsets.only(bottom: space),
+          child: head,
+        )
+      : head;
 }
