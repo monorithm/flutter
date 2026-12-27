@@ -113,6 +113,9 @@ class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   String _shownQuery = '';
   int? _shownSelected;
 
+  /// The height that the keyboard covered at the last build.
+  double _covered = 0;
+
   OptionSearch<T> get _search => widget.search;
 
   @override
@@ -264,6 +267,17 @@ class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
 
   void _showActive() => _show(() => _search.list.active);
 
+  /// The keyboard opens after the list. An active option that shows stays above it, and a list that the user scrolled stays at
+  /// its place.
+  void _keepActive() {
+    if (!mounted || !_scroll.hasClients) return;
+    final row = _rows[_search.list.active]?.currentContext?.findRenderObject();
+    final view = _scroll.position.context.storageContext.findRenderObject();
+    if (row is! RenderBox || view is! RenderBox || !row.hasSize) return;
+    final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
+    if (top < view.size.height && top + row.size.height > 0) _showActive();
+  }
+
   void _show(int? Function() indexOf, [int tries = 6]) {
     if (!mounted || !_scroll.hasClients) return;
     final active = indexOf();
@@ -353,6 +367,8 @@ class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     ];
     // The keyboard is above the panel of a full-screen search.
     final covered = widget.fills ? BottomEdge.of(context) : 0.0;
+    if (covered > _covered) WidgetsBinding.instance.addPostFrameCallback((_) => _keepActive());
+    _covered = covered;
     // A press on the panel is not a press out of the text.
     return TextFieldTapRegion(
       child: LayoutBuilder(
