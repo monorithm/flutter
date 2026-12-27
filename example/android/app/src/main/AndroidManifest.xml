@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- For the haptics: some phones refuse them without this permission. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:enableOnBackInvokedCallback="true"
         android:label="Monorithm Gallery"

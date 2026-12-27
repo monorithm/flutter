@@ -113,6 +113,8 @@ class _ShopPageState extends State<ShopPage> {
       context: context,
       title: 'New item',
       builder: (context) => MonoForm(
+        // The sheet scrolls the form.
+        scrolls: false,
         submitLabel: 'Add',
         onSubmit: (form) async {
           Navigator.pop(context, form['name']);
@@ -223,6 +225,12 @@ MonoApp(
 | `onMoment` | Gets each moment, for example to count it. The haptics and the sounds do not need it |
 
 `MonoRoot` has the same parameters. The settings of the device always win: an app cannot start a haptic that the user turned off in the system.
+
+An Android app needs one permission for the haptics. The system does not ask the user for it. Without it, some phones play no haptic. Add it to `android/app/src/main/AndroidManifest.xml`, before `<application`:
+
+```xml
+<uses-permission android:name="android.permission.VIBRATE" />
+```
 
 ## Test an app
 
