@@ -19,6 +19,7 @@ import 'package:monorithm_ui/src/tokens/geometry.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import 'web_samples.dart';
 
 // n/a prose/forced-colors: Flutter has no forced colors.
 // n/a prose/tv: this package has no TV.
@@ -334,6 +335,13 @@ void main() {
           isTrue,
           reason: reason,
         );
+      }
+    });
+
+    test('prose/markdown prose/clean prose/count: the same result as the web package', () {
+      for (final (text, saved, count) in webSamples) {
+        expect(MonoMarkdown.clean(text), saved, reason: text);
+        expect(MonoMarkdown.count(text), count, reason: text);
       }
     });
 
