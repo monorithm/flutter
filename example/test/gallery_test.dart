@@ -82,6 +82,8 @@ void main() {
     expect(find.text('No page has this name.'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Clear the search'));
     await tester.pumpAndSettle();
+    expect(find.text('No page has this name.'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Colors'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Colors'), findsOneWidget);
   });
 
