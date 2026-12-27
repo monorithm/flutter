@@ -10,7 +10,8 @@ import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../text/text.dart';
 
-/// The head of a page: the title, one line of text, and the actions of the page. Put it first in the content.
+/// The head of a page: the title, one line of text, and the actions of the page. Give it to `MonoPageBody.head`, thus the page
+/// makes the space below it.
 ///
 /// The actions are at the end side. On a phone, and when they leave too little width for the title, they are below the text.
 class MonoPageHead extends StatelessWidget {
@@ -40,12 +41,19 @@ class MonoPageHead extends StatelessWidget {
   /// shell tells it for its own app bar.
   final bool? titleInBar;
 
+  bool _hasTitleIn(BuildContext context) =>
+      MonoWindow.of(context).layout != MonoLayout.phone ||
+      !(titleInBar ?? PageBarScope.maybeOf(context)?.hasTitle ?? false);
+
+  /// True when the head shows something in the window of [context]: on a phone, the app bar can have its title.
+  bool showsIn(BuildContext context) => text != null || actions.isNotEmpty || _hasTitleIn(context);
+
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
     final geometry = AppShellGeometry(mono);
     final isPhone = MonoWindow.of(context).layout == MonoLayout.phone;
-    final hasTitle = !isPhone || !(titleInBar ?? PageBarScope.maybeOf(context)?.hasTitle ?? false);
+    final hasTitle = _hasTitleIn(context);
     final text = this.text;
     // With only a title in the app bar, no line stays at the top of the content.
     if (!hasTitle && text == null && actions.isEmpty) return const SizedBox.shrink();

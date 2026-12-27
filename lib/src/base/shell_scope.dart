@@ -53,3 +53,18 @@ abstract interface class WindowPart implements Widget {
   /// True when the part shows in the window of [context].
   bool showsIn(BuildContext context);
 }
+
+/// Tells the app bar of a page the margin of the content in a wide window, thus the title is in line with the content.
+class BarMargin extends InheritedWidget {
+  /// Gives [side] to the bar in [child].
+  const BarMargin({super.key, required this.side, required super.child});
+
+  /// The distance from the edge of the bar to the content, at each side.
+  final double side;
+
+  /// The margin for the bar in [context], or null: the bar has its own.
+  static double? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<BarMargin>()?.side;
+
+  @override
+  bool updateShouldNotify(BarMargin oldWidget) => side != oldWidget.side;
+}
