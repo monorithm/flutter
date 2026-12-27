@@ -347,6 +347,8 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // The end of a press comes first: a second key or a new place of the focus must not hide it.
+    if (event is KeyUpEvent && event.logicalKey == _key) setState(() => _key = null);
     final above = widget.onKeyEvent?.call(node, event) ?? KeyEventResult.ignored;
     if (above != KeyEventResult.ignored) return above;
     // Only the control itself, not a control in it.
@@ -364,8 +366,6 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       case KeyDownEvent():
         if (_acts) setState(() => _key = event.logicalKey);
         _press();
-      case KeyUpEvent():
-        if (_key == event.logicalKey) setState(() => _key = null);
       case _:
         break;
     }

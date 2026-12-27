@@ -219,6 +219,39 @@ void main() {
     expect(presses, 2);
   });
 
+  testWidgets('the pressed look ends with the key, also with a second key down or with the focus in the control', (
+    tester,
+  ) async {
+    final inner = FocusNode();
+    addTearDown(inner.dispose);
+    await tester.pumpMono(
+      Pressable(
+        source: 'button',
+        onPressed: () => presses++,
+        builder: (context, value) {
+          state = value;
+          return Focus(focusNode: inner, child: const SizedBox.square(dimension: 60));
+        },
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(state.pressed, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(state.pressed, isFalse);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    inner.requestFocus();
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(state.pressed, isFalse);
+    expect(presses, 2);
+  });
+
   testWidgets('the target is 44 px for touch and 24 px for a pointer, and the look stays 20 px', (tester) async {
     for (final density in MonoDensity.values) {
       await tester.pumpMono(control(), around: Around(density: density));
