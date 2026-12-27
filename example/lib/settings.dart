@@ -4,6 +4,12 @@ import 'package:monorithm_ui/monorithm_ui.dart';
 
 /// The settings of the gallery. A null value is the setting of the device.
 final class GallerySettings extends ChangeNotifier {
+  /// Starts with the settings of the device.
+  GallerySettings({this.soundPlayer});
+
+  /// Plays the sounds. Null: this device has no player.
+  final MonoSoundPlayer? soundPlayer;
+
   Brightness? _brightness = Brightness.dark;
   MonoDensity? _density;
   TextDirection _direction = TextDirection.ltr;
@@ -11,6 +17,7 @@ final class GallerySettings extends ChangeNotifier {
   bool? _moreContrast;
   bool? _reducedMotion;
   bool _haptics = true;
+  MonoSoundLevel _sound = MonoSoundLevel.alerts;
   bool _isOpen = false;
 
   Brightness? get brightness => _brightness;
@@ -21,7 +28,14 @@ final class GallerySettings extends ChangeNotifier {
   double? get textSize => _textSize;
   bool? get moreContrast => _moreContrast;
   bool? get reducedMotion => _reducedMotion;
+
+  /// The haptics of all pages. The page of the moments changes them too.
   bool get haptics => _haptics;
+  set haptics(bool value) => change(() => _haptics = value);
+
+  /// The sounds of all pages. The page of the moments changes them too.
+  MonoSoundLevel get sound => _sound;
+  set sound(MonoSoundLevel value) => change(() => _sound = value);
 
   /// True while the panel shows.
   bool get isOpen => _isOpen;
@@ -34,9 +48,19 @@ final class GallerySettings extends ChangeNotifier {
   void toggle() => change(() => _isOpen = !_isOpen);
 
   /// The settings for a page. The page builds again at a change.
-  static GallerySettings of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<GallerySettingsScope>()!.notifier!;
+  static GallerySettings of(BuildContext context) => maybeOf(context)!;
+
+  /// The settings, or null for a page that is not in the gallery, for example in the tool for the pictures.
+  static GallerySettings? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GallerySettingsScope>()?.notifier;
 }
+
+/// The levels of the sounds with their names.
+const Map<MonoSoundLevel, String> soundLevels = {
+  MonoSoundLevel.off: 'Off',
+  MonoSoundLevel.alerts: 'Alerts',
+  MonoSoundLevel.all: 'All',
+};
 
 /// Gives the settings to the pages.
 class GallerySettingsScope extends InheritedNotifier<GallerySettings> {
@@ -201,8 +225,9 @@ class _Panel extends StatelessWidget {
                     MonoSwitch(
                       label: 'Haptics',
                       value: settings._haptics,
-                      onChanged: (value) => settings.change(() => settings._haptics = value),
+                      onChanged: (value) => settings.haptics = value,
                     ),
+                    choice('Sounds', settings._sound, soundLevels, (value) => settings._sound = value),
                   ],
                 ),
               ),
