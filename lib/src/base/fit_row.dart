@@ -25,6 +25,7 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
     this.endAddsHeight = true,
     this.endBelow = false,
     this.crossAxisAlignment = CrossAxisAlignment.center,
+    this.endCenter,
     this.endAlignment = AlignmentDirectional.centerStart,
   }) : assert(crossAxisAlignment != CrossAxisAlignment.stretch, 'The two parts keep their own heights');
 
@@ -61,6 +62,11 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
   /// The alignment of the two parts in a row. With `baseline`, the first lines of the two parts are on one line.
   final CrossAxisAlignment crossAxisAlignment;
 
+  /// The distance from the top of [text] to the center of [end] in a row, for example to the center of the first line of the
+  /// text. The end part is never above the text. With `baseline`, this is only for an end part with no text, for example an
+  /// icon.
+  final double? endCenter;
+
   /// The place of [end] below [text]. Only its horizontal part has an effect.
   final AlignmentGeometry endAlignment;
 
@@ -83,6 +89,7 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
     endAddsHeight: endAddsHeight,
     endBelow: endBelow,
     crossAxisAlignment: crossAxisAlignment,
+    endCenter: endCenter,
     endAlignment: endAlignment,
     direction: Directionality.of(context),
   );
@@ -98,6 +105,7 @@ class FitRow extends SlottedMultiChildRenderObjectWidget<FitRowSlot, RenderBox> 
       ..endAddsHeight = endAddsHeight
       ..endBelow = endBelow
       ..crossAxisAlignment = crossAxisAlignment
+      ..endCenter = endCenter
       ..endAlignment = endAlignment
       ..direction = Directionality.of(context);
   }
@@ -124,6 +132,7 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     required this._endAddsHeight,
     required this._endBelow,
     required this._crossAxisAlignment,
+    required this._endCenter,
     required this._endAlignment,
     required this._direction,
   });
@@ -197,6 +206,15 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
   set crossAxisAlignment(CrossAxisAlignment value) {
     if (value == _crossAxisAlignment) return;
     _crossAxisAlignment = value;
+    markNeedsLayout();
+  }
+
+  /// The distance from the top of the text to the center of the end part in a row.
+  double? get endCenter => _endCenter;
+  double? _endCenter;
+  set endCenter(double? value) {
+    if (value == _endCenter) return;
+    _endCenter = value;
     markNeedsLayout();
   }
 
@@ -278,7 +296,12 @@ class RenderFitRow extends RenderBox with SlottedContainerRenderObjectMixin<FitR
     var textTop = 0.0;
     var endTop = 0.0;
     var height = endAddsHeight ? math.max(textSize.height, endSize.height) : textSize.height;
+    final center = endCenter;
+    final hasLine = crossAxisAlignment == CrossAxisAlignment.baseline && baselineOf(end, endConstraints) != null;
     switch (crossAxisAlignment) {
+      case _ when center != null && !hasLine:
+        endTop = math.max(0, center - endSize.height / 2);
+        if (endAddsHeight) height = math.max(height, endTop + endSize.height);
       case CrossAxisAlignment.start || CrossAxisAlignment.stretch:
         break;
       case CrossAxisAlignment.end:

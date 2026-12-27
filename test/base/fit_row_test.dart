@@ -17,6 +17,7 @@ Widget _row({
   TextDirection direction = TextDirection.ltr,
   CrossAxisAlignment alignment = CrossAxisAlignment.center,
   AlignmentGeometry endAlignment = AlignmentDirectional.centerStart,
+  double? endCenter,
   Widget? endPart,
 }) => Directionality(
   textDirection: direction,
@@ -31,6 +32,7 @@ Widget _row({
         textNeedsThird: textNeedsThird,
         crossAxisAlignment: alignment,
         endAlignment: endAlignment,
+        endCenter: endCenter,
         text: _words(text, _text),
         end: endPart ?? _words(end, _end),
       ),
@@ -46,6 +48,26 @@ void main() {
     expect(row(tester).isBelow, isFalse);
     expect(tester.getRect(find.byKey(_text)), const Rect.fromLTWH(0, 0, 250, 10));
     expect(tester.getRect(find.byKey(_end)), const Rect.fromLTWH(260, 0, 40, 10));
+  });
+
+  testWidgets('fit-row/center: the center of the end part is on a line of the text, and never above the text', (
+    tester,
+  ) async {
+    const icon = SizedBox.square(key: _end, dimension: 20);
+    Future<(double, double, double)> tops(CrossAxisAlignment alignment, double center, {Widget? end = icon}) async {
+      await tester.pumpWidget(_row(width: 300, alignment: alignment, endCenter: center, endPart: end));
+      final height = tester.getSize(find.byType(FitRow)).height;
+      expect(row(tester).getDryLayout(const BoxConstraints(maxWidth: 300)).height, height);
+      return (tester.getRect(find.byKey(_text)).top, tester.getRect(find.byKey(_end)).top, height);
+    }
+
+    for (final alignment in [CrossAxisAlignment.start, CrossAxisAlignment.baseline]) {
+      expect(await tops(alignment, 5), (0, 0, 20));
+      expect(await tops(alignment, 16), (0, 6, 26));
+    }
+    // An end part with a text has the baseline of the text.
+    expect(await tops(CrossAxisAlignment.baseline, 16, end: null), (0, 0, 10));
+    expect(await tops(CrossAxisAlignment.start, 16, end: null), (0, 11, 21));
   });
 
   testWidgets('fit-row/direction: from right to left, the end part is at the left', (tester) async {

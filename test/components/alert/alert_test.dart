@@ -15,6 +15,7 @@ import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/letters.dart';
 
 // n/a alert/forced-colors: Flutter has no forced colors.
 // n/a alert/car: this package has no car display.
@@ -277,6 +278,66 @@ void main() {
       expect(tester.getRect(alert()).bottom - button.bottom, 12);
     });
   }
+
+  testWidgets(
+    'alert/align: the close button is on the first line of the title, or in line with an action next to the text',
+    (tester) async {
+      const short = 'Your storage is full';
+      const long = 'Your storage is almost full, and the shop cannot save new pictures of your products';
+      MonoAlertAction action() => MonoAlertAction(label: 'Get storage', onPressed: () {});
+      Future<void> check(Widget it, Around around, String title, {double? width}) async {
+        await tester.pumpMono(
+          SizedBox(width: width, child: it),
+          around: around,
+        );
+        final reason = '$around $width $title';
+        final area = tester.getRect(alert());
+        final line = lettersOf(tester, title).first;
+        final signs = find.byType(MonoIcon);
+        expect(tester.getCenter(signs.first).dy, closeTo(line.center.dy, 1), reason: 'The sign: $reason');
+        final cross = close().evaluate().isEmpty ? null : tester.getCenter(signs.last).dy;
+        if (cross != null) expect(tester.getRect(close()).top, greaterThanOrEqualTo(area.top), reason: reason);
+        if (find.text('Get storage').evaluate().isEmpty ||
+            lettersOf(tester, 'Get storage').single.top > lettersOf(tester, _text).first.top) {
+          if (cross != null) expect(cross, closeTo(line.center.dy, 1), reason: 'The close button: $reason');
+          return;
+        }
+        // The box of the action has the padding of the alert, or it is at the center of a line that is higher.
+        final button = lookOf(tester, find.byType(MonoButton));
+        final top = button.top - area.top;
+        if ((button.center.dy - line.center.dy).abs() > 1) {
+          expect(top, closeTo(12, 0.01), reason: 'The action: $reason');
+        }
+        // With lines that are 2.5 times higher, the box is higher than its target, and it goes up by less than 1 px.
+        if (around.textSize == 1) expect(top, greaterThan(11), reason: 'The action: $reason');
+        // The box of the action grows with a large text and with higher lines.
+        final near = around.textSize == 1 && button.height < 37 ? 0.01 : 2.5;
+        if (cross != null) expect(cross, closeTo(button.center.dy, near), reason: 'In line: $reason');
+      }
+
+      for (final density in MonoDensity.values) {
+        for (final direction in TextDirection.values) {
+          for (final textSize in [1.0, 1.3, 2.0, 3.0]) {
+            for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+              final around = Around(size: size, density: density, direction: direction, textSize: textSize);
+              for (final title in [short, long]) {
+                await check(inline(MonoTone.warning, title: title, action: action()), around, title);
+                await check(banner(title: title, action: action(), onDismiss: () {}), around, title);
+                await check(banner(title: title, onDismiss: () {}), around, title, width: 300);
+              }
+            }
+          }
+        }
+        // Higher lines from the settings of the user.
+        tester.platformDispatcher.lineHeightScaleFactorOverrideTestValue = 2.5;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        final around = Around(size: const Size(1280, 800), density: density);
+        await check(banner(title: short, action: action(), onDismiss: () {}), around, short);
+        await check(banner(title: short, onDismiss: () {}), around, short);
+        tester.platformDispatcher.clearLineHeightScaleFactorOverrideTestValue();
+      }
+    },
+  );
 
   testWidgets('alert/action-space alert/long-word: nothing is cut or covered at a large text size', (tester) async {
     const address = 'https://shop.example/orders/2026/12/25/0123456789/the-payment-of-the-order';
