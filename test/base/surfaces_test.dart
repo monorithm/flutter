@@ -764,13 +764,23 @@ void main() {
       final holder = Object();
       for (final direction in TextDirection.values) {
         for (final isInSheet in [false, true]) {
+          final popover = Align(
+            alignment: isInSheet ? AlignmentDirectional.topEnd : const AlignmentDirectional(-0.1, -1),
+            child: _Popover(key: ValueKey((direction, isInSheet)), align: SurfaceAlign.center),
+          );
+          final navigator = GlobalKey<NavigatorState>();
           await tester.pumpMono(
-            Align(
-              alignment: isInSheet ? AlignmentDirectional.topEnd : const AlignmentDirectional(-0.1, -1),
-              child: _Popover(key: ValueKey((direction, isInSheet)), align: SurfaceAlign.center),
-            ),
+            isInSheet ? const SizedBox() : popover,
+            navigatorKey: navigator,
             around: Around(direction: direction),
           );
+          // A sheet is above the page, not in it.
+          if (isInSheet) {
+            navigator.currentState!
+                .push(PageRouteBuilder<void>(opaque: false, pageBuilder: (_, _, _) => popover))
+                .ignore();
+            await tester.pumpAndSettle();
+          }
           await tester.tap(find.text('Trigger'));
           await tester.pumpAndSettle();
           final before = tester.getRect(find.byKey(const Key('surface')));

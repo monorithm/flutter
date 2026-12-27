@@ -110,7 +110,7 @@ void main() {
       StatefulBuilder(
         builder: (context, setState) {
           set = setState;
-          return DestinationStack(index: index, count: names.length, builder: (_, i) => Text(names[i]));
+          return DestinationStack(index: index, names: names, builder: (_, i) => Text(names[i]));
         },
       ),
       alignment: null,
@@ -132,7 +132,7 @@ void main() {
         StatefulBuilder(
           builder: (context, setState) {
             set = setState;
-            return DestinationStack(index: index, count: 2, builder: (_, i) => Text('content $i'));
+            return DestinationStack(index: index, names: const ['a', 'b'], builder: (_, i) => Text('content $i'));
           },
         ),
         alignment: null,
@@ -305,7 +305,7 @@ void main() {
         StatefulBuilder(
           builder: (context, setState) {
             set = setState;
-            return DestinationStack(index: index, count: 2, builder: (_, i) => Text('content $i'));
+            return DestinationStack(index: index, names: const ['a', 'b'], builder: (_, i) => Text('content $i'));
           },
         ),
         alignment: null,

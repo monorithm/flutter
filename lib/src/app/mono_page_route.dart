@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../base/kept_focus.dart';
 import '../base/motion.dart';
+import '../components/bottom_sheet/side_space.dart';
 import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
 import 'mono_window.dart';
@@ -360,7 +361,9 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
       Semantics(
         scopesRoute: true,
         explicitChildNodes: true,
-        child: StatusBarTap(child: FocusHome(child: buildContent(context))),
+        child: MonoSideSheetSpace(
+          child: StatusBarTap(child: FocusHome(child: buildContent(context))),
+        ),
       );
 
   @override

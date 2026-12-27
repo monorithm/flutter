@@ -52,7 +52,8 @@ bool hasSideSheet(BuildContext context) {
 
 /// Leaves the space of an open side sheet free at the end side of [child].
 ///
-/// An app shell does it for its page. Use this widget for a page with no app shell.
+/// Each [MonoPageRoute] and each [MonoAppShell] does it. Use this widget only for the page of a different route. In a page that
+/// has the space, it does nothing.
 class MonoSideSheetSpace extends StatelessWidget {
   /// Makes [child] smaller while a side sheet is open.
   const MonoSideSheetSpace({super.key, required this.child});
@@ -61,12 +62,19 @@ class MonoSideSheetSpace extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+  Widget build(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<MonoSideSheetSpace>() != null) return child;
+    return _space(context);
+  }
+
+  Widget _space(BuildContext context) => ValueListenableBuilder<double>(
     valueListenable: SideSpace.of(context).width,
-    builder: (context, width, child) => Padding(
-      padding: EdgeInsetsDirectional.only(end: width),
-      child: child,
-    ),
+    builder: (context, width, child) => _FreeSpace(width, child: child),
     child: child,
   );
+}
+
+/// The free space at the end side of a page. It is in each page, thus it has a type of its own.
+class _FreeSpace extends Padding {
+  _FreeSpace(double width, {super.child}) : super(padding: EdgeInsetsDirectional.only(end: width));
 }
