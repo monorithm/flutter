@@ -118,7 +118,12 @@ class _ShellState extends State<_Shell> {
           search,
           MonoAvatarButton(name: 'Alex Kim', onPressed: () {}),
         ],
-        child: MonoText(_names[_index]),
+        child: MonoBreadcrumb(
+          items: [
+            MonoBreadcrumbItem('Sales', onPressed: () {}),
+            MonoBreadcrumbItem(_names[_index]),
+          ],
+        ),
       ),
       phoneHeader: widget.detail
           ? MonoAppBar.detail(
