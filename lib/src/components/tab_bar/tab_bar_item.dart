@@ -106,7 +106,7 @@ class TabBarItem extends StatelessWidget {
                 child: Smooth<Color>(
                   // A finger has no hover, thus a press has the same color.
                   value: current || state.hovered || state.pressed ? mono.color.fgStrong : mono.color.fg2,
-                  lerp: Color.lerp,
+                  lerp: mixColor,
                   builder: (context, color, icon) => Column(
                     mainAxisSize: MainAxisSize.min,
                     spacing: geometry.destinationGap,

@@ -173,7 +173,7 @@ class _Step extends StatelessWidget {
                               MarkState.current => color.fgStrong,
                               MarkState.upcoming => color.fg2,
                             },
-                            lerp: Color.lerp,
+                            lerp: mixColor,
                             builder: (context, color, _) =>
                                 DirectedText(step.label, style: style.copyWith(color: color)),
                           ),

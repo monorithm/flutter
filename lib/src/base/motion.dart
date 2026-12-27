@@ -146,6 +146,46 @@ class _SpringValueState extends State<SpringValue> with SingleTickerProviderStat
   );
 }
 
+/// The color between two colors, as a browser calculates it: each color counts with its opacity.
+///
+/// [Color.lerp] does not look at the opacity. A dark fill that comes from nothing then gets light in the middle, when the start
+/// is a light color with no opacity.
+Color? mixColor(Color? a, Color? b, double t) {
+  if (a == null || b == null) return Color.lerp(a, b, t);
+  final opacity = (a.a + (b.a - a.a) * t).clamp(0.0, 1.0);
+  if (opacity == 0) return Color.lerp(a, b, t);
+  return Color.lerp(a, b, b.a * t / opacity)!.withValues(alpha: opacity);
+}
+
+/// The box between two boxes, with [mixColor] for its fill and its border.
+BoxDecoration? mixBox(BoxDecoration? a, BoxDecoration? b, double t) => BoxDecoration.lerp(
+  a,
+  b,
+  t,
+)?.copyWith(color: mixColor(a?.color, b?.color, t), border: _mixBorder(a?.border, b?.border, t));
+
+BoxBorder? _mixBorder(BoxBorder? a, BoxBorder? b, double t) {
+  // A side with no line has a color that nobody sees.
+  Color colorOf(BorderSide side) => side.style == BorderStyle.none ? side.color.withValues(alpha: 0) : side.color;
+  BorderSide side(BorderSide a, BorderSide b) =>
+      BorderSide.lerp(a, b, t).copyWith(color: mixColor(colorOf(a), colorOf(b), t));
+  return switch ((a, b)) {
+    (final Border a, final Border b) => Border(
+      top: side(a.top, b.top),
+      right: side(a.right, b.right),
+      bottom: side(a.bottom, b.bottom),
+      left: side(a.left, b.left),
+    ),
+    (final BorderDirectional a, final BorderDirectional b) => BorderDirectional(
+      top: side(a.top, b.top),
+      start: side(a.start, b.start),
+      end: side(a.end, b.end),
+      bottom: side(a.bottom, b.bottom),
+    ),
+    _ => BoxBorder.lerp(a, b, t),
+  };
+}
+
 /// A value that changes over a time. It also plays when the system turns animations off, because a fade and a change of
 /// color stay. Use it only for a fade, a color, a border, or a shadow.
 class Smooth<T> extends StatefulWidget {
@@ -163,7 +203,7 @@ class Smooth<T> extends StatefulWidget {
   /// The target.
   final T value;
 
-  /// The value between two values, for example [Color.lerp].
+  /// The value between two values, for example [mixColor].
   final T? Function(T? a, T? b, double t) lerp;
 
   /// The time. The default is `duration.fast`.
@@ -298,7 +338,7 @@ class SmoothBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Smooth<BoxDecoration>(
     value: decoration,
-    lerp: BoxDecoration.lerp,
+    lerp: mixBox,
     duration: duration,
     curve: curve,
     builder: (context, value, child) => DecoratedBox(decoration: value, position: position, child: child),

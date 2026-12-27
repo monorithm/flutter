@@ -121,7 +121,7 @@ class _Step extends StatelessWidget {
       child: ExcludeSemantics(
         child: Smooth<Color>(
           value: color,
-          lerp: Color.lerp,
+          lerp: mixColor,
           builder: (context, color, _) => StepBody(
             gap: geometry.labelGap,
             leastScale: math.min(1, 1 / textFactorOf(context)),
@@ -141,7 +141,7 @@ class _Step extends StatelessWidget {
                       ? CustomPaint(size: Size.square(geometry.checkSize), painter: _CheckPainter(mono.color.accentFg))
                       : Smooth<Color>(
                           value: state == _StepState.current ? mono.color.accentText : mono.color.fgMuted,
-                          lerp: Color.lerp,
+                          lerp: mixColor,
                           builder: (context, color, _) => Text(
                             count,
                             maxLines: 1,

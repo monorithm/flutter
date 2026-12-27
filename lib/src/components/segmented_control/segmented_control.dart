@@ -429,7 +429,7 @@ class _SegmentLook extends StatelessWidget {
                     : state.hovered
                     ? mono.color.fg
                     : mono.color.fgMuted,
-                lerp: Color.lerp,
+                lerp: mixColor,
                 duration: mono.duration.base,
                 builder: (context, color, _) => DefaultTextStyle.merge(
                   style: TextStyle(color: color),

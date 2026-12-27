@@ -333,7 +333,7 @@ class _Option extends StatelessWidget {
     if (!isAvailable) {
       box = Smooth<Color>(
         value: line,
-        lerp: Color.lerp,
+        lerp: mixColor,
         builder: (context, color, child) => CustomPaint(
           foregroundPainter: DashedBorderPainter(color: color, width: geometry.optionBorder, radius: mono.radius.md),
           child: child,

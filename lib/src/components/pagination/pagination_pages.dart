@@ -223,7 +223,7 @@ class _PageControl extends StatelessWidget {
                     heightFactor: 1,
                     child: Smooth<Color>(
                       value: color,
-                      lerp: Color.lerp,
+                      lerp: mixColor,
                       builder: (context, color, _) => DefaultTextStyle.merge(
                         style: textStyleOf(
                           context,

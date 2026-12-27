@@ -135,7 +135,7 @@ class ChipButton extends StatelessWidget {
                             : isRaised
                             ? color.fg
                             : color.fg2,
-                        lerp: Color.lerp,
+                        lerp: mixColor,
                         duration: time,
                         builder: (context, label, _) => _content(context, geometry, label),
                       ),

@@ -70,6 +70,13 @@ final _rules = [
     good: ['mono.duration.fast', 'Duration.zero', 'Duration(milliseconds: time.round())', 'const Duration(minutes: 1)'],
   ),
   _Rule(
+    r'\blerp:\s*(?:Color|Decoration|BoxDecoration|BoxBorder|Border|BorderSide)\.lerp\b',
+    'A change between two colors that does not look at their opacity: a fill that comes from nothing can flash. Use '
+        'mixColor or mixBox.',
+    bad: ['Smooth<Color>(value: color, lerp: Color.lerp, builder: build)', 'lerp:\n        BoxDecoration.lerp,'],
+    good: ['Smooth<Color>(value: color, lerp: mixColor, builder: build)', 'final half = Color.lerp(a, b, 0.5);'],
+  ),
+  _Rule(
     r'\b(?:HapticFeedback|SystemSound)\.',
     'A direct haptic or a direct sound. Emit a moment of the design with emitMoment.',
     bad: ['HapticFeedback.selectionClick();', 'SystemSound.play(SystemSoundType.click);'],

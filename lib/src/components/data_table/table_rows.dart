@@ -263,7 +263,7 @@ class _HeaderCell<T> extends StatelessWidget {
             final label = Flexible(
               child: Smooth<Color>(
                 value: isStrong ? mono.color.fgStrong : mono.color.fgMuted,
-                lerp: Color.lerp,
+                lerp: mixColor,
                 builder: (context, color, _) => text(color),
               ),
             );
@@ -421,7 +421,7 @@ class _RowState<T> extends State<_Row<T>> {
                 : _hovered
                 ? mono.color.hover
                 : mono.color.hover.withValues(alpha: 0),
-            lerp: Color.lerp,
+            lerp: mixColor,
             builder: (context, fill, _) => GridRow(
               horizontal: horizontal,
               pinned: content.selectable ? 2 : 1,
