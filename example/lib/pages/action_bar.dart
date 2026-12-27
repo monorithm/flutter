@@ -61,11 +61,11 @@ class _Page extends StatelessWidget {
         title: 'At the bottom edge',
         children: [
           SizedBox(
-            height: 240,
+            height: 360,
             child: MonoActionBarView(
               bar: _bar(layout: MonoActionBarLayout.row),
               child: const SizedBox(
-                height: 400,
+                height: 600,
                 child: Text('The content scrolls, and the bar stays at the bottom edge.'),
               ),
             ),
