@@ -11,25 +11,6 @@ import 'chart_marks.dart';
 import 'chart_model.dart';
 import 'chart_motion.dart';
 
-/// Makes the mirror image of a place for a right-to-left layout. The text of a label stays as it is.
-extension type Mirror._(double? width) {
-  /// The mirror of a box of [width].
-  Mirror(ChartLook look, double width) : this._(look.isRtl ? width : null);
-
-  /// The place along the axis.
-  double x(double x) => width == null ? x : width! - x;
-
-  /// The point.
-  Offset point(Offset at) => Offset(x(at.dx), at.dy);
-
-  /// The box.
-  Rect rect(Rect box) =>
-      width == null ? box : Rect.fromLTRB(width! - box.right, box.top, width! - box.left, box.bottom);
-
-  /// Draws a text at its place.
-  void draw(Canvas canvas, PlacedText label) => label.text.paint(canvas, rect(label.rect).topLeft);
-}
-
 /// The legend, the title of the axis, the value axis, the grid, and the line of the goal.
 class AxisPainter extends CustomPainter {
   /// Draws the axes of [layout].
@@ -43,15 +24,7 @@ class AxisPainter extends CustomPainter {
     final PlotLayout(:look, :model, :plot) = layout;
     final color = look.mono.color;
     final mirror = Mirror(look, size.width);
-    for (final item in layout.legend) {
-      final key = mirror.rect(item.key);
-      if (model.bars) {
-        drawFill(canvas, look, RRect.fromRectAndRadius(key, Radius.circular(look.mono.radius.xs)), item.slot);
-      } else {
-        drawMarker(canvas, look, key.center, key.width, item.slot);
-      }
-      mirror.draw(canvas, item.name);
-    }
+    layout.legend?.paint(canvas, mirror);
     if (layout.axisTitle case final title?) mirror.draw(canvas, title);
     for (final label in layout.ticks) {
       mirror.draw(canvas, label);

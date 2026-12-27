@@ -17,9 +17,12 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
+import '../card/card_parts.dart';
+import '../card/card_scope.dart';
 import 'chart_boxes.dart';
 import 'chart_data.dart';
 import 'chart_format.dart';
+import 'chart_legend.dart';
 import 'chart_model.dart';
 import 'chart_plot.dart';
 import 'chart_table.dart';
@@ -114,6 +117,29 @@ class MonoChartPoint {
 ///   ],
 /// )
 /// ```
+///
+/// In a `MonoCard`, the card is the frame: the chart draws no frame of its own. It gives the card its header, with the
+/// [title], the [info] icon, and the legend on one line. Thus the card needs no `MonoCardHeader`:
+///
+/// ```dart
+/// MonoCard(
+///   children: [
+///     MonoChart(
+///       title: 'Orders by week',
+///       headingLevel: 3,
+///       info: MonoIconButton(
+///         label: 'About this chart',
+///         icon: const MonoIcon(MonoIcons.info),
+///         onPressed: openHelp,
+///       ),
+///       variant: MonoChartVariant.bar,
+///       categories: weeks,
+///       categoryLabel: 'Week',
+///       series: orders,
+///     ),
+///   ],
+/// )
+/// ```
 class MonoChart extends StatefulWidget {
   /// Makes a chart.
   const MonoChart({
@@ -121,6 +147,7 @@ class MonoChart extends StatefulWidget {
     this.variant = MonoChartVariant.line,
     required this.title,
     this.headingLevel = 2,
+    this.info,
     this.summary,
     required this.categories,
     required this.categoryLabel,
@@ -156,6 +183,9 @@ class MonoChart extends StatefulWidget {
 
   /// The level of the title in the page, from 1 to 6.
   final int headingLevel;
+
+  /// An icon after the title that tells what the chart shows, for example a `MonoIconButton`. A chart in a card has it.
+  final Widget? info;
 
   /// One to three sentences: the highest value, the lowest value, and for dates also the trend. The default comes from the
   /// data. Give a text when a different fact is more important.
@@ -244,9 +274,12 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'chart'));
   bool _isFocused = false;
 
-  /// The last height of the frame with its content. The frame keeps it during a load.
-  final GlobalKey _frame = GlobalKey();
+  /// The content of the frame, and its last height. The frame keeps this height during a load.
+  final GlobalKey _content = GlobalKey();
   double _keptHeight = 0;
+
+  /// The plot next to its table.
+  final GlobalKey _both = GlobalKey();
 
   final PlotMemory _memory = PlotMemory();
   PageStorageBucket? _storage;
@@ -288,12 +321,12 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
     if (!_hasSameData(oldWidget)) _model = null;
     if (oldWidget.state == widget.state) return;
     if (oldWidget.state == MonoChartState.ready) {
-      final box = _frame.currentContext?.findRenderObject();
+      final box = _content.currentContext?.findRenderObject();
       if (box is RenderBox && box.hasSize) _keptHeight = box.size.height;
     }
     // The control with the focus goes away, for example the button of the message. The focus stays in the chart.
     final focused = FocusManager.instance.primaryFocus;
-    final content = _frame.currentContext;
+    final content = _content.currentContext;
     if (focused != null && focused != _node && content != null && _isBelow(content, focused.context)) {
       _node.requestFocus();
     }
@@ -417,76 +450,112 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
       labels: isPhone ? phoneLabels : usualLabels,
     );
     final isLoading = widget.state == MonoChartState.loading;
-    final isError = widget.state == MonoChartState.error;
-    final isReady = !isLoading && !isError;
+    final hasData = widget.state == MonoChartState.ready && !model.isEmpty;
     final summary = widget.summary ?? model.summary;
     final view = _shownView;
     final body = textStyleOf(context, MonoTextSize.body, color: mono.color.fg2);
 
-    final Widget text = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: geometry.headerGap,
-      children: [
-        Semantics(
-          header: true,
-          headingLevel: widget.headingLevel,
-          child: DirectedText(
-            widget.title,
-            style: body.copyWith(color: mono.color.fgStrong, fontWeight: mono.fontWeight.strong),
-          ),
-        ),
-        if (isReady && !model.isEmpty && summary.isNotEmpty)
-          DirectedText(summary, style: body, semanticLabel: withoutMarks(summary)),
-        // The place of the summary while the data loads.
-        if (isLoading)
-          FractionallySizedBox(
-            alignment: AlignmentDirectional.centerStart,
-            widthFactor: 0.75,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: mono.color.selected,
-                borderRadius: BorderRadius.circular(mono.radius.xs),
-              ),
-              child: SizedBox(height: MediaQuery.textScalerOf(context).scale(body.fontSize!) * body.height!),
-            ),
-          ),
-      ],
+    // In a card, the card is the frame, and its header has the title and the legend.
+    final isInCard = context.dependOnInheritedWidgetOfExactType<CardScope>() != null;
+    Widget part(Widget child) => isInCard ? LoadingShape(child: child) : child;
+
+    final about = isLoading
+        ? _SummaryPlace(style: body)
+        : hasData && summary.isNotEmpty
+        ? DirectedText(summary, style: body, semanticLabel: withoutMarks(summary))
+        : null;
+    final title = Semantics(
+      header: true,
+      headingLevel: widget.headingLevel,
+      child: DirectedText(
+        widget.title,
+        style: body.copyWith(color: mono.color.fgStrong, fontWeight: mono.fontWeight.strong),
+      ),
     );
-    final chart = TwoParts(
-      usualWidth: 2 * (geometry.plotMinWidth + geometry.framePadding + geometry.frameBorder),
-      runGap: geometry.frameGap,
-      freeHeight: FreeHeight.second,
-      first: view == MonoChartView.both || isError || isReady && model.isEmpty
-          ? text
-          : TwoParts(
-              firstWidth: geometry.plotMinWidth,
-              gap: mono.space.x4,
-              runGap: mono.space.x2,
-              secondFills: false,
-              first: text,
-              second: ChartViewSwitch(
+    // The containers keep the sequence of a screen reader: the title and the summary before the view switch next to them, and
+    // each chart in full before the chart next to it.
+    Widget group(Widget child) => Semantics(container: true, explicitChildNodes: true, child: child);
+    final text = isInCard
+        ? about
+        : group(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: geometry.headerGap,
+              children: [
+                if (widget.info case final info?)
+                  Row(
+                    spacing: mono.space.x2,
+                    children: [
+                      Flexible(child: title),
+                      info,
+                    ],
+                  )
+                else
+                  title,
+                ?about,
+              ],
+            ),
+          );
+    final head = view == MonoChartView.both || !isLoading && !hasData
+        ? (text == null ? null : part(text))
+        : TwoParts(
+            firstWidth: geometry.plotMinWidth,
+            gap: mono.space.x4,
+            runGap: mono.space.x2,
+            secondFills: false,
+            first: part(text ?? const SizedBox.shrink()),
+            second: part(
+              ChartViewSwitch(
                 label: texts.view,
                 options: [texts.chart, texts.table],
                 selected: view.index,
                 onSelected: (index) => _changeView(MonoChartView.values[index]),
               ),
             ),
-      second: DecoratedBox(
-        key: _frame,
-        decoration: BoxDecoration(
-          color: mono.color.surface,
-          borderRadius: BorderRadius.circular(mono.radius.lg),
-          border: Border.all(color: mono.color.line, width: geometry.frameBorder),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(geometry.framePadding + geometry.frameBorder),
-          child: isReady && !model.isEmpty
-              ? _buildContent(model, view, summary, isPhone: isPhone)
-              : _buildMessage(texts, geometry, body),
-        ),
-      ),
+          );
+    final content = KeyedSubtree(
+      key: _content,
+      child: hasData
+          ? _buildContent(model, view, summary, isPhone: isPhone, isInCard: isInCard)
+          : _buildMessage(texts, geometry, body),
     );
+    Widget below(Widget? above, double gap, Widget child) => TwoParts(
+      usualWidth: 2 * (geometry.plotMinWidth + geometry.framePadding + geometry.frameBorder),
+      runGap: above == null ? 0 : gap,
+      freeHeight: FreeHeight.second,
+      first: above ?? const SizedBox.shrink(),
+      second: child,
+    );
+    final chart = isInCard
+        ? below(
+            MonoCardHeader(
+              title: widget.title,
+              level: widget.headingLevel,
+              info: widget.info,
+              legend: isLoading || hasData
+                  ? HeaderLegend(
+                      model: model,
+                      visible: hasData && view != MonoChartView.table,
+                      plotWidth: (width) => view == MonoChartView.both ? _plotWidthIn(width) : width,
+                    )
+                  : null,
+            ),
+            mono.space.x6,
+            below(head, mono.space.x6, MonoCardChart(child: content)),
+          )
+        : below(
+            head,
+            geometry.frameGap,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: mono.color.surface,
+                borderRadius: BorderRadius.circular(mono.radius.lg),
+                border: Border.all(color: mono.color.line, width: geometry.frameBorder),
+              ),
+              child: Padding(padding: EdgeInsets.all(geometry.framePadding + geometry.frameBorder), child: content),
+            ),
+          );
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -495,11 +564,23 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
         _isFocused = isFocused;
         updateKeepAlive();
       },
-      child: chart,
+      child: group(chart),
     );
   }
 
-  Widget _buildContent(ChartModel model, MonoChartView view, String summary, {required bool isPhone}) {
+  /// The width of the plot next to its table in a box of [width].
+  double _plotWidthIn(double width) {
+    final box = _both.currentContext?.findRenderObject();
+    return box is RenderTwoParts ? box.firstWidthIn(width) : width;
+  }
+
+  Widget _buildContent(
+    ChartModel model,
+    MonoChartView view,
+    String summary, {
+    required bool isPhone,
+    required bool isInCard,
+  }) {
     final mono = context.mono;
     final geometry = ChartGeometry(mono);
     final axisTitle = widget.valueLabel ?? widget.unit;
@@ -520,6 +601,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
       summary: withoutMarks(summary),
       axisTitle: axisTitle,
       isPhone: isPhone,
+      drawsLegend: !isInCard,
       selected: selected,
       onSelected: _select,
       focusNode: _node,
@@ -528,6 +610,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
     );
     if (view == MonoChartView.chart) return plot;
     return TwoParts(
+      key: _both,
       firstWidth: geometry.bothPlotWidth * textFactorOf(context),
       gap: mono.space.x6,
       runGap: mono.space.x4,
@@ -549,7 +632,7 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
     final line = MediaQuery.textScalerOf(context).scale(micro.fontSize!) * micro.height!;
     // The height of the plot with its two rows of axis texts.
     final usual = geometry.plotHeight + 2 * line + geometry.axisGap + math.max(geometry.axisGap, line / 2);
-    final kept = isLoading ? _keptHeight - 2 * (geometry.framePadding + geometry.frameBorder) : 0.0;
+    final kept = isLoading ? _keptHeight : 0.0;
     final action =
         widget.action ??
         (isError && widget.onRetry != null ? MonoButton(onPressed: widget.onRetry, child: Text(texts.retry)) : null);
@@ -600,6 +683,26 @@ class _MonoChartState extends State<MonoChart> with AutomaticKeepAliveClientMixi
                   child: isError ? FadeInOnce(key: const ValueKey('error'), child: content) : content,
                 ),
         ),
+      ),
+    );
+  }
+}
+
+/// The place of the summary while the data loads.
+class _SummaryPlace extends StatelessWidget {
+  const _SummaryPlace({required this.style});
+
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    return FractionallySizedBox(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 0.75,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: mono.color.selected, borderRadius: BorderRadius.circular(mono.radius.xs)),
+        child: SizedBox(height: MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!),
       ),
     );
   }

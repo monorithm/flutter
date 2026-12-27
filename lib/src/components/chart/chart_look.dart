@@ -143,3 +143,25 @@ class ChartLook {
   @override
   int get hashCode => Object.hash(mono, direction, scaler, locale, axis, last);
 }
+
+/// A measured text at its place.
+typedef PlacedText = ({TextPainter text, Rect rect});
+
+/// Makes the mirror image of a place for a right-to-left layout. The text of a label stays as it is.
+extension type Mirror._(double? width) {
+  /// The mirror of a box of [width].
+  Mirror(ChartLook look, double width) : this._(look.isRtl ? width : null);
+
+  /// The place along the axis.
+  double x(double x) => width == null ? x : width! - x;
+
+  /// The point.
+  Offset point(Offset at) => Offset(x(at.dx), at.dy);
+
+  /// The box.
+  Rect rect(Rect box) =>
+      width == null ? box : Rect.fromLTRB(width! - box.right, box.top, width! - box.left, box.bottom);
+
+  /// Draws a text at its place.
+  void draw(Canvas canvas, PlacedText label) => label.text.paint(canvas, rect(label.rect).topLeft);
+}

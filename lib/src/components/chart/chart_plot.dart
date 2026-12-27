@@ -10,11 +10,11 @@ import '../../app/page_shown.dart';
 import '../../base/drag.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
-import '../../base/spoken.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import 'chart_boxes.dart';
 import 'chart_layout.dart';
+import 'chart_legend.dart';
 import 'chart_look.dart';
 import 'chart_model.dart';
 import 'chart_motion.dart';
@@ -42,6 +42,7 @@ class ChartPlot extends StatefulWidget {
     required this.summary,
     required this.axisTitle,
     required this.isPhone,
+    this.drawsLegend = true,
     required this.selected,
     required this.onSelected,
     required this.focusNode,
@@ -63,6 +64,9 @@ class ChartPlot extends StatefulWidget {
 
   /// The layout of a phone: fewer labels at the axes.
   final bool isPhone;
+
+  /// False: a legend is at a different place, for example in the header of a card.
+  final bool drawsLegend;
 
   /// The selected point.
   final PointAt? selected;
@@ -146,7 +150,10 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
   @override
   void didUpdateWidget(ChartPlot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.model != _model || oldWidget.axisTitle != widget.axisTitle || oldWidget.isPhone != widget.isPhone) {
+    if (oldWidget.model != _model ||
+        oldWidget.axisTitle != widget.axisTitle ||
+        oldWidget.isPhone != widget.isPhone ||
+        oldWidget.drawsLegend != widget.drawsLegend) {
       _motion.goTo(
         _model.positions,
         stacked: _model.stacked,
@@ -204,6 +211,7 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
     minHeight: minHeight,
     axisTitle: widget.axisTitle,
     isPhone: widget.isPhone,
+    drawsLegend: widget.drawsLegend,
   );
 
   double _heightFor(double width) {
@@ -488,17 +496,13 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
           Positioned.fill(
             child: ExcludeSemantics(child: CustomPaint(painter: AxisPainter(layout))),
           ),
-          if (layout.legend.isNotEmpty)
+          if (layout.legend case final legend?)
             PositionedDirectional(
               start: 0,
               top: 0,
               width: layout.width,
-              height: layout.legend.last.name.rect.bottom,
-              child: Semantics(
-                container: true,
-                sortKey: const OrdinalSortKey(0),
-                label: joinSpoken(context, [_model.texts.legend, for (final s in _model.series) s.label]),
-              ),
+              height: legend.size.height,
+              child: Semantics(container: true, sortKey: const OrdinalSortKey(0), label: legendLabel(context, _model)),
             ),
           if (goal != null)
             PositionedDirectional(
