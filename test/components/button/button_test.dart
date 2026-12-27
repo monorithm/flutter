@@ -318,6 +318,47 @@ void main() {
     );
   });
 
+  testWidgets('button/loading: with no loadingLabel, the width stays, and the activity shows only if it fits', (
+    tester,
+  ) async {
+    for (final (label, textSize, shows) in [
+      ('', 1.0, false),
+      ('OK', 1.0, false),
+      ('Send the order again', 1.0, true),
+      ('Send the order again', 2.0, true),
+    ]) {
+      Widget page({required bool loading}) => MonoButton(onPressed: () {}, loading: loading, child: Text(label));
+      final around = Around(textSize: textSize);
+      await tester.pumpMono(page(loading: false), around: around);
+      final before = tester.getSize(find.byType(MonoButton));
+      await tester.pumpMono(page(loading: true), around: around, settle: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(MonoButton)), before);
+      expect(find.text('Loading'), shows ? findsOne : findsNothing, reason: '"$label" $textSize');
+      final button = tester.getRect(find.byType(MonoButton));
+      expect(
+        (tester.getCenter(find.byType(Spinner)).dx - button.center.dx).abs(),
+        shows ? greaterThan(1) : lessThan(1),
+      );
+      expect(tester.getSize(find.byType(Spinner)), Size.square(tester.monoAt(find.byType(MonoButton)).size.icon));
+      expect(tester.semanticsOf(find.byType(MonoButton)).label, 'Loading');
+    }
+    // A parent can ask for the width of the button.
+    await tester.pumpMono(
+      IntrinsicWidth(
+        child: MonoButton(onPressed: () {}, loading: true, child: const Text('OK')),
+      ),
+      settle: false,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('button/type: a submit button with no form and no action tells the developer', (tester) async {
+    await tester.pumpMono(const MonoButton.submit(child: Text('Save')), settle: false);
+    expect('${tester.takeException()}', contains('needs a MonoForm'));
+  });
+
   testWidgets('a parent can give its buttons a larger height, with the look in the full height', (tester) async {
     Future<double> height(double? minHeight) async {
       await tester.pumpMono(
