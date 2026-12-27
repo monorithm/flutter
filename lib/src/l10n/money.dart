@@ -104,13 +104,12 @@ class _Reading {
 
 /// The reader of the amounts in one currency and one locale.
 class _MoneyFormat {
-  _MoneyFormat._(this.currency, this.signs)
-    : decimals = MonoMoney.decimals(currency),
-      style = signs.money(currency.toUpperCase());
+  _MoneyFormat._(this.currency, this.signs) : decimals = MonoMoney.decimals(currency), style = signs.money(currency);
 
   static _MoneyFormat of(String currency, Locale? locale) {
+    final code = currency.toUpperCase();
     final signs = NumberSigns.of(locale ?? PlatformDispatcher.instance.locale);
-    return _known[(currency, signs)] ??= _MoneyFormat._(currency, signs);
+    return _known[(code, signs)] ??= _MoneyFormat._(code, signs);
   }
 
   static final Map<(String, NumberSigns), _MoneyFormat> _known = {};
@@ -209,7 +208,8 @@ class _MoneyFormat {
     final minor = int.tryParse('0${whole.replaceAll(_notDigit, '')}${fraction.padRight(decimals, '0')}');
     // A larger integer is not exact on the web, and most servers cannot read it.
     if (minor == null || minor > 9007199254740991) return null;
-    final signed = reading.isNegative ? -minor : minor;
+    // Zero has no sign.
+    final signed = reading.isNegative && minor > 0 ? -minor : minor;
     if (!_notDigit.hasMatch(whole) || _grouped.hasMatch(whole)) return signed;
     // A locale can have different groups. The field reads each amount that it writes.
     final own = MonoMoney.formatMinor(signed, currency, locale: signs.locale);
