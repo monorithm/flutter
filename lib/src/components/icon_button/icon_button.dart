@@ -6,6 +6,7 @@ import '../../base/motion.dart';
 import '../../base/press_scale.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
+import '../../base/tinted_area.dart';
 import '../../feedback/feedback.g.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
@@ -53,6 +54,7 @@ class MonoIconButton extends StatelessWidget {
     required this.onPressed,
     this.pressed,
     this.pressedIcon,
+    this.expanded,
     this.variant = MonoIconButtonVariant.ghost,
     this.size = MonoButtonSize.md,
     this.badge,
@@ -77,6 +79,10 @@ class MonoIconButton extends StatelessWidget {
 
   /// The icon while [pressed] is true.
   final Widget? pressedIcon;
+
+  /// The state of a part of the screen that the button shows and hides, for example a sidebar. Null: the button has no such
+  /// part.
+  final bool? expanded;
 
   /// The look.
   final MonoIconButtonVariant variant;
@@ -119,10 +125,11 @@ class MonoIconButton extends StatelessWidget {
       // Not `toggled`: a phone then reads a switch. A phone reads no state for a button that is off, thus words tell it.
       selected: pressed,
       value: switch (pressed) {
-        null => null,
+        null => expanded == null ? null : spokenOpen(context, open: expanded!),
         true => words.commonOn,
         false => words.commonOff,
       },
+      expanded: expanded,
       tip: tooltip ? reason ?? name : null,
       onPressed: onPressed,
       moment: pressed == null ? MonoMoment.press : MonoMoment.toggle,
@@ -216,6 +223,9 @@ class MonoIconButton extends StatelessWidget {
       state,
       isIcon: true,
     );
-    return (fill: look.fill, border: look.border, label: look.label);
+    // On an area with a tint, the usual fill of the hover does not show.
+    final isActive = (state.hovered || state.pressed) && variant == MonoIconButtonVariant.ghost;
+    final fill = isActive && TintedArea.of(context) ? mono.color.hoverOnFill : look.fill;
+    return (fill: fill, border: look.border, label: look.label);
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/cross_fade.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/base/tinted_area.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -305,6 +307,48 @@ void main() {
   });
 
   // n/a icon-button/forced-colors: Flutter has no forced colors.
+
+  testWidgets('icon-button/hover: on an area with a tint, a ghost button has a fill that shows', (tester) async {
+    for (final tinted in [false, true]) {
+      await tester.pumpMono(
+        TintedArea(
+          tinted: tinted,
+          child: MonoIconButton(
+            key: UniqueKey(),
+            label: 'Close',
+            icon: const MonoIcon(MonoIcons.close),
+            onPressed: () {},
+          ),
+        ),
+      );
+      final mouse = await tester.hover(find.byType(MonoIconButton));
+      await tester.pumpAndSettle();
+      final color = tester.monoAt(find.byType(MonoIconButton)).color;
+      final box = tester.widget<DecoratedBox>(
+        find.descendant(of: find.byType(MonoIconButton), matching: find.byType(DecoratedBox)).first,
+      );
+      final fill = (box.decoration as BoxDecoration).color;
+      expect(fill == color.hoverOnFill, tinted);
+      await mouse.removePointer();
+    }
+  });
+
+  testWidgets('a button that shows and hides a part tells its state', (tester) async {
+    for (final expanded in [true, false]) {
+      await tester.pumpMono(
+        MonoIconButton(
+          label: 'Navigation',
+          icon: const MonoIcon(MonoIcons.close),
+          expanded: expanded,
+          onPressed: () {},
+        ),
+      );
+      expect(
+        tester.getSemantics(find.byType(Pressable)),
+        isSemantics(label: 'Navigation', value: expanded ? 'Open' : 'Closed', isExpanded: expanded),
+      );
+    }
+  });
 
   testWidgets('a bar can give a larger icon to its buttons', (tester) async {
     await tester.pumpMono(
