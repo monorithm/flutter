@@ -53,7 +53,9 @@ final class MonoToasts {
   /// - [onDismiss] tells that the user closed the toast with its close button or with Escape. The end of the timer, the
   ///   action, and [MonoToast.close] do not call it.
   ///
-  /// A toast with the tone, the title, and the text of a toast that shows or waits does not come again: you get that toast.
+  /// A toast with the tone, the title, the text, and the action of a toast that shows or waits does not come again: you get that
+  /// toast. Two actions are the same when they have the same label and the same function. Thus the Undo of a second product is a
+  /// second toast.
   MonoToast show({
     required MonoToastTone tone,
     required String title,
@@ -63,7 +65,7 @@ final class MonoToasts {
   }) {
     final entry = _queue.add(
       ToastContent(tone: tone, title: title, text: text, action: action, onDismiss: onDismiss),
-      cause: ToastCause.now(),
+      cause: ToastCause.now(_layer),
     );
     return _toasts[entry] ??= MonoToast._(_queue, entry);
   }

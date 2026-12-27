@@ -21,6 +21,7 @@ import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
 import '../icon_button/icon_button.dart';
 import 'toast_queue.dart';
+import 'toast_reader.dart';
 
 /// One toast: the surface, the disc with the icon, the title, the text, and the buttons.
 class ToastItem extends StatefulWidget {
@@ -57,6 +58,7 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
   late final AnimationController _in = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve)
     ..addStatusListener(_onStatus);
   CurvedAnimation? _fade;
+  late final ToastTag _tag = ToastTag(widget.entry);
   double _enterDistance = 0;
 
   /// The place when the toast goes out before the end of its entrance.
@@ -154,7 +156,7 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
   void _act() {
     if (widget.entry.phase != ToastPhase.shows) return;
     // The toast closes first: the action can show the same toast again, or it can move the focus.
-    widget.queue.close(widget.entry);
+    widget.queue.close(widget.entry, byUser: true);
     widget.content.action?.onPressed?.call();
   }
 
@@ -249,11 +251,16 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
                   skipTraversal: true,
                   onKeyEvent: _onKey,
                   child: Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    // The announcer tells each message. On the web, an alert also tells it when no surface is open.
-                    role: content.tone == MonoToastTone.danger && !_isTold ? SemanticsRole.alert : SemanticsRole.status,
-                    child: surface,
+                    tagForChildren: _tag,
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      // The announcer tells each message. On the web, an alert also tells it when no surface is open.
+                      role: content.tone == MonoToastTone.danger && !_isTold
+                          ? SemanticsRole.alert
+                          : SemanticsRole.status,
+                      child: surface,
+                    ),
                   ),
                 ),
               ),

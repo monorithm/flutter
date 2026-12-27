@@ -124,8 +124,8 @@ final class ToastQueue extends ChangeNotifier {
   /// The toasts on the screen, the oldest first.
   List<ToastEntry> get shown => _shown;
 
-  /// Called before a toast goes out.
-  ValueChanged<ToastEntry>? onLeave;
+  /// Called before a toast goes out. With `byUser`, the user closes it: with a button of the toast, or with Escape.
+  void Function(ToastEntry entry, {required bool byUser})? onLeave;
 
   /// Called before a toast on the screen gets a different content.
   void Function(ToastEntry entry, ToastContent next)? onChange;
@@ -157,12 +157,12 @@ final class ToastQueue extends ChangeNotifier {
     _changed();
   }
 
-  /// Closes a toast, or removes it from the queue.
-  void close(ToastEntry entry) {
+  /// Closes a toast, or removes it from the queue. [byUser] is true for the action of the toast.
+  void close(ToastEntry entry, {bool byUser = false}) {
     if (_waiting.remove(entry)) {
       entry._phase = ToastPhase.gone;
     } else if (entry._phase == ToastPhase.shows) {
-      _leave(entry);
+      _leave(entry, byUser: byUser);
       _pump();
     } else {
       return;
@@ -173,7 +173,7 @@ final class ToastQueue extends ChangeNotifier {
   /// The user closes a toast with its close button or with Escape.
   void dismiss(ToastEntry entry) {
     if (entry._phase != ToastPhase.shows) return;
-    close(entry);
+    close(entry, byUser: true);
     entry._content.onDismiss?.call();
   }
 
@@ -196,8 +196,8 @@ final class ToastQueue extends ChangeNotifier {
     _changed();
   }
 
-  void _leave(ToastEntry entry) {
-    onLeave?.call(entry);
+  void _leave(ToastEntry entry, {bool byUser = false}) {
+    onLeave?.call(entry, byUser: byUser);
     _shown.remove(entry);
     if (entry.isBuilt) {
       entry._phase = ToastPhase.leaves;
