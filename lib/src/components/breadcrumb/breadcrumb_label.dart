@@ -53,11 +53,8 @@ class _Cut extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderCut(minWidth, direction, start);
 
   @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) => (renderObject as _RenderCut)
-    ..minWidth = minWidth
-    ..direction = direction
-    ..start = start
-    ..markNeedsLayout();
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderCut).update(minWidth, direction, start);
 }
 
 class _RenderCut extends RenderShiftedBox {
@@ -66,6 +63,15 @@ class _RenderCut extends RenderShiftedBox {
   double minWidth;
   TextDirection direction;
   int start;
+
+  // A change of the color, for example at hover, needs no layout.
+  void update(double minWidth, TextDirection direction, int start) {
+    if (minWidth == this.minWidth && direction == this.direction && start == this.start) return;
+    this.minWidth = minWidth;
+    this.direction = direction;
+    this.start = start;
+    markNeedsLayout();
+  }
 
   bool get _showsStart {
     RenderObject? node = child;
