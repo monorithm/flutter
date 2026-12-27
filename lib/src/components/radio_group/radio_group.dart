@@ -92,6 +92,7 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.focusNode,
     this.onFocusChange,
   });
 
@@ -141,6 +142,9 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
   /// The name of the value in the data of the form.
   final String? name;
 
+  /// The focus of the group. `requestFocus()` goes to the selected option, else to the first one.
+  final FocusNode? focusNode;
+
   /// Tells when the focus goes into the group and out of it.
   final ValueChanged<bool>? onFocusChange;
 
@@ -149,8 +153,10 @@ class MonoRadioGroup<T extends Object> extends StatefulWidget {
 }
 
 class _MonoRadioGroupState<T extends Object> extends State<MonoRadioGroup<T>> with FieldValue<T?, MonoRadioGroup<T>> {
+  FocusNode? _ownNode;
+
   @override
-  final FocusNode fieldFocusNode = FocusNode(debugLabel: 'radio-group');
+  FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'radio-group'));
 
   @override
   FieldConfig<T?> configOf(MonoRadioGroup<T> widget) => FieldConfig(
@@ -167,14 +173,20 @@ class _MonoRadioGroupState<T extends Object> extends State<MonoRadioGroup<T>> wi
   );
 
   @override
-  Object? get formValue => widget.options.any((option) => option.value == value && option.enabled) ? value : null;
+  Object? get formValue => _available(value);
+
+  // The check gets the same value as the form.
+  @override
+  String? errorOf(T? value) => super.errorOf(_available(value));
+
+  T? _available(T? value) => widget.options.any((option) => option.value == value && option.enabled) ? value : null;
 
   @override
   void takeFocus() => ChoiceGroup.focusTabStop(fieldFocusNode);
 
   @override
   void dispose() {
-    fieldFocusNode.dispose();
+    _ownNode?.dispose();
     super.dispose();
   }
 
