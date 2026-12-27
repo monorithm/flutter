@@ -216,7 +216,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     if (old.value != config.value) {
       _own = config.value ?? config.empty;
       _checkError = null;
-      if (_isResetting && _own != _start) _resetTo = (_own,);
+      if (_isResetting && _own != firstValue) _resetTo = (_own,);
     }
     _join();
     _followError();
@@ -265,8 +265,9 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     _hadError = has;
   }
 
-  /// The value after a reset.
-  T get _start => _resetTo != null ? _resetTo!.$1 : _config.initialValue ?? _first;
+  /// The value after a reset. A field can bring it into its limits of now.
+  @protected
+  T get firstValue => _resetTo != null ? _resetTo!.$1 : _config.initialValue ?? _first;
 
   /// Changes the value and tells the app. The error of the last check goes away.
   void change(T next) {
@@ -303,6 +304,23 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     _form?.changed(this);
   }
 
+  /// Corrects the value of a field with no value of the app, for example after a new limit. It operates also during the
+  /// build: the app gets the value after the frame.
+  @protected
+  void correctValue(T next) {
+    if (_config.value != null || next == value) return;
+    _given = null;
+    _own = next;
+    _checkError = null;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        _config.onChanged?.call(next);
+        _form?.changed(this);
+      })
+      ..ensureVisualUpdate();
+  }
+
   /// The error of a value, from the validator of the app. A field can add its own check.
   String? errorOf(T value) => _config.validator?.call(value);
 
@@ -316,7 +334,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
 
   @override
   void reset() {
-    final start = _start;
+    final start = firstValue;
     final changed = start != value;
     _given = null;
     _isResetting = true;

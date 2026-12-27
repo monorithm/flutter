@@ -454,17 +454,19 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
     );
   }
 
-  Widget _message(BuildContext context, String text, TextStyle style, {required bool isError}) => FadeInOnce(
-    key: ValueKey(isError),
-    active: isError && !reducedMotionOf(context),
-    child: Semantics(
-      container: isError,
-      liveRegion: isError,
-      label: isError ? text : null,
-      excludeSemantics: true,
-      child: DirectedText(text, style: isError ? style.copyWith(color: context.mono.color.dangerText) : style),
-    ),
-  );
+  Widget _message(BuildContext context, String text, TextStyle style, {required bool isError}) {
+    if (!isError) return ExcludeSemantics(child: DirectedText(text, style: style));
+    return FadeInOnce(
+      active: !reducedMotionOf(context),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: text,
+        excludeSemantics: true,
+        child: DirectedText(text, style: style.copyWith(color: context.mono.color.dangerText)),
+      ),
+    );
+  }
 
   /// With reduced motion, the border and the ring change at once.
   Duration _time(BuildContext context) => reducedMotionOf(context) ? Duration.zero : context.mono.duration.fast;
