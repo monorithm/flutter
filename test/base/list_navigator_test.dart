@@ -140,4 +140,16 @@ void main() {
     expect(navigator.active, 1);
     await tester.pump(const Duration(milliseconds: 1100));
   });
+
+  test('an arrow key ends the typed text, thus Space selects the item', () {
+    final navigator = list(items: ['Save', 'Share', 'Stop']);
+    KeyEventResult press(LogicalKeyboardKey key, PhysicalKeyboardKey place, [String? character]) => navigator.onKey(
+      KeyDownEvent(logicalKey: key, physicalKey: place, character: character, timeStamp: Duration.zero),
+      typeahead: true,
+    );
+    press(LogicalKeyboardKey.keyS, PhysicalKeyboardKey.keyS, 's');
+    expect(press(LogicalKeyboardKey.space, PhysicalKeyboardKey.space, ' '), KeyEventResult.handled);
+    press(LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown);
+    expect(press(LogicalKeyboardKey.space, PhysicalKeyboardKey.space, ' '), KeyEventResult.ignored);
+  });
 }

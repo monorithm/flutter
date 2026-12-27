@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'last_input.dart';
 import 'roving.dart';
+import 'tab_order.dart';
 
 /// Moves the focus away from [leaving] before it goes out of the tree. Call it before the removal, for example in the action
 /// that removes a chip.
@@ -26,7 +27,7 @@ void keepFocusNear(BuildContext leaving) {
         node.canRequestFocus && !isInside(area, node.context?.findRenderObject()) && !_isAround(node, focused);
     final from = order.indexOf(focused);
     final next = order.skip(from + 1).where(stays).firstOrNull ?? order.take(from).where(stays).lastOrNull;
-    if (next != null) return FocusTraversalPolicy.defaultTraversalRequestFocusCallback(next);
+    if (next != null) return showFocused(next);
   }
   final home = FocusHome.maybeOf(leaving);
   home == null ? focused.unfocus() : home.requestFocus();
