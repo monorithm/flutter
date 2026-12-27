@@ -80,6 +80,9 @@ class MonoPhoneField extends StatefulWidget {
   /// The value of the app, in E.164. An empty text is no number. Null: the field keeps its own value. When the app changes a
   /// number to null, the field becomes empty.
   ///
+  /// The field has no controller. To set or to empty it, keep the number of [onChanged] in the state of the app, give it here,
+  /// and change it to a new number or to null.
+  ///
   /// The app does not get a number that is not complete, thus it cannot remove one with null. A reset of the form removes it.
   final String? value;
 
