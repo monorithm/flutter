@@ -388,7 +388,7 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       expect(tester.getRect(toast('Third result')).bottom, 640 - 300 - 16);
-      await tester.drag(find.text('Third result'), const Offset(0, 300));
+      await tester.drag(find.text('Third result'), const Offset(0, 600));
       await tester.pumpAndSettle();
       expect(tester.getRect(toast('First result')).top, greaterThanOrEqualTo(0));
       await tester.tapAt(const Offset(8, 200));
