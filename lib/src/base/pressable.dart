@@ -6,12 +6,14 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../l10n/localizations.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
 import 'last_input.dart';
 import 'name_tip.dart';
 import 'touch_target.dart';
+import 'trigger_scope.dart';
 
 /// The state of a control that a press starts.
 @immutable
@@ -221,6 +223,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
   bool _byFinger = false;
   Timer? _shortest;
   bool _released = false;
+  TriggerScope? _trigger;
 
   bool get _enabled => widget.enabled && widget.onPressed != null;
   bool get _acts => _enabled && !widget.busy;
@@ -245,7 +248,8 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
 
   void _press() {
     if (!_acts) return;
-    if (widget.moment case final moment?) {
+    // A control that opens a menu or a popover: the surface emits the moment open.
+    if (widget.moment case final moment? when _trigger == null || moment != MonoMoment.press) {
       emitMoment(context, moment, variant: widget.momentVariant, source: widget.source);
     }
     widget.onPressed!();
@@ -306,6 +310,8 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
     if (above != KeyEventResult.ignored) return above;
     // Only the control itself, not a control in it.
     if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
+    final trigger = _trigger?.onKey?.call(event, _press) ?? KeyEventResult.ignored;
+    if (trigger != KeyEventResult.ignored) return trigger;
     // A link operates only with Enter, and Space scrolls the page.
     if (!_pressKeys.contains(event.logicalKey) ||
         (widget.role == PressRole.link && event.logicalKey == LogicalKeyboardKey.space)) {
@@ -327,8 +333,10 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
 
   @override
   Widget build(BuildContext context) {
+    final trigger = _trigger = TriggerScope.maybeOf(context);
+    final words = trigger == null ? null : MonoLocalizations.of(context);
     final state = PressState(
-      hovered: _hovered && _acts,
+      hovered: (_hovered || (trigger?.isOpen ?? false)) && _acts,
       pressed: (_down || _key != null) && _acts,
       focused: isFocused,
       ring: showsRing,
@@ -345,13 +353,14 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       role: widget.semanticsRole,
       enabled: _enabled,
       label: widget.label,
-      value: widget.value,
+      // iOS does not read the expanded state.
+      value: widget.value ?? (trigger == null ? null : (trigger.isOpen ? words!.commonOpen : words!.commonClosed)),
       hint: widget.hint,
       selected: widget.selected,
       toggled: widget.toggled,
       checked: widget.checked,
       mixed: widget.mixed,
-      expanded: widget.expanded,
+      expanded: trigger?.isOpen ?? widget.expanded,
       inMutuallyExclusiveGroup: widget.inGroup,
       sortKey: widget.sortKey,
       excludeSemantics: widget.label != null,
