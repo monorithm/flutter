@@ -4,6 +4,7 @@ import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/tokens/tokens.g.dart' show designVersion;
 
 import 'ir.dart';
 import 'members.g.dart';

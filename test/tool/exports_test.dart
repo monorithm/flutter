@@ -33,7 +33,7 @@ void main() {
     final exports = exportsOf(root.path, baseFiles: [], excluded: {});
     expect(lines(exports, 'lib/monorithm_ui.dart'), [
       "export 'src/theme/mono_theme.dart' hide ThemeScope, ThemeValues;",
-      "export 'src/tokens/tokens.g.dart';",
+      "export 'src/tokens/tokens.g.dart' hide designVersion;",
     ]);
     expect(lines(exports, 'lib/icons.dart'), [
       "export 'src/icons/icon_data.dart';",
