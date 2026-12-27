@@ -96,6 +96,7 @@ class MonoPageHead extends StatelessWidget {
               )
             : FitRow(
                 text: texts,
+                textNeedsThird: true,
                 end: buttons,
                 gap: geometry.pageHeadColumnGap,
                 runGap: geometry.pageHeadColumnGap,

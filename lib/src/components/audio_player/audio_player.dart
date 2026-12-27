@@ -299,6 +299,8 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
     return FitRow(
       gap: geometry.containerGap,
       minTextWidth: mono.size.targetMin,
+      // The waveform fills its place, thus it has no own width.
+      textNeedsThird: true,
       endAlignment: AlignmentDirectional.centerEnd,
       text: wave,
       end: Wrap(

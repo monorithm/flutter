@@ -213,6 +213,7 @@ class _Look extends StatelessWidget {
           child: FitRow(
             gap: geometry.gap,
             runGap: geometry.endGap,
+            textNeedsThird: true,
             endAlignment: AlignmentDirectional.centerEnd,
             text: _texts(context, geometry, muted),
             end: _end(context, geometry),

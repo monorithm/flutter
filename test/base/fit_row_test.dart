@@ -13,6 +13,7 @@ Widget _row({
   String text = 'aaaa aaaa aaaa aaaa',
   String end = 'bbbb',
   double minTextWidth = 0,
+  bool textNeedsThird = false,
   TextDirection direction = TextDirection.ltr,
   CrossAxisAlignment alignment = CrossAxisAlignment.center,
   AlignmentGeometry endAlignment = AlignmentDirectional.centerStart,
@@ -27,6 +28,7 @@ Widget _row({
         gap: 10,
         runGap: 4,
         minTextWidth: minTextWidth,
+        textNeedsThird: textNeedsThird,
         crossAxisAlignment: alignment,
         endAlignment: endAlignment,
         text: _words(text, _text),
@@ -61,6 +63,70 @@ void main() {
     expect(row(tester).isBelow, isTrue, reason: 'The text would have 90 of 300 px');
     expect(tester.getRect(find.byKey(_text)).width, 300);
     expect(tester.getRect(find.byKey(_end)), const Rect.fromLTWH(0, 14, 200, 10));
+  });
+
+  testWidgets('fit-row/short: a short text stays next to a wide end part', (tester) async {
+    await tester.pumpWidget(_row(width: 300, text: 'aaaa', end: 'b' * 24));
+    expect(row(tester).isBelow, isFalse, reason: 'The text has 50 px, and it needs 40 px');
+    expect(tester.getRect(find.byKey(_text)), const Rect.fromLTWH(0, 0, 50, 10));
+    expect(tester.getRect(find.byKey(_end)), const Rect.fromLTWH(60, 0, 240, 10));
+    await tester.pumpWidget(_row(width: 300, text: 'aaaa', end: 'b' * 26));
+    expect(row(tester).isBelow, isTrue, reason: 'The text would have 30 px');
+    await tester.pumpWidget(_row(width: 300, text: 'aaaa aa', end: 'b' * 23));
+    expect(row(tester).isBelow, isTrue, reason: 'The two words need 70 px for one line, and they would have 60 px');
+    // A part with no own width gets the smallest width of the contract.
+    const free = SizedBox(key: _text, width: double.infinity, height: 10);
+    Widget build({required bool textNeedsThird}) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 300,
+          child: FitRow(
+            gap: 10,
+            minTextWidth: 44,
+            textNeedsThird: textNeedsThird,
+            text: free,
+            end: _words('b' * 20, _end),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(build(textNeedsThird: false));
+    expect(tester.getSize(find.byKey(_text)).width, 90);
+    await tester.pumpWidget(build(textNeedsThird: true));
+    expect(tester.getSize(find.byKey(_text)).width, 300, reason: 'The end part is below it');
+  });
+
+  testWidgets('fit-row/needs-third: a contract can ask for one third also for a short text', (tester) async {
+    Widget short(int letters, {required bool textNeedsThird}) =>
+        _row(width: 300, text: 'aaaa', end: 'b' * letters, textNeedsThird: textNeedsThird);
+    await tester.pumpWidget(short(19, textNeedsThird: true));
+    expect(row(tester).isBelow, isFalse, reason: 'The text has 100 of 300 px');
+    await tester.pumpWidget(short(20, textNeedsThird: true));
+    expect(row(tester).isBelow, isTrue, reason: 'The text would have 90 of 300 px');
+    await tester.pumpWidget(short(20, textNeedsThird: false));
+    expect(row(tester).isBelow, isFalse, reason: 'A change of the value makes a new layout');
+    for (final (textNeedsThird, width) in [(false, 40.0 + 10 + 90), (true, (10.0 + 90) * 3 / 2)]) {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: IntrinsicWidth(
+              child: FitRow(
+                gap: 10,
+                textNeedsThird: textNeedsThird,
+                text: _words('aaaa', _text),
+                end: _words('b' * 9, _end),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(find.byType(FitRow)).width, width);
+      expect(row(tester).isBelow, isFalse, reason: 'Its natural width has space for the two parts');
+    }
   });
 
   testWidgets('fit-row/word: the text is never narrower than its longest word', (tester) async {

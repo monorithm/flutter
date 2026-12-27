@@ -460,6 +460,21 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('a short label stays in the line of the control in a narrow window', (tester) async {
+      await tester.pumpMono(
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: MonoStepper(label: 'Stay', max: 14, initialValue: 12, format: (value) => '$value nights'),
+        ),
+        around: const Around(size: Size(320, 700), textSize: 1.5),
+      );
+      final label = tester.getRect(find.text('Stay')), box = tester.getRect(control);
+      expect(box.left - 16, lessThan((320 - 32) / 3), reason: 'The label has less than one third of the width');
+      expect(label.center.dy, moreOrLessEquals(box.center.dy, epsilon: 1));
+      expect(label.right, lessThan(box.left));
+      expect(box.right, lessThanOrEqualTo(320 - 16));
+    });
+
     testWidgets('a large text has the label above the control', (tester) async {
       await tester.pumpMono(
         const MonoStepper(label: 'Quantity', max: 9, initialValue: 3),
