@@ -12,6 +12,7 @@ import 'package:monorithm_ui/src/components/document_row/document_page.dart';
 import 'package:monorithm_ui/src/components/document_row/document_row.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/l10n/localizations.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -37,6 +38,17 @@ class _AndroidScaler extends TextScaler {
   double get textScaleFactor => 2;
 }
 
+/// The words of a language with long words.
+class _German extends MonoLocalizations {
+  const _German();
+
+  @override
+  String get commonRemove => 'Entfernen';
+
+  @override
+  String get documentRowFailed => 'Das Hochladen wurde nicht abgeschlossen.';
+}
+
 void main() {
   Finder row([int index = 0]) => find.byType(MonoDocumentRow).at(index);
   Finder byLabel(String label) => find.byWidgetPredicate(
@@ -47,6 +59,13 @@ void main() {
   RenderParagraph text(WidgetTester tester, Pattern value) =>
       tester.renderObject(richText(find.textContaining(value, findRichText: true)).first);
   RenderParagraph name(WidgetTester tester) => tester.renderObject(richText(find.byType(FileName)).first);
+  // True when the name shows its extension.
+  bool hasExtension(WidgetTester tester) {
+    final shown = name(tester);
+    return shown.text.toPlainText().endsWith('.pdf') &&
+        shown.size.width + 0.01 >= shown.getMaxIntrinsicWidth(double.infinity);
+  }
+
   // The name of the control with the focus, or null.
   String? focused() {
     final context = FocusManager.instance.primaryFocus?.context;
@@ -624,6 +643,128 @@ void main() {
     expect(tester.getRect(byLabel('Remove $_name')).top, lessThan(tester.getRect(find.byType(FileName)).bottom));
   });
 
+  group('document-row/size: up to 130 %, a message with too little room goes below the name and the actions:', () {
+    Widget sized(MonoDocumentRow child, double width, {MonoLocalizations words = const _German()}) => MonoWords(
+      words: words,
+      child: in300(child, width: width),
+    );
+    RenderParagraph message(WidgetTester tester, MonoDocumentRow row) =>
+        text(tester, row == refused ? 'Use PDF' : RegExp('complete|abgeschlossen'));
+    bool hasEachWord(RenderParagraph text) =>
+        text.size.width + 0.01 >= text.getMinIntrinsicWidth(double.infinity) && !text.didExceedMaxLines;
+
+    testWidgets('the name and the actions are on one line, and the row does not jump', (tester) async {
+      for (final direction in TextDirection.values) {
+        for (final (words, width, textSize) in [
+          (const MonoLocalizations(), 288.0, 1.3),
+          (const _German(), 288.0, 1.0),
+          (const _German(), 328.0, 1.15),
+          (const _German(), 361.0, 1.3),
+          (const _German(), 288.0, 1.3),
+        ]) {
+          final around = Around(size: Size(width + 32, 700), textSize: textSize, direction: direction);
+          await tester.pumpMono(sized(uploading, width, words: words), around: around);
+          final during = tester.getSize(row()).height;
+          await tester.pumpMono(sized(failed, width, words: words), around: around);
+          final reason = '${words.commonRemove}, $width px, $textSize, $direction';
+          final (all, named) = (tester.getRect(row()), tester.getRect(find.byType(FileName)));
+          final (retry, remove) = (
+            tester.getRect(byLabel('Try again: $_name')),
+            tester.getRect(byLabel('Remove $_name')),
+          );
+          final paragraph = message(tester, failed);
+          final below = paragraph.localToGlobal(Offset.zero) & paragraph.size;
+          for (final at in [retry, remove, tester.getRect(find.byType(DocumentPage))]) {
+            expect(at.center.dy, closeTo(named.center.dy, 0.51), reason: reason);
+          }
+          expect(below.top, remove.bottom + 2, reason: reason);
+          expect(all.height, closeTo(12 + 44 + 2 + below.height + 12, 0.01), reason: reason);
+          expect(all.height, lessThan(during * 1.6), reason: reason);
+          // The message has the full width below the name, and no word breaks.
+          expect(paragraph.constraints.maxWidth, closeTo(width - 28 - 36 - 12, 0.01));
+          expect(hasEachWord(paragraph), isTrue, reason: reason);
+          if (direction == TextDirection.ltr) {
+            expect(below.left, closeTo(named.left, 0.01));
+            expect(all.right - remove.right, 14);
+            expect(named.right, lessThanOrEqualTo(retry.left + 0.01), reason: reason);
+          } else {
+            expect(below.right, closeTo(named.right, 0.01));
+            expect(remove.left - all.left, 14);
+            expect(named.left, greaterThanOrEqualTo(retry.right - 0.01), reason: reason);
+          }
+          expect(hasExtension(tester), isTrue, reason: reason);
+        }
+      }
+    });
+
+    testWidgets('a narrower row becomes higher by one line or less at a time', (tester) async {
+      for (final density in MonoDensity.values) {
+        for (final textSize in [1.0, 1.15, 1.3]) {
+          for (final child in [failed, refused]) {
+            double? last;
+            for (var width = 440.0; width >= 272; width -= 8) {
+              await tester.pumpMono(
+                sized(child, width),
+                around: Around(size: const Size(480, 700), textSize: textSize, density: density),
+                settle: false,
+              );
+              final height = tester.getSize(row()).height;
+              final paragraph = message(tester, child);
+              final line = paragraph.getMaxIntrinsicHeight(double.infinity);
+              expect(hasEachWord(paragraph), isTrue);
+              expect(
+                height - (last ?? height),
+                lessThanOrEqualTo(line + 0.01),
+                reason: '$width px, $textSize, $density',
+              );
+              last = height;
+            }
+          }
+        }
+      }
+    });
+
+    testWidgets('a message with enough room stays next to the actions', (tester) async {
+      await tester.pumpMono(sized(failed, 600), around: const Around(size: Windows.tablet));
+      final paragraph = message(tester, failed);
+      final shown = paragraph.localToGlobal(Offset.zero) & paragraph.size;
+      expect(tester.getSize(row()).height, 68);
+      expect(tester.getRect(byLabel('Remove $_name')).center.dy, tester.getRect(row()).center.dy);
+      expect(shown.top, tester.getRect(find.byType(FileName)).bottom + 2);
+    });
+
+    testWidgets('a screen reader gets the message before the actions, and each action works', (tester) async {
+      final used = <String>[];
+      await tester.pumpMono(
+        sized(
+          MonoDocumentRow.failed(name: _name, onRetry: () => used.add('retry'), onRemove: () => used.add('remove')),
+          288,
+          words: const MonoLocalizations(),
+        ),
+        around: const Around(textSize: 1.3),
+      );
+      expect(tester.spoken(), [_name, 'The upload did not complete.', 'Try again: $_name', 'Remove $_name']);
+      await tester.tap(byLabel('Try again: $_name'));
+      await tester.tap(byLabel('Remove $_name'));
+      expect(used, ['retry', 'remove']);
+    });
+
+    testWidgets('a parent that asks for the height gets the same one', (tester) async {
+      for (final (width, textSize) in [(600.0, 1.0), (288.0, 1.3), (240.0, 1.3), (361.0, 2.0)]) {
+        for (final child in [ready, failed, refused]) {
+          await tester.pumpMono(
+            sized(child, width),
+            around: Around(size: Windows.tablet, textSize: textSize),
+          );
+          final box = tester.renderObject<RenderBox>(row());
+          expect(box.getMaxIntrinsicHeight(width), box.size.height, reason: '$width px, $textSize');
+          expect(box.getDryLayout(BoxConstraints(maxWidth: width)), box.size);
+          expect(box.getDryBaseline(BoxConstraints(maxWidth: width), TextBaseline.alphabetic), isNotNull);
+        }
+      }
+    });
+  });
+
   testWidgets('document-row/size: in a very narrow row, no word of a message breaks, and each action is there', (
     tester,
   ) async {
@@ -641,6 +782,7 @@ void main() {
             expect(at.left >= box.left && at.right <= box.right, isTrue, reason: '$width, $type');
           }
         }
+        if (child != uploading) expect(hasExtension(tester), isTrue, reason: '$width');
         if (child == failed || child == refused) {
           final message = text(tester, child == failed ? 'complete' : 'Use PDF');
           expect(message.size.width, greaterThanOrEqualTo(message.getMinIntrinsicWidth(double.infinity)));

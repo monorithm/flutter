@@ -123,17 +123,3 @@ class _RenderUploadLine extends RenderBox with SlottedContainerRenderObjectMixin
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => false;
 }
-
-/// A text on one line that can become as narrow as the row needs. Flutter asks for its full width, also when its end can be cut.
-class NarrowLine extends SingleChildRenderObjectWidget {
-  /// Makes [child] narrow.
-  const NarrowLine({super.key, required super.child});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderNarrowLine();
-}
-
-class _RenderNarrowLine extends RenderProxyBox {
-  @override
-  double computeMinIntrinsicWidth(double height) => 0;
-}

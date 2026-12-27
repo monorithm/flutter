@@ -1,10 +1,9 @@
-import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/semantics.dart' show OrdinalSortKey, SemanticsRole;
 import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
 import '../../base/directed_text.dart';
 import '../../base/file_name.dart';
-import '../../base/fit_row.dart';
 import '../../base/focus_after.dart';
 import '../../base/focus_ring.dart';
 import '../../base/kept_focus.dart';
@@ -24,6 +23,7 @@ import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
 import '../icon_button/icon_button.dart';
 import 'document_page.dart';
+import 'document_parts.dart';
 import 'upload_line.dart';
 
 enum _State { ready, uploading, examining, refused, failed }
@@ -220,15 +220,13 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
       announce(context, state == _State.uploading ? spoken : '$name. $spoken');
     }
 
-    // With a larger text, each line wraps. Else each line can be cut, thus the actions stay next to it at each width.
-    Widget oneLine(String text, [String? spoken]) => wraps
-        ? Text(text, semanticsLabel: spoken, style: caption)
-        : NarrowLine(
-            child: Text(text, semanticsLabel: spoken, style: caption, maxLines: 1, overflow: TextOverflow.ellipsis),
-          );
-    final file = FileName(
-      name,
-      style: textStyleOf(context, MonoTextSize.body, weight: mono.fontWeight.strong, color: color.fgStrong),
+    // With a larger text, each line wraps. Else its end can be cut, and only a message has more than one line.
+    Widget oneLine(String text, [String? spoken]) => Text(
+      text,
+      semanticsLabel: spoken,
+      style: caption,
+      maxLines: wraps ? null : 1,
+      overflow: wraps ? null : TextOverflow.ellipsis,
     );
     final line = switch (state) {
       _State.ready => oneLine(facts.map(isolate).join(' \u00b7 '), details),
@@ -241,7 +239,11 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
           Flexible(child: oneLine(words.documentRowExamining)),
         ],
       ),
-      _State.refused || _State.failed => DirectedText(problem, style: caption.copyWith(color: color.dangerText)),
+      // The message can be below the actions, but a screen reader gets it first.
+      _State.refused || _State.failed => Semantics(
+        sortKey: const OrdinalSortKey(0),
+        child: DirectedText(problem, style: caption.copyWith(color: color.dangerText)),
+      ),
     };
     final hasProblem = state == _State.refused || state == _State.failed;
     final canView = isViewable(type.toUpperCase()) || isViewable(fileType(name));
@@ -280,36 +282,36 @@ class _MonoDocumentRowState extends State<MonoDocumentRow> {
             radius: mono.radius.md,
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: geometry.rowPaddingInline, vertical: geometry.rowPaddingBlock),
-              child: FitRow(
+              child: DocumentParts(
                 gap: geometry.rowGap,
-                runGap: geometry.rowGap,
-                // The text gets 224 px with a text size of 200 %.
-                minTextWidth: wraps ? geometry.pageWidth + geometry.rowGap + 9 * 16 * textFactorOf(context) - 64 : 0,
-                endAlignment: AlignmentDirectional.centerEnd,
-                text: Row(
-                  spacing: geometry.rowGap,
-                  children: [
-                    DocumentPage(type: type, hasProblem: hasProblem),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: geometry.textGap,
-                        children: [
-                          // The row has the name for a screen reader.
-                          ExcludeSemantics(child: wraps ? file : NarrowLine(child: file)),
-                          line,
-                        ],
-                      ),
+                textGap: geometry.textGap,
+                // With a text size of 200 %, the texts get 224 px. Up to 130 %, the name can be cut to three dots and a letter.
+                minTextWidth: wraps ? 9 * 16 * textFactorOf(context) - 64 : 24 * textFactorOf(context),
+                isMessage: hasProblem,
+                wraps: wraps,
+                page: DocumentPage(type: type, hasProblem: hasProblem),
+                // The row has the name for a screen reader.
+                name: ExcludeSemantics(
+                  child: FileName(
+                    name,
+                    style: textStyleOf(
+                      context,
+                      MonoTextSize.body,
+                      weight: mono.fontWeight.strong,
+                      color: color.fgStrong,
                     ),
-                  ],
+                  ),
                 ),
-                end: actions.isEmpty
+                line: line,
+                actions: actions.isEmpty
                     ? null
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: state == _State.ready ? geometry.rowGap : 0,
-                        children: actions,
+                    : Semantics(
+                        sortKey: const OrdinalSortKey(1),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: state == _State.ready ? geometry.rowGap : 0,
+                          children: actions,
+                        ),
                       ),
               ),
             ),
