@@ -46,11 +46,7 @@ class _Statement extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(child: MonoText(_months[i], size: MonoTextSize.small, strong: true)),
-                        MonoText(
-                          formats.number(1240 + i * 85, minDecimals: 2),
-                          size: MonoTextSize.small,
-                          tabular: true,
-                        ),
+                        MonoText(formats.money(1240 + i * 85, 'EUR'), size: MonoTextSize.small, tabular: true),
                       ],
                     ),
                   ),

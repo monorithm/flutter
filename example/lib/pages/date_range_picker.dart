@@ -100,7 +100,7 @@ final page = GalleryPage(
             MonoDateRangePicker(
               label: 'Period',
               locale: _british,
-              error: 'Select a period of 31 days or less',
+              error: 'Select a period of 14 days or less',
               initialValue: _october,
             ),
             MonoDateRangePicker(

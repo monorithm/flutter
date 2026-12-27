@@ -89,6 +89,8 @@ final page = GalleryPage(
               child: MonoPhoneField(
                 label: '\u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062a\u0641',
                 locale: Locale('ar', 'EG'),
+                // The field accepts these digits. The default sample has the digits 0 to 9.
+                placeholder: '\u0661\u0660\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667',
                 help: '',
               ),
             ),

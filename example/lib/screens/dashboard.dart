@@ -250,7 +250,7 @@ class _Discover extends StatelessWidget {
   );
 }
 
-/// The orders of the last 30 days, with a filter for their state.
+/// The last 30 orders, with a filter for their state.
 class _Orders extends StatefulWidget {
   const _Orders(this.shop);
 

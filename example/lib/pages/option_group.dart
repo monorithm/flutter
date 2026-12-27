@@ -30,7 +30,7 @@ final page = GalleryPage(
         ],
       ),
       const GallerySection(
-        title: 'No selection, with an error',
+        title: 'An error: with no selection, and with a selection',
         children: [
           GalleryFields([
             _Guests(),

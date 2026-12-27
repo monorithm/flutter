@@ -68,7 +68,7 @@ class _PageState extends State<_Page> {
           categoryLabel: 'Month',
           unit: 'visits',
           series: const [
-            MonoChartSeries(label: 'Visits', values: [40, 65, 50, 80, 72, 95]),
+            MonoChartSeries(label: 'Visits', values: [7800, 12600, 9700, 15500, 16450, 18420]),
           ],
         ),
       ],

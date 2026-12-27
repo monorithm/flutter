@@ -304,7 +304,7 @@ final page = GalleryPage(
         title: 'Missing, negative, equal, and single values',
         children: [
           _trips(
-            'Two gaps',
+            'Three gaps, and a line that ends in June',
             series: const [
               MonoChartSeries(
                 label: 'Bus',

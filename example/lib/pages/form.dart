@@ -60,7 +60,7 @@ class _PageState extends State<_Page> {
                 ],
               ),
               MonoFormSection(
-                title: 'Delivery',
+                title: 'Payout plan',
                 description: 'The plan starts at the next payout.',
                 children: [
                   MonoRadioGroup<String>(

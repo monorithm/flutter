@@ -91,7 +91,7 @@ class _PageState extends State<_Page> {
           GalleryFields([
             MonoComposer(
               label: 'Add a comment',
-              initialValue: 'The counter shows when the limit is near. This is 57 or so.',
+              initialValue: 'The counter shows when the limit is near. This is 59 or so.',
               limit: 60,
               onSend: (_) {},
             ),

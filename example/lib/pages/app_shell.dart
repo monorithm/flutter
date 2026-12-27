@@ -142,7 +142,7 @@ class _ShellState extends State<_Shell> {
             context,
             _index,
             appBar: MonoAppBar.detail(
-              title: 'Order 1047',
+              title: 'Order 1024',
               backTo: 'Orders',
               onBack: () {},
               end: [MonoIconButton(label: 'More actions', icon: const MonoIcon(MonoIcons.more), onPressed: () {})],
@@ -175,7 +175,12 @@ class _ShellState extends State<_Shell> {
           actions: [MonoButton(variant: MonoButtonVariant.outline, onPressed: () {}, child: const Text('Export'))],
         ),
         MonoKeyValueList(
-          items: [for (var row = 0; row < 24; row++) MonoKeyValueItem('Order ${1048 - row}', '${row % 4 + 2} items')],
+          items: [
+            for (var row = 0; row < 24; row++)
+              widget.detail
+                  ? MonoKeyValueItem('Item ${row + 1}', '${row % 4 + 2} pieces')
+                  : MonoKeyValueItem('Order ${1048 - row}', '${row % 4 + 2} items'),
+          ],
         ),
       ],
     ),

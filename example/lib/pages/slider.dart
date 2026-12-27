@@ -45,7 +45,7 @@ final page = GalleryPage(
                 stepped: true,
                 minText: 'Small',
                 maxText: 'Large',
-                help: 'The text of the page changes immediately.',
+                help: 'The size of the text in the app.',
               ),
               MonoSlider(
                 label: 'Zoom',
