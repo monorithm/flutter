@@ -13,18 +13,26 @@ final page = GalleryPage(
       GallerySection(
         title: 'The header of a wide window',
         children: [
-          MonoAppBar.header(
-            start: MonoIconButton(label: 'Toggle sidebar', icon: const MonoIcon(MonoIcons.sidebar), onPressed: () {}),
-            brand: const Text('Sample shop'),
-            end: [
-              MonoIconButton(
-                variant: MonoIconButtonVariant.round,
-                label: 'Search',
-                icon: const MonoIcon(MonoIcons.search),
-                onPressed: () {},
+          // In the width of a phone, the breadcrumb gets the space of the name.
+          LayoutBuilder(
+            builder: (context, constraints) => MonoAppBar.header(
+              start: MonoIconButton(label: 'Toggle sidebar', icon: const MonoIcon(MonoIcons.sidebar), onPressed: () {}),
+              brand: constraints.maxWidth < 600 ? null : const Text('Sample shop'),
+              end: [
+                MonoIconButton(
+                  variant: MonoIconButtonVariant.round,
+                  label: 'Search',
+                  icon: const MonoIcon(MonoIcons.search),
+                  onPressed: () {},
+                ),
+              ],
+              child: MonoBreadcrumb(
+                items: [
+                  MonoBreadcrumbItem(label: 'Sales', onPressed: () {}),
+                  const MonoBreadcrumbItem(label: 'Overview'),
+                ],
               ),
-            ],
-            child: const Text('Overview'),
+            ),
           ),
         ],
       ),
