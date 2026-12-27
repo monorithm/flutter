@@ -498,7 +498,8 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
             builder: (context, child) => LayoutBuilder(
               builder: (context, constraints) {
                 final box = constraints.biggest;
-                final size = applyBoxFit(fit, Size(video.aspectRatio ?? widget.ratio.value, 1), box);
+                final ratio = pictureRatioOf(video) ?? widget.ratio.value;
+                final size = applyBoxFit(fit, Size(ratio, 1), box);
                 final source = size.source;
                 // The size of the complete picture. The part out of the box does not show.
                 final scale = source.width == 0 ? 0.0 : size.destination.width / source.width;
@@ -507,11 +508,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                   minHeight: 0,
                   maxWidth: double.infinity,
                   maxHeight: double.infinity,
-                  child: SizedBox(
-                    width: (video.aspectRatio ?? widget.ratio.value) * scale,
-                    height: scale,
-                    child: child,
-                  ),
+                  child: SizedBox(width: ratio * scale, height: scale, child: child),
                 );
               },
             ),

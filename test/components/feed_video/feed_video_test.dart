@@ -897,6 +897,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final ratio in [0 / 0, 0.0, double.infinity]) {
+    testWidgets('feed-video/size: a library that gives the ratio $ratio before the load gives no error', (
+      tester,
+    ) async {
+      final posts = _Posts();
+      await tester.pumpMono(feed(posts, build: (i) => posts('Post $i', aspectRatio: ratio)), alignment: null);
+      await tester.look();
+      expect(tester.takeException(), isNull);
+      expect(film, findsWidgets);
+    });
+  }
+
   testWidgets('feed-video/feed: one turn of a wheel goes to the next post', (tester) async {
     final posts = _Posts();
     final positions = <int>[];
