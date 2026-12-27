@@ -3,7 +3,9 @@
 import '../components/checkbox/field_case.dart' as checkbox_field;
 import '../components/code_entry/field_case.dart' as code_entry_field;
 import '../components/combobox/field_case.dart' as combobox_field;
+import '../components/file_upload/field_case.dart' as file_upload_field;
 import '../components/option_group/field_case.dart' as option_group_field;
+import '../components/phone_field/field_case.dart' as phone_field_field;
 import '../components/radio_group/field_case.dart' as radio_group_field;
 import '../components/rich_text_editor/field_case.dart' as rich_text_editor_field;
 import '../components/segmented_control/field_case.dart' as segmented_control_field;
@@ -19,7 +21,9 @@ final List<FieldCase<Object>> fieldCases = [
   checkbox_field.fieldCase,
   code_entry_field.fieldCase,
   combobox_field.fieldCase,
+  file_upload_field.fieldCase,
   option_group_field.fieldCase,
+  phone_field_field.fieldCase,
   radio_group_field.fieldCase,
   rich_text_editor_field.fieldCase,
   segmented_control_field.fieldCase,

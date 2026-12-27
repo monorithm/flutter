@@ -23,6 +23,7 @@ import 'pages/dialog.dart' as dialog_page;
 import 'pages/document_row.dart' as document_row_page;
 import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
+import 'pages/file_upload.dart' as file_upload_page;
 import 'pages/gallery.dart' as gallery_page;
 import 'pages/haptics_and_sound.dart' as haptics_and_sound_page;
 import 'pages/icon_button.dart' as icon_button_page;
@@ -37,6 +38,7 @@ import 'pages/navigation_rail.dart' as navigation_rail_page;
 import 'pages/option_group.dart' as option_group_page;
 import 'pages/pagination.dart' as pagination_page;
 import 'pages/phone_dashboard.dart' as phone_dashboard_page;
+import 'pages/phone_field.dart' as phone_field_page;
 import 'pages/product_options.dart' as product_options_page;
 import 'pages/progress.dart' as progress_page;
 import 'pages/prose.dart' as prose_page;
@@ -60,6 +62,7 @@ import 'pages/timeline.dart' as timeline_page;
 import 'pages/toast.dart' as toast_page;
 import 'pages/tokens.dart' as tokens_page;
 import 'pages/tooltip.dart' as tooltip_page;
+import 'pages/video_player.dart' as video_player_page;
 
 /// The pages of the gallery.
 final List<GalleryPage> pages = [
@@ -85,6 +88,7 @@ final List<GalleryPage> pages = [
   document_row_page.page,
   edit_product_page.page,
   empty_state_page.page,
+  file_upload_page.page,
   gallery_page.page,
   haptics_and_sound_page.page,
   icon_button_page.page,
@@ -99,6 +103,7 @@ final List<GalleryPage> pages = [
   option_group_page.page,
   pagination_page.page,
   phone_dashboard_page.page,
+  phone_field_page.page,
   product_options_page.page,
   progress_page.page,
   prose_page.page,
@@ -122,4 +127,5 @@ final List<GalleryPage> pages = [
   toast_page.page,
   tokens_page.page,
   tooltip_page.page,
+  video_player_page.page,
 ];
