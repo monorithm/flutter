@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -141,6 +142,25 @@ class SheetScrollPosition extends ScrollPositionWithSingleContext {
     RenderViewportBase? found;
     object.visitChildren((child) => found ??= _viewportIn(child));
     return found;
+  }
+
+  /// The last value of [missing] for a list that does not scroll.
+  double? _missing;
+
+  /// Flutter tells of a new height only when the list scrolls. The sheet also becomes lower with a list that shows all its items.
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final isDone = super.applyContentDimensions(minScrollExtent, maxScrollExtent);
+    final now = canScroll ? null : missing;
+    if (now != null && now != _missing) {
+      scheduleMicrotask(() {
+        final place = this.place;
+        if (place == null || !place.mounted) return;
+        ScrollMetricsNotification(metrics: copyWith(), context: place).dispatch(place);
+      });
+    }
+    _missing = now;
+    return isDone;
   }
 
   /// Scrolls by [distance]. See [SheetContent.scrollBy].
