@@ -1,0 +1,976 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../base/directed_text.dart';
+import '../../base/field_frame.dart';
+import '../../base/field_value.dart';
+import '../../base/in_view.dart';
+import '../../base/kept_focus.dart';
+import '../../base/keyboard_bar.dart';
+import '../../base/spoken.dart';
+import '../../base/text_entry.dart';
+import '../../base/text_style.dart';
+import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
+import '../../icons/mono_icon.dart';
+import '../../l10n/formats.dart';
+import '../../l10n/localizations.dart';
+import '../../l10n/scripts.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
+import 'entry_format.dart';
+import 'resize_grip.dart';
+import 'save_state.dart';
+
+/// The logic and the look of each field with a text. The text field, the money field, and the other fields of the package
+/// with a text use it.
+class EntryField<T> extends StatefulWidget {
+  /// Makes the field. [format] is the rule between the text and the value.
+  const EntryField({
+    super.key,
+    this.source = 'text-field',
+    required this.label,
+    required this.format,
+    required this.empty,
+    this.value,
+    this.initialValue,
+    this.onChanged,
+    this.controller,
+    this.focusNode,
+    this.onFocusChange,
+    this.autofocus = false,
+    this.optional = false,
+    this.optionalLabel,
+    this.help,
+    this.error,
+    this.warning,
+    this.disabledReason,
+    this.enabled = true,
+    this.readOnly = false,
+    this.isRequired = false,
+    this.name,
+    this.validator,
+    this.warningValidator,
+    this.onSave,
+    this.onSubmitted,
+    this.placeholder,
+    this.valueLocale,
+    this.numbersLocale,
+    this.isLeftToRight = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.autocorrect = true,
+    this.autofillHints,
+    this.inputFormatters,
+    this.obscureText = false,
+    this.start,
+    this.prefix,
+    this.suffix,
+    this.hint,
+    this.end,
+    this.isMultiline = false,
+    this.minLines,
+    this.maxLines,
+    this.limit,
+    this.counterFrom,
+  });
+
+  /// The id of the contract, for the moments.
+  final String source;
+
+  /// The label.
+  final String label;
+
+  /// The rule between the text and the value.
+  final EntryFormat<T> format;
+
+  /// The value of a field with no value.
+  final T empty;
+
+  /// The value of the app.
+  final T? value;
+
+  /// The value at the start and after a reset.
+  final T? initialValue;
+
+  /// Called one time for each change of the value by the user.
+  final ValueChanged<T>? onChanged;
+
+  /// The text of the app.
+  final TextEditingController? controller;
+
+  /// The focus of the text.
+  final FocusNode? focusNode;
+
+  /// Called when the text gets or loses the focus.
+  final ValueChanged<bool>? onFocusChange;
+
+  /// True takes the focus at the start.
+  final bool autofocus;
+
+  /// The mark for a field that is not necessary.
+  final bool optional;
+
+  /// A different text of the mark.
+  final String? optionalLabel;
+
+  /// The help text.
+  final String? help;
+
+  /// The error of the app.
+  final String? error;
+
+  /// The warning of the app.
+  final String? warning;
+
+  /// The cause of the disabled state.
+  final String? disabledReason;
+
+  /// False disables the field.
+  final bool enabled;
+
+  /// True: the user can select the text and not change it.
+  final bool readOnly;
+
+  /// True: a screen reader tells that the field is necessary.
+  final bool isRequired;
+
+  /// The name in the data of a form.
+  final String? name;
+
+  /// Examines the value at the end of the edit. A text is the error.
+  final String? Function(T value)? validator;
+
+  /// Examines a correct value at the same time as [validator]. A text is the warning.
+  final String? Function(T value)? warningValidator;
+
+  /// Saves the value at the end of the edit.
+  final FutureOr<void> Function(T value)? onSave;
+
+  /// Called for Enter and for the action key of the keyboard.
+  final ValueChanged<T>? onSubmitted;
+
+  /// A sample of the value.
+  final String? placeholder;
+
+  /// The language of the value.
+  final Locale? valueLocale;
+
+  /// The locale of the counter.
+  final Locale? numbersLocale;
+
+  /// True: the value goes from left to right in each layout, for example a phone number.
+  final bool isLeftToRight;
+
+  /// The keyboard.
+  final TextInputType? keyboardType;
+
+  /// The action key.
+  final TextInputAction? textInputAction;
+
+  /// The capital letters.
+  final TextCapitalization textCapitalization;
+
+  /// True: the keyboard corrects the text.
+  final bool autocorrect;
+
+  /// The meaning of the value for the system.
+  final Iterable<String>? autofillHints;
+
+  /// The changes of the text during the input.
+  final List<TextInputFormatter>? inputFormatters;
+
+  /// True hides the characters.
+  final bool obscureText;
+
+  /// The part at the start, for example an icon.
+  final Widget? start;
+
+  /// The text before the value.
+  final String? prefix;
+
+  /// The text after the value.
+  final String? suffix;
+
+  /// The key that moves the focus to the field.
+  final String? hint;
+
+  /// The part at the end, for example a button.
+  final Widget? end;
+
+  /// True: the text has more than one line.
+  final bool isMultiline;
+
+  /// The minimum number of lines.
+  final int? minLines;
+
+  /// The maximum number of lines.
+  final int? maxLines;
+
+  /// The limit of the characters, for the counter.
+  final int? limit;
+
+  /// The count that the counter shows from.
+  final int? counterFrom;
+
+  @override
+  State<EntryField<T>> createState() => EntryFieldState<T>();
+}
+
+/// A message below the field.
+@immutable
+class _Message {
+  const _Message(this.text, {required this.isError, required this.byApp});
+
+  final String text;
+  final bool isError;
+  final bool byApp;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Message && other.text == text && other.isError == isError && other.byApp == byApp;
+
+  @override
+  int get hashCode => Object.hash(text, isError, byApp);
+}
+
+/// Tells the text of the user before the text field has it. Thus the field knows if the user or the app wrote a text.
+class _UserText extends TextInputFormatter {
+  _UserText(this.onText);
+
+  final ValueChanged<String> onText;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    onText(newValue.text);
+    return newValue;
+  }
+}
+
+/// The state of an [EntryField].
+class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryField<T>>, WidgetsBindingObserver {
+  final GlobalKey<TextEntryState> _entry = GlobalKey<TextEntryState>();
+  TextEditingController? _ownController;
+  FocusNode? _ownNode;
+  late final SaveState<T> _saves;
+  late final _UserText _watch = _UserText((text) => _userText = text);
+
+  /// The text at the start of a controller of the app. A reset brings it back.
+  T? _controllerStart;
+
+  /// The last text that the field knows, and the last text of the user.
+  late String _text;
+  String? _userText;
+
+  /// The value of the last text of the user, until the app gives a different one.
+  (T,)? _typed;
+
+  /// The last value that the field compared with its text.
+  late T _last;
+
+  /// The edit in progress: the value before it, and the value of its text.
+  late T _from = value;
+  T? _draft;
+
+  /// The user writes the text now: no answer of the app changes it. It ends when the focus goes away or at Enter.
+  bool _isTyping = false;
+
+  /// The user changed the text after the last check. Thus a new error of the app waits.
+  bool _isEdited = false;
+
+  /// The focus went out of the field, and the app did not answer yet.
+  bool _isLeaving = false;
+
+  /// The focus went out with a press, and the press did not end yet. No message changes in this time.
+  bool _waitsForPress = false;
+
+  bool _isFocused = false;
+  bool _isHovered = false;
+  bool _isComposing = false;
+
+  /// The text before the composition, for the counter.
+  String? _counted;
+
+  /// The result of the last check, and the message on the screen.
+  _Message? _checked;
+  _Message? _shown;
+  String? _serverError;
+
+  double? _height;
+
+  TextEditingController get _controller => widget.controller ?? _ownController!;
+  FocusNode get _node => widget.focusNode ?? _ownNode!;
+
+  @override
+  FocusNode get fieldFocusNode => _node;
+
+  @override
+  FieldConfig<T> configOf(EntryField<T> widget) => FieldConfig(
+    source: widget.source,
+    label: widget.label,
+    empty: widget.empty,
+    value: widget.value,
+    initialValue: widget.initialValue ?? _controllerStart,
+    onChanged: widget.onChanged,
+    name: widget.name,
+    enabled: widget.enabled,
+    readOnly: widget.readOnly,
+    error: widget.error,
+    validator: widget.validator,
+  );
+
+  /// The error on the screen. An error of the app can wait until the end of the edit.
+  @override
+  String? get shownError => isEnabled && (_shown?.isError ?? false) ? _shown!.text : null;
+
+  String? get _shownWarning => isEnabled && _shown?.isError == false ? _shown!.text : null;
+
+  @override
+  void initState() {
+    PressWatch.hold();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.controller case final controller?) _controllerStart = widget.format.read(controller.text, widget.empty);
+    super.initState();
+    _text = widget.format.write(value);
+    if (widget.controller == null) {
+      _ownController = TextEditingController(text: _text);
+    } else {
+      _text = widget.controller!.text;
+    }
+    if (widget.focusNode == null) _ownNode = FocusNode(debugLabel: widget.label);
+    _controller.addListener(_onController);
+    _node.addListener(_onFocus);
+    _saves = SaveState(value);
+    _last = value;
+    _setFocusable();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final server = _serverErrorNow;
+    if (_isStarted && server == _serverError) return;
+    // At the start, the message of the app shows at once.
+    _isStarted = true;
+    _serverError = server;
+    _show(_messageNow, add: !_isEdited);
+  }
+
+  bool _isStarted = false;
+
+  String? get _serverErrorNow => name == null ? null : form?.serverErrorOf(name!);
+
+  @override
+  void didUpdateWidget(EntryField<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final isNewText = oldWidget.controller != widget.controller && _changeController(oldWidget.controller);
+    if (oldWidget.focusNode != widget.focusNode) _changeNode(oldWidget.focusNode);
+    if (oldWidget.enabled != widget.enabled) _setFocusable();
+    if (oldWidget.format != widget.format) _changeFormat(oldWidget.format);
+    if (!isNewText) _followApp();
+    if (oldWidget.error != widget.error || oldWidget.warning != widget.warning || oldWidget.enabled != widget.enabled) {
+      _show(_messageNow, add: !_isEdited);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onController);
+    _node.removeListener(_onFocus);
+    _ownController?.dispose();
+    _ownNode?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    PressWatch.release();
+    super.dispose();
+  }
+
+  /// Uses a different controller. True: the field takes its text after this frame.
+  bool _changeController(TextEditingController? old) {
+    (old ?? _ownController)!.removeListener(_onController);
+    if (widget.controller == null) {
+      _ownController = TextEditingController(text: _text);
+    } else {
+      // The old controller of the field can still have listeners below this widget.
+      final own = _ownController;
+      _ownController = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => own?.dispose());
+    }
+    _controller.addListener(_onController);
+    if (_controller.text == _text) return false;
+    _text = _controller.text;
+    _isTyping = false;
+    _afterFrame(_takeText);
+    return true;
+  }
+
+  void _changeNode(FocusNode? old) {
+    (old ?? _ownNode)!.removeListener(_onFocus);
+    if (widget.focusNode == null) {
+      _ownNode = FocusNode(debugLabel: widget.label);
+    } else {
+      final own = _ownNode;
+      _ownNode = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => own?.dispose());
+    }
+    _node.addListener(_onFocus);
+    _setFocusable();
+  }
+
+  /// A disabled field does not get the focus, but a field that becomes disabled during the edit keeps it. Thus the user can
+  /// continue at the same place when the app enables it again.
+  void _setFocusable() => _node.canRequestFocus = widget.enabled || _node.hasFocus;
+
+  // The text and the value.
+
+  /// Writes a text of the field itself.
+  void _write(String text) {
+    if (_controller.text == text) return;
+    _text = text;
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: math.min(math.max(0, _controller.selection.end), text.length)),
+    );
+  }
+
+  /// A new currency or a new locale changes the format of the amount, and not the value.
+  void _changeFormat(EntryFormat<T> old) {
+    if (value != widget.empty) {
+      _isTyping = false;
+      _draft = null;
+      return _write(widget.format.write(value));
+    }
+    // A text that was not an amount can be one in the new currency.
+    if (!widget.format.readsAgain(old) || !old.isWrong(_text, _draft ?? value)) return;
+    final now = widget.format.read(_text, _from);
+    _draft = now;
+    if (now == value) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _typed = (now,);
+      change(now);
+      _recheck();
+    });
+  }
+
+  /// Compares the field with the value of the app: the app can refuse or change the value of a key, also later.
+  void _followApp() {
+    final now = value;
+    final typed = _typed;
+    final isOther = (typed == null ? _last : typed.$1) != now;
+    if (isOther) {
+      _saves.give(now, isEditing: _isFocused || _isLeaving);
+      _typed = null;
+    }
+    final format = widget.format;
+    if (format.isText) {
+      _write(format.write(now));
+    } else if (!_isTyping) {
+      final keeps = format.isWrong(_text, _draft ?? now) && now == widget.empty;
+      if (!keeps) _write(format.write(now));
+    }
+    if (isOther) _recheck();
+    _last = now;
+  }
+
+  void _onController() {
+    final TextEditingValue(:text, :composing) = _controller.value;
+    final wasComposing = _isComposing;
+    _isComposing = composing.isValid && !composing.isCollapsed;
+    if (_isComposing && !wasComposing) _counted = _text;
+    if (!_isComposing && wasComposing) {
+      _counted = null;
+      if (text == _text) _afterFrame(() => setState(_recheck));
+    }
+    // The text of the user comes in _onText directly after this call.
+    if (text == _text || text == _userText) return;
+    // The app wrote in its controller.
+    _text = text;
+    _isTyping = false;
+    _takeText();
+  }
+
+  void _takeText() {
+    final now = widget.format.read(_text, value);
+    _saves.give(now, isEditing: _isFocused || _isLeaving);
+    _typed = null;
+    takeValue(now);
+    _last = value;
+    setState(_recheck);
+  }
+
+  /// The user changed the text.
+  void _onText(String text) {
+    _text = text;
+    if (!_isTyping) {
+      _from = value;
+      _isTyping = true;
+    }
+    final next = widget.format.read(text, _from);
+    _draft = next;
+    _typed = (next,);
+    _saves.change();
+    if (_isFocused) _isEdited = true;
+    next == value ? setState(() {}) : change(next);
+    // The app gives its answer in this frame.
+    _afterFrame(() {
+      _followApp();
+      setState(_recheck);
+    });
+  }
+
+  void _afterFrame(VoidCallback work) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) work();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  // The messages.
+
+  _Message? get _messageNow {
+    if (!isEnabled) return null;
+    if (widget.error ?? _serverErrorNow case final text?) return _Message(text, isError: true, byApp: true);
+    if (_checked case final checked? when checked.isError) return checked;
+    if (widget.warning case final text?) return _Message(text, isError: false, byApp: true);
+    return _checked;
+  }
+
+  _Message? _examine() {
+    if (widget.format.isWrong(_text, _draft ?? value) && value == widget.empty) {
+      return _Message(widget.format.wrongText(context), isError: true, byApp: false);
+    }
+    if (errorOf(value) case final text?) return _Message(text, isError: true, byApp: false);
+    if (widget.warningValidator?.call(value) case final text?) return _Message(text, isError: false, byApp: false);
+    return null;
+  }
+
+  /// Shows a message. With [add] false, a message can only stay or go away: a new message waits.
+  void _show(_Message? next, {required bool add}) {
+    if (_waitsForPress) return;
+    final before = _shown;
+    if (add) {
+      _shown = next;
+    } else if (before != null && !_hasSource(before)) {
+      _shown = null;
+    }
+    if (_shown == before) return;
+    tellError();
+    final isNewWarning = _shownWarning != null && before?.isError != false;
+    if (isNewWarning && !widget.readOnly) emitMoment(context, MonoMoment.warning, source: widget.source);
+  }
+
+  /// A message stays while its source, the app or the check of the field, has a message of the same type.
+  bool _hasSource(_Message message) {
+    if (!message.byApp) return _checked?.isError == message.isError;
+    return (message.isError ? widget.error ?? _serverErrorNow : widget.warning) != null;
+  }
+
+  /// The message goes away when the value becomes correct. No new message shows at a key.
+  void _recheck() {
+    if (_shown == null || _isComposing || !isEnabled) return;
+    _checked = _examine();
+    _show(_messageNow, add: false);
+  }
+
+  /// Ends the edit: the check of the value, then the format of the value.
+  void _endEdit() {
+    if (isEnabled) _checked = _examine();
+    _isEdited = false;
+    _isTyping = false;
+    final keeps = widget.format.isWrong(_text, _draft ?? value) && value == widget.empty;
+    if (!keeps) {
+      _draft = null;
+      _write(widget.format.write(value));
+    }
+  }
+
+  @override
+  bool check() {
+    if (!isEnabled) return true;
+    setState(() {
+      _endEdit();
+      _show(_messageNow, add: true);
+    });
+    return !(_checked?.isError ?? false) && widget.error == null;
+  }
+
+  @override
+  void reset() {
+    _checked = null;
+    _shown = null;
+    _isEdited = false;
+    _isTyping = false;
+    _typed = null;
+    _draft = null;
+    _controller.clearComposing();
+    super.reset();
+    _write(widget.format.write(value));
+    _saves.reset(value);
+    _last = value;
+  }
+
+  // The focus, the keyboard, and the save.
+
+  void _onFocus() {
+    if (_node.hasFocus == _isFocused) return;
+    setState(() => _isFocused = _node.hasFocus);
+    if (_isFocused) {
+      _afterFrame(() => bringIntoView(context));
+    } else {
+      _leave();
+    }
+    widget.onFocusChange?.call(_isFocused);
+  }
+
+  void _leave() {
+    _isLeaving = true;
+    _afterFrame(() => _isLeaving = false);
+    if (!isEnabled) {
+      setState(_endEdit);
+      return _setFocusable();
+    }
+    setState(_endEdit);
+    _save();
+    // The message can move the pressed control, thus it waits. The save does not wait: the press can remove the field.
+    _waitsForPress = PressWatch.isDown;
+    afterPress(() {
+      _waitsForPress = false;
+      if (!mounted || !isEnabled || _isFocused) return;
+      setState(() => _show(_messageNow, add: true));
+    });
+  }
+
+  Future<void> _save() async {
+    final onSave = widget.onSave;
+    if (onSave == null || !isEnabled || widget.readOnly || (_checked?.isError ?? false)) return;
+    final now = value;
+    final save = _saves.start(now);
+    if (save == null) return;
+    try {
+      await onSave(now);
+    } catch (error, stack) {
+      _saves.end(save, isSaved: false);
+      // An exception is the answer "not saved". An error is a defect in the code of the app.
+      if (error is Error) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'monorithm_ui'));
+      }
+      return;
+    }
+    _saves.end(save, isSaved: true);
+    if (mounted) emitMoment(context, MonoMoment.success, source: widget.source);
+  }
+
+  static bool get _isPhone => switch (defaultTargetPlatform) {
+    TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => true,
+    _ => false,
+  };
+
+  /// Enter, or the action key of the on-screen keyboard.
+  void _onAction() {
+    // Enter confirms the text of an input method editor. The keyboard of a phone has a composition for each word, thus its
+    // action key ends the word and acts.
+    if (_isComposing && !_isPhone) return;
+    _controller.clearComposing();
+    // A disabled field and a read-only field get no action from the keyboard of a phone, but Enter can come from a computer.
+    if (!isEnabled) return;
+    if (!widget.readOnly) {
+      check();
+      _save();
+    }
+    widget.onSubmitted?.call(value);
+    final action = widget.textInputAction ?? TextInputAction.done;
+    if (!_isPhone) return form?.submitFrom(this);
+    switch (action) {
+      case TextInputAction.next:
+        final next = _nextEntry;
+        next == null ? _node.unfocus() : next.requestFocus();
+      case TextInputAction.done:
+        _node.unfocus();
+      case TextInputAction.send:
+        // The user continues in the same field.
+        form?.submitFrom(this);
+      case _:
+        _node.unfocus();
+        form?.submitFrom(this);
+    }
+  }
+
+  /// The next field with a text. A button between the two fields does not open a keyboard.
+  FocusNode? get _nextEntry {
+    final scope = _node.enclosingScope;
+    if (scope == null) return null;
+    final entries = readingOrder(
+      scope.traversalDescendants.where((node) {
+        final entry = node.context?.findAncestorStateOfType<TextEntryState>();
+        return node == _node || (entry != null && entry.widget.enabled && !entry.widget.readOnly);
+      }),
+    );
+    return entries.elementAtOrNull(entries.indexOf(_node) + 1);
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!_isFocused) return;
+    // The on-screen keyboard opens: the label and the message stay in view with the text.
+    _afterFrame(() => bringIntoView(context, animate: false));
+  }
+
+  void _press() {
+    if (!isEnabled) return;
+    _entry.currentState?.requestKeyboard();
+  }
+
+  // The look.
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final words = MonoLocalizations.of(context);
+    final error = shownError;
+    final counter = _counter(context);
+    final help = !isEnabled ? widget.disabledReason ?? widget.help : _shownWarning ?? widget.help;
+    final spoken = spokenField(
+      context,
+      label: joinSpoken(context, [widget.label, widget.prefix, widget.suffix])!,
+      isRequired: widget.isRequired,
+      enabled: isEnabled,
+      error: error,
+      help: help,
+    );
+    final hint = joinSpoken(context, [
+      spoken.hint,
+      if (counter != null) words.textFieldCounterName(counter.count, counter.limit),
+    ]);
+    Widget entry = Semantics(
+      container: true,
+      enabled: isEnabled,
+      attributedLabel: _inPageLanguage(context, spoken.label),
+      attributedHint: hint == null ? null : _inPageLanguage(context, hint),
+      isRequired: widget.isRequired ? true : null,
+      validationResult: error == null ? SemanticsValidationResult.none : SemanticsValidationResult.invalid,
+      onTap: isEnabled ? _press : null,
+      onFocus: isEnabled ? _node.requestFocus : null,
+      child: _textPart(context),
+    );
+    // The language needs its own node: on the node of the label, it takes the label from the text field.
+    entry = Semantics(container: widget.valueLocale != null, localeForSubtree: widget.valueLocale, child: entry);
+    if (widget.textInputAction != null && _hasNoActionKey) {
+      entry = KeyboardBar(
+        focusNode: _node,
+        onNext: widget.textInputAction == TextInputAction.next && _isFocused && _nextEntry != null ? _onAction : null,
+        onDone: _onAction,
+        child: entry,
+      );
+    }
+    return FieldFrame(
+      label: widget.label,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
+      labelEnd: counter == null
+          ? null
+          : DirectedText(
+              words.textFieldCounter(counter.count, counter.limit),
+              style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted, tabular: true),
+            ),
+      help: widget.help,
+      warning: _shownWarning,
+      error: error,
+      disabledReason: widget.disabledReason,
+      enabled: isEnabled,
+      onLabelPressed: _press,
+      child: entry,
+    );
+  }
+
+  /// The number keyboards of an iPhone have no action key.
+  bool get _hasNoActionKey {
+    final type = widget.keyboardType;
+    return type != null &&
+        (type.index == TextInputType.phone.index || (type.index == TextInputType.number.index && type.signed != true));
+  }
+
+  /// The label and the help text keep the language of the page when the value has its own language.
+  AttributedString _inPageLanguage(BuildContext context, String text) => AttributedString(
+    text,
+    attributes: [
+      if (widget.valueLocale != null && text.isNotEmpty)
+        LocaleStringAttribute(
+          range: TextRange(start: 0, end: text.length),
+          locale: Localizations.localeOf(context),
+        ),
+    ],
+  );
+
+  ({String count, String limit})? _counter(BuildContext context) {
+    final limit = widget.limit;
+    if (limit == null) return null;
+    // During a composition, the counter keeps the count of the text before it.
+    final count = (_counted ?? _text).characters.length;
+    if (count < (widget.counterFrom ?? (limit * 0.9).ceil())) return null;
+    final formats = MonoFormats.of(context, locale: widget.numbersLocale);
+    return (count: formats.number(count), limit: formats.number(limit));
+  }
+
+  Widget _textPart(BuildContext context) {
+    final mono = context.mono;
+    final geometry = TextFieldGeometry(mono);
+    var style = textStyleOf(context, MonoTextSize.body, locale: widget.valueLocale);
+    if (widget.isMultiline) {
+      final size = style.fontSize!;
+      style = style.copyWith(height: math.max(style.height!, geometry.multiLineLineHeight / size));
+    }
+    final affix = textStyleOf(context, MonoTextSize.body, color: mono.color.fgMuted);
+    final hint = mono.density == MonoDensity.pointer ? widget.hint : null;
+    final locale = widget.valueLocale;
+    Widget text = TextEntry(
+      key: _entry,
+      controller: _controller,
+      focusNode: _node,
+      enabled: isEnabled,
+      readOnly: widget.readOnly,
+      autofocus: widget.autofocus,
+      obscureText: widget.obscureText,
+      placeholder: widget.placeholder,
+      style: style,
+      minLines: widget.minLines,
+      maxLines: widget.isMultiline ? widget.maxLines : 1,
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.textInputAction,
+      textCapitalization: widget.textCapitalization,
+      autocorrect: widget.autocorrect,
+      enableSuggestions: widget.autocorrect,
+      autofillHints: widget.autofillHints,
+      inputFormatters: [...?widget.inputFormatters, _watch],
+      textDirection: widget.isLeftToRight ? TextDirection.ltr : null,
+      locale: locale,
+      onChanged: _onText,
+      onEditingComplete: widget.isMultiline ? null : _onAction,
+      copyText: widget.format.copyText,
+      frame: (context, entry) => _box(context, entry, affix: affix, hint: hint),
+    );
+    if (locale != null) text = Directionality(textDirection: _directionOf(locale), child: text);
+    return MouseRegion(
+      cursor: isEnabled ? SystemMouseCursors.text : SystemMouseCursors.forbidden,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: text,
+    );
+  }
+
+  Widget _box(BuildContext context, Widget entry, {required TextStyle affix, required String? hint}) {
+    final mono = this.context.mono;
+    final geometry = TextFieldGeometry(mono);
+    final multiline = widget.isMultiline;
+    final hasAffix = widget.prefix != null || widget.suffix != null;
+    final inset = geometry.inputPaddingInline + (hasAffix ? 0 : geometry.inputBorder);
+    final box = Directionality(
+      textDirection: Directionality.of(this.context),
+      child: FieldBox(
+        focused: _isFocused,
+        hovered: _isHovered,
+        invalid: shownError != null,
+        enabled: isEnabled,
+        minHeight: multiline ? math.max(geometry.multiLineMinHeight, _height ?? 0) : null,
+        alignment: multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        padding: multiline
+            ? EdgeInsets.symmetric(horizontal: inset, vertical: geometry.multiLinePaddingBlock + geometry.inputBorder)
+            : EdgeInsetsDirectional.only(
+                start: inset,
+                // The icon of a button has the same inset as the text. The target around it is larger.
+                end: widget.end != null
+                    ? math.max(0, inset - (mono.size.targetMin - mono.size.icon) / 2)
+                    : hint != null
+                    ? geometry.addOnGap
+                    : inset,
+              ),
+        start: widget.start == null
+            ? null
+            : ExcludeSemantics(
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: mono.color.fgMuted),
+                  child: IconSize(size: mono.size.icon, child: widget.start!),
+                ),
+              ),
+        prefix: _affix(widget.prefix, affix),
+        suffix: _affix(widget.suffix, affix),
+        end: widget.end ?? (hint == null ? null : _KeyCap(hint)),
+        // A large text does not touch the border.
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: multiline ? 0 : mono.space.x1),
+          child: Directionality(textDirection: Directionality.of(context), child: entry),
+        ),
+      ),
+    );
+    if (!multiline || mono.density == MonoDensity.touch || !isEnabled) return box;
+    return ResizeGrip(onResize: (height) => setState(() => _height = height), child: box);
+  }
+
+  static TextDirection _directionOf(Locale locale) =>
+      const {'Arab', 'Hebr'}.contains(scriptOf(locale).code) ? TextDirection.rtl : TextDirection.ltr;
+
+  Widget? _affix(String? text, TextStyle style) =>
+      text == null ? null : ExcludeSemantics(child: DirectedText(text, style: style, maxLines: 1));
+}
+
+/// The key that moves the focus to the field, in the look of a key.
+class _KeyCap extends StatelessWidget {
+  const _KeyCap(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = TextFieldGeometry(mono);
+    final style = textStyleOf(context, MonoTextSize.micro, color: mono.color.fg2, code: true);
+    return ExcludeSemantics(
+      child: CustomPaint(
+        painter: _KeyCapPainter(
+          fill: mono.color.selected,
+          line: mono.color.lineStrong,
+          radius: geometry.hintRadius,
+          width: geometry.hintLine,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: geometry.hintHeight, minHeight: geometry.hintHeight),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: geometry.hintPaddingInline),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: DirectedText(text, style: style.copyWith(fontSize: geometry.hintText, height: 1)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _KeyCapPainter extends CustomPainter {
+  const _KeyCapPainter({required this.fill, required this.line, required this.radius, required this.width});
+
+  final Color fill, line;
+  final double radius, width;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius));
+    canvas
+      ..clipRRect(box)
+      ..drawRect(Offset.zero & size, Paint()..color = fill)
+      ..drawRect(Rect.fromLTWH(0, size.height - width, size.width, width), Paint()..color = line);
+  }
+
+  @override
+  bool shouldRepaint(_KeyCapPainter old) =>
+      old.fill != fill || old.line != line || old.radius != radius || old.width != width;
+}

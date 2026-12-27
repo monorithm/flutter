@@ -150,6 +150,9 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
   late final TextSelectionGestureDetectorBuilder _gestures = TextSelectionGestureDetectorBuilder(delegate: this);
   bool _showsHandles = false;
 
+  /// The width of the caret, and the gap of 1 px that RenderEditable adds.
+  static const double _caretSpace = 3;
+
   /// Opens the on-screen keyboard, and moves the focus to the text.
   void requestKeyboard() => editableTextKey.currentState?.requestKeyboard();
 
@@ -300,7 +303,11 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
                 ),
               RepaintBoundary(
                 key: const ValueKey('text'),
-                child: Actions(actions: widget.copyText == null ? const {} : _copyActions, child: editable),
+                child: Transform.translate(
+                  // EditableText keeps a space for the caret at the right edge, also when the text starts there.
+                  offset: Offset(isStart && layout == TextDirection.rtl ? _caretSpace : 0, 0),
+                  child: Actions(actions: widget.copyText == null ? const {} : _copyActions, child: editable),
+                ),
               ),
             ],
           );
