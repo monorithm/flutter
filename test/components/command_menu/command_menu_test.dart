@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -113,6 +114,61 @@ void main() {
       await tester.controlK();
       expect(panel, findsOneWidget);
     });
+
+    testWidgets('command-menu/open-keys: "/" is a character in a text editor, and it opens the menu from its toolbar', (
+      tester,
+    ) async {
+      final text = FocusNode(), button = FocusNode();
+      addTearDown(text.dispose);
+      addTearDown(button.dispose);
+      await tester.pumpMono(
+        Sample(
+          before: [
+            // A text editor of a different package has no [EditableText].
+            TextFieldTapRegion(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MonoButton(focusNode: button, onPressed: () {}, child: const Text('Bold')),
+                  Focus(focusNode: text, child: const SizedBox(width: 200, height: 48)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        around: desktop,
+      );
+      for (final (node, opens) in [(text, 0), (button, 1)]) {
+        node.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+        await tester.pumpAndSettle();
+        expect(panel.evaluate().length, opens);
+      }
+    });
+
+    testWidgets('command-menu/open-keys: the keys are for the input method while it composes a word in a field', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        const Sample(before: [MonoTextField(label: 'Name')]),
+        around: desktop,
+      );
+      await tester.click(find.byType(EditableText));
+      await tester.pump();
+      // On Android, a keyboard composes each word, also a Latin one.
+      final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+      for (final (composing, opens) in [(const TextRange(start: 0, end: 1), isAndroid), (TextRange.empty, true)]) {
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(text: '\u304b', selection: const TextSelection.collapsed(offset: 1), composing: composing),
+        );
+        await tester.pump();
+        await tester.controlK();
+        expect(panel.evaluate().length, opens ? 1 : 0, reason: '$composing');
+        await tester.key(LogicalKeyboardKey.escape);
+        expect(panel, findsNothing);
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.android}));
 
     testWidgets('command-menu/open-keys: "/" opens the menu, and in the open menu it is a character', (tester) async {
       await tester.pumpMono(const Sample(), around: desktop);

@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/pressable.dart';
+import '../../base/written_text.dart';
+
 /// The keys that open the command menu from each place of the page: Control K, Command K, and "/".
 ///
 /// The control with the focus gets each key first. Thus Control K stays a command of a text on a Mac, and it stays the command
@@ -52,7 +55,7 @@ class CommandKeys {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    if (keyboard.isAltPressed) return KeyEventResult.ignored;
+    if (keyboard.isAltPressed || _isComposing) return KeyEventResult.ignored;
     if (keyboard.isControlPressed || keyboard.isMetaPressed) {
       if (!isK(event) || keyboard.isShiftPressed) return KeyEventResult.ignored;
       // A key that the user holds does not close the menu again.
@@ -72,11 +75,19 @@ class CommandKeys {
     return event.physicalKey == PhysicalKeyboardKey.keyK && !isLatin;
   }
 
-  /// True while the user can type a text. Each text of the package is in a [TextFieldTapRegion], also the text editor.
+  /// True while an input method composes a word: it can use Control K itself. On Android, a keyboard composes each word, also a
+  /// Latin one, thus the keys open the menu there.
+  static bool get _isComposing =>
+      defaultTargetPlatform != TargetPlatform.android && (WrittenText.focused?.isComposing ?? false);
+
+  /// True while the user can type a text. Each text is in a [TextFieldTapRegion], also a text editor of a different package that
+  /// is not a [WrittenText]. A button in this region is not a text, for example in a toolbar.
   static bool get _isInText {
-    final place = FocusManager.instance.primaryFocus?.context;
-    if (place == null) return false;
-    return place.findAncestorStateOfType<EditableTextState>() != null ||
-        place.findAncestorWidgetOfExactType<TextFieldTapRegion>() != null;
+    var isText = false;
+    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((element) {
+      isText = element.widget is TextFieldTapRegion;
+      return !isText && element.widget is! Pressable;
+    });
+    return isText;
   }
 }
