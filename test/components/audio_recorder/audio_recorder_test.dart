@@ -791,6 +791,68 @@ void main() {
       }
     });
 
+    for (final (width, size) in [(390.0, 1.0), (390.0, 2.0), (320.0, 1.6), (320.0, 2.0)]) {
+      testWidgets('the microphone stays below the finger ($width px, text $size)', (tester) async {
+        for (final field in [null, const _Field()]) {
+          app = RecorderApp();
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpMono(
+            app(field: field),
+            around: Around(size: Size(width, 640), textSize: size),
+            alignment: Alignment.topCenter,
+          );
+          List<Rect> places() => [tester.getRect(find.byType(MonoAudioRecorder<String>)), tester.getRect(microphone)];
+          final rest = places();
+          final finger = await tester.hold();
+          expect(slideText, findsOneWidget);
+          expect(places(), rest);
+          await finger.moveBy(const Offset(-100, 0));
+          await tester.pump();
+          expect(find.text(releaseText), findsOneWidget);
+          expect(places(), rest);
+          await finger.moveBy(const Offset(100, 0));
+          app.device.tellStopped();
+          await tester.next();
+          expect(find.text(stoppedText), findsOneWidget);
+          expect(places(), rest);
+          await tester.pump(second);
+          await finger.up();
+          await tester.next();
+          expect(app.events, ['start', 'send sound 1']);
+          expect(places(), rest);
+        }
+      });
+    }
+
+    testWidgets('the text of a problem keeps its space until the finger leaves', (tester) async {
+      for (final field in [null, const _Field()]) {
+        for (final alignment in [Alignment.topCenter, Alignment.bottomCenter]) {
+          final row = app(field: field, onOpenSettings: () {});
+          app.device.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpMono(
+            row,
+            around: const Around(size: Windows.phone),
+            alignment: alignment,
+          );
+          await tester.start();
+          expect(find.text(deniedText), findsOneWidget);
+          List<Rect> places() => [tester.getRect(find.byType(MonoAudioRecorder<String>)), tester.getRect(microphone)];
+          final before = places();
+          app.device.problem = null;
+          final finger = await tester.hold();
+          expect(find.text(deniedText), findsNothing);
+          expect(find.text('Open the settings'), findsNothing);
+          expect(dot, findsOneWidget);
+          expect(places(), before);
+          await tester.pump(second);
+          await finger.up();
+          await tester.next();
+          expect(places().first.height, lessThan(before.first.height), reason: 'The text is gone');
+        }
+      }
+    });
+
     testWidgets('the form toggle keeps its height', (tester) async {
       for (final density in MonoDensity.values) {
         for (final field in [null, const _Field(lines: 4)]) {
