@@ -132,12 +132,6 @@ class DateLimits {
   bool permits(MonoDate date) =>
       (min == null || date >= min!) && (max == null || date <= max!) && (isAvailable?.call(date) ?? true);
 
-  /// True when the first or the last permitted day of [old] moved past [date]. A first limit did not move, for example when the app
-  /// gets its limits after its date.
-  bool movedPast(MonoDate date, DateLimits old) =>
-      (min != null && old.min != null && date >= old.min! && date < min!) ||
-      (max != null && old.max != null && date <= old.max! && date > max!);
-
   /// Tells the developer that no day is permitted, because the first day is after the last day. [label] is the name of the field.
   void examine(String label) {
     assert(
@@ -152,4 +146,34 @@ class DateLimits {
     (_, final max?) when date > max => max,
     _ => date,
   };
+}
+
+/// Remembers which limits permitted a date of the app. Thus the field knows that a limit moved past the date.
+///
+/// The app can have no limit for some time: while the user types the first day of a stay, its text gives no date.
+class LimitMemory {
+  MonoDate? _date;
+  bool _hadMin = false;
+  bool _hadMax = false;
+
+  /// True when the first or the last permitted day moved past [date]. Call it for each change of the limits, from [old] to [now].
+  ///
+  /// The first limit of the app did not move, for example when the app gets its limits after its date.
+  bool follow(MonoDate date, DateLimits old, DateLimits now) {
+    if (date != _date) forget();
+    _date = date;
+    for (final DateLimits(:min, :max) in [old, now]) {
+      _hadMin = _hadMin || (min != null && date >= min);
+      _hadMax = _hadMax || (max != null && date <= max);
+    }
+    final DateLimits(:min, :max) = now;
+    return (_hadMin && min != null && date < min) || (_hadMax && max != null && date > max);
+  }
+
+  /// Starts again, for a new date of the app.
+  void forget() {
+    _date = null;
+    _hadMin = false;
+    _hadMax = false;
+  }
 }
