@@ -122,6 +122,8 @@ void main() {
     testWidgets('chart/motion-reduced: data that changes each half second has no motion', (tester) async {
       final motion = ChartMotion(vsync: tester, goal: stack(50), isStacked: true, entrance: false);
       addTearDown(motion.dispose);
+      // The time of a change is the time of its frame, thus the test needs a frame also when it runs alone.
+      tester.binding.scheduleFrame();
       await tester.pump(const Duration(seconds: 2));
       motion.goTo(stack(90), stacked: true, height: 300, mono: mono, reduced: false);
       expect(motion.clock.isAnimating, isTrue);
