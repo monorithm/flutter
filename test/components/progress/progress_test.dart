@@ -105,15 +105,19 @@ void main() {
       expect(find.text('0%'), findsOneWidget);
     });
 
-    testWidgets('a value above the maximum tells the app to give the maximum', (tester) async {
+    testWidgets('a value above 1 with no maximum tells the app to give the maximum', (tester) async {
       final tells = throwsA(
         isA<AssertionError>().having((error) => error.message, 'message', contains('Give max, for example max: 100')),
       );
       expect(() => MonoProgressBar(label: 'Uploading', value: 40), tells);
-      expect(() => MonoProgressBar(label: 'Uploading', value: 120, max: 100), tells);
       // The sum of small parts can be a little more than 1.
       await tester.pumpMono(const MonoProgressBar(label: 'Uploading', value: 1 + 1e-9));
       expect(find.text('100%'), findsOneWidget);
+      // The app gave the maximum, and it can become smaller than the value.
+      for (final max in [100.0, 1.0]) {
+        await tester.pumpMono(MonoProgressBar(label: 'Uploading', value: 120, max: max));
+        expect(find.text('100%'), findsOneWidget, reason: 'The maximum is $max');
+      }
     });
 
     testWidgets('progress/bar progress/label progress/density: the sizes and the colors', (tester) async {
