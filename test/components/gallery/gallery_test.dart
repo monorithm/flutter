@@ -41,6 +41,19 @@ void main() {
     expect(item, findsAtLeast(1));
   });
 
+  testWidgets('gallery/keys: a screen reader knows that the row of the photos has the focus, and its position', (
+    tester,
+  ) async {
+    await tester.pumpMono(gallery(photos(6), initialIndex: 1), around: const Around(size: Size(390, 844)));
+    Finder row() =>
+        find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.role == SemanticsRole.list);
+    expect(tester.semanticsOf(row()).flagsCollection.isFocused, ui.Tristate.isFalse);
+    await tester.tab();
+    await tester.pumpAndSettle();
+    expect(tester.semanticsOf(row()).flagsCollection.isFocused, ui.Tristate.isTrue);
+    expect(tester.semanticsOf(row()).value, 'Photo 2 of 6');
+  });
+
   testWidgets('gallery/thumbnails: a column at the start side, and the current one has a ring', (tester) async {
     await tester.pumpMono(gallery(photos(14), initialIndex: 1), around: const Around(size: wide));
     final column = find.byType(PhotoThumbnails);
