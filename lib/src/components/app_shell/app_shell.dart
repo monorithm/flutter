@@ -486,10 +486,14 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
         isPhone &&
         (hasRouter ? _below != null && !(widget.detail && phoneHeader != null) : _current?.hasDetail ?? false);
     final fills = isPhone && (!hasRouter || isCovered);
-    if (!widget.detail) _firstBar = (bar: phoneHeader ?? widget.header, isPhoneBar: phoneHeader != null);
+    if (!widget.detail) {
+      // The detail page can open in a wide window that then becomes narrow, for example when the user turns the phone.
+      final own = phoneHeader ?? widget.phoneHeader;
+      _firstBar = (bar: own ?? widget.header, isPhoneBar: own != null);
+    }
     final bar = widget.detail
         ? (isCovered ? _firstBar.bar : phoneHeader ?? (isPhone ? null : widget.header))
-        : _firstBar.bar;
+        : phoneHeader ?? widget.header;
     final hasTabBar = isPhone && (!widget.detail || isCovered);
     // A tab bar that comes back can have a different height.
     if (!hasTabBar) _tabBarHeight = null;
