@@ -179,7 +179,11 @@ class _ItemFrame extends StatelessWidget {
           ),
         ),
       ),
-      child: child,
+      // The line has its own space, also when it does not show.
+      child: Padding(
+        padding: EdgeInsets.only(bottom: DataTableGeometry(mono).line),
+        child: child,
+      ),
     );
   }
 }

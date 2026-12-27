@@ -384,7 +384,7 @@ class _BulkBarState extends State<BulkBar> {
               padding: EdgeInsets.symmetric(
                 horizontal: geometry.toolbarPaddingInline,
                 vertical: geometry.toolbarPaddingBlock,
-              ),
+              ).copyWith(bottom: geometry.toolbarPaddingBlock + geometry.line),
               child: Center(
                 heightFactor: 1,
                 child: ActionFit(
