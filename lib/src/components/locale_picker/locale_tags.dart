@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/language_data.dart';
 import '../../l10n/text_match.dart';
+import '../../l10n/text_script.dart';
 import '../combobox/combobox_option.dart';
 import '../combobox/option_search.dart';
 
@@ -28,24 +29,13 @@ String? _codeOf(String? code) => code == null || code.isEmpty ? null : code;
 /// The region of [locale], or null.
 String? regionOf(Locale locale) => _codeOf(locale.countryCode);
 
-/// The script of the texts, for example Hant for zh-TW. Null: it is not known.
-String? _scriptOf(Locale locale) {
-  final region = regionOf(locale);
-  final script = _codeOf(locale.scriptCode);
-  if (script != null) return script;
-  final special = regionScripts[locale.languageCode]?.entries
-      .where((entry) => entry.value.contains(region))
-      .firstOrNull;
-  return special?.key ?? languageData[locale.languageCode]?.script;
-}
-
 /// True: the two locales have the same language in the same script. The region has no effect, but it can tell the script.
 bool isSameLanguage(Locale one, Locale other) =>
-    one.languageCode == other.languageCode && _scriptOf(one) == _scriptOf(other);
+    one.languageCode == other.languageCode && scriptCodeOf(one) == scriptCodeOf(other);
 
 /// The language of [locale] with no region. A script that comes from the region stays: zh-Hant for zh-TW.
 Locale languageOf(Locale locale) {
-  final script = _scriptOf(locale);
+  final script = scriptCodeOf(locale);
   final isUsual = script == languageData[locale.languageCode]?.script;
   return Locale.fromSubtags(
     languageCode: locale.languageCode,
@@ -55,7 +45,7 @@ Locale languageOf(Locale locale) {
 
 /// The usual region of a language, for example DE for de. Null: it is not known.
 String? usualRegionOf(Locale locale) =>
-    languageData['${locale.languageCode}-${_scriptOf(locale)}']?.region ?? languageData[locale.languageCode]?.region;
+    languageData['${locale.languageCode}-${scriptCodeOf(locale)}']?.region ?? languageData[locale.languageCode]?.region;
 
 /// [language] with a region. The language keeps its form.
 Locale withRegion(Locale language, String region) => Locale.fromSubtags(
@@ -67,7 +57,7 @@ Locale withRegion(Locale language, String region) => Locale.fromSubtags(
 /// The name of [language] from [nameOf], which gets a tag. A script that is the usual one is not part of the name.
 String? languageNameOf(Locale language, String? Function(String tag) nameOf) {
   final name = nameOf(language.toLanguageTag());
-  final isUsual = _scriptOf(language) == languageData[language.languageCode]?.script;
+  final isUsual = scriptCodeOf(language) == languageData[language.languageCode]?.script;
   return name ?? (isUsual ? nameOf(language.languageCode) : null);
 }
 
