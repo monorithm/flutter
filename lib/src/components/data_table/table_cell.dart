@@ -259,8 +259,9 @@ class ValueLine<T> extends StatelessWidget {
         }
         add(TextSpan(text: isolate(text), style: sized(value.styleOf(context))));
       } else {
-        // A number with its sign and a date are one piece: the line does not break in them.
-        final piece = text.replaceAll(' ', '\u00a0');
+        // A number with its sign and a date are one piece: the line does not break in them. A date in a format of the app can be
+        // long, for example with a time, thus it breaks at its spaces.
+        final piece = column.formatDate == null ? text.replaceAll(' ', '\u00a0') : text;
         final isLtr = directionOf(text, Directionality.of(context)) == TextDirection.ltr;
         add(TextSpan(text: '${isLtr ? '\u2066' : '\u2067'}$piece\u2069', style: sized(value.styleOf(context))));
       }
