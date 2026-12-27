@@ -1,9 +1,57 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
 import 'bottom_edge.dart';
 import 'motion.dart';
+
+/// For a field that stays in view when the on-screen keyboard opens, or when the window has a new size.
+///
+/// An iPhone tells that the window changed also when it did not, for example while the user scrolls with the focus in a text. A
+/// field that follows each message pulls the page back, and the user cannot get to the end of the page.
+mixin KeptInView<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
+  Size _window = Size.zero;
+  double _keyboard = 0;
+
+  /// The keyboard is higher now, or the window has a new size. The field comes into view if it has the focus.
+  @protected
+  void keepInView();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _readWindow();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (_readWindow()) keepInView();
+  }
+
+  /// Brings the field into view when it gets the focus.
+  ///
+  /// Flutter scrolls to the caret at the end of the same frame. It does not know the label, the message, and the bars at the
+  /// bottom edge, thus the field can stay behind the keyboard. This scroll starts after it, and only the last one continues.
+  @protected
+  void bringFocusIntoView() => WidgetsBinding.instance
+    ..addPostFrameCallback(
+      (_) => scheduleMicrotask(() {
+        if (mounted) unawaited(bringIntoView(context));
+      }),
+    )
+    ..ensureVisualUpdate();
+
+  /// Keeps the size of the window and of the keyboard. True: the page has less space than before, or a new size.
+  bool _readWindow() {
+    final view = View.of(context);
+    final hasChange = view.physicalSize != _window || view.viewInsets.bottom > _keyboard;
+    _window = view.physicalSize;
+    _keyboard = view.viewInsets.bottom;
+    return hasChange;
+  }
+}
 
 /// Scrolls the page until the widget of [context] shows between the top edge and the bars at the bottom edge.
 ///

@@ -161,7 +161,8 @@ class _BoxesController extends TextEditingController {
   void show(TextEditingValue value) => super.value = value;
 }
 
-class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserver, FieldValue<String, MonoCodeEntry> {
+class _MonoCodeEntryState extends State<MonoCodeEntry>
+    with WidgetsBindingObserver, FieldValue<String, MonoCodeEntry>, KeptInView {
   static const String _source = 'code-entry';
 
   final GlobalKey<EditableTextState> _editable = GlobalKey();
@@ -372,18 +373,14 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
       _isFocused = _node.hasFocus;
       if (_isFocused && !isPressed) _show(_boxes.at(CodeBoxes.firstEmpty(_boxes.digits)));
     });
-    _isFocused ? _bringIntoView() : _setFocusable();
+    _isFocused ? bringFocusIntoView() : _setFocusable();
     widget.onFocusChange?.call(_isFocused);
   }
 
-  void _bringIntoView({bool animate = true}) => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) bringIntoView(context, animate: animate);
-  });
-
   @override
-  void didChangeMetrics() {
-    if (_isFocused) _bringIntoView(animate: false);
-  }
+  void keepInView() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _isFocused) unawaited(bringIntoView(context, animate: false));
+  });
 
   void _press([int? position]) {
     if (!isEnabled) return;

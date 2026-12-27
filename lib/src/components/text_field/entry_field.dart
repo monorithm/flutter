@@ -299,7 +299,8 @@ class _UserText extends TextInputFormatter {
 }
 
 /// The state of an [EntryField].
-class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryField<T>>, WidgetsBindingObserver {
+class EntryFieldState<T> extends State<EntryField<T>>
+    with FieldValue<T, EntryField<T>>, WidgetsBindingObserver, KeptInView {
   final GlobalKey<TextEntryState> _entry = GlobalKey<TextEntryState>();
   TextEditingController? _ownController;
   FocusNode? _ownNode;
@@ -806,7 +807,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (isFocused && source == null) FieldFocus.comes(_onFocus);
     setState(() => _isFocused = isFocused);
     if (_isFocused) {
-      _afterFrame(() => bringIntoView(context));
+      bringFocusIntoView();
     } else {
       _leave();
     }
@@ -947,7 +948,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   }
 
   @override
-  void didChangeMetrics() {
+  void keepInView() {
     if (!_isFocused) return;
     // The on-screen keyboard opens: the label and the message stay in view with the text.
     _afterFrame(() => bringIntoView(context, animate: false));
