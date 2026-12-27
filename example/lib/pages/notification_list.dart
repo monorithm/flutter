@@ -133,7 +133,7 @@ class _PageState extends State<_Page> {
   Widget _bell([int? count]) => MonoNotificationBell(
     groups: _groups,
     unreadCount: count,
-    now: _now,
+    clock: () => _now,
     onOpen: _markRead,
     onMarkRead: _markRead,
     onMarkAllRead: () => _change(_read),
@@ -180,7 +180,7 @@ class _PageState extends State<_Page> {
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(mono.radius.lg)),
               child: MonoNotificationList(
                 groups: _groups,
-                now: _now,
+                clock: () => _now,
                 headingLevel: 3,
                 onOpen: _markRead,
                 onMarkRead: _markRead,

@@ -13,11 +13,14 @@ DateTime deviceNow() => deviceClock();
 ///
 /// A timer stops while the device sleeps. Thus the time also changes when the app comes back.
 class NowBuilder extends StatefulWidget {
-  /// Builds with the current time, or always with [now] when the app gives it.
-  const NowBuilder({super.key, this.now, required this.builder});
+  /// Builds with the current time of [clock], or always with [now] when the app gives it.
+  const NowBuilder({super.key, this.now, this.clock, required this.builder});
 
-  /// The time of the app, for example the time of a picture. Null reads the clock of the device.
+  /// The time of the app, for example the time of a picture. Null reads the clock.
   final DateTime? now;
+
+  /// Gives the current time, for example the time of a server. Null is the clock of the device.
+  final DateTime Function()? clock;
 
   /// Builds the widget for this time.
   final Widget Function(BuildContext context, DateTime now) builder;
@@ -50,7 +53,7 @@ class _NowBuilderState extends State<NowBuilder> {
   void _read() {
     _timer?.cancel();
     _timer = null;
-    _now = widget.now ?? deviceNow();
+    _now = widget.now ?? (widget.clock ?? deviceNow)();
     if (widget.now != null) return;
     const minute = Duration(minutes: 1);
     final gone = Duration(seconds: _now.second, milliseconds: _now.millisecond); // ignore-rule: a time of the clock

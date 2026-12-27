@@ -46,7 +46,7 @@ class MonoNotificationList extends StatelessWidget {
     this.onFilterChanged,
     this.title,
     this.headingLevel = 2,
-    this.now,
+    this.clock,
   }) : assert(headingLevel >= 1 && headingLevel <= 6, 'A heading has a level from 1 to 6.');
 
   /// The notifications in groups, the newest first. Give null while the app gets the first list, also after a different user
@@ -74,8 +74,9 @@ class MonoNotificationList extends StatelessWidget {
   /// The level of the title in the page, from 1 to 6. The names of the groups have the next level, or also the level 6.
   final int headingLevel;
 
-  /// The current time, if it is not the time of the device. The list then does not change its times by itself.
-  final DateTime? now;
+  /// Gives the current time, for example the time of your server. The list reads it at each full minute. Null reads the clock of
+  /// the device. A test gives a time that does not change: `() => DateTime(2026, 10, 24, 12)`.
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +91,7 @@ class MonoNotificationList extends StatelessWidget {
         onMarkRead: onMarkRead,
         onMarkAllRead: onMarkAllRead,
         onFilterChanged: onFilterChanged,
-        now: now,
+        clock: clock,
         headingLevel: headingLevel,
       ),
     );
