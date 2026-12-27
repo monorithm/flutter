@@ -95,7 +95,8 @@ class _DestinationControlState extends State<DestinationControl> {
       if (!mounted) return;
       final hasFocus = DestinationNodes.maybeOf(context, widget.destination.id)?.hasFocus ?? false;
       final barHasFocus = Focus.maybeOf(context, createDependency: false)?.hasFocus ?? false;
-      if (hasFocus || widget.current && !barHasFocus) _show();
+      // The user did not go to the current destination, thus only the bar scrolls, and not the page around it.
+      if (hasFocus || widget.current && !barHasFocus) _show(onlyBar: !hasFocus);
     });
   }
 
@@ -138,6 +139,10 @@ class _DestinationControlState extends State<DestinationControl> {
   }
 
   /// Scrolls the bar with no motion until the control and its focus ring show, out of the safe areas.
-  void _show() =>
-      bringIntoView(context, margin: context.mono.space.x2 + MediaQuery.viewPaddingOf(context).top, animate: false);
+  void _show({bool onlyBar = false}) => bringIntoView(
+    context,
+    margin: context.mono.space.x2 + MediaQuery.viewPaddingOf(context).top,
+    animate: false,
+    onlyNearest: onlyBar,
+  );
 }

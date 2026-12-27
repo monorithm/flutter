@@ -678,6 +678,35 @@ void main() {
       expect(tester.getRect(item('Item 20')), place);
     });
 
+    testWidgets('the current destination scrolls only the bar, and not a page around the shell', (tester) async {
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      await tester.pumpMono(
+        SingleChildScrollView(
+          controller: page,
+          child: Column(
+            children: [
+              const SizedBox(height: 700),
+              SizedBox(
+                height: 400,
+                child: MonoAppShell(
+                  label: 'Main',
+                  groups: many,
+                  currentIndex: 35,
+                  onSelected: (_) {},
+                  builder: (context, index) => const SizedBox(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        around: _computer,
+        alignment: null,
+      );
+      expectShows(tester, 'Item 35');
+      expect(page.offset, 0);
+    });
+
     testWidgets('sidebar/focus-stays: the destination with the focus comes before the current one', (tester) async {
       Widget shell({required bool collapsed}) => MonoAppShell(
         label: 'Main',
