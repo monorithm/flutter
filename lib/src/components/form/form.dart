@@ -7,6 +7,7 @@ import '../../app/mono_window.dart';
 import '../../base/bottom_edge.dart';
 import '../../base/field_value.dart';
 import '../../base/form_width.dart';
+import '../../base/group_name.dart';
 import '../../base/side_clip.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
@@ -382,7 +383,13 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
     form = NotificationListener<FormKeepAlive>(onNotification: (_) => true, child: form);
     return label == null
         ? form
-        : Semantics(container: true, explicitChildNodes: true, role: SemanticsRole.form, label: label, child: form);
+        : Semantics(
+            container: true,
+            explicitChildNodes: true,
+            role: SemanticsRole.form,
+            label: stopsAtGroups ? null : label,
+            child: form,
+          );
   }
 
   String _title(BuildContext context) {
