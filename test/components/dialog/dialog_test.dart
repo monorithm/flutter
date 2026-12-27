@@ -99,7 +99,7 @@ void main() {
       final spoken = tester.spoken();
       final start = spoken.lastIndexOf('Delete this file?');
       expect(spoken.sublist(start), containsAllInOrder(['Delete this file?', 'The file goes to the trash.']));
-      expect(tester.semanticsOf(title).flagsCollection.isHeader, isTrue);
+      expect(tester.semanticsOf(title).headingLevel, 2);
       final route = tester.getSemantics(
         find.byWidgetPredicate((widget) => widget is Semantics && (widget.properties.namesRoute ?? false)).last,
       );

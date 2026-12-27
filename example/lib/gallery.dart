@@ -61,7 +61,11 @@ class GallerySection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: mono.space.x3,
         children: [
-          Semantics(header: true, child: Text(title, style: galleryStyle(context, MonoTextSize.title3))),
+          Semantics(
+            header: true,
+            headingLevel: 2,
+            child: Text(title, style: galleryStyle(context, MonoTextSize.title3)),
+          ),
           ...children,
         ],
       ),
