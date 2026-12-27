@@ -105,7 +105,7 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
   // The spinner shows. It has a delay, thus a short wait changes nothing.
   bool _spins = false;
 
-  // The longest time that showed. The time keeps its width.
+  // The time that the player has space for. For one item, this space does not become smaller.
   Duration _longest = Duration.zero;
 
   /// An item that plays in a list continues when the user scrolls it away.
@@ -124,7 +124,7 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
     if (!identical(oldWidget.peaks, widget.peaks)) _bars = barsOf(widget.peaks ?? const []);
     if (!identical(oldWidget.playback, widget.playback)) {
       _scrub = null;
-      _longest = Duration.zero;
+      if (oldWidget.playback != null) _longest = Duration.zero;
       _session.playback = widget.playback;
       updateKeepAlive();
     }
@@ -290,11 +290,11 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
     final duration = _session.duration;
     final shown = _scrub ?? _session.position;
     final hasStarted = _scrub != null || _session.isOn || _session.hasStarted || shown > Duration.zero;
-    if (shown > _longest) _longest = shown;
-    // The width of the longest time, thus a change of the time does not move the other parts. With no length, it is the width of
+    // The space of the longest time, thus a change of the time does not move the other parts. With no length, it is the space of
     // 10 minutes.
-    final length = duration ?? const Duration(minutes: 10);
-    final widest = _longest > length ? _longest : length;
+    for (final time in [shown, duration ?? const Duration(minutes: 10)]) {
+      if (time > _longest) _longest = time;
+    }
     return FitRow(
       gap: geometry.containerGap,
       minTextWidth: mono.size.targetMin,
@@ -309,7 +309,7 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
             constraints: BoxConstraints(minWidth: MediaQuery.textScalerOf(context).scale(geometry.timeMinWidth)),
             child: HeldSize(
               alignment: AlignmentDirectional.centerStart,
-              others: [text(formats.clock(widest))],
+              others: [text(formats.clock(_longest))],
               child: text(
                 hasStarted
                     ? formats.clock(shown)

@@ -768,6 +768,32 @@ void main() {
     }
   });
 
+  testWidgets('audio-player/size audio-player/time: a length that comes with the load moves nothing', (tester) async {
+    for (final text in [1.0, 1.5, 2.0]) {
+      for (final width in [220.0, 300.0, 340.0, 358.0]) {
+        for (final hasSource in [true, false]) {
+          final player = AudioItem(FakeSound(null));
+          Widget sample({required bool hasSource}) => SizedBox(
+            width: width,
+            child: player(hasSource: hasSource),
+          );
+          final around = Around(textSize: text);
+          await tester.pumpMono(sample(hasSource: hasSource), around: around, settle: false);
+          await tester.pump(const Duration(seconds: 1));
+          List<Rect> places() => [
+            for (final part in [find.byType(MonoAudioPlayer), wave, speed()]) tester.getRect(part),
+          ];
+          final before = places();
+          player.sound.send(const MonoPlaybackState(duration: Duration(seconds: 14)));
+          await tester.pumpMono(sample(hasSource: true), around: around);
+          expect(find.text('0:14').hitTestable(), findsOneWidget);
+          expect(places(), before, reason: '$text $width $hasSource');
+          await tester.pumpMono(const SizedBox());
+        }
+      }
+    }
+  });
+
   testWidgets('in a very small place, the speed goes below the time', (tester) async {
     for (final direction in TextDirection.values) {
       await tester.pumpMono(
