@@ -14,11 +14,6 @@ import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
 
-// n/a breadcrumb/tv: The package is for phones, tablets, and computers.
-// n/a breadcrumb/car: The package is for phones, tablets, and computers.
-// n/a breadcrumb/watch: The package is for phones, tablets, and computers.
-// n/a breadcrumb/xr: The package is for phones, tablets, and computers.
-
 const _computer = Around(size: Size(1200, 800), density: MonoDensity.pointer);
 
 /// The text size of 200 % on Android: a large text grows less than a small one.

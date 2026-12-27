@@ -18,10 +18,6 @@ import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
 
-// n/a navigation-rail/tv: The package is for phones, tablets, and computers.
-// n/a navigation-rail/car: The package is for phones, tablets, and computers.
-// n/a navigation-rail/watch: The package is for phones, tablets, and computers.
-// n/a navigation-rail/xr: The package is for phones, tablets, and computers.
 // n/a navigation-rail/forced-colors: Flutter has no forced colors.
 
 const _computer = Around(size: Size(900, 800), density: MonoDensity.pointer);

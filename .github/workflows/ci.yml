@@ -1,7 +1,8 @@
 # CI: the checks of monorithm_ui on each pull request and each push to main. The jobs run at the same time:
 #   static    the IR of the design matches its manifest, the generated files and the export files match their source,
-#             dart format makes no change (the check does not include the generated files), and the analysis of the
-#             package and of the example app has no result
+#             each MUST rule and each NEVER rule of a component has a test or a reason, dart format makes no change (the
+#             check does not include the generated files), and the analysis of the package and of the example app has no
+#             result
 #   test      the tests, in shards
 #   archive   the package archive, with a dry run of pub publish (no upload)
 #   minimum   the analysis and the tests with the lowest version of Flutter in pubspec.yaml
@@ -38,6 +39,9 @@ jobs:
 
       - name: Check the export files
         run: dart run tool/exports.dart --check
+
+      - name: Check that each rule of the design has a test or a reason
+        run: dart run tool/clauses.dart
 
       - name: Check the format
         run: git ls-files '*.dart' ':!*.g.dart' | xargs dart format --output=none --set-exit-if-changed

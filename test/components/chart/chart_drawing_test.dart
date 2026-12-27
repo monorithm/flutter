@@ -412,6 +412,27 @@ void main() {
     });
   });
 
+  testWidgets('chart/area-fill: only the first line has a fill, and it ends at the last actual value', (tester) async {
+    await tester.pumpChart(trips(variant: MonoChartVariant.area, projectedFrom: 7), around: _desktop);
+    final color = tester.monoAt(plotFinder).color.accentSoft.toARGB32();
+    final fills = <Rect>[];
+    expect(
+      plotFinder,
+      paints..everything((method, arguments) {
+        if (method == #drawPath && (arguments.last as Paint).color.toARGB32() == color) {
+          fills.add((arguments.first as Path).getBounds());
+        }
+        return true;
+      }),
+    );
+    expect(fills, hasLength(1));
+    final layout = tester.plot;
+    expect(fills.single.left, closeTo(layout.xOf(0), 0.5));
+    expect(fills.single.right, closeTo(layout.xOf(6), 0.5));
+    // The highest actual value of the first line. The second line is below it.
+    expect(fills.single.top, closeTo(layout.targetOf((series: 0, index: 5)).center.dy, 0.5));
+  });
+
   group('chart/projected:', () {
     testWidgets('a dashed line after the last actual value, with a label', (tester) async {
       await tester.pumpChart(
@@ -427,9 +448,6 @@ void main() {
       await mouse.moveTo(tester.pointAt(0, 2));
       await tester.pump();
       expect(tester.texts.showsLast, isFalse);
-      // chart/area-fill: one fill, only below the actual values.
-      final mono = tester.monoAt(plotFinder);
-      expect(plotFinder, paints..path(color: mono.color.accentSoft, style: PaintingStyle.fill));
     });
 
     testWidgets('the label stays in view when the plot scrolls', (tester) async {
