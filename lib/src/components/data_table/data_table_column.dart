@@ -303,6 +303,13 @@ class MonoDataTableColumn<T> {
   final bool searchable;
 
   /// The user can sort by this column. Only for a column that users compare, for example a date.
+  ///
+  /// The first press on the header sorts down: the largest amount, the newest date, and the last letter come first. The next
+  /// press sorts up. To start with a sort, for example with the names from A to Z, give it to the table:
+  ///
+  /// ```dart
+  /// initialView: const MonoDataTableView(sort: MonoDataTableSort('name', MonoDataTableDirection.ascending)),
+  /// ```
   final bool sortable;
 
   /// The user can hide this column. Never for a column that identifies a row or its state.
