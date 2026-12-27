@@ -94,6 +94,9 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
       container: true,
       explicitChildNodes: true,
       label: widget.title,
+      // The chart can also give the focus to a table that is not wide.
+      focusable: _isWide || isFocused ? true : null,
+      focused: _isWide || isFocused ? isFocused : null,
       child: Focus(
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,

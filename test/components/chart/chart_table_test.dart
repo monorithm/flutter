@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -6,6 +8,7 @@ import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/components/chart/chart_share.dart';
+import 'package:monorithm_ui/src/components/chart/chart_table.dart';
 
 import '../../common/common_tests.dart';
 import 'chart_samples.dart';
@@ -128,6 +131,20 @@ void main() {
       expect(text.size.width, greaterThanOrEqualTo(text.getMinIntrinsicWidth(double.infinity) - 0.01));
       expect(text.didExceedMaxLines, isFalse);
     }
+  });
+
+  testWidgets('chart/table: a screen reader knows that a wide table has the focus', (tester) async {
+    final focused = find.semantics.byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue);
+    await tester.pumpChart(trips(series: letters(8, length: 10), initialView: MonoChartView.table));
+    await tester.pumpAndSettle();
+    await tester.tab(times: 3);
+    await tester.pumpAndSettle();
+    final table = focused.evaluate().single;
+    expect(tester.widget<ChartTable>(find.byType(ChartTable)).title, table.label);
+    expect(table.label, isNotEmpty);
+    await tester.tab(back: true);
+    await tester.pumpAndSettle();
+    expect(table.flagsCollection.isFocused, Tristate.isFalse);
   });
 
   testWidgets('chart/minus: a copy of the table has a hyphen and tabs', (tester) async {
