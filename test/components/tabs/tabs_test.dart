@@ -1,5 +1,7 @@
 import 'dart:ui' show Tristate;
 
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -126,11 +128,7 @@ void main() {
     expect(values, isEmpty);
     expect(moments, isEmpty);
     await tester.pumpMono(tabs(value: 'nothing'));
-    for (final label in ['Products', 'About', 'Go']) {
-      expect(isSelected(tester, label), isFalse);
-    }
-    expect(find.text('buy'), findsNothing);
-    expect(row(tester).indicator, isNull);
+    expect(tester.takeException(), isAssertionError);
     await tester.pumpMono(tabs(list: const []));
     expect(tester.takeException(), isNull);
   });
@@ -548,6 +546,184 @@ void main() {
   // At half a pixel, the edges of the letters have a mixed color. Thus the sample has an even height.
   contrastTests('tabs', {
     'long': (context) => SizedBox(height: 200, child: Column(children: [long(context)])),
+  });
+
+  testWidgets('tabs: two tabs with the same value give a clear error', (tester) async {
+    await tester.pumpMono(
+      const MonoTabs(
+        label: 'Folder',
+        tabs: [
+          MonoTab(value: 1, label: 'One', panel: Text('one')),
+          MonoTab(value: 1, label: 'Two', panel: Text('two')),
+        ],
+      ),
+    );
+    expect(
+      tester.takeException(),
+      isA<AssertionError>().having((error) => '${error.message}', 'message', contains('1')),
+    );
+  });
+
+  testWidgets('tabs/panel tabs/foldable: a panel keeps its state when the app changes the swipe or the height', (
+    tester,
+  ) async {
+    Widget page({bool swipeable = false, bool expands = false}) => SizedBox(
+      height: 400,
+      child: MonoTabs(
+        label: 'Folder',
+        swipeable: swipeable,
+        expands: expands,
+        tabs: const [MonoTab(value: 1, label: 'One', panel: _Counter())],
+      ),
+    );
+    await tester.pumpMono(page(), settle: false);
+    final state = tester.state(find.byType(_Counter));
+    await tester.pumpMono(page(swipeable: true), settle: false);
+    expect(tester.state(find.byType(_Counter)), same(state));
+    await tester.pumpMono(page(swipeable: true, expands: true), settle: false);
+    expect(tester.state(find.byType(_Counter)), same(state));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tabs/panel-motion: a quick press back continues from what the user sees', (tester) async {
+    Finder panel() => find.text('A short text');
+    double opacity() {
+      var value = 1.0;
+      tester.element(panel()).visitAncestorElements((element) {
+        if (element.widget case Opacity(opacity: final own)) value *= own;
+        return element.widget is! MonoTabs;
+      });
+      return value;
+    }
+
+    await tester.pumpMono(tabs(value: 'about'));
+    await tester.pumpMono(tabs(value: 'products'), settle: false);
+    await tester.pump(const Duration(milliseconds: 60));
+    final seen = opacity();
+    expect(seen, inExclusiveRange(0.1, 0.95));
+    await tester.pumpMono(tabs(value: 'about'), settle: false);
+    expect(opacity(), moreOrLessEquals(seen, epsilon: 0.02));
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+  });
+
+  testWidgets('tabs/overflow-focus tabs/focus-stays: after a key, the page scrolls to the tab with the focus', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final value = ValueNotifier('one');
+    addTearDown(value.dispose);
+    await tester.pumpMono(
+      SingleChildScrollView(
+        controller: scroll,
+        child: ValueListenableBuilder(
+          valueListenable: value,
+          builder: (context, now, _) => MonoTabs(
+            label: 'Steps',
+            value: now,
+            onChanged: (next) => value.value = next,
+            tabs: [
+              MonoTab(
+                value: 'one',
+                label: 'One',
+                panel: Column(
+                  children: [
+                    const SizedBox(height: 1500),
+                    Pressable(
+                      source: 'button',
+                      onPressed: () => value.value = 'two',
+                      builder: (context, state) => const Text('next'),
+                    ),
+                  ],
+                ),
+              ),
+              const MonoTab(value: 'two', label: 'Two', panel: SizedBox(height: 3000)),
+            ],
+          ),
+        ),
+      ),
+      alignment: null,
+    );
+    await tester.tab(times: 2);
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(500));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(value.value, 'two');
+    expect(tester.getRect(find.byType(TabStrip)).top, greaterThanOrEqualTo(0));
+    scroll.jumpTo(900);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(value.value, 'one');
+    expect(tester.getRect(find.byType(TabStrip)).top, greaterThanOrEqualTo(0));
+  });
+
+  testWidgets('tabs/focus-stays: a dialog that changes the tab gives the focus to the selected tab', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    final value = ValueNotifier('products');
+    final other = FocusNode(), buy = FocusNode();
+    addTearDown(buy.dispose);
+    addTearDown(value.dispose);
+    addTearDown(other.dispose);
+    await tester.pumpMono(
+      navigatorKey: navigator,
+      Column(
+        children: [
+          ValueListenableBuilder(
+            valueListenable: value,
+            builder: (context, now, _) => tabs(
+              value: now,
+              list: views(node: buy),
+            ),
+          ),
+          control('other', node: other),
+        ],
+      ),
+    );
+    for (final takesFocus in [false, true]) {
+      value.value = 'products';
+      await tester.pumpAndSettle();
+      buy.requestFocus();
+      await tester.pump();
+      expect(buy.hasFocus, isTrue);
+      unawaited(
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(
+            opaque: false,
+            pageBuilder: (_, _, _) => const Center(child: Focus(autofocus: true, child: Text('dialog'))),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      value.value = 'about';
+      await tester.pumpAndSettle();
+      navigator.currentState!.pop();
+      if (takesFocus) other.requestFocus();
+      await tester.pumpAndSettle();
+      final tab = find.ancestor(of: find.text('About').first, matching: find.byType(Pressable)).first;
+      expect(tester.widget<Pressable>(tab).focusNode!.hasFocus, !takesFocus);
+      expect(other.hasFocus, takesFocus);
+    }
+  });
+
+  testWidgets('tabs/swipe: two fingers do not change the tab', (tester) async {
+    await tester.pumpMono(tabs(initialValue: 'about', swipeable: true), settle: false);
+    final middle = tester.getCenter(find.text('A short text'));
+    final a = await tester.startGesture(middle, pointer: 11);
+    final b = await tester.startGesture(middle + const Offset(20, 0), pointer: 12);
+    for (var i = 0; i < 10; i++) {
+      await a.moveBy(const Offset(-10, 0));
+      await b.moveBy(const Offset(10, 0));
+    }
+    await a.up();
+    await b.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(isSelected(tester, 'About'), isTrue);
+    await tester.drag(find.text('A short text'), const Offset(-100, 0));
+    await tester.pump(const Duration(seconds: 1));
+    expect(isSelected(tester, 'About'), isFalse);
   });
 }
 

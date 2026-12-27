@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/held_size.dart';
+import '../../base/in_view.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
@@ -101,6 +102,16 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
         widget.tabs.where((tab) => tab.enabled).firstOrNull ??
         widget.tabs.firstOrNull;
     _nodes[tab?.id]?.requestFocus();
+  }
+
+  /// Shows the tab that gets the focus. After a key, the page also scrolls up or down to it.
+  void _showFocused(BuildContext tab, int index) {
+    _show(index);
+    if (!LastInput.isKey) return;
+    final id = widget.tabs[index].id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (tab.mounted && (_nodes[id]?.hasFocus ?? false)) bringIntoView(tab, margin: tab.mono.space.x2);
+    });
   }
 
   /// Scrolls until all of the tab shows, with its focus ring.
@@ -214,7 +225,7 @@ class TabStripState extends State<TabStrip> with TickerProviderStateMixin {
           moment: null,
           onPressed: tab.enabled ? () => widget.onSelected(index) : null,
           onFocusChange: (focused) {
-            if (focused) _show(index);
+            if (focused) _showFocused(context, index);
           },
           target: false,
           role: PressRole.none,

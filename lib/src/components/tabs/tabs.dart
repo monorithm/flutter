@@ -8,7 +8,7 @@ import 'tab_strip.dart';
 
 /// One view of [MonoTabs].
 @immutable
-class MonoTab<T> {
+class MonoTab<T extends Object> {
   /// Makes a view with its name and its content.
   const MonoTab({
     required this.value,
@@ -54,7 +54,7 @@ class MonoTab<T> {
 ///   ],
 /// )
 /// ```
-class MonoTabs<T> extends StatefulWidget {
+class MonoTabs<T extends Object> extends StatefulWidget {
   /// Makes the tabs. With a null [value], they keep their own selection.
   const MonoTabs({
     super.key,
@@ -94,7 +94,7 @@ class MonoTabs<T> extends StatefulWidget {
   State<MonoTabs<T>> createState() => _MonoTabsState<T>();
 }
 
-class _MonoTabsState<T> extends State<MonoTabs<T>> {
+class _MonoTabsState<T extends Object> extends State<MonoTabs<T>> {
   final GlobalKey<TabStripState> _strip = GlobalKey();
   late T? _own = _isThere(widget.initialValue) ? widget.initialValue : _first;
 
@@ -103,6 +103,19 @@ class _MonoTabsState<T> extends State<MonoTabs<T>> {
   bool _isThere(T? value) => widget.tabs.any((tab) => tab.value == value);
 
   T? get _current => widget.value ?? _own;
+
+  bool _hasCorrectValues() {
+    final values = <T>{};
+    for (final tab in widget.tabs) {
+      assert(values.add(tab.value), 'Two tabs of "${widget.label}" have the value "${tab.value}".');
+    }
+    final value = widget.value;
+    assert(
+      value == null || values.isEmpty || values.contains(value),
+      'The value "$value" is not in the tabs of "${widget.label}".',
+    );
+    return true;
+  }
 
   @override
   void didUpdateWidget(MonoTabs<T> oldWidget) {
@@ -129,6 +142,7 @@ class _MonoTabsState<T> extends State<MonoTabs<T>> {
 
   @override
   Widget build(BuildContext context) {
+    assert(_hasCorrectValues());
     final formats = MonoFormats.of(context);
     final current = _current;
     final index = widget.tabs.indexWhere((tab) => tab.value == current);
@@ -159,7 +173,8 @@ class _MonoTabsState<T> extends State<MonoTabs<T>> {
           selected: selected,
           onSelected: _select,
         ),
-        if (widget.expands) Expanded(child: panels) else panels,
+        // The same widget in the two cases, thus the panels keep their state when [MonoTabs.expands] changes.
+        Flexible(flex: widget.expands ? 1 : 0, fit: widget.expands ? FlexFit.tight : FlexFit.loose, child: panels),
       ],
     );
   }
