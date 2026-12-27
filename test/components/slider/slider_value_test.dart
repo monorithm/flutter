@@ -23,10 +23,75 @@ Offset _at(WidgetTester tester, double place) {
 void main() {
   testWidgets('slider/direction: the text of a limit with no letter keeps its sequence', (tester) async {
     await tester.pumpMono(
-      MonoSlider(label: 'Volume', initialValue: 60, showLimits: true, format: (value) => '${value.round()} %'),
+      MonoSlider(
+        label: 'Volume',
+        max: 100,
+        initialValue: 60,
+        showLimits: true,
+        format: (value) => '${value.round()} %',
+      ),
       around: const Around(direction: TextDirection.rtl),
     );
     expect(isBefore(tester, '100 %', '1', '%'), isTrue);
+  });
+
+  testWidgets('with no maximum, the value is from 0 to 1 in steps of 0.01', (tester) async {
+    final changes = <double>[];
+    await tester.pumpMono(MonoSlider(label: 'Volume', initialValue: 0.5, autofocus: true, onChanged: changes.add));
+    expect(tester.spoken(), ['Volume | 0.5']);
+    await tester.tapAt(_at(tester, 0.37));
+    await tester.pumpAndSettle();
+    expect(tester.spoken(), ['Volume | 0.37']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    expect(changes, [0.37, 0.38, 0.48, 1, 0.99, 0]);
+    await tester.pumpAndSettle();
+
+    final ranges = <MonoSliderValues>[];
+    await tester.pumpMono(MonoSliderRange(label: 'Part', onChanged: ranges.add));
+    await tester.tapAt(_at(tester, 0.2));
+    expect(ranges, [(start: 0.2, end: 1.0)]);
+  });
+
+  testWidgets('the step for each range, and a step of the app', (tester) async {
+    for (final (min, max, step, next) in [
+      (0.0, 1.0, null, 0.01),
+      (0.1, 1.1, null, 0.11),
+      (0.0, 0.5, null, 0.01),
+      (0.0, 2.0, null, 1.0),
+      (0.0, 500.0, null, 1.0),
+      (0.0, 1.0, 0.25, 0.25),
+    ]) {
+      final changes = <double>[];
+      await tester.pumpMono(
+        MonoSlider(key: UniqueKey(), label: 'Volume', min: min, max: max, step: step, onChanged: changes.add),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      expect(changes, [next], reason: '$min to $max, $step');
+    }
+  });
+
+  testWidgets('a value above 1 with no maximum tells the app to give the maximum', (tester) async {
+    for (final slider in const [
+      MonoSlider(label: 'Volume', value: 40),
+      MonoSlider(label: 'Volume', initialValue: 40),
+      MonoSliderRange(label: 'Price', value: (start: 0, end: 40)),
+      MonoSliderRange(label: 'Price', initialValue: (start: 20, end: 40)),
+    ]) {
+      await tester.pumpMono(slider);
+      expect(
+        tester.takeException(),
+        isA<AssertionError>().having((error) => error.message, 'message', contains('Give max, for example max: 100')),
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+    // The limits can change below a value of the user.
+    await tester.pumpMono(const MonoSlider(label: 'Price', value: 400, max: 300));
+    expect(tester.spoken(), ['Price | 300']);
   });
 
   testWidgets('slider/reset: a value that the app gives at one reset is the start value of the next reset', (
