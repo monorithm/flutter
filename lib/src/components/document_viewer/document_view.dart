@@ -10,6 +10,7 @@ import '../../base/file_name.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/spinner.dart';
+import '../../base/tab_order.dart';
 import '../../base/text_style.dart';
 import '../../base/written_text.dart';
 import '../../base/zoom.dart';
@@ -23,8 +24,33 @@ import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../icon_button/icon_button.dart';
 import 'document_area.dart';
+import 'document_name.dart';
 import 'document_page.dart';
 import 'document_viewer.dart';
+
+/// The pages of the app, or null when the document cannot show.
+typedef DocumentAnswer = FutureOr<List<MonoDocumentPage>?>;
+
+/// Asks the app for the pages. An exception and a list with no pages give null, thus the answer never ends with an error.
+///
+/// The app can change its own state in [loadPages]: do not call it in a build.
+DocumentAnswer askForPages(FutureOr<List<MonoDocumentPage>> Function() loadPages) {
+  List<MonoDocumentPage>? some(List<MonoDocumentPage> pages) => pages.isEmpty ? null : pages;
+  List<MonoDocumentPage>? none(Object error, StackTrace stack) {
+    // An exception is the answer "no document". An error is a defect in the code of the app.
+    if (error is Error) {
+      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'monorithm_ui'));
+    }
+    return null;
+  }
+
+  try {
+    final answer = loadPages();
+    return answer is List<MonoDocumentPage> ? some(answer) : answer.then(some, onError: none);
+  } on Object catch (error, stack) {
+    return none(error, stack);
+  }
+}
 
 /// The content of the route: the surface, the header, and the pages.
 class DocumentView extends StatefulWidget {
@@ -32,6 +58,7 @@ class DocumentView extends StatefulWidget {
   const DocumentView({
     super.key,
     required this.name,
+    required this.answer,
     required this.loadPages,
     required this.onDownload,
     required this.onShare,
@@ -44,7 +71,10 @@ class DocumentView extends StatefulWidget {
   /// The file name.
   final String name;
 
-  /// Gets the pages.
+  /// The first answer of the app, from [askForPages].
+  final DocumentAnswer answer;
+
+  /// Gets the pages again.
   final FutureOr<List<MonoDocumentPage>> Function() loadPages;
 
   /// The action Download.
@@ -70,6 +100,9 @@ class DocumentView extends StatefulWidget {
 }
 
 class _DocumentViewState extends State<DocumentView> {
+  /// The largest part of the height of the window for the file name.
+  static const double _nameShare = 0.4;
+
   final GlobalKey<DocumentAreaState> _area = GlobalKey();
 
   // The actions keep their focus when a turn of the device changes the header.
@@ -80,48 +113,40 @@ class _DocumentViewState extends State<DocumentView> {
   List<MonoDocumentPage> _pages = const [];
   bool _failed = false;
   int _attempt = 0;
-  int _index = 0;
-  double _zoom = 1;
+
+  // They change at each step of a scroll or of a pinch, thus only the parts that show them build again.
+  final ValueNotifier<int> _index = ValueNotifier(0);
+  final ValueNotifier<double> _zoom = ValueNotifier(1);
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _wait(widget.answer);
   }
 
-  void _load() {
+  @override
+  void dispose() {
+    _index.dispose();
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  void _wait(DocumentAnswer answer) {
     final attempt = ++_attempt;
-    final FutureOr<List<MonoDocumentPage>> answer;
-    try {
-      answer = widget.loadPages();
-    } on Object catch (error, stack) {
-      return _onError(attempt, error, stack);
+    if (answer is Future<List<MonoDocumentPage>?>) {
+      unawaited(answer.then((pages) => _show(attempt, pages)));
+    } else {
+      _show(attempt, answer);
     }
-    if (answer is List<MonoDocumentPage>) return _onPages(attempt, answer);
-    unawaited(
-      answer.then(
-        (pages) => _onPages(attempt, pages),
-        onError: (Object error, StackTrace stack) => _onError(attempt, error, stack),
-      ),
-    );
   }
 
-  void _onPages(int attempt, List<MonoDocumentPage> pages) {
+  void _show(int attempt, List<MonoDocumentPage>? pages) {
     if (!mounted || attempt != _attempt) return;
-    if (pages.isEmpty) return _fail();
-    setState(() => _pages = pages);
-  }
-
-  void _onError(int attempt, Object error, StackTrace stack) {
-    // An exception is the answer "no document". An error is a defect in the code of the app.
-    if (error is Error) {
-      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'monorithm_ui'));
-    }
-    if (mounted && attempt == _attempt) _fail();
-  }
-
-  void _fail() {
-    setState(() => _failed = true);
+    setState(() {
+      _pages = pages ?? const [];
+      _failed = pages == null;
+    });
+    if (!_failed) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) announce(context, _words.failed);
     });
@@ -130,15 +155,15 @@ class _DocumentViewState extends State<DocumentView> {
   void _retry() {
     widget.areaNode.requestFocus();
     setState(() => _failed = false);
-    _load();
+    _wait(askForPages(widget.loadPages));
   }
 
-  int get _count => _failed ? 0 : _pages.length;
+  int get _count => _pages.length;
 
   /// The texts of the app, or those of the package.
   ({
     String Function(int index) page,
-    String counter,
+    String Function(int index) counter,
     String pages,
     String zoomIn,
     String zoomOut,
@@ -155,10 +180,11 @@ class _DocumentViewState extends State<DocumentView> {
     final words = MonoLocalizations.of(context);
     final formats = MonoFormats.of(context, locale: widget.locale);
     final count = formats.number(_count);
-    String page(int index) => (own.page ?? words.documentViewerPage)(formats.number(index + 1), count);
+    String Function(int index) position(String Function(String position, String count) text) =>
+        (index) => text(formats.number(index + 1), count);
     return (
-      page: page,
-      counter: (own.counter ?? words.documentViewerCounter)(formats.number(_index + 1), count),
+      page: position(own.page ?? words.documentViewerPage),
+      counter: position(own.counter ?? words.documentViewerCounter),
       pages: own.pages ?? words.documentViewerPages,
       zoomIn: own.zoomIn ?? words.documentViewerZoomIn,
       zoomOut: own.zoomOut ?? words.documentViewerZoomOut,
@@ -292,17 +318,66 @@ class _DocumentViewState extends State<DocumentView> {
   Widget _header(BuildContext context, {required bool isNarrow, required double top}) {
     final mono = context.mono;
     final geometry = DocumentViewerGeometry(mono);
+    final media = MediaQuery.of(context);
     final words = _words;
     final (onDownload, onShare) = (widget.onDownload, widget.onShare);
     final shares = onShare != null && (isNarrow || onDownload == null);
     final gap = isNarrow ? geometry.narrowHeaderGap : geometry.headerGap;
     final digits = textStyleOf(context, MonoTextSize.caption, code: true, tabular: true);
+    // Next to a large text, the zoom actions leave no space for the name of a phone.
+    final isBelow = isNarrow && wrapsFileTexts(context);
+    final name = Padding(
+      padding: EdgeInsetsDirectional.only(
+        end: isNarrow && onShare == null && onDownload == null ? geometry.narrowPagesPadding : 0,
+      ),
+      child: DocumentName(
+        widget.name,
+        // The name can have many lines, but the pages keep the largest part of the window.
+        maxHeight: (media.size.height - media.viewInsets.bottom) * _nameShare,
+      ),
+    );
+    final zoom = _ZoomGroup(
+      key: _zoomGroup,
+      always: !isNarrow,
+      isBelow: isBelow,
+      child: Padding(
+        // Below the name, the ring of an action has its space.
+        padding: isBelow ? EdgeInsets.symmetric(vertical: gap) : EdgeInsetsDirectional.only(start: gap),
+        child: ValueListenableBuilder(
+          valueListenable: _zoom,
+          builder: (context, zoom, _) => Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: geometry.headerGap,
+            children: [
+              MonoIconButton(
+                label: words.zoomOut,
+                icon: const MonoIcon(MonoIcons.minus),
+                onPressed: _count > 0 && zoom > 1 ? () => _changeZoom((area) => area.smaller()) : null,
+              ),
+              Text(
+                _percent(zoom),
+                textDirection: directionOf(_percent(zoom)),
+                maxLines: 1,
+                style: digits.copyWith(color: mono.color.fg2),
+              ),
+              MonoIconButton(
+                label: words.zoomIn,
+                icon: const MonoIcon(MonoIcons.plus),
+                onPressed: _count > 0 && zoom < Zoom.max ? () => _changeZoom((area) => area.larger()) : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     final close = MonoIconButton(
       key: _close,
       label: words.close,
       icon: const MonoIcon(MonoIcons.close),
       onPressed: () => Navigator.of(context).maybePop(),
     );
+    // The zoom actions can come below the name. The sequence of the Tab key stays the same: one number for each part.
+    Widget part(double place, Widget child) => FocusTraversalOrder(order: NumericFocusOrder(place), child: child);
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
@@ -325,89 +400,63 @@ class _DocumentViewState extends State<DocumentView> {
                   geometry.headerPaddingEnd,
                   geometry.headerLine,
                 ),
-          child: Row(
-            spacing: gap,
-            children: [
-              if (isNarrow) close,
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          end: isNarrow && onShare == null && onDownload == null ? geometry.narrowPagesPadding : 0,
-                        ),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: FileName(
-                            widget.name,
-                            style: textStyleOf(
-                              context,
-                              MonoTextSize.body,
-                              color: mono.color.fgStrong,
-                              weight: mono.fontWeight.strong,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_count > 0 && !isNarrow)
-                      Padding(
-                        padding: EdgeInsetsDirectional.only(start: gap),
-                        child: ExcludeSemantics(
-                          child: Text(
-                            words.counter,
-                            textDirection: directionOf(words.counter),
-                            maxLines: 1,
-                            style: digits.copyWith(color: mono.color.fgMuted),
-                          ),
-                        ),
-                      ),
-                    _ZoomGroup(
-                      key: _zoomGroup,
-                      always: !isNarrow,
-                      child: Padding(
-                        padding: EdgeInsetsDirectional.only(start: gap),
-                        child: Row(
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(requestFocusCallback: showFocused),
+            child: Row(
+              spacing: gap,
+              children: [
+                if (isNarrow) part(1, close),
+                Expanded(
+                  child: isBelow
+                      ? Column(
                           mainAxisSize: MainAxisSize.min,
-                          spacing: geometry.headerGap,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [part(2, name), part(3, zoom)],
+                        )
+                      : Row(
                           children: [
-                            MonoIconButton(
-                              label: words.zoomOut,
-                              icon: const MonoIcon(MonoIcons.minus),
-                              onPressed: _count > 0 && _zoom > 1 ? () => _changeZoom((area) => area.smaller()) : null,
-                            ),
-                            Text(
-                              _percent(_zoom),
-                              textDirection: directionOf(_percent(_zoom)),
-                              maxLines: 1,
-                              style: digits.copyWith(color: mono.color.fg2),
-                            ),
-                            MonoIconButton(
-                              label: words.zoomIn,
-                              icon: const MonoIcon(MonoIcons.plus),
-                              onPressed: _count > 0 && _zoom < Zoom.max
-                                  ? () => _changeZoom((area) => area.larger())
-                                  : null,
-                            ),
+                            Expanded(child: part(2, name)),
+                            if (_count > 0 && !isNarrow)
+                              Padding(
+                                padding: EdgeInsetsDirectional.only(start: gap),
+                                child: ExcludeSemantics(
+                                  child: ValueListenableBuilder(
+                                    valueListenable: _index,
+                                    builder: (context, index, _) => Text(
+                                      words.counter(index),
+                                      textDirection: directionOf(words.counter(index)),
+                                      maxLines: 1,
+                                      style: digits.copyWith(color: mono.color.fgMuted),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            part(3, zoom),
                           ],
                         ),
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-              if (shares)
-                MonoIconButton(
-                  key: _share,
-                  label: words.share,
-                  icon: const MonoIcon(MonoIcons.share),
-                  onPressed: _onShare,
-                )
-              else if (onDownload != null)
-                MonoIconButton(label: words.download, icon: const MonoIcon(MonoIcons.download), onPressed: onDownload),
-              if (!isNarrow) close,
-            ],
+                if (shares)
+                  part(
+                    4,
+                    MonoIconButton(
+                      key: _share,
+                      label: words.share,
+                      icon: const MonoIcon(MonoIcons.share),
+                      onPressed: _onShare,
+                    ),
+                  )
+                else if (onDownload != null)
+                  part(
+                    4,
+                    MonoIconButton(
+                      label: words.download,
+                      icon: const MonoIcon(MonoIcons.download),
+                      onPressed: onDownload,
+                    ),
+                  ),
+                if (!isNarrow) part(5, close),
+              ],
+            ),
           ),
         ),
       ),
@@ -448,9 +497,9 @@ class _DocumentViewState extends State<DocumentView> {
         // The counter of the full screen does not cover the end of the last page.
         padding: EdgeInsets.all(edge)
             .copyWith(bottom: isNarrow ? 2 * geometry.narrowCounterInset + counterHeight + bottom : null),
-        onIndex: (index) => setState(() => _index = index),
-        onZoom: (zoom) => setState(() => _zoom = zoom),
-        pageBuilder: (context, i, {required rest, required zoom, required isNear}) {
+        onIndex: (index) => _index.value = index,
+        onZoom: (zoom) => _zoom.value = zoom,
+        pageBuilder: (i, {required rest, required zoom, required isNear}) {
           final page = _pages[i];
           final position = words.page(i);
           return DocumentPage(
@@ -475,7 +524,12 @@ class _DocumentViewState extends State<DocumentView> {
               left: 0,
               right: 0,
               bottom: geometry.narrowCounterInset + bottom,
-              child: Center(child: _Counter(words.counter, height: counterHeight)),
+              child: Center(
+                child: ValueListenableBuilder(
+                  valueListenable: _index,
+                  builder: (context, index, _) => _Counter(words.counter(index), height: counterHeight),
+                ),
+              ),
             ),
       child: ColoredBox(color: mono.color.selected, child: content),
     );
@@ -531,9 +585,12 @@ class _Counter extends StatelessWidget {
 /// The zoom actions. In the full screen, they show only when one of them has the focus of the keyboard, because the user has
 /// two fingers there. A screen reader always finds them.
 class _ZoomGroup extends StatefulWidget {
-  const _ZoomGroup({super.key, required this.always, required this.child});
+  const _ZoomGroup({super.key, required this.always, required this.isBelow, required this.child});
 
   final bool always;
+
+  /// True: the actions have their own line below the name.
+  final bool isBelow;
   final Widget child;
 
   @override
@@ -549,6 +606,7 @@ class _ZoomGroupState extends State<_ZoomGroup> with FocusRingState {
     onFocusChange: focusChanged,
     child: _Shown(
       isShown: widget.always || showsRing,
+      isBelow: widget.isBelow,
       isRtl: Directionality.of(context) == TextDirection.rtl,
       child: widget.child,
     ),
@@ -556,26 +614,29 @@ class _ZoomGroupState extends State<_ZoomGroup> with FocusRingState {
 }
 
 class _Shown extends SingleChildRenderObjectWidget {
-  const _Shown({required this.isShown, required this.isRtl, required super.child});
+  const _Shown({required this.isShown, required this.isBelow, required this.isRtl, required super.child});
 
   final bool isShown;
+  final bool isBelow;
   final bool isRtl;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderShown(isShown: isShown, isRtl: isRtl);
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderShown(isShown: isShown, isBelow: isBelow, isRtl: isRtl);
 
   @override
   void updateRenderObject(BuildContext context, _RenderShown renderObject) => renderObject
     ..isShown = isShown
+    ..isBelow = isBelow
     ..isRtl = isRtl;
 }
 
-/// A child that does not show takes one pixel. It keeps its place in the sequence of the Tab key, and for a screen reader it
-/// keeps its size at the end of the title.
+/// A child that does not show takes no space: one pixel of the row, or a line with no height. For a screen reader, it keeps its
+/// size at the end of the title.
 class _RenderShown extends RenderShiftedBox {
-  _RenderShown({required this._isShown, required this._isRtl}) : super(null);
+  _RenderShown({required this._isShown, required this._isBelow, required this._isRtl}) : super(null);
 
-  bool _isShown, _isRtl;
+  bool _isShown, _isBelow, _isRtl;
 
   set isShown(bool value) {
     if (value == _isShown) return;
@@ -584,13 +645,25 @@ class _RenderShown extends RenderShiftedBox {
     markNeedsSemanticsUpdate();
   }
 
+  set isBelow(bool value) {
+    if (value == _isBelow) return;
+    _isBelow = value;
+    markNeedsLayout();
+  }
+
   set isRtl(bool value) {
     if (value == _isRtl) return;
     _isRtl = value;
     markNeedsLayout();
   }
 
-  Size _sizeOf(Size child, BoxConstraints box) => box.constrain(_isShown ? child : Size(1, child.height));
+  Size _sizeOf(Size child, BoxConstraints box) => box.constrain(
+    _isBelow
+        ? Size(box.maxWidth, _isShown ? child.height : 0)
+        : _isShown
+        ? child
+        : Size(1, child.height),
+  );
 
   @override
   Size computeDryLayout(BoxConstraints constraints) =>
@@ -600,8 +673,12 @@ class _RenderShown extends RenderShiftedBox {
   void performLayout() {
     final child = this.child!..layout(constraints.loosen(), parentUsesSize: true);
     size = _sizeOf(child.size, constraints);
-    // The hidden actions are before the next action also in the sequence of the focus.
-    (child.parentData! as BoxParentData).offset = Offset(_isRtl ? 0 : size.width - child.size.width, 0);
+    // Below the name, the line starts at its side. The hidden actions are at the end of the title.
+    final isAtStart = _isBelow && _isShown;
+    (child.parentData! as BoxParentData).offset = Offset(
+      isAtStart == _isRtl ? size.width - child.size.width : 0,
+      _isBelow && !_isShown ? -child.size.height : 0,
+    );
   }
 
   @override

@@ -22,15 +22,34 @@ class MonoScrollBehavior extends ScrollBehavior {
       _ => false,
     };
     if (!isComputer || axisDirectionToAxis(details.direction) == Axis.horizontal) return child;
-    final color = context.mono.color.lineStrong;
-    return RawScrollbar(
-      controller: details.controller,
-      thumbColor: color,
-      thickness: 6,
-      radius: const Radius.circular(3),
-      crossAxisMargin: 2,
-      mainAxisMargin: 2,
-      child: child,
-    );
+    return ThinScrollbar(controller: details.controller, child: child);
   }
+}
+
+/// The thin scrollbar of a computer. A list gets it from [MonoScrollBehavior]. A part that scrolls in the two directions adds
+/// the horizontal one.
+class ThinScrollbar extends StatelessWidget {
+  /// Shows a scrollbar for [axis] at the edge of [child].
+  const ThinScrollbar({super.key, this.controller, this.axis = Axis.vertical, required this.child});
+
+  /// The controller of the scroll view.
+  final ScrollController? controller;
+
+  /// The direction of the scroll.
+  final Axis axis;
+
+  /// The scroll view.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RawScrollbar(
+    controller: controller,
+    notificationPredicate: (message) => message.depth == 0 && message.metrics.axis == axis,
+    thumbColor: context.mono.color.lineStrong,
+    thickness: 6,
+    radius: const Radius.circular(3),
+    crossAxisMargin: 2,
+    mainAxisMargin: 2,
+    child: child,
+  );
 }

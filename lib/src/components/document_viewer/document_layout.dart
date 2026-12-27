@@ -43,6 +43,9 @@ class DocumentLayout extends MultiChildRenderObjectWidget {
   final ValueChanged<DocumentRange> onView;
 
   @override
+  MultiChildRenderObjectElement createElement() => _DocumentLayoutElement(this);
+
+  @override
   RenderDocumentLayout createRenderObject(BuildContext context) => RenderDocumentLayout(
     vertical: vertical,
     horizontal: horizontal,
@@ -60,6 +63,11 @@ class DocumentLayout extends MultiChildRenderObjectWidget {
     ..gap = gap
     ..maxWidth = maxWidth
     ..onView = onView;
+}
+
+/// Tells the scrollbars of the area that a list in a page is not the area.
+class _DocumentLayoutElement extends MultiChildRenderObjectElement with NotifiableElementMixin, ViewportElementMixin {
+  _DocumentLayoutElement(super.widget);
 }
 
 /// The place of a page in the content.
@@ -127,6 +135,14 @@ class RenderDocumentLayout extends RenderBox
   double _zoom = 1;
   ({DocumentPlace place, Offset point})? _aim;
 
+  /// The distance that the area scrolled since the last [show], for example with a finger while a zoom moves.
+  Offset get moved => _scroll - _shown;
+  Offset _shown = Offset.zero;
+
+  /// True after the End key. The end of the document then stays at the bottom of the area while the last pages get their
+  /// height, until the next scroll or zoom.
+  bool keepsEnd = false;
+
   /// The places of the pages in the content at the last layout.
   List<Rect> _pages = const [];
   Size _content = Size.zero;
@@ -140,6 +156,8 @@ class RenderDocumentLayout extends RenderBox
   void show(double zoom, DocumentPlace place, Offset point) {
     _zoom = zoom;
     _aim = (place: place, point: point);
+    _shown = _scroll;
+    keepsEnd = false;
     markNeedsLayout();
   }
 
@@ -193,6 +211,7 @@ class RenderDocumentLayout extends RenderBox
   }
 
   void _onScroll() {
+    keepsEnd = false;
     markNeedsPaint();
     markNeedsSemanticsUpdate();
     _look();
@@ -239,21 +258,24 @@ class RenderDocumentLayout extends RenderBox
       final data = child!.parentData! as DocumentPageData..offset = page.topLeft;
       child = data.nextSibling;
     }
+    final most = Offset(_content.width - size.width, _content.height - size.height);
     if (aim != null && _pages.isNotEmpty && (isAsked || size.width != _oldWidth || !_isSame(old, _pages))) {
       final page = _pages[math.min(aim.place.page, _pages.length - 1)];
       final at = page.topLeft + Offset(aim.place.x * page.width, aim.place.y * page.height + aim.place.past);
-      _correct(_horizontal, at.dx - aim.point.dx, _content.width - size.width);
-      _correct(_vertical, at.dy - aim.point.dy, _content.height - size.height);
+      // A scroll can come between the call of show and this layout.
+      final by = isAsked ? moved : Offset.zero;
+      _shown = _limit(at - aim.point, most);
+      final to = _limit(_shown + by, most);
+      _correct(_horizontal, to.dx);
+      _correct(_vertical, to.dy);
     }
+    if (keepsEnd) _correct(_vertical, most.dy);
     _oldWidth = size.width;
     _oldTop = _padding.top;
-    for (final (offset, extent, most) in [
-      (_vertical, size.height, _content.height - size.height),
-      (_horizontal, size.width, _content.width - size.width),
-    ]) {
+    for (final (offset, extent, end) in [(_vertical, size.height, most.dy), (_horizontal, size.width, most.dx)]) {
       offset.applyViewportDimension(extent);
       // The physics can move the offset into its limits. The pages do not depend on it, thus one more call is sufficient.
-      if (!offset.applyContentDimensions(0, most)) offset.applyContentDimensions(0, most);
+      if (!offset.applyContentDimensions(0, end)) offset.applyContentDimensions(0, end);
     }
     _look();
   }
@@ -266,9 +288,12 @@ class RenderDocumentLayout extends RenderBox
     return true;
   }
 
-  static void _correct(ViewportOffset offset, double to, double most) {
-    final change = to.clamp(0, math.max(0, most)) - offset.pixels;
-    if (change.abs() > 0.01) offset.correctBy(change.toDouble());
+  static Offset _limit(Offset scroll, Offset most) =>
+      Offset(scroll.dx.clamp(0, math.max(0, most.dx)), scroll.dy.clamp(0, math.max(0, most.dy)));
+
+  static void _correct(ViewportOffset offset, double to) {
+    final change = to - offset.pixels;
+    if (change.abs() > 0.01) offset.correctBy(change);
   }
 
   /// Finds the page at the middle, and the pages that are not farther than one height of the area.
