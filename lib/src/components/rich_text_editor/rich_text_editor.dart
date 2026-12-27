@@ -456,6 +456,8 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
       text: value,
       label: widget.label,
       semanticLabel: widget.semanticLabel,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
       help: widget.help,
       error: isOfApp ? _appError : null,
       textError: isOfApp ? null : _appError,
@@ -483,6 +485,8 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
   ({String label, String? hint}) _spoken() => spokenField(
     context,
     label: widget.semanticLabel ?? widget.label,
+    optional: widget.optional,
+    optionalLabel: widget.optionalLabel,
     isRequired: widget.isRequired,
     enabled: widget.enabled,
     error: shownError,

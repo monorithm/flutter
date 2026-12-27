@@ -781,6 +781,18 @@ void main() {
     });
   });
 
+  testWidgets('rich-text-editor/name: a screen reader also reads the word optional', (tester) async {
+    for (final around in [computer, tablet, const Around()]) {
+      for (final (word, spoken) in [(null, 'Notes (optional)'), ('(not necessary)', 'Notes (not necessary)')]) {
+        await tester.pumpMono(
+          MonoRichTextEditor(label: 'Notes', optional: true, optionalLabel: word),
+          around: around,
+        );
+        expect(tester.spoken().where((text) => text.contains(spoken)), hasLength(1), reason: '${tester.spoken()}');
+      }
+    }
+  });
+
   group('the states', () {
     testWidgets('rich-text-editor/disabled: the user cannot change the text', (tester) async {
       await tester.pumpMono(
