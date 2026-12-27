@@ -133,6 +133,20 @@ void main() {
     }
   });
 
+  testWidgets(
+    'chart/table: the cells build one time, also when the table finds that it scrolls and when it gets the focus',
+    (tester) async {
+      Iterable<Element> cellsIn(List<Element> built) => built.where((element) => element.widget is ValueText);
+      await tester.pumpChart(trips(series: letters(8, length: 10), initialView: MonoChartView.table), settle: false);
+      for (var frame = 0; frame < 4; frame++) {
+        expect(cellsIn(await tester.buildsAfter(() {})), isEmpty, reason: 'frame $frame');
+      }
+      final node = tester.widget<ChartTable>(find.byType(ChartTable)).focusNode!;
+      expect(cellsIn(await tester.buildsAfter(node.requestFocus)), isEmpty);
+      expect(node.hasPrimaryFocus, isTrue);
+    },
+  );
+
   testWidgets('chart/table: a screen reader knows that a wide table has the focus', (tester) async {
     final focused = find.semantics.byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue);
     await tester.pumpChart(trips(series: letters(8, length: 10), initialView: MonoChartView.table));
