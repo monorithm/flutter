@@ -408,6 +408,24 @@ void main() {
       expect(_rowsHaveFocus(), isTrue);
     });
 
+    testWidgets('data-table/rows the badge of a row shows no flash when the selection changes', (tester) async {
+      for (final layout in [MonoDataTableLayout.table, MonoDataTableLayout.list]) {
+        for (final brightness in Brightness.values) {
+          await tester.pumpMono(
+            _table(rows: [_order(1)], bulkActions: _actions(), initialSelected: {'N-1'}, layout: layout),
+            around: _computer.copyWith(brightness: brightness),
+          );
+          // A point of the fill of the badge at the side of its label.
+          final place = tester.getRect(find.byType(MonoBadge)).centerLeft + const Offset(3, 0);
+          for (final change in ['off', 'on']) {
+            await tester.tap(layout == MonoDataTableLayout.table ? _checkbox('Select N-1') : find.text('N-1'));
+            expect(await tester.lightsAt(place), goesOneWay, reason: '$layout $brightness $change');
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
     testWidgets('data-table/focus-stays a row that goes away gives the focus to the rows', (tester) async {
       Future<void> show(List<_Order> rows) => tester.pumpMono(
         _table(rows: rows, onRowOpen: (_) {}, rowActions: _rowActions),

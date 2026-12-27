@@ -59,7 +59,7 @@ class MonoBadge extends StatelessWidget {
           };
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: fill != null && TintedArea.of(context) ? Color.alphaBlend(fill, color.surface) : fill,
+        color: fill == null ? null : TintedArea.fillOf(context, fill),
         borderRadius: BorderRadius.circular(mono.radius.sm),
         border: _isOutline ? Border.all(color: color.line, width: geometry.border) : null,
       ),
