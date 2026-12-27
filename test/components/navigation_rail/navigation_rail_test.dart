@@ -362,6 +362,33 @@ void main() {
     }
   });
 
+  testWidgets('navigation-rail/press: the color changes at pointer down, also with reduced motion', (tester) async {
+    for (final reduced in [false, true]) {
+      await tester.pumpMono(
+        rail(),
+        around: Around(size: _computer.size, reducedMotion: reduced),
+      );
+      final mono = tester.monoAt(find.byType(MonoNavigationRail));
+      for (final (name, pressed, released) in [
+        ('News', mono.color.hover, mono.color.hover.withValues(alpha: 0)),
+        // These two keep their fill.
+        ('Home', mono.color.selected, mono.color.selected),
+        ('Create', mono.color.primary, mono.color.primary),
+      ]) {
+        final finger = await tester.startGesture(tester.getCenter(item(name)));
+        await tester.pump(const Duration(milliseconds: 110));
+        await tester.pump(const Duration(milliseconds: 160));
+        expect(fill(tester, name), pressed, reason: '$name, reduced motion: $reduced');
+        expect(style(tester, label(name)).color, mono.color.fgStrong);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(fill(tester, name), released);
+      }
+      expect(style(tester, label('News')).color, mono.color.fg2);
+      expect(iconColor(tester, 'News'), mono.color.fg2);
+    }
+  });
+
   testWidgets('navigation-rail/disabled: a disabled destination is faint, tells its cause, and keeps a clear ring', (
     tester,
   ) async {

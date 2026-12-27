@@ -55,12 +55,14 @@ class NavigationRailItem extends StatelessWidget {
     final geometry = NavigationRailGeometry(mono);
     final items = destination.count ?? 0;
     final isPrimary = destination.isPrimary;
-    // The current destination and the one with more weight keep their fill at hover.
+    // A finger has no hover: the same colors show the press, also with reduced motion.
+    final isActive = state.hovered || state.pressed;
+    // The current destination and the one with more weight keep their fill.
     final fill = isPrimary
         ? mono.color.primary
         : current
         ? mono.color.selected
-        : state.hovered
+        : isActive
         ? mono.color.hover
         : mono.color.hover.withValues(alpha: 0);
     Widget label(FontWeight weight, Color color) => DirectedText(
@@ -84,7 +86,7 @@ class NavigationRailItem extends StatelessWidget {
             child: SmoothOpacity(
               opacity: state.enabled ? 1 : mono.opacity.disabled,
               child: Smooth<Color>(
-                value: current || state.hovered ? mono.color.fgStrong : mono.color.fg2,
+                value: current || isActive ? mono.color.fgStrong : mono.color.fg2,
                 lerp: Color.lerp,
                 builder: (context, color, _) => Column(
                   mainAxisSize: MainAxisSize.min,
