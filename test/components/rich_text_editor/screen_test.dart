@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/rich_text.dart';
+import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/toolbar.dart';
@@ -242,6 +243,80 @@ void main() {
     await tester.tap(field);
     await tester.pumpAndSettle();
     expect(screen, findsNothing);
+  });
+
+  testWidgets(
+    'rich-text-editor/limit rich-text-editor/form: on a phone, the form does not send a text that is too long',
+    (tester) async {
+      final form = TestForm();
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: const MonoRichTextEditor(label: 'Text', name: 'text', limit: 3, initialValue: 'abcd'),
+        ),
+      );
+      expect(findField(tester, field).check(), isFalse);
+      await tester.pumpAndSettle();
+      expect(find.text('1 character over the limit'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'rich-text-editor/layout-change: a reset after a change to the phone layout removes the count and the error',
+    (tester) async {
+      const text = MonoRichTextEditor(label: 'Text', limit: 3);
+      await tester.pumpMono(text, around: const Around(size: Size(1024, 768)));
+      await tester.pumpMono(text, around: const Around(size: Size(744, 1133)));
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.type('abcde');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('5 of 3 characters'), findsOneWidget);
+      expect(find.text('2 characters over the limit'), findsOneWidget);
+      findField(tester, field).reset();
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 3 characters'), findsOneWidget);
+      expect(find.textContaining('over the limit'), findsNothing);
+    },
+  );
+
+  testWidgets('the editor has space for a line of text on a phone in landscape with the keyboard', (tester) async {
+    for (final textSize in [1.0, 2.0]) {
+      final around = Around(size: const Size(667, 375), keyboard: 200, textSize: textSize);
+      await tester.pumpMono(page(), around: around);
+      await tester.tap(field, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final caret = tester.prose.localToGlobal(tester.editor.caretLine.topLeft).dy;
+      expect(caret, greaterThanOrEqualTo(tester.getRect(screen).top), reason: '$textSize');
+      expect(caret, lessThan(tester.getRect(find.byType(EditorToolbar)).top), reason: '$textSize');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('rich-text-editor/caret: in a wide phone window with the keyboard, the page scrolls to the line', (
+    tester,
+  ) async {
+    Widget child() => SingleChildScrollView(
+      child: Column(
+        children: [
+          page(text: 'one\n\ntwo'),
+          const SizedBox(height: 600),
+        ],
+      ),
+    );
+    await tester.pumpMono(child(), around: const Around(size: Windows.landscape));
+    tester.widget<EditorText>(screen).focusNode.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.pumpMono(child(), around: const Around(size: Windows.landscape, keyboard: 200));
+    await tester.pumpAndSettle();
+    final line = tester.prose.localToGlobal(tester.editor.caretLine.topLeft).dy;
+    expect(line, greaterThanOrEqualTo(0));
+    final toolbar = tester.getRect(find.byType(EditorToolbar));
+    expect(toolbar.bottom, 190);
+    expect(line + tester.editor.caretLine.height, lessThanOrEqualTo(toolbar.top));
   });
 
   for (final reduced in [false, true]) {
