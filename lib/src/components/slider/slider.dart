@@ -305,9 +305,6 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
   _Cause _cause = _Cause.press;
   List<double>? _byUser;
 
-  // The values after a change, before the next build. Two events of one finger can come in one frame.
-  List<double>? _latest;
-
   OneFingerDrag? _finger;
   Offset _downAt = Offset.zero;
   int? _dragged;
@@ -370,8 +367,9 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   double _limit(double value) => math.min(math.max(value, widget.min), widget.max);
 
-  /// The values that show: in the limits, with the start value first.
-  List<double> get _values => _latest ?? ([for (final value in widget._split(value)) _limit(value)]..sort());
+  /// The values that show: in the limits, with the start value first. After a change, they are the new values also before the next
+  /// build: two events of one finger can come in one frame.
+  List<double> get _values => [for (final value in widget._split(value)) _limit(value)]..sort();
 
   double _valueOf(int thumb) => _values[_values.length == 1 ? 0 : _order.indexOf(thumb)];
 
@@ -436,9 +434,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
       _cause = cause;
       _byUser = next;
     });
-    // The form reads the old values at the start of the change.
     change(widget._join(next));
-    _latest = next;
     return true;
   }
 
@@ -621,7 +617,6 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
   @override
   Widget build(BuildContext context) {
     assert(_hasMax, 'value is more than max. Give max, for example max: 100');
-    _latest = null;
     final mono = context.mono;
     final geometry = SliderGeometry(mono);
     final values = _values;

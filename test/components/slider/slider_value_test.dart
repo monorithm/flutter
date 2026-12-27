@@ -133,6 +133,54 @@ void main() {
     expect(tester.spoken().last, endsWith('| 1'));
   });
 
+  testWidgets('the form has the new value in onChanged, also with two moves in one frame', (tester) async {
+    final form = MonoFormController();
+    addTearDown(form.dispose);
+    final told = <Object?>[], inForm = <Object?>[], ends = <Object?>[];
+    void tell(Object? value) {
+      told.add(value);
+      inForm.add(form.values['part']);
+    }
+
+    for (final (slider, last) in [
+      (MonoSlider(label: 'Volume', name: 'part', max: 100, onChanged: tell, onChangeEnd: ends.add), 60.0),
+      // The app keeps its value: the slider goes back to it in the next frame.
+      (MonoSlider(label: 'Volume', name: 'part', value: 10, max: 100, onChanged: tell, onChangeEnd: ends.add), 60.0),
+      (
+        MonoSliderRange(
+          label: 'Price',
+          name: 'part',
+          max: 100,
+          onChanged: (value) => tell([value.start, value.end]),
+          onChangeEnd: (value) => ends.add([value.start, value.end]),
+        ),
+        [60.0, 100.0],
+      ),
+    ]) {
+      told.clear();
+      inForm.clear();
+      ends.clear();
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(MonoForm(controller: form, onSubmit: (_) => null, children: [slider]));
+      final step = Offset((_band(tester).width - 20) / 10, 0);
+      final finger = await tester.startGesture(_at(tester, 0.2));
+      for (var i = 0; i < 4; i++) {
+        await finger.moveBy(step);
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(told, hasLength(greaterThan(2)));
+      expect(inForm, told);
+      expect(
+        [told.last, ends],
+        [
+          last,
+          [last],
+        ],
+      );
+    }
+  });
+
   testWidgets('slider/reset: a value that the app gives at one reset is the start value of the next reset', (
     tester,
   ) async {
