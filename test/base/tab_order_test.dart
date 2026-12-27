@@ -4,6 +4,8 @@ import 'package:monorithm_ui/src/app/mono_page_route.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/app_bar/app_bar.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/side_space.dart';
+import 'package:monorithm_ui/src/components/combobox/combobox.dart';
+import 'package:monorithm_ui/src/components/multi_combobox/multi_combobox.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../common/common_tests.dart';
@@ -147,6 +149,41 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  // The fields have a different form in a small window. The list then keeps the new form out of view.
+  for (final (kind, field) in [
+    ('combobox', (FocusNode node) => MonoCombobox<int>(label: 'Field', options: const [], focusNode: node)),
+    ('multi-combobox', (FocusNode node) => MonoMultiCombobox<int>(label: 'Field', options: const [], focusNode: node)),
+  ]) {
+    testWidgets('a $kind with the focus that a smaller window moves out of view does not stop the keys', (
+      tester,
+    ) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final page = Column(
+        children: [
+          Expanded(
+            child: ListView(
+              children: [_control('before'), const SizedBox(height: 640), field(node), const SizedBox(height: 1500)],
+            ),
+          ),
+          _control('after'),
+        ],
+      );
+      for (final (back, name) in [(false, 'after'), (true, 'before')]) {
+        await tester.pumpMono(page, alignment: null, around: const Around(size: Size(1280, 800)));
+        node.requestFocus();
+        await tester.pumpAndSettle();
+        await tester.pumpMono(page, alignment: null, around: const Around(size: Size(500, 400)));
+        expect(node.hasFocus, isTrue);
+        await tester.tab(back: back);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(focused(tester), '[$name]');
+        await tester.pumpMono(const SizedBox());
+      }
+    });
+  }
 
   testWidgets('bottom-sheet/side-sheet: each page leaves the space of a side sheet free, one time', (tester) async {
     final navigator = GlobalKey<NavigatorState>();

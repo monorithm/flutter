@@ -32,9 +32,10 @@ class PageTabOrder extends ReadingOrderTraversalPolicy {
 
   @override
   Iterable<FocusNode> sortDescendants(Iterable<FocusNode> descendants, FocusNode currentNode) =>
-      _sort(descendants.where(_hasLayout).toList(), null, currentNode);
+      _sort([...descendants.where((node) => node == currentNode || _hasLayout(node))], null, currentNode);
 
-  /// False for a new control in a row that a lazy list keeps out of its view. Flutter cannot sort it.
+  /// False for a new control in a row that a lazy list keeps out of its view. Flutter cannot sort it. The control with the focus
+  /// is always in the sort: a field can get a new form out of view, for example when the window becomes small.
   static bool _hasLayout(FocusNode node) => switch (node.context?.findRenderObject()) {
     RenderBox(:final hasSize) => hasSize,
     _ => true,
