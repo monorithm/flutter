@@ -7,9 +7,11 @@ import '../../base/field_value.dart';
 import '../../base/focus_ring.dart';
 import '../../base/held_size.dart';
 import '../../base/last_input.dart';
+import '../../base/message_line.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
 import '../../base/roving.dart';
+import '../../base/spoken.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
@@ -99,6 +101,7 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
     this.form,
     this.size = MonoSegmentedControlSize.md,
     this.block,
+    this.error,
     this.enabled = true,
     this.disabledReason,
     this.focusNode,
@@ -133,6 +136,9 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
   /// True fills the width of the container, and false takes the width of the labels. Null fills the width in a window that is
   /// less than 768 px wide.
   final bool? block;
+
+  /// The error below the control, until the app removes it.
+  final String? error;
 
   /// False disables the full control.
   final bool enabled;
@@ -175,6 +181,7 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
     name: widget.name,
     form: engineOf(widget.form),
     enabled: widget.enabled,
+    error: widget.error,
   );
 
   @override
@@ -302,11 +309,15 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
         ),
       ),
     );
+    final error = shownError;
+    final spoken = spokenField(context, label: widget.label, enabled: widget.enabled, error: error);
     return Semantics(
       container: true,
       explicitChildNodes: true,
       role: SemanticsRole.radioGroup,
-      label: widget.label,
+      label: spoken.label,
+      hint: spoken.hint,
+      validationResult: error == null ? SemanticsValidationResult.none : SemanticsValidationResult.invalid,
       child: Focus(
         focusNode: _group,
         autofocus: widget.autofocus,
@@ -319,7 +330,15 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
           _focused = focused;
           widget.onFocusChange?.call(focused);
         },
-        child: RovingGroup(homeAndEnd: false, child: block ? FillWidth(child: track) : track),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: TextFieldGeometry(mono).labelGap,
+          children: [
+            RovingGroup(homeAndEnd: false, child: block ? FillWidth(child: track) : track),
+            if (error != null) MessageLine(error: error),
+          ],
+        ),
       ),
     );
   }
