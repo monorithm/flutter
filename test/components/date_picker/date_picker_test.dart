@@ -567,6 +567,45 @@ void main() {
       }
     });
 
+    testWidgets('date-picker/keyboard, date-picker/limits: a screen reader hears the state of the day', (tester) async {
+      final changes = <MonoDate?>[];
+      await tester.pumpMono(
+        _picker(
+          initialValue: const MonoDate(2026, 10, 30),
+          onChanged: changes.add,
+          isDateUnavailable: (date) => date.weekday > DateTime.friday,
+        ),
+        around: _desktop,
+      );
+      Future<String> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        final heard = [
+          for (final Semantics(:properties) in tester.widgetList<Semantics>(find.byType(Semantics)))
+            if (properties.liveRegion ?? false) ?properties.label,
+        ].join();
+        await tester.pump(const Duration(seconds: 3));
+        return heard;
+      }
+
+      await _open(tester);
+      expect(await press(_right), '31 October 2026, not available');
+      // Enter does nothing on this day, thus it tells the cause again.
+      expect(await press(_enter), '31 October 2026, not available');
+      expect([_calendar, changes], [findsOneWidget, isEmpty]);
+      expect(await press(_left), '30 October 2026, selected');
+      expect(await press(_left), '29 October 2026');
+      expect(await press(_left), '28 October 2026, today');
+      expect(await press(_enter), isEmpty);
+      expect(
+        [_calendar, changes],
+        [
+          findsNothing,
+          [_today],
+        ],
+      );
+    });
+
     testWidgets('date-picker/keyboard, date-picker/limits: a key at a limit moves nothing', (tester) async {
       final changes = <MonoDate?>[];
       await tester.pumpMono(
@@ -677,6 +716,33 @@ void main() {
           '14 Oct 2026',
         ],
       );
+    });
+
+    testWidgets('date-picker/month: a swipe counts from the touch, thus 48 px turn the month', (tester) async {
+      await tester.pumpMono(_picker(initialValue: _saved));
+      await _open(tester);
+      for (final (distance, month) in [
+        (-46.0, 'October 2026'),
+        (-49.0, 'November 2026'),
+        (46.0, 'November 2026'),
+        (49.0, 'October 2026'),
+      ]) {
+        await tester.timedDrag(_calendar, Offset(distance, 0), const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+        expect(find.text(month), findsOneWidget, reason: '$distance px');
+      }
+      // Two fingers that go away from each other turn nothing.
+      final one = await tester.startGesture(tester.getCenter(_day('14 October 2026')), pointer: 21);
+      final other = await tester.startGesture(tester.getCenter(_day('22 October 2026')), pointer: 22);
+      for (var step = 0; step < 10; step++) {
+        await one.moveBy(const Offset(-8, 0));
+        await other.moveBy(const Offset(8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await one.up();
+      await other.up();
+      await tester.pumpAndSettle();
+      expect(find.text('October 2026'), findsOneWidget);
     });
 
     testWidgets('date-picker/month: the title, the buttons, a swipe, and one height for each month', (tester) async {
