@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/state_block.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/empty_state/empty_state.dart';
@@ -169,6 +170,67 @@ void main() {
     expect(moments, isEmpty);
     await press(find.byType(MonoButton));
     expect(moments, [moment(MonoMoment.press, 'button')]);
+  });
+
+  testWidgets('empty-state/layout: in a space that is too low it scrolls, and nothing is cut', (tester) async {
+    await tester.pumpMono(
+      Column(
+        children: [
+          SizedBox(
+            height: 160,
+            child: MonoEmptyState(
+              icon: const MonoIcon(MonoIcons.search),
+              title: 'No results',
+              text: 'No item has this name.',
+              action: MonoEmptyStateAction(label: 'Clear', onPressed: () {}),
+            ),
+          ),
+        ],
+      ),
+      alignment: null,
+      around: const Around(size: Windows.landscape, keyboard: 180),
+    );
+    expect(tester.takeException(), isNull);
+    final area = tester.getRect(find.byType(MonoEmptyState));
+    expect(area.height, 160);
+    await tester.tab();
+    await tester.pumpAndSettle();
+    final action = tester.getRect(find.byType(MonoButton));
+    expect(area.expandToInclude(action), area);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    expect(area.expandToInclude(tester.getRect(find.text('No results'))), area);
+  });
+
+  testWidgets('empty-state/layout: in a page that scrolls, it has its full height, and Page Down scrolls the page', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpMono(
+      ListView(
+        controller: scroll,
+        children: [
+          MonoEmptyState(
+            title: 'No results',
+            text: 'No item has this name.',
+            action: MonoEmptyStateAction(label: 'Clear', onPressed: () {}),
+          ),
+          const SizedBox(height: 4000),
+        ],
+      ),
+      alignment: null,
+    );
+    final height = tester.getSize(find.byType(MonoEmptyState)).height;
+    expect(height, tester.getSize(find.byType(StateBlock)).height);
+    await tester.drag(find.text('No results'), const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(50));
+    scroll.jumpTo(0);
+    await tester.tab();
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(400));
   });
 
   testWidgets('empty-state/no-direct-feedback: it calls no service of the platform', (tester) async {
