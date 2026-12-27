@@ -1,12 +1,16 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// True when the user sees the widget of [context]: no part around it hides it, for example an `Offstage`, or a tab that is not
 /// the selected one.
-bool showsOnScreen(BuildContext context) {
+///
+/// With [evenFaded], a part with the opacity 0 does not hide it. Such a control can show when it gets the focus.
+bool showsOnScreen(BuildContext context, {bool evenFaded = false}) {
   if (!Visibility.of(context)) return false;
   var child = context.findRenderObject();
   for (var parent = child?.parent; parent != null; parent = parent.parent) {
-    if (!parent.paintsChild(child!)) return false;
+    final isFaded = evenFaded && (parent is RenderOpacity || parent is RenderAnimatedOpacityMixin);
+    if (!isFaded && !parent.paintsChild(child!)) return false;
     child = parent;
   }
   return child != null;

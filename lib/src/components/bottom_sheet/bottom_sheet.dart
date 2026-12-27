@@ -107,16 +107,14 @@ Future<T?> showMonoSheet<T>({
       viewBuilder: (context, route) {
         final isSide = route.isSide;
         void close() => Navigator.maybePop(context);
-        return Semantics(
-          scopesRoute: true,
-          namesRoute: true,
-          explicitChildNodes: true,
-          role: isSide ? null : SemanticsRole.dialog,
+        return SheetSemantics(
+          route: route,
           label: title,
           child: SheetView(
             engine: route.engine,
             source: _source,
             isSide: isSide,
+            openerPlace: route.openerPlace,
             resizeLabel: resizeLabel,
             onHandleDown: close,
             scrolls: scrolls,

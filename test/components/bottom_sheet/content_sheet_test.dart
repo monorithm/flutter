@@ -1,8 +1,12 @@
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/text_entry.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_route.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -192,6 +196,195 @@ void main() {
     await tester.dragBy(const Offset(200, 300), [8, 60, 60], ends: false);
     expect(tester.getTopLeft(find.text('Item')).dy, top + 20);
     expect(tester.sheetX, 844 - 16 - 20);
+  });
+
+  testWidgets('content sheet: a drag on the actions closes it, but not on a field, and a press on an action operates', (
+    tester,
+  ) async {
+    var presses = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpMono(
+      Builder(
+        builder: (context) => MonoButton(
+          onPressed: () => showContentSheet<void>(
+            context: context,
+            source: 'dialog',
+            label: 'Question',
+            builder: (context) => SheetParts(
+              content: const Text('Question'),
+              footer: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _Field(node),
+                  MonoButton(block: true, onPressed: () => presses++, child: const Text('Send')),
+                ],
+              ),
+            ),
+          ),
+          child: const Text('Open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final height = tester.sheetX;
+    await tester.fling(find.byType(EditableText), const Offset(0, 100), 1500);
+    await tester.pumpAndSettle();
+    expect(tester.sheetX, height);
+    await tester.tap(find.text('Send'));
+    expect(presses, 1);
+    final finger = await tester.dragBy(tester.getCenter(find.text('Send')), [8, 20], ends: false);
+    expect(tester.sheetX, height - 20);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.sheetX, height);
+    await tester.fling(find.text('Send'), const Offset(0, 100), 1500);
+    await tester.pumpAndSettle();
+    expect(find.text('Question'), findsNothing);
+    expect(presses, 1);
+  });
+
+  testWidgets('content sheet: a held Escape key closes only the sheet on top', (tester) async {
+    await tester.pumpMono(
+      SheetOpener(
+        child: SheetOpener(label: 'Second', title: 'Second', child: _menu()),
+      ),
+    );
+    for (final name in ['Open', 'Second', 'Open']) {
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+    expect(sheet, findsNWidgets(3));
+    for (var left = 2; left >= 0; left--) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNWidgets(left));
+    }
+  });
+
+  testWidgets('content sheet: a screen reader reads its role, and its gesture to close operates', (tester) async {
+    for (final (role, dismissible) in [(SemanticsRole.dialog, true), (SemanticsRole.alertDialog, false)]) {
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MonoButton(
+            onPressed: () => showContentSheet<void>(
+              context: context,
+              source: 'dialog',
+              label: 'Question',
+              role: role,
+              dismissible: dismissible,
+              builder: (context) => const SheetParts(content: Text('Text')),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final node = tester.semantics.find(find.bySemanticsLabel('Question'));
+      expect(node.role, role);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.dismiss), dismissible);
+      if (dismissible) node.owner!.performAction(node.id, SemanticsAction.dismiss);
+      await tester.pumpAndSettle();
+      expect(find.text('Text'), dismissible ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  group('on a foldable', () {
+    // Two parts of 350 px, with 20 px between them.
+    const fold = Rect.fromLTRB(350, 0, 370, 800);
+
+    Future<void> pump(
+      WidgetTester tester,
+      Widget child, {
+      Alignment? at,
+      TextDirection direction = TextDirection.ltr,
+    }) async {
+      final around = Around(size: const Size(720, 800), direction: direction);
+      await tester.pumpWidget(const SizedBox());
+      tester.view.displayFeatures = [
+        const DisplayFeature(
+          bounds: fold,
+          type: DisplayFeatureType.hinge,
+          state: DisplayFeatureState.postureHalfOpened,
+        ),
+      ];
+      addTearDown(tester.view.resetDisplayFeatures);
+      await tester.pumpMono(child, around: around, alignment: at);
+    }
+
+    double leftOf(WidgetTester tester) => tester.getTopLeft(find.byType(SheetHeader)).dx;
+    double widthOf(WidgetTester tester) => tester.getSize(find.byType(SheetHeader)).width;
+
+    testWidgets('the sheet stays on the side of the button that opened it', (tester) async {
+      for (final (alignment, left) in [(Alignment.topLeft, 0.0), (Alignment.topRight, 370.0)]) {
+        await pump(tester, const SheetOpener(footer: SizedBox(height: 44)), at: alignment);
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(leftOf(tester), left);
+        expect(widthOf(tester), 350);
+        // A drag operates there, and a press on the other side closes the sheet.
+        await tester.dragBy(Offset(left + 100, 600), [-8, -300]);
+        await tester.pumpAndSettle();
+        expect(tester.sheetX, 784);
+        await tester.tapAt(Offset(left == 0 ? 600 : 100, 600));
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+      }
+    });
+
+    testWidgets('a control that has the context of the page also keeps the sheet on its side', (tester) async {
+      await pump(
+        tester,
+        Builder(
+          builder: (context) => Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final name in ['Start', 'End'])
+                MonoButton(
+                  onPressed: () => showMonoSheet<void>(context: context, title: 'Sheet', builder: (_) => const Rows()),
+                  child: Text(name),
+                ),
+            ],
+          ),
+        ),
+      );
+      for (final (name, left) in [('Start', 0.0), ('End', 370.0)]) {
+        focusIn(tester, find.widgetWithText(MonoButton, name));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(leftOf(tester), left);
+        await tester.systemBack();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a persistent sheet is on the end side, also next to a rail', (tester) async {
+      const results = MonoPersistentSheet(title: 'Results', content: Rows(), child: SizedBox.expand());
+      await pump(tester, results);
+      expect((leftOf(tester), widthOf(tester)), (370, 350));
+      await pump(tester, results, direction: TextDirection.rtl);
+      expect((leftOf(tester), widthOf(tester)), (0, 350));
+      await pump(
+        tester,
+        const Row(
+          children: [
+            SizedBox(width: 100),
+            Expanded(child: results),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect((leftOf(tester), widthOf(tester)), (370, 350));
+    });
   });
 
   testWidgets('content sheet: a touch stops the exit of a drag, and the sheet can stay', (tester) async {

@@ -55,7 +55,7 @@ final class SheetParts {
 /// - Back, Escape, and a press on the scrim close it when [dismissible] is true. A `PopScope` in the content can refuse. When
 ///   [dismissible] is false, only the app closes it, and Back calls the function of the `PopScope` with `didPop` false.
 /// - The sheet emits the moments open and close of [source], for example `menu`.
-/// - [label] is the name for a screen reader, for example the title of a dialog.
+/// - [label] is the name for a screen reader, for example the title of a dialog. [role] is its role.
 /// - The focus goes to [initialFocusNode], else into the sheet. At the close, it goes back to the control that had it.
 /// - The sheet goes up with the on-screen keyboard. A field with the focus goes to the middle of the content.
 /// - The sheet has the theme, the density, the direction, and the language of [context], and follows a change.
@@ -64,6 +64,7 @@ Future<T?> showContentSheet<T>({
   required String source,
   required String label,
   required SheetParts Function(BuildContext context) builder,
+  SemanticsRole role = SemanticsRole.dialog,
   bool dismissible = true,
   FocusNode? initialFocusNode,
   bool useRootNavigator = true,
@@ -76,6 +77,7 @@ Future<T?> showContentSheet<T>({
       navigator,
       source: source,
       label: () => label,
+      role: role,
       builder: builder,
       isDismissible: () => dismissible,
       initialFocusNode: initialFocusNode,
@@ -89,6 +91,7 @@ SheetRoute<T> _contentRoute<T>(
   NavigatorState navigator, {
   required String source,
   required String Function() label,
+  SemanticsRole role = SemanticsRole.dialog,
   required SheetParts Function(BuildContext context) builder,
   required bool Function() isDismissible,
   FocusNode? initialFocusNode,
@@ -102,16 +105,15 @@ SheetRoute<T> _contentRoute<T>(
   settings: settings,
   viewBuilder: (context, route) {
     final parts = builder(context);
-    return Semantics(
-      scopesRoute: true,
-      namesRoute: true,
-      explicitChildNodes: true,
-      role: SemanticsRole.dialog,
+    return SheetSemantics(
+      route: route,
+      role: role,
       label: label(),
       child: SheetView(
         engine: route.engine,
         source: source,
         isSingle: true,
+        openerPlace: route.openerPlace,
         header: parts.header,
         scrolls: parts.scrolls,
         padding: parts.padding,
@@ -122,6 +124,41 @@ SheetRoute<T> _contentRoute<T>(
     );
   },
 );
+
+/// The node of a sheet above a page for a screen reader. The gesture of the screen reader that closes a surface closes the sheet.
+class SheetSemantics extends StatelessWidget {
+  /// Gives [child] the name [label].
+  const SheetSemantics({
+    super.key,
+    required this.route,
+    this.role = SemanticsRole.dialog,
+    required this.label,
+    required this.child,
+  });
+
+  /// The route of the sheet.
+  final SheetRoute<dynamic> route;
+
+  /// The role of a sheet with a scrim. A side sheet has none, because the page next to it continues to operate.
+  final SemanticsRole role;
+
+  /// The name of the sheet.
+  final String label;
+
+  /// The sheet.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    scopesRoute: true,
+    namesRoute: true,
+    explicitChildNodes: true,
+    role: route.isSide ? null : role,
+    label: label,
+    onDismiss: route.isDismissible() ? () => unawaited(Navigator.maybePop(context)) : null,
+    child: child,
+  );
+}
 
 /// Shows the sheet of [showContentSheet] while [controller] is open. It takes the place of an `AnchoredSurface` on a phone.
 ///
@@ -240,7 +277,7 @@ bool _always() => true;
 /// The route of a modal sheet, and of a side sheet.
 ///
 /// The engine moves the sheet, and the scrim follows it. The animation of the route only gives the time of the exit.
-class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
+class SheetRoute<T> extends PopupRoute<T> implements SheetOwner, FocusSurface {
   /// Makes the route for [navigator].
   SheetRoute({
     required this.opener,
@@ -259,7 +296,12 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
        _reducedMotion = reducedMotionOf(opener),
        barrierLabel = MonoLocalizations.of(opener).commonClose,
        _space = SideSpace.of(opener),
-       _page = FocusScope.of(opener, createDependency: false);
+       _page = FocusScope.of(opener, createDependency: false) {
+    openerPlace = _origin.place ?? _placeOf(opener.findRenderObject());
+  }
+
+  static Rect _placeOf(RenderObject? box) =>
+      box is RenderBox && box.attached && box.hasSize ? box.localToGlobal(Offset.zero) & box.size : Rect.zero;
 
   /// The place that opened the sheet.
   final BuildContext opener;
@@ -288,6 +330,9 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   /// The focus of the title.
   final FocusNode titleNode = FocusNode(debugLabel: 'sheet title');
 
+  /// The place of the control that opened the sheet, in the window. On a foldable, the sheet stays on this side of the fold.
+  late final Rect openerPlace;
+
   final OpenerLink _link;
   final FocusOrigin _origin;
   final SideSpace _space;
@@ -309,12 +354,19 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   bool _isSide = false;
   bool _isCovered = false;
   bool _isGone = false;
+  Route<Object?>? _previous;
 
   /// The place of the sheet.
   late final SheetEngine engine = SheetEngine(vsync: navigator!, owner: this, initialSnap: initialSnap);
 
   /// True while the sheet is a side sheet.
   bool get isSide => _isSide;
+
+  @override
+  FocusOrigin get focusOrigin => _origin;
+
+  @override
+  Route<Object?>? get pageBeside => _isSide ? _previous : null;
 
   // The owner of the engine.
 
@@ -440,9 +492,24 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
       ..reverseDuration = engine.leave()
       ..value = 1;
     // The user can have moved the focus from a side sheet to the page.
-    if (!_isSide || _hasFocus) WidgetsBinding.instance.addPostFrameCallback((_) => _origin.restore());
+    if (!_isSide || _hasFocus) {
+      outsideBuild(_origin.restore);
+      // The framework gives the focus to the side sheet below, also when the page next to it opened this sheet.
+      final below = _previous;
+      if (below is SheetRoute && below.isSide) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (below._hasFocus) _origin.restore();
+        });
+      }
+    }
     return super.didPop(result);
   }
+
+  /// The user can hold Escape down after it closed a surface above the sheet. The sheet then stays open.
+  static KeyEventResult _onKey(FocusNode node, KeyEvent event) =>
+      event is KeyRepeatEvent && event.logicalKey == LogicalKeyboardKey.escape
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
 
   FocusScopeNode? get _sheetScope {
     final context = _viewKey.currentContext;
@@ -450,6 +517,12 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
   }
 
   bool get _hasFocus => _sheetScope?.hasFocus ?? true;
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    _previous = previousRoute;
+  }
 
   @override
   void didChangeNext(Route<dynamic>? nextRoute) {
@@ -510,8 +583,12 @@ class SheetRoute<T> extends PopupRoute<T> implements SheetOwner {
                 FocusScope.of(context, createDependency: false).traversalEdgeBehavior = traversalEdgeBehavior;
                 if (isActive) outsideBuild(_keepSpace);
               }
-              return KeyedSubtree(
+              return Focus(
                 key: _viewKey,
+                canRequestFocus: false,
+                skipTraversal: true,
+                includeSemantics: false,
+                onKeyEvent: _onKey,
                 child: ToastSpace(end: isSide ? _mono.size.sheetSideWidth : 0, child: viewBuilder(context, this)),
               );
             },

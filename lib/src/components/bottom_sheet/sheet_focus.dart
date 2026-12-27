@@ -2,36 +2,66 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/kept_focus.dart';
 import '../../base/last_input.dart';
+import '../../base/tab_order.dart';
+import 'shows.dart';
 
-/// The place of the focus before a sheet opens. After the close, the focus goes back to it.
+/// A route above a page that gives the focus back when it closes.
+abstract interface class FocusSurface {
+  /// The place of the focus before the route opened.
+  FocusOrigin get focusOrigin;
+
+  /// The route below, when the user can continue to operate it, as next to a side sheet. Else null.
+  Route<Object?>? get pageBeside;
+}
+
+/// The place of the focus before a surface opens. After the close, the focus goes back to it.
 final class FocusOrigin {
   FocusOrigin._(this._nodes, this._home);
 
-  /// Reads the focus now. [opener] is the place that opens the sheet.
+  /// Reads the focus now. [opener] is the place that opens the surface.
+  ///
+  /// When an other surface closes at the same time, its controls are about to go away. The new surface then gives the focus
+  /// back to the origin of the first one.
   factory FocusOrigin.of(BuildContext opener) {
-    final focused = _controlOf(opener);
+    var focused = _control(FocusManager.instance.primaryFocus);
+    final closing = focused == null ? null : _closingAround(focused.context!);
+    if (closing case FocusSurface(:final focusOrigin)) return focusOrigin;
+    if (closing != null) focused = _lastIn(FocusScope.of(opener, createDependency: false));
+    focused = _controlOf(opener, focused);
     final home = FocusHome.maybeOf(opener);
-    if (focused == null || focused is FocusScopeNode) return FocusOrigin._(const [], home);
+    if (focused == null) return FocusOrigin._(const [], home);
     final order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
     final index = order.indexOf(focused);
     return FocusOrigin._([focused, ...order.skip(index + 1), ...order.take(index).toList().reversed], home);
   }
 
-  /// The control that opens the sheet. A press with a finger gives it no focus: then it is the only control in [opener], or
-  /// the control around it.
-  static FocusNode? _controlOf(BuildContext opener) {
-    final primary = FocusManager.instance.primaryFocus;
-    final focused = primary is FocusScopeNode ? null : primary;
-    if (focused != null && (LastInput.isKey || _isIn(opener, focused.context))) return focused;
+  /// The control that opens the surface. A press with a finger gives it no focus: then it is the only control in [opener], or
+  /// the control around it. When a different surface is above the page of [opener], it is the control with the focus.
+  static FocusNode? _controlOf(BuildContext opener, FocusNode? focused) {
+    if (focused != null && (LastInput.isKey || _isIn(opener, focused.context!))) return focused;
+    if (!_isOnTop(opener)) return focused;
     final scope = FocusScope.of(opener, createDependency: false);
-    final controls = scope.traversalDescendants.where((node) => _isIn(opener, node.context)).take(2).toList();
+    final controls = scope.traversalDescendants.where((node) => _isIn(opener, node.context!)).take(2).toList();
     if (controls.length == 1) return controls.single;
-    final around = Focus.maybeOf(opener, createDependency: false);
-    return around != null && around is! FocusScopeNode && around.canRequestFocus ? around : focused;
+    final around = _control(Focus.maybeOf(opener, createDependency: false));
+    return around != null && around.canRequestFocus ? around : focused;
   }
 
-  static bool _isIn(BuildContext area, BuildContext? place) {
-    if (place == null) return false;
+  /// The control that had the focus last in [scope].
+  static FocusNode? _lastIn(FocusScopeNode scope) {
+    var node = scope.focusedChild;
+    while (node is FocusScopeNode) {
+      node = node.focusedChild;
+    }
+    return _control(node);
+  }
+
+  /// [node] when it is a control in the tree, else null.
+  static FocusNode? _control(FocusNode? node) => node is FocusScopeNode || !_isInTree(node) ? null : node;
+
+  static bool _isInTree(FocusNode? node) => node?.context?.mounted ?? false;
+
+  static bool _isIn(BuildContext area, BuildContext place) {
     var isIn = false;
     place.visitAncestorElements((element) {
       isIn = element == area;
@@ -44,16 +74,70 @@ final class FocusOrigin {
   final List<FocusNode> _nodes;
   final FocusNode? _home;
 
-  /// Gives the focus back: to the control, else to the next item, the previous item, or the part of the page around it.
+  /// The control that has the focus again.
+  FocusNode? _given;
+
+  /// The place of the control in the window, or null when no control is known.
+  Rect? get place => _isInTree(_nodes.firstOrNull) ? _nodes.first.rect : null;
+
+  /// Gives the focus back: to the control, else to the next item, the previous item, or the part of the page around it. Each of
+  /// them must show, with no other surface above it.
+  ///
+  /// Call it in the `didPop` of the route, with no frame between: then the app can move the focus after the close. When the
+  /// control goes away later, for example after the answer of a server, the next one gets the focus.
   void restore() {
     if (_nodes.isEmpty) return;
-    if (_isThere(_nodes.first)) {
-      if (!_nodes.first.hasFocus) _nodes.first.requestFocus();
-      return;
-    }
-    final next = _nodes.where(_isThere).firstOrNull ?? _home;
-    if (next != null && next.context != null) next.requestFocus();
+    final node = [..._nodes, ?_home].where(_isThere).firstOrNull;
+    if (node == null) return;
+    if (!node.hasFocus) LastInput.isKey && node != _home ? showFocused(node) : node.requestFocus();
+    if (_given == null) FocusManager.instance.addListener(_focusMoved);
+    _given = node;
   }
 
-  static bool _isThere(FocusNode node) => (node.context?.mounted ?? false) && node.canRequestFocus;
+  void _focusMoved() {
+    final node = _given;
+    if (node == null || node.hasFocus) return;
+    _given = null;
+    FocusManager.instance.removeListener(_focusMoved);
+    // The user or the app moves the focus from a control that stays.
+    if (!_isInTree(node)) restore();
+  }
+
+  static bool _isThere(FocusNode node) =>
+      _isInTree(node) &&
+      node.canRequestFocus &&
+      showsOnScreen(node.context!, evenFaded: true) &&
+      _isOnTop(node.context!);
+
+  /// True when the user can operate the page of [place]: only a side sheet can be above it, in each navigator around it.
+  static bool _isOnTop(BuildContext place) => _routesAround(place).every((route) {
+    var above = _topOf(route);
+    while (above != null && above != route) {
+      above = above is FocusSurface ? (above as FocusSurface).pageBeside : null;
+    }
+    return above != null;
+  });
+
+  static Route<Object?>? _topOf(Route<Object?> route) {
+    Route<Object?>? top;
+    route.navigator?.popUntil((route) {
+      top = route;
+      return true;
+    });
+    return top;
+  }
+
+  /// The outer route around [place] that closes now, or null.
+  static Route<Object?>? _closingAround(BuildContext place) =>
+      _routesAround(place).where((route) => !route.isActive).lastOrNull;
+
+  /// The routes around [place], from the inner navigator to the outer one.
+  static Iterable<Route<Object?>> _routesAround(BuildContext place) sync* {
+    for (BuildContext? at = place; at != null;) {
+      final route = ModalRoute.of(at);
+      if (route == null) return;
+      yield route;
+      at = route.navigator?.context;
+    }
+  }
 }
