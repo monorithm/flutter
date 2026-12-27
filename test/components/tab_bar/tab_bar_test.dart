@@ -450,21 +450,28 @@ void main() {
   });
 
   testWidgets('tab-bar/label-wrap tab-bar/text-size: a large text does not break a word', (tester) async {
+    Widget withLabel(String text) => bar(
+      destinations: [
+        MonoDestination(label: text, icon: const MonoIcon(MonoIcons.home)),
+        ...all.skip(1),
+      ],
+    );
     for (final direction in TextDirection.values) {
-      await tester.pumpMono(
-        bar(
-          destinations: [
-            const MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.home)),
-            ...all.skip(1),
-          ],
-        ),
-        around: Around(size: Windows.narrow, textSize: 2, direction: direction),
-      );
-      final text = tester.renderObject<RenderParagraph>(label('Overview'));
-      expect(text.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(text.size.width + 0.01));
-      expect(text.textScaler.scale(10), inInclusiveRange(10, 13));
-      final other = tester.renderObject<RenderParagraph>(label('Me'));
-      expect(other.textScaler.scale(10), text.textScaler.scale(10));
+      for (final size in [1.3, 2.0]) {
+        final around = Around(size: Windows.narrow, textSize: size, direction: direction);
+        await tester.pumpMono(withLabel('Overview'), around: around);
+        final text = tester.renderObject<RenderParagraph>(label('Overview'));
+        expect(text.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(text.size.width + 0.01));
+        expect(text.textScaler.scale(10), inInclusiveRange(10, 13));
+        expect(tester.renderObject<RenderParagraph>(label('Me')).textScaler, text.textScaler);
+
+        // This word is wider than its place also at 100 %. The labels do not become smaller than that.
+        await tester.pumpMono(withLabel('Benachrichtigungen'), around: around);
+        final long = tester.renderObject<RenderParagraph>(label('Benachrichtigungen'));
+        expect(long.textScaler.scale(10), 10);
+        expect(tester.renderObject<RenderParagraph>(label('Me')).textScaler.scale(10), 10);
+        expect(tester.takeException(), isNull);
+      }
     }
   });
 }
