@@ -540,6 +540,48 @@ void main() {
     expect(tester.getRect(_suggestion('Tema')).bottom, lessThanOrEqualTo(844 - 300));
   });
 
+  testWidgets('address-field/free-text: the error of the part before keeps the suggestions above the keyboard', (
+    tester,
+  ) async {
+    Widget page() => SingleChildScrollView(
+      child: Column(
+        children: [
+          const SizedBox(height: 420),
+          MonoAddressField(
+            label: 'A',
+            formats: [
+              MonoAddressFieldFormat(
+                country: 'GH',
+                parts: [
+                  const MonoAddressFieldPart(part: 'name', label: 'Name'),
+                  MonoAddressFieldPart(part: 'city', label: 'City', suggestions: (_) => const ['Accra', 'Tema']),
+                ],
+                lines: const [],
+              ),
+            ],
+          ),
+          const SizedBox(height: 700),
+        ],
+      ),
+    );
+    const around = Around(keyboard: 300);
+    await tester.pumpMono(page(), alignment: null, around: around);
+    await tester.showKeyboard(input('Name'));
+    await tester.pumpAndSettle();
+    await tester.tap(input('City'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type a value.'), findsOneWidget);
+    double bottom() => tester.getRect(_suggestion('Tema')).bottom;
+    expect(bottom(), lessThanOrEqualTo(844 - 300));
+    // The user looks at a different part of the page, and the app builds the page again.
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    final place = bottom();
+    await tester.pumpMono(page(), alignment: null, around: around);
+    await tester.pumpAndSettle();
+    expect(bottom(), place);
+  });
+
   testWidgets('two address fields cannot have the same controller', (tester) async {
     final controller = MonoAddressFieldController();
     await tester.pumpMono(
