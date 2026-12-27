@@ -2,10 +2,12 @@ import 'package:flutter/widgets.dart';
 
 import '../base/motion.dart';
 import '../theme/mono_theme.dart';
+import 'open_surfaces.dart';
 
 /// Scrolls the main list of a page to its start when the user presses the status bar of an iPhone.
 ///
 /// The main list is the one of the [PrimaryScrollController], for example a vertical list with no controller of its own.
+/// While a sheet, a menu, or a different surface is open, the page stays where it is.
 class StatusBarTap extends StatefulWidget {
   /// Adds the behavior to [child].
   const StatusBarTap({super.key, required this.child});
@@ -34,7 +36,7 @@ class _StatusBarTapState extends State<StatusBarTap> with WidgetsBindingObserver
   void handleStatusBarTap() {
     final scroll = PrimaryScrollController.maybeOf(context);
     if (scroll == null || !scroll.hasClients || scroll.positions.length > 1) return;
-    if (ModalRoute.isCurrentOf(context) == false || !Visibility.of(context)) return;
+    if (OpenSurfaces.any || ModalRoute.isCurrentOf(context) == false || !Visibility.of(context)) return;
     if (reducedMotionOf(context)) {
       scroll.jumpTo(0);
     } else {

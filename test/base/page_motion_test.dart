@@ -594,12 +594,22 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(offset('two'), greaterThan(200));
-    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-      SystemChannels.statusBar.name,
-      SystemChannels.statusBar.codec.encodeMethodCall(const MethodCall('handleScrollToTop')),
-      (_) {},
-    );
-    await tester.pumpAndSettle();
+    Future<void> pressStatusBar() async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.statusBar.name,
+        SystemChannels.statusBar.codec.encodeMethodCall(const MethodCall('handleScrollToTop')),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final surface = Object();
+    addTearDown(() => OpenSurfaces.instance.remove(surface));
+    OpenSurfaces.instance.add(surface);
+    await pressStatusBar();
+    expect(offset('two'), greaterThan(200), reason: 'A surface is open');
+    OpenSurfaces.instance.remove(surface);
+    await pressStatusBar();
     expect(offset('two'), 0);
     expect(offset('one'), greaterThan(200));
   });
