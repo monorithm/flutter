@@ -9,7 +9,6 @@ import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/media.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/scrubber.dart';
-import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/video_player/video_captions.dart';
 import 'package:monorithm_ui/src/components/video_player/video_center.dart';
 import 'package:monorithm_ui/src/components/video_player/video_timeline.dart';
@@ -163,41 +162,104 @@ void main() {
     });
   }
 
-  for (final width in [288.0, 358.0, 390.0]) {
-    testWidgets('video-player/ended: Replay does not cover the last caption, $width px', (tester) async {
+  for (final width in [288.0, 358.0, 390.0, 480.0, 520.0, 640.0]) {
+    /// A player that plays a caption of two lines.
+    Future<FakeVideo> speak(WidgetTester tester, {double textSize = 1, bool isWaiting = false}) async {
       final item = video();
       await tester.pumpMono(
         SizedBox(
           width: width,
-          child: MonoVideoPlayer(label: 'Bag', playback: item, hasCaptions: true, initialCaptions: true),
+          child: MonoVideoPlayer(
+            key: UniqueKey(),
+            label: 'Bag',
+            playback: item,
+            hasCaptions: true,
+            initialCaptions: true,
+          ),
         ),
+        around: Around(size: Windows.tablet, textSize: textSize),
       );
       await tester.tap(named('Play video'));
-      item.send(item.state.copyWith(caption: 'We cut the handles from one piece. Then we sew them by hand.'));
+      const text = 'We cut the handles from one piece. Then we sew them by hand, and it takes two days.';
+      item.send(item.state.copyWith(caption: text, isWaiting: isWaiting));
       await tester.next();
-      item.end();
-      await tester.pumpAndSettle();
-      final replay = tester.getRect(find.byType(VideoReplay));
-      expect(panel.evaluate().isEmpty || !tester.getRect(panel).overlaps(replay), isTrue, reason: '$replay');
+      return item;
+    }
+
+    testWidgets('video-player/ended: Replay does not cover the last caption, $width px', (tester) async {
+      for (final textSize in [1.0, 2.0]) {
+        final item = await speak(tester, textSize: textSize);
+        item.end();
+        await tester.pumpAndSettle();
+        final replay = tester.getRect(find.byType(VideoReplay));
+        expect(tester.getRect(player).expandToInclude(replay), tester.getRect(player));
+        expect(
+          panel.evaluate().isEmpty || !tester.getRect(panel).overlaps(replay),
+          isTrue,
+          reason: '$textSize: $replay',
+        );
+      }
     });
 
     testWidgets('video-player/waiting: the spinner does not cover the caption, $width px', (tester) async {
+      for (final textSize in [1.0, 2.0]) {
+        await speak(tester, textSize: textSize, isWaiting: true);
+        // With the controls, and then with no controls.
+        for (final seconds in [1, 4]) {
+          await tester.pump(Duration(seconds: seconds));
+          await tester.pump(const Duration(seconds: 1));
+          final spinner = tester.getRect(find.byType(MediaCircle));
+          expect(shows(tester), seconds == 1);
+          expect(tester.getRect(player).expandToInclude(spinner), tester.getRect(player));
+          expect(spinner.height, greaterThanOrEqualTo(32));
+          expect(tester.getRect(panel).overlaps(spinner), isFalse, reason: '$textSize, $seconds s: $spinner');
+          // Only a very small player has no place for the two.
+          if (width >= 480) expect(tester.getRect(player).overlaps(tester.getRect(panel)), isTrue);
+        }
+        await tester.pumpMono(const SizedBox(), settle: false);
+      }
+    });
+
+    testWidgets('video-player/captions: the button at the center does not cover the caption, $width px', (
+      tester,
+    ) async {
+      for (final textSize in [1.0, 2.0]) {
+        await speak(tester, textSize: textSize);
+        final button = find.byType(VideoCenterButton);
+        expect(tester.getRect(player).overlaps(tester.getRect(panel)), isTrue);
+        expect(
+          button.evaluate().isEmpty || !tester.getRect(panel).overlaps(tester.getRect(button)),
+          isTrue,
+          reason: '$textSize',
+        );
+      }
+    });
+  }
+
+  for (final (width, density) in [
+    (479.0, MonoDensity.pointer),
+    (480.0, MonoDensity.pointer),
+    (520.0, MonoDensity.touch),
+  ]) {
+    testWidgets('video-player/captions: a caption of one line and the button at the center, $width px', (tester) async {
       final item = video();
       await tester.pumpMono(
         SizedBox(
           width: width,
           child: MonoVideoPlayer(label: 'Bag', playback: item, hasCaptions: true, initialCaptions: true),
         ),
+        around: Around(size: Windows.tablet, density: density),
       );
-      await tester.tap(named('Play video'));
-      item.send(
-        item.state.copyWith(caption: 'We cut the handles from one piece. Then we sew them by hand.', isWaiting: true),
-      );
+      item
+        ..playTo(1)
+        ..send(item.state.copyWith(caption: 'We cut the handles.'));
       await tester.next();
-      await tester.pump(const Duration(seconds: 1));
-      final spinner = tester.getRect(find.byType(Spinner));
-      expect(panel.evaluate().isEmpty || !tester.getRect(panel).overlaps(spinner), isTrue, reason: '$spinner');
-      await tester.pumpMono(const SizedBox());
+      final button = find.byType(VideoCenterButton);
+      // Only a small player shows no button here.
+      expect(button, width < 480 ? findsNothing : findsOneWidget);
+      if (width < 480) return;
+      expect(tester.getCenter(button), tester.getCenter(player));
+      expect(tester.getRect(panel).overlaps(tester.getRect(button)), isFalse);
     });
   }
 
@@ -263,6 +325,49 @@ void main() {
     await tester.next();
     expect(item.calls, isEmpty);
     expect(named('Exit full screen'), findsNothing);
+  });
+
+  testWidgets('video-player/keys: a finger on the picture keeps the focus of a text field, and its keyboard', (
+    tester,
+  ) async {
+    final item = video();
+    await tester.pumpMono(
+      Column(
+        children: [
+          MonoVideoPlayer(label: 'Bag', playback: item),
+          const MonoTextField(label: 'Comment'),
+        ],
+      ),
+    );
+    await tester.tap(find.byType(EditableText));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    // The button at the center, and then a place of the picture with no control.
+    for (final place in [
+      tester.getCenter(find.byType(VideoCenterButton)),
+      tester.getTopLeft(player) + const Offset(30, 30),
+    ]) {
+      await tester.tapAt(place);
+      await tester.next();
+      expect(item.state.isPlaying, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue, reason: '$place');
+    }
+    await tester.enterText(find.byType(EditableText), 'Beautiful');
+    // A mouse gives the focus to the player.
+    await tester.tapAt(tester.getTopLeft(player) + const Offset(30, 30), kind: PointerDeviceKind.mouse);
+    await tester.next();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('Beautiful'), findsOneWidget);
+  });
+
+  testWidgets('video-player/keys: the keys operate after a press on the picture with a finger', (tester) async {
+    final item = video();
+    await tester.pumpMono(MonoVideoPlayer(label: 'Bag', playback: item));
+    await tester.tapAt(tester.getTopLeft(player) + const Offset(30, 30));
+    await tester.next();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.next();
+    expect(item.state.isPlaying, isTrue);
   });
 
   testWidgets('video-player/full-screen: a turn of the phone keeps the video, and Back goes to the page', (
@@ -625,17 +730,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('video-player/size: a new ratio of the picture shows with no other change', (tester) async {
-    final item = _TurningVideo();
-    addTearDown(item.dispose);
-    await tester.pumpMono(MonoVideoPlayer(label: 'Bag', playback: item));
-    item.turn();
-    await tester.next();
-    final size = tester.getSize(
-      find.byWidgetPredicate((widget) => widget is ColoredBox && widget.key == const ValueKey('picture')),
-    );
-    expect(size.aspectRatio, closeTo(9 / 16, 0.01));
-  });
+  for (final isTold in [true, false]) {
+    testWidgets('video-player/size: a new ratio of the picture shows with no other change, '
+        '${isTold ? 'the app calls notifyListeners' : 'the app sets the same state'}', (tester) async {
+      final item = _TurningVideo();
+      addTearDown(item.dispose);
+      await tester.pumpMono(MonoVideoPlayer(label: 'Bag', playback: item));
+      item.turn(isTold: isTold);
+      await tester.next();
+      final size = tester.getSize(
+        find.byWidgetPredicate((widget) => widget is ColoredBox && widget.key == const ValueKey('picture')),
+      );
+      expect(size.aspectRatio, closeTo(9 / 16, 0.01));
+    });
+  }
 
   testWidgets('video-player/captions: a line of Arabic text in an English app, 200 %, above the controls', (
     tester,
@@ -946,8 +1054,9 @@ class _TurningVideo extends FakeVideo {
   @override
   double get aspectRatio => _ratio;
 
-  void turn() {
+  void turn({required bool isTold}) {
     _ratio = 9 / 16;
-    notifyListeners();
+    // The wrapper of a library sets the state at each change of the library.
+    isTold ? notifyListeners() : send(state.copyWith());
   }
 }

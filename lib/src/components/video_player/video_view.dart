@@ -17,6 +17,7 @@ import '../../base/playback.dart';
 import '../../base/playback_session.dart';
 import '../../base/scrubber.dart';
 import '../../base/text_style.dart';
+import '../../base/written_text.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
@@ -98,7 +99,6 @@ class VideoViewState extends State<VideoView> {
   final FocusNode _play = FocusNode(debugLabel: 'video play');
   final FocusNode _timeline = FocusNode(debugLabel: 'video timeline');
   final FocusNode _retry = FocusNode(debugLabel: 'video retry');
-  final GlobalKey _spinner = GlobalKey(debugLabel: 'video spinner');
 
   /// The controls show for a short time after each action of the user.
   Timer? _rest;
@@ -232,10 +232,15 @@ class VideoViewState extends State<VideoView> {
 
   void _onTap(TapUpDetails details) {
     if (_session.isFailed) return;
-    // The keys then operate this player.
-    _player.requestFocus();
+    _takeKeys();
     if (!_byFinger) return _press(_toggle);
     _isActive ? _sleep() : _wake();
+  }
+
+  /// After a press on the picture, the keys operate this player. A finger does not take the focus from a text that the user
+  /// writes: its keyboard would close.
+  void _takeKeys() {
+    if (!_byFinger || WrittenText.focused == null) _player.requestFocus();
   }
 
   static final Map<PhysicalKeyboardKey, LogicalKeyboardKey> _letters = {
@@ -380,8 +385,7 @@ class VideoViewState extends State<VideoView> {
         child: child,
       ),
     );
-    final hidesCenter = isTight && caption.isNotEmpty;
-    final spinner = session.isWaiting ? VideoCenterSpinner(key: _spinner, label: words.videoPlayerLoading) : null;
+    final showsButton = (!session.isOn || _byFinger) && !(isTight && caption.isNotEmpty);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -400,44 +404,28 @@ class VideoViewState extends State<VideoView> {
             ),
           ),
         ),
-        if (caption.isNotEmpty)
-          IgnorePointer(
-            child: VideoCaptions(
-              text: caption,
-              width: size.width,
-              top: insets.top,
-              below: shows ? barHeight : insets.bottom,
-              locale: widget.captionsLocale,
-              above: hidesCenter ? spinner : null,
-            ),
-          ),
-        Positioned(
-          left: insets.left,
-          top: insets.top,
-          right: insets.right,
+        CenterAndCaptions(
           // The timeline is higher when the time is above the controls.
-          bottom: isCompact || time.isAbove ? barHeight : insets.bottom,
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: spinner != null
-                  ? hidesCenter
-                        ? const SizedBox.shrink()
-                        : spinner
-                  : session.isEnded
-                  ? VideoReplay(label: words.videoPlayerReplay, onPressed: _pressCenter)
-                  : (!session.isOn || _byFinger) && !hidesCenter
-                  ? fade(VideoCenterButton(source: 'video-player', isPlaying: session.isOn, onPressed: _pressCenter))
-                  : const SizedBox.shrink(),
-            ),
-          ),
+          around: isCompact || time.isAbove ? insets.copyWith(bottom: barHeight) : insets,
+          below: shows ? barHeight : insets.bottom,
+          canMove: session.isWaiting || session.isEnded,
+          center: session.isWaiting
+              ? VideoCenterSpinner(label: words.videoPlayerLoading)
+              : session.isEnded
+              ? VideoReplay(label: words.videoPlayerReplay, onPressed: _pressCenter)
+              : showsButton
+              ? fade(VideoCenterButton(source: 'video-player', isPlaying: session.isOn, onPressed: _pressCenter))
+              : null,
+          captions: caption.isEmpty
+              ? null
+              : VideoCaptions(text: caption, width: size.width, locale: widget.captionsLocale),
         ),
       ],
     );
   }
 
   void _pressCenter() {
-    _player.requestFocus();
+    _takeKeys();
     _toggle();
   }
 

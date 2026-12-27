@@ -214,9 +214,26 @@ abstract class MonoPlayback with ChangeNotifier {
 
 /// One video that can play, see [MonoPlayback].
 abstract class MonoVideoPlayback extends MonoPlayback {
-  /// The width of the picture divided by its height. Null, 0, or a value that is not a number: it is not known. When only the
-  /// ratio changes, call `notifyListeners()`: the player then shows the picture with the new ratio.
+  double? _ratio;
+
+  /// The width of the picture divided by its height. Null, 0, or a value that is not a number: it is not known.
+  ///
+  /// The player reads it each time that the app sets [state], also when the state is the same as before. When the app does not
+  /// set the state, call `notifyListeners()` for a new ratio.
   double? get aspectRatio;
+
+  @override
+  set state(MonoPlaybackState next) {
+    final isNew = next != state;
+    super.state = next;
+    // With no listener, no player shows the picture. The library of the app is possibly not there at that time.
+    if (_isDisposed || !hasListeners) return;
+    final ratio = aspectRatio;
+    final known = ratio != null && ratio.isFinite && ratio > 0 ? ratio : null;
+    final isTurned = known != _ratio;
+    _ratio = known;
+    if (isTurned && !isNew) _tell();
+  }
 
   /// The picture of the video, for example a `Texture`. It fills the space that it gets, and it has no controls.
   ///
