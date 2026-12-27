@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/semantics.dart' show SemanticsValidationResult;
 import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
 import '../../base/field_value.dart';
+import '../../base/fit_row.dart';
 import '../../base/focus_ring.dart';
 import '../../base/message_line.dart';
 import '../../base/motion.dart';
@@ -27,6 +29,10 @@ import '../../tokens/tokens.g.dart';
 /// Changes a number by a few steps, for example 1 to 9.
 ///
 /// For a large number, use a field with a text. For a value on a scale, use a `MonoSlider`.
+///
+/// The label is at the start side of the control. When there is too little space for the two, or with a large text, the label
+/// is above the control. A stepper takes the full width. In a `Row` with no `Expanded` around it, it takes only the width of
+/// its label and its control.
 ///
 /// ```dart
 /// MonoStepper(label: 'Guests', min: 1, max: 4, value: guests, onChanged: (next) => setState(() => guests = next))
@@ -52,7 +58,7 @@ class MonoStepper<T extends num> extends StatefulWidget {
     this.enabled = true,
     this.disabledReason,
     this.name,
-  });
+  }) : assert(step == null || step > 0, 'A step is more than 0');
 
   /// The label at the start side.
   final String label;
@@ -69,13 +75,14 @@ class MonoStepper<T extends num> extends StatefulWidget {
   /// The minimum. The default is 0.
   final T? min;
 
-  /// The maximum. Null: no maximum.
+  /// The maximum. Null: no maximum. A maximum below [min] wins, for example 0 when there is no item in stock.
   final T? max;
 
-  /// The change of one press. The default is 1.
+  /// The change of one press, more than 0. The default is 1.
   final T? step;
 
-  /// Writes the number, for example "2 nights". The default is the number in the format of the locale.
+  /// Writes the number, for example "2 nights". Keep this text short: the buttons are at its two sides. The default is the
+  /// number in the format of the locale.
   final String Function(T value)? format;
 
   /// The locale of the number, when it is not the locale of the app.
@@ -108,13 +115,32 @@ class MonoStepper<T extends num> extends StatefulWidget {
   T get _min => min ?? _typed(0);
   T get _step => step ?? _typed(1);
 
-  T _limit(num number) => _typed(math.max(_min, max == null ? number : math.min(max!, number)));
+  T _limit(num number) {
+    final num high = math.max(_min, number);
+    return _typed(max == null ? high : math.min(max!, high));
+  }
 
   /// The number one step after [from], in the limits.
   T _next(T from, int direction) {
     final num sum = from + _step * direction;
-    // A sum of decimal numbers has an error, for example 0.1 + 0.2.
-    return _limit(sum is int ? sum : double.parse(sum.toStringAsPrecision(12)));
+    return _limit(sum is int ? sum : _exact(sum, from));
+  }
+
+  /// A sum of decimal numbers has a small error, for example 0.1 + 0.2. The result has no more decimals than [from] and the
+  /// step.
+  double _exact(num sum, T from) {
+    final decimals = math.max(_decimalsOf(from), _decimalsOf(_step));
+    final short = double.parse(sum.toStringAsFixed(math.min(decimals, 12)));
+    // A third has no last decimal, thus it stays as it is.
+    final isNear = (short - sum).abs() <= 1e-15 * math.max(from.abs(), _step.abs());
+    return decimals <= 12 || isNear ? short : sum.toDouble();
+  }
+
+  static int _decimalsOf(num number) {
+    final [digits, ...power] = '$number'.split('e');
+    final point = digits.indexOf('.');
+    final decimals = point < 0 ? 0 : digits.length - point - 1;
+    return math.max(0, decimals - (power.isEmpty ? 0 : int.parse(power.first)));
   }
 
   static T _typed<T extends num>(num number) =>
@@ -134,7 +160,7 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
   FieldConfig<T> configOf(MonoStepper<T> widget) => FieldConfig(
     source: _source,
     label: widget.label,
-    empty: widget._min,
+    empty: widget._limit(widget._min),
     value: widget.value,
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
@@ -182,8 +208,12 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
     final back = firstValue;
     // A different field of the form can bring the limit back in the same reset, for example a size with more items.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || value != back || firstValue == back) return;
-      setState(() => correctValue(firstValue));
+      if (!mounted || value != back) return;
+      final next = firstValue;
+      if (next == back) return;
+      // The app that keeps the number gets it as for each change.
+      if (widget.value != null) return widget.onChanged?.call(next);
+      setState(() => correctValue(next));
     });
   }
 
@@ -217,26 +247,30 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
       label: spoken.label,
       hint: spoken.hint,
       validationResult: error == null ? SemanticsValidationResult.none : SemanticsValidationResult.invalid,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: geometry.helpGap,
-        children: [
-          // A large text has no space for the label at the side of the control.
-          if (isLargeText(context)) ...[
-            label,
-            control,
-          ] else
-            Row(
-              spacing: geometry.labelGap,
-              children: [
-                Expanded(child: label),
-                control,
-              ],
+      child: _OwnWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: geometry.helpGap,
+          children: [
+            FitRow(
+              gap: geometry.labelGap,
+              runGap: geometry.helpGap,
+              endBelow: isLargeText(context),
+              text: label,
+              end: control,
             ),
-          if (hasMessage)
-            MessageLine(error: error, help: widget.help, disabledReason: widget.disabledReason, enabled: isEnabled),
-        ],
+            if (hasMessage)
+              _NoWidth(
+                child: MessageLine(
+                  error: error,
+                  help: widget.help,
+                  disabledReason: widget.disabledReason,
+                  enabled: isEnabled,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -329,7 +363,8 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
       if (max != null) ...[widget._next(max, -1), max],
     };
     var width = 0.0;
-    for (final number in numbers) {
+    // The app cannot write a limit such as `double.infinity`.
+    for (final number in numbers.where((number) => number.isFinite)) {
       final text = _write(context, number);
       final painter = TextPainter(
         text: TextSpan(text: text, style: partStyleOf(context, style)),
@@ -395,4 +430,44 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
       ),
     );
   }
+}
+
+/// In a parent with no limit of the width, for example a `Row`, the child has its natural width.
+class _OwnWidth extends SingleChildRenderObjectWidget {
+  const _OwnWidth({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderOwnWidth();
+}
+
+class _RenderOwnWidth extends RenderProxyBox {
+  BoxConstraints _limit(BoxConstraints constraints) => constraints.hasBoundedWidth
+      ? constraints
+      : constraints.copyWith(maxWidth: math.max(constraints.minWidth, getMaxIntrinsicWidth(double.infinity)));
+
+  @override
+  void performLayout() => size = (child!..layout(_limit(constraints), parentUsesSize: true)).size;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => super.computeDryLayout(_limit(constraints));
+
+  @override
+  double? computeDryBaseline(BoxConstraints constraints, TextBaseline baseline) =>
+      super.computeDryBaseline(_limit(constraints), baseline);
+}
+
+/// The natural width of the child does not count, thus a long message wraps below the control.
+class _NoWidth extends SingleChildRenderObjectWidget {
+  const _NoWidth({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNoWidth();
+}
+
+class _RenderNoWidth extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0;
 }
