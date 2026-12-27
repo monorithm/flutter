@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../base/directed_text.dart';
+import '../../base/fit_row.dart';
 import '../../base/text_style.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
@@ -13,6 +14,7 @@ import 'chart_data.dart';
 import 'chart_format.dart';
 import 'chart_look.dart';
 import 'chart_marks.dart';
+import 'chart_table.dart';
 import 'chart_text.dart';
 
 /// One part of a [MonoChartShare].
@@ -90,6 +92,7 @@ class MonoChartShare extends StatelessWidget {
     final shown = _shown(parts, texts.other);
     final total = sumOf(shown.map((part) => part.value));
     final name = textStyleOf(context, MonoTextSize.small);
+    final value = textStyleOf(context, MonoTextSize.small, color: mono.color.fgStrong, tabular: true);
     final percent = textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted, tabular: true);
     String percentOf(double value) {
       final part = total > 0 ? value / total : 0.0;
@@ -129,20 +132,36 @@ class MonoChartShare extends StatelessWidget {
                 MergeSemantics(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: geometry.shareRowHeight),
-                    child: Row(
-                      spacing: geometry.shareKeyGap,
-                      children: [
-                        CustomPaint(size: Size.square(geometry.legendKeySize), painter: _KeyPainter(look, part.slot)),
-                        Expanded(child: DirectedText(part.label, style: name)),
-                        Text(
-                          texts.value(writeValue(formats, format, part.value), unit),
-                          style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgStrong, tabular: true),
+                    child: Center(
+                      heightFactor: 1,
+                      // A long value goes below the name, with the percentage.
+                      child: FitRow(
+                        gap: geometry.shareKeyGap,
+                        endAlignment: AlignmentDirectional.centerEnd,
+                        text: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: geometry.shareKeyGap,
+                          children: [
+                            CustomPaint(
+                              size: Size.square(geometry.legendKeySize),
+                              painter: _KeyPainter(look, part.slot),
+                            ),
+                            Flexible(child: DirectedText(part.label, style: name)),
+                          ],
                         ),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(minWidth: geometry.sharePercentWidth),
-                          child: Text(percentOf(part.value), textAlign: TextAlign.end, style: percent),
+                        end: Wrap(
+                          spacing: geometry.shareKeyGap,
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            ValueText(texts.value(writeValue(formats, format, part.value), unit), style: value),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(minWidth: geometry.sharePercentWidth),
+                              child: ValueText(percentOf(part.value), style: percent),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

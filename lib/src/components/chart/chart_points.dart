@@ -64,26 +64,27 @@ final Set<LogicalKeyboardKey> moveKeys = {
   LogicalKeyboardKey.end,
 };
 
+/// The next point with a value in the series of [from], or with a [step] of -1 the previous one. Null: there is none.
+PointAt? pointAfter(ChartModel model, PointAt from, int step) {
+  final values = model.series[from.series].values;
+  for (var i = from.index + step; i >= 0 && i < values.length; i += step) {
+    if (values[i] != null) return (series: from.series, index: i);
+  }
+  return null;
+}
+
 /// The next point with a value for a key of [moveKeys]. The arrow keys follow the direction on the screen. Null: there is
 /// no such point.
 PointAt? nextPoint(ChartModel model, PointAt from, LogicalKeyboardKey key, TextDirection direction) {
-  final values = model.series[from.series].values;
-  PointAt? search(int start, int step) {
-    for (var i = start; i >= 0 && i < values.length; i += step) {
-      if (values[i] != null) return (series: from.series, index: i);
-    }
-    return null;
-  }
-
   if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
     final column = _column(model, from.index);
     final to = column.indexOf(from.series) + (key == LogicalKeyboardKey.arrowUp ? -1 : 1);
     return to < 0 || to >= column.length ? null : (series: column[to], index: from.index);
   }
-  if (key == LogicalKeyboardKey.home) return search(0, 1);
-  if (key == LogicalKeyboardKey.end) return search(values.length - 1, -1);
+  if (key == LogicalKeyboardKey.home) return pointAfter(model, (series: from.series, index: -1), 1);
+  if (key == LogicalKeyboardKey.end) return pointAfter(model, (series: from.series, index: model.count), -1);
   final forward = direction == TextDirection.ltr ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
-  return key == forward ? search(from.index + 1, 1) : search(from.index - 1, -1);
+  return pointAfter(model, from, key == forward ? 1 : -1);
 }
 
 /// The series of one category with a value, from the first to the last for the arrow keys up and down. The first part of a

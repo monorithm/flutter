@@ -38,7 +38,9 @@ class PlotLayout {
     final space = look.mono.space;
     final count = model.count;
 
-    final labels = [for (final tick in model.scale.ticks) _text(model.axis(tick), look.axis, maxLines: 1)];
+    final labels = [
+      for (final tick in model.scale.ticks) _text(model.axis(tick), look.axis, maxLines: 1, isValue: true),
+    ];
     final axisWidth = highest(labels.map((t) => t.width)).ceilToDouble() + geometry.axisGap;
 
     // Each line has its name at its end. The legend replaces the names in a small width, and for two or more series of bars.
@@ -91,9 +93,13 @@ class PlotLayout {
       barGap = math.min(geometry.barGap, slot / 2 / (beside + 1));
       barWidth = math.min(geometry.barMaxWidth, (slot - barGap * (beside + 1)) / beside);
     }
-    if (model.goal case final goal?) {
-      goalText = _text('${isolate(goal.label)} ${isolate(goal.value)}', look.goal, maxLines: 1, maxWidth: view);
-    }
+    TextPainter goalOf(String between, {int? maxLines}) => _text(
+      '${isolate(model.goal!.label)}$between${isolate(model.goal!.value)}',
+      look.goal,
+      maxWidth: view,
+      maxLines: maxLines,
+    );
+    if (model.goal != null) goalText = goalOf(' ', maxLines: 1);
     if (model.lastActual case final index when index >= 0) {
       final value = model.text(model.series.first.values[index]!);
       lastText = _text(
@@ -102,7 +108,17 @@ class PlotLayout {
         maxWidth: view,
       );
     }
-    final places = placesOf(this);
+    var places = placesOf(this);
+    if (goalText case final line? when line.didExceedMaxLines || places.cost >= crossedCost) {
+      // With its value on a new line, the text of the goal is narrower, and it shows in full.
+      goalText = goalOf('\n');
+      final other = placesOf(this);
+      if (other.cost < places.cost + (line.didExceedMaxLines ? crossedCost : 0)) {
+        places = other;
+      } else {
+        goalText = line;
+      }
+    }
     goalRect = places.goal;
     lastRect = places.last;
   }
@@ -178,8 +194,14 @@ class PlotLayout {
   /// The space around the marks for the ring of the first and the last bar.
   double get margin => look.mono.space.x2;
 
-  TextPainter _text(String data, TextStyle style, {double maxWidth = double.infinity, int? maxLines}) {
-    final text = look.text(data, style, maxWidth: maxWidth, maxLines: maxLines);
+  TextPainter _text(
+    String data,
+    TextStyle style, {
+    double maxWidth = double.infinity,
+    int? maxLines,
+    bool isValue = false,
+  }) {
+    final text = look.text(data, style, maxWidth: maxWidth, maxLines: maxLines, isValue: isValue);
     _texts.add(text);
     return text;
   }
@@ -310,6 +332,9 @@ class PlotLayout {
   /// The distance of two categories.
   double get distance =>
       math.max(contentWidth - 2 * inset, 0) / math.max(model.edge ? model.count - 1 : model.count, 1);
+
+  /// The line has no marker at each point: it has more than eight categories, or its points are too near to each other.
+  bool get isDense => model.count > 8 || distance < 2 * (look.geometry.markerSize + look.geometry.markerRing);
 
   /// The column of a bar in the full height of the plot, from the start of the marks.
   Rect columnOf(PointAt at) {

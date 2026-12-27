@@ -2,7 +2,6 @@
 // texts above the marks.
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'chart_data.dart';
@@ -105,16 +104,11 @@ class PointState {
   int get hashCode => Object.hash(active, before, selected, ring, focused);
 }
 
-/// The lines, the bars, the markers, and the labels of the categories. Each point is a button for a screen reader.
+/// The lines, the bars, the markers, and the labels of the categories.
 class MarksPainter extends CustomPainter {
   /// Draws the marks of [layout].
-  MarksPainter({
-    required this.layout,
-    required this.motion,
-    required this.grow,
-    required this.state,
-    required this.onPressed,
-  }) : super(repaint: Listenable.merge([motion.clock, grow]));
+  MarksPainter({required this.layout, required this.motion, required this.grow, required this.state})
+    : super(repaint: Listenable.merge([motion.clock, grow]));
 
   /// The layout.
   final PlotLayout layout;
@@ -128,24 +122,16 @@ class MarksPainter extends CustomPainter {
   /// The active point and the selected point.
   final PointState state;
 
-  /// A press of a screen reader on a point.
-  final ValueChanged<PointAt> onPressed;
-
   /// The size of the drawing: the marks with a space around them, and the labels below them.
   static Size sizeOf(PlotLayout layout) =>
       Size(layout.contentWidth + 2 * layout.margin, layout.margin + layout.height - layout.plot.top);
 
+  /// The target of a point in the drawing.
+  static Rect targetIn(PlotLayout layout, PointAt at) =>
+      Mirror(layout.look, layout.contentWidth).rect(layout.targetOf(at)).shift(Offset(layout.margin, layout.margin));
+
   ChartModel get _model => layout.model;
   ChartLook get _look => layout.look;
-
-  /// The points in the reading order: the categories, and in each category the series.
-  Iterable<PointAt> get _points sync* {
-    for (var index = 0; index < _model.count; index++) {
-      for (var series = 0; series < _model.series.length; series++) {
-        if (_model.series[series].values[index] != null) yield (series: series, index: index);
-      }
-    }
-  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -238,10 +224,8 @@ class MarksPainter extends CustomPainter {
   /// a marker shows only for the active point, the selected point, the last actual value, the end of a line, and a point
   /// between two gaps.
   bool showsMarker(PointAt at) {
-    final geometry = _look.geometry;
     final values = _model.series[at.series].values;
-    final isDense = _model.count > 8 || layout.distance < 2 * (geometry.markerSize + geometry.markerRing);
-    return !isDense ||
+    return !layout.isDense ||
         at == state.active ||
         at == state.selected ||
         at.index == lastIndexOf(values) ||
@@ -276,7 +260,7 @@ class MarksPainter extends CustomPainter {
       );
     }
 
-    for (final at in _points) {
+    for (final at in _model.points) {
       if (at != active) marker(at);
     }
     if (active != null) marker(active);
@@ -357,7 +341,7 @@ class MarksPainter extends CustomPainter {
       _paintRings(canvas, shape(rect), at);
     }
 
-    for (final at in _points) {
+    for (final at in _model.points) {
       if (at != active && at != selected) bar(at);
     }
     if (selected != null && selected != active) bar(selected);
@@ -404,44 +388,6 @@ class MarksPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(MarksPainter oldDelegate) => oldDelegate.layout != layout || oldDelegate.state != state;
-
-  @override
-  bool shouldRebuildSemantics(MarksPainter oldDelegate) => shouldRepaint(oldDelegate);
-
-  @override
-  SemanticsBuilderCallback get semanticsBuilder => (size) {
-    final mirror = Mirror(_look, layout.contentWidth);
-    final shift = Offset(layout.margin, layout.margin);
-    return [
-      for (final (order, at) in _points.indexed)
-        CustomPainterSemantics(
-          key: ValueKey(at),
-          rect: _semanticsOf(mirror.rect(layout.targetOf(at))).shift(shift),
-          properties: SemanticsProperties(
-            label: _model.nameOf(at),
-            // The value label tells the change and the total. They are the description of the active point.
-            hint: at == state.active ? _descriptionOf(at) : null,
-            button: true,
-            enabled: true,
-            selected: at == state.selected,
-            focused: at == state.focused,
-            textDirection: _look.direction,
-            sortKey: OrdinalSortKey(order.toDouble()),
-            onTap: () => onPressed(at),
-          ),
-        ),
-    ];
-  };
-
-  /// A part with the value zero has no height. A screen reader does not find a point with an empty box.
-  static Rect _semanticsOf(Rect target) =>
-      target.height >= 1 ? target : Rect.fromCenter(center: target.center, width: target.width, height: 1);
-
-  String? _descriptionOf(PointAt at) {
-    final total = _model.totals?[at.index];
-    final parts = [?_model.changeOf(at), if (total != null) '${_model.texts.total} ${_model.text(total)}'];
-    return parts.isEmpty ? null : parts.reduce(_model.texts.words.commonJoin);
-  }
 }
 
 /// The texts above the marks: the goal, the last actual value, the label of the projected values, and the names of the

@@ -7,12 +7,14 @@ import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/text_style.dart';
 import '../../base/directed_text.dart';
+import '../../l10n/direction.dart';
 import '../../l10n/true_minus.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import 'chart_boxes.dart';
 import 'chart_model.dart';
+import 'chart_text.dart';
 
 /// The table. A table that is wider than its box scrolls, and it is then a Tab stop.
 class ChartTable extends StatefulWidget {
@@ -148,7 +150,10 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
           children: [
             cell(DirectedText(widget.categoryLabel, style: head)),
             for (final column in columns)
-              cell(DirectedText(column.head, style: head, align: TextAlign.end), atEnd: true),
+              cell(
+                DirectedText(column.head, style: head, align: TextAlign.end, semanticLabel: withoutMarks(column.head)),
+                atEnd: true,
+              ),
           ],
         ),
         for (final (index, category) in model.categories.indexed)
@@ -165,12 +170,16 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
                     model.isTime,
                     Text.rich(
                       TextSpan(
-                        text: category.name,
+                        text: isolate(category.name),
                         children: [
-                          if (index >= model.projectedFrom) TextSpan(text: '  ${texts.projected}', style: head),
+                          if (index >= model.projectedFrom)
+                            TextSpan(text: '  ${isolate(texts.projected)}', style: head),
                         ],
                       ),
                       style: strong,
+                      semanticsLabel: index >= model.projectedFrom
+                          ? texts.words.commonJoin(category.name, texts.projected)
+                          : category.name,
                     ),
                   ),
                 ),
@@ -181,17 +190,21 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
                   null => Text(
                     '\u2013',
                     style: body,
-                    semanticsLabel: texts.point(series: column.head, category: category.name, value: texts.noValue),
+                    semanticsLabel: withoutMarks(
+                      texts.point(series: column.head, category: category.name, value: texts.noValue),
+                    ),
                   ),
-                  final value => Text(
+                  final value => ValueText(
                     model.cell(value),
                     style: body,
                     softWrap: false,
-                    semanticsLabel: texts.point(
-                      series: column.head,
-                      category: category.name,
-                      value: model.cell(value),
-                      isProjected: index >= model.projectedFrom,
+                    semanticLabel: withoutMarks(
+                      texts.point(
+                        series: column.head,
+                        category: category.name,
+                        value: model.cell(value),
+                        isProjected: index >= model.projectedFrom,
+                      ),
                     ),
                   ),
                 }, atEnd: true),
@@ -216,7 +229,7 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Flexible(child: box(DirectedText(goal.label, style: strong))),
-                  Flexible(child: box(Text(goal.value, style: body), atEnd: true)),
+                  Flexible(child: box(ValueText(goal.value, style: body), atEnd: true)),
                 ],
               ),
             ),
@@ -224,6 +237,35 @@ class _ChartTableState extends State<ChartTable> with FocusRingState<ChartTable>
       ],
     );
   }
+}
+
+/// A value at the end side. With no letter, it reads from left to right in each layout: its sign and its unit keep their
+/// places.
+class ValueText extends StatelessWidget {
+  /// Shows [data].
+  const ValueText(this.data, {super.key, required this.style, this.softWrap = true, this.semanticLabel});
+
+  /// The value.
+  final String data;
+
+  /// The style.
+  final TextStyle style;
+
+  /// False: the value stays on one line.
+  final bool softWrap;
+
+  /// A different text for a screen reader.
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    data,
+    style: style,
+    softWrap: softWrap,
+    textDirection: directionOf(data, TextDirection.ltr),
+    textAlign: sideOf(TextAlign.end, Directionality.of(context)),
+    semanticsLabel: semanticLabel,
+  );
 }
 
 /// A text that is always on one line, for example a value or a date. Its column is never narrower.
@@ -273,7 +315,7 @@ class _TableSelection extends StaticSelectionContainerDelegate {
       final center = MatrixUtils.transformPoint(cell.getTransformTo(null), cell.size.center(Offset.zero)).dy;
       if (row != null) text.write((center - row).abs() < 4 ? '\t' : '\n');
       row = center;
-      text.write(withPlainMinus(content));
+      text.write(withPlainMinus(withoutMarks(content)));
     }
     return text.isEmpty ? null : SelectedContent(plainText: text.toString());
   }

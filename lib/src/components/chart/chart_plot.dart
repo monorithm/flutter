@@ -16,6 +16,7 @@ import 'chart_layout.dart';
 import 'chart_look.dart';
 import 'chart_model.dart';
 import 'chart_motion.dart';
+import 'chart_nodes.dart';
 import 'chart_painter.dart';
 import 'chart_points.dart';
 import 'chart_value_label.dart';
@@ -88,6 +89,7 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
     animationBehavior: AnimationBehavior.preserve,
   );
   final ScrollController _scroll = ScrollController();
+  final GlobalKey _marks = GlobalKey();
 
   late ChartLook _look;
   PlotLayout? _layout;
@@ -258,7 +260,7 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
         widget.memory.point = _stop;
       }
     });
-    if (focused && showsRing) _reveal(_stop);
+    if (focused && showsRing) _reveal(_stop, inPage: true);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -274,19 +276,22 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
       return KeyEventResult.handled;
     }
     if (!moveKeys.contains(key)) return KeyEventResult.ignored;
-    final to = nextPoint(_model, from, key, _look.direction);
+    _moveTo(nextPoint(_model, from, key, _look.direction) ?? from, from: from);
+    return KeyEventResult.handled;
+  }
+
+  /// A key or a screen reader goes from a point to the point [to].
+  void _moveTo(PointAt to, {PointAt? from}) {
     _change(() {
       // The keyboard is now the input. A pointer that rests on the plot does not keep its value label.
       _hovered = null;
       _isTouch = false;
       _hidden = false;
-      widget.memory.point = _shown = to ?? from;
+      widget.memory.point = _shown = to;
     });
-    if (to != null && to != from) {
-      _reveal(to);
-      _emit();
-    }
-    return KeyEventResult.handled;
+    if (to == from) return;
+    _reveal(to, inPage: true);
+    _emit();
   }
 
   void _select(PointAt at) {
@@ -298,20 +303,32 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
     widget.onSelected(at);
   }
 
-  /// Moves a plot that scrolls until the bar shows.
-  void _reveal(PointAt? at) {
+  /// A press of a screen reader. The point can be out of the part that shows.
+  void _press(PointAt at) {
+    _select(at);
+    _reveal(at);
+  }
+
+  /// The point of [series] for a screen reader. All series are at the category of the last point.
+  PointAt? _pointOf(int series) =>
+      pointNear(_model, (series: series, index: (widget.memory.point ?? _present(widget.selected))?.index ?? 0));
+
+  /// Moves a plot that scrolls until the bar shows. With [inPage], the page also scrolls to the point.
+  void _reveal(PointAt? at, {bool inPage = false}) {
     final layout = _layout;
-    if (at == null || layout == null || !layout.scrolls || !_scroll.hasClients || !layout.model.bars) return;
-    if (at.series >= _model.series.length || at.index >= _model.count) return;
-    final column = layout.columnOf(at);
-    final view = layout.plot.width;
-    final room = _look.mono.space.x16.clamp(0.0, (view - column.width).clamp(0.0, double.infinity) / 2);
-    final offset = _scroll.offset;
-    final to = offset.clamp(
-      (column.right + room - view).clamp(0.0, double.infinity),
-      (column.left - room).clamp((column.right + room - view).clamp(0.0, double.infinity), double.infinity),
-    );
-    if (to != offset) _scroll.jumpTo(to.clamp(0.0, _scroll.position.maxScrollExtent));
+    if (at == null || layout == null || _model.valueAt(at) == null) return;
+    if (layout.scrolls && _scroll.hasClients) {
+      final column = layout.columnOf(at);
+      final view = layout.plot.width;
+      final room = _look.mono.space.x16.clamp(0.0, (view - column.width).clamp(0.0, double.infinity) / 2);
+      final offset = _scroll.offset;
+      final to = offset.clamp(
+        (column.right + room - view).clamp(0.0, double.infinity),
+        (column.left - room).clamp((column.right + room - view).clamp(0.0, double.infinity), double.infinity),
+      );
+      if (to != offset) _scroll.jumpTo(to.clamp(0.0, _scroll.position.maxScrollExtent));
+    }
+    if (inPage) _marks.currentContext?.findRenderObject()?.showOnScreen(rect: MarksPainter.targetIn(layout, at));
   }
 
   void _onScroll() {
@@ -400,50 +417,53 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
     final PlotLayout(:plot, :margin, :scrolls) = layout;
     final size = MarksPainter.sizeOf(layout);
     final goal = _model.goal;
-    final Widget marks = CustomPaint(
-      size: size,
-      painter: MarksPainter(
-        layout: layout,
-        motion: _motion,
-        grow: _grow,
-        state: PointState(
-          active: _active,
-          before: _before,
-          selected: _present(widget.selected),
-          ring: showsRing ? _stop : null,
-          focused: isFocused ? _stop : null,
+    final state = PointState(
+      active: _active,
+      before: _before,
+      selected: _present(widget.selected),
+      ring: showsRing ? _stop : null,
+      focused: isFocused ? _stop : null,
+    );
+    final hasNodes = _model.points.length <= maxPointNodes;
+    final Widget marks = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onHover: (event) => _hover(_pointAt(event.localPosition)),
+      onExit: (_) => _hover(null),
+      child: RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        gestures: {
+          TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+            TapGestureRecognizer.new,
+            (tap) => tap.onTapUp = _onTapUp,
+          ),
+          // In a plot that scrolls, a drag moves the plot, and only a tap selects.
+          if (!scrolls)
+            _ScrubRecognizer: GestureRecognizerFactoryWithHandlers<_ScrubRecognizer>(
+              _ScrubRecognizer.new,
+              (drag) => drag
+                ..onStart = ((details) => _scrub(details.localPosition))
+                ..onUpdate = ((details) => _scrub(details.localPosition))
+                ..onEnd = ((_) => _endScrub())
+                ..onCancel = (() => _hover(null)),
+            ),
+        },
+        child: CustomPaint(
+          key: _marks,
+          size: size,
+          painter: MarksPainter(layout: layout, motion: _motion, grow: _grow, state: state),
         ),
-        onPressed: _select,
       ),
     );
-    final Widget points = Semantics(
-      sortKey: const OrdinalSortKey(2),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onHover: (event) => _hover(_pointAt(event.localPosition)),
-        onExit: (_) => _hover(null),
-        child: RawGestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          gestures: {
-            TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-              TapGestureRecognizer.new,
-              (tap) => tap.onTapUp = _onTapUp,
-            ),
-            // In a plot that scrolls, a drag moves the plot, and only a tap selects.
-            if (!scrolls)
-              _ScrubRecognizer: GestureRecognizerFactoryWithHandlers<_ScrubRecognizer>(
-                _ScrubRecognizer.new,
-                (drag) => drag
-                  ..onStart = ((details) => _scrub(details.localPosition))
-                  ..onUpdate = ((details) => _scrub(details.localPosition))
-                  ..onEnd = ((_) => _endScrub())
-                  ..onCancel = (() => _hover(null)),
-              ),
-          },
-          child: marks,
-        ),
-      ),
+    // The buttons of the points are in the box that scrolls, thus it goes to them.
+    final points = Stack(
+      children: [
+        if (hasNodes)
+          Positioned.fill(
+            child: PointNodes(layout: layout, state: state, onPressed: _press),
+          ),
+        marks,
+      ],
     );
     return SizedBox(
       width: layout.width,
@@ -474,22 +494,43 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
               height: layout.goalRect!.height,
               child: Semantics(container: true, sortKey: const OrdinalSortKey(1), label: '${goal.label} ${goal.value}'),
             ),
+          if (!hasNodes)
+            PositionedDirectional(
+              start: plot.left,
+              top: plot.top,
+              width: plot.width,
+              height: plot.height,
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                sortKey: const OrdinalSortKey(2),
+                child: SeriesNodes(model: _model, state: state, pointOf: _pointOf, onMoved: _moveTo, onPressed: _press),
+              ),
+            ),
           PositionedDirectional(
             start: plot.left - margin,
             top: plot.top - margin,
             width: plot.width + 2 * margin,
             height: size.height,
-            child: scrolls
-                ? ClipRect(
-                    clipper: _StartClipper(_scroll, margin, _look.direction),
-                    child: SingleChildScrollView(
-                      controller: _scroll,
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      child: points,
-                    ),
-                  )
-                : points,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              sortKey: const OrdinalSortKey(2),
+              child: ExcludeSemantics(
+                excluding: !hasNodes,
+                child: scrolls
+                    ? ClipRect(
+                        clipper: _StartClipper(_scroll, margin, _look.direction),
+                        child: SingleChildScrollView(
+                          controller: _scroll,
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.none,
+                          child: points,
+                        ),
+                      )
+                    : points,
+              ),
+            ),
           ),
           Positioned.fill(
             child: IgnorePointer(

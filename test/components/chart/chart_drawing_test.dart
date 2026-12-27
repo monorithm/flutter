@@ -1,9 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
-import 'package:monorithm_ui/src/components/chart/chart_data.dart';
 import 'package:monorithm_ui/src/components/chart/chart_layout.dart';
 import 'package:monorithm_ui/src/components/chart/chart_model.dart';
 import 'package:monorithm_ui/src/components/chart/chart_painter.dart';
@@ -67,6 +68,36 @@ final Map<String, MonoChart> _full = {
   ),
 };
 
+/// Lines of 10 values with different shapes.
+final List<List<double>> _shapes = [
+  [for (var i = 0; i < 10; i++) 10.0 + i * 9],
+  [for (var i = 0; i < 10; i++) 100.0 - i * 9],
+  [for (var i = 0; i < 10; i++) 50.0 + (i.isEven ? 40 : -40)],
+  List.filled(10, 60),
+  [90, 5, 5, 5, 60, 95, 95, 5, 5, 5],
+  [-40, -20, 0, 20, 40, 60, 40, 20, 0, -20],
+];
+
+/// The layout of a line with a projection, with the look and the texts of the chart that shows.
+PlotLayout _layoutOf(WidgetTester tester, List<double> values, int from, double width, {MonoChartGoal? goal}) {
+  final PlotLayout(:look, :model) = tester.plot;
+  return PlotLayout(
+    model: ChartModel(
+      variant: MonoChartVariant.line,
+      categories: MonoChartCategories.dates(months(10)),
+      series: [MonoChartSeries(label: 'Bus', values: values)],
+      texts: model.texts,
+      formats: MonoFormats.of(tester.element(plotFinder)),
+      projectedFrom: from,
+      goal: goal,
+      unit: 'trips',
+    ),
+    look: look,
+    width: width,
+    axisTitle: 'Trips',
+  );
+}
+
 /// Each text of the plot with its box, from the start of the plot that shows.
 Map<String, Rect> _textsOf(PlotLayout layout) {
   final names = layout.namesAt(layout.model.positions);
@@ -126,45 +157,80 @@ void main() {
         trips(series: const [_one], projectedFrom: 7, goal: _goal),
         around: Around(textSize: textSize),
       );
-      final PlotLayout(:look, :model) = tester.plot;
-      for (final values in <List<double?>>[
-        [for (var i = 0; i < 10; i++) 10.0 + i * 9],
-        [for (var i = 0; i < 10; i++) 100.0 - i * 9],
-        [for (var i = 0; i < 10; i++) 50.0 + (i.isEven ? 40 : -40)],
-        List.filled(10, 60),
-        [90, 5, 5, 5, 60, 95, 95, 5, 5, 5],
-        [-40, -20, 0, 20, 40, 60, 40, 20, 0, -20],
-      ]) {
+      for (final values in _shapes) {
         for (final from in [1, 2, 5, 9]) {
           for (final distance in [-60.0, -8.0, -2.0, 0.0, 2.0, 8.0, 60.0]) {
             for (final width in [270.0, 560.0]) {
-              final layout = PlotLayout(
-                model: ChartModel(
-                  variant: MonoChartVariant.line,
-                  categories: MonoChartCategories.dates(months(10)),
-                  series: [MonoChartSeries(label: 'Bus', values: values)],
-                  texts: model.texts,
-                  formats: MonoFormats.of(tester.element(plotFinder)),
-                  projectedFrom: from,
-                  goal: MonoChartGoal(label: 'Goal', value: values[from - 1]! + distance),
-                  unit: 'trips',
-                  labels: usualLabels,
-                ),
-                look: look,
-                width: width,
-                minHeight: 0,
-                axisTitle: 'Trips',
-                isPhone: false,
-              );
-              final (goal, last) = (layout.goalRect!, layout.lastRect!);
-              final reason = '$values from $from, goal $distance, $width px, $textSize: $goal $last';
-              expect(goal.overlaps(last), isFalse, reason: reason);
-              for (final box in [goal, last]) {
+              final goal = MonoChartGoal(label: 'Goal', value: values[from - 1] + distance);
+              final layout = _layoutOf(tester, values, from, width, goal: goal);
+              final (first, last) = (layout.goalRect!, layout.lastRect!);
+              final reason = '$values from $from, goal $distance, $width px, $textSize: $first $last';
+              expect(first.overlaps(last), isFalse, reason: reason);
+              for (final box in [first, last]) {
                 expect(box.left >= -0.01 && box.right <= layout.plot.width + 0.01, isTrue, reason: reason);
                 expect(box.top >= -0.01 && box.bottom <= layout.plot.height + 0.01, isTrue, reason: reason);
               }
               layout.dispose();
             }
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('chart/text-space: no line goes through the last value and the goal', (tester) async {
+    for (final direction in TextDirection.values) {
+      for (final textSize in [1.0, 2.0]) {
+        for (final (series, goal) in [(bus, null), (_one, _goal)]) {
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpChart(
+            trips(variant: MonoChartVariant.area, series: [series], projectedFrom: 7, goal: goal),
+            around: Around(
+              direction: direction,
+              textSize: textSize,
+              locale: Locale(direction == TextDirection.rtl ? 'ar' : 'en'),
+            ),
+          );
+          final layout = tester.plot;
+          for (final box in [layout.lastRect!, ?layout.goalRect]) {
+            expect(isCrossed(layout, box), isFalse, reason: '${series.label}, ${direction.name}, $textSize: $box');
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('chart/text-space: a line goes through the last value only when no place is free', (tester) async {
+    for (final textSize in [1.0, 2.0]) {
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpChart(
+        trips(series: const [_one], projectedFrom: 7),
+        around: Around(textSize: textSize),
+      );
+      for (final values in _shapes) {
+        for (final from in [1, 2, 5, 9]) {
+          for (final width in [270.0, 560.0]) {
+            final layout = _layoutOf(tester, values, from, width);
+            final last = layout.lastRect!;
+            final point = layout.targetOf((series: 0, index: from - 1)).center;
+            bool isFree(double left, double top) {
+              final box = Offset(left.clamp(0, math.max(layout.plot.width - last.width, 0)), top) & last.size;
+              return top >= 0 && box.bottom <= layout.plot.height && !isCrossed(layout, box.inflate(4));
+            }
+
+            final hasPlace = [
+              for (final left in [point.dx, point.dx - last.width / 2, point.dx - last.width])
+                for (var push = 0.0; push < 300; push += 4) ...[
+                  isFree(left, point.dy - 11 - push - last.height),
+                  isFree(left, point.dy + 11 + push),
+                ],
+            ].contains(true);
+            expect(
+              hasPlace && isCrossed(layout, last),
+              isFalse,
+              reason: '$values from $from, $width px, $textSize: $last',
+            );
+            layout.dispose();
           }
         }
       }
@@ -369,6 +435,17 @@ void main() {
     expect(tester.heard, contains('Goal 90,000 trips'));
     final texts = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is TextsPainter);
     expect(texts, paints..rect(color: tester.monoAt(plotFinder).color.surface));
+  });
+
+  testWidgets('chart/goal: a long name goes to a new line, and the value shows', (tester) async {
+    await tester.pumpChart(
+      trips(goal: const MonoChartGoal(label: 'The limit of the subscription for this year', value: 52000)),
+      around: const Around(size: Windows.narrow),
+    );
+    final text = tester.plot.goalText!;
+    expect(text.didExceedMaxLines, isFalse);
+    expect(text.computeLineMetrics().length, greaterThan(1));
+    expect(plain(text.plainText), endsWith('52,000 trips'));
   });
 
   group('chart/not-color:', () {
@@ -597,8 +674,9 @@ void main() {
       );
       final isRtl = direction == TextDirection.rtl;
       expect(isRtl ? plot.right - goal.right : goal.left - plot.left, closeTo(tester.plot.plot.left, 0.5));
-      final node = find.semantics.byLabel(RegExp('^.{0,2}Bus.{0,2}, .{0,2}January')).evaluate().single;
-      expect(node.rect.center.dx, isRtl ? greaterThan(1000) : lessThan(200));
+      final point = tester.getCenter(find.bySemanticsLabel(RegExp('^.{0,2}Bus.{0,2}, .{0,2}January')));
+      expect(point, offsetMoreOrLessEquals(tester.pointAt(0, 0), epsilon: 0.5));
+      expect(point.dx, isRtl ? greaterThan(1000) : lessThan(200));
     }
   });
 

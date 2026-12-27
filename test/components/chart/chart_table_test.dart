@@ -138,6 +138,45 @@ void main() {
     expect(text, contains('2\u22124'));
   });
 
+  testWidgets('chart/direction: in a right-to-left layout, each value reads from left to right', (tester) async {
+    await tester.pumpChart(
+      trips(
+        count: 3,
+        projectedFrom: 2,
+        goal: const MonoChartGoal(label: 'Goal', value: 5),
+        series: const [
+          MonoChartSeries(label: 'Change', values: [-200, 300, 450]),
+        ],
+        initialView: MonoChartView.both,
+      ),
+      around: _desktop.copyWith(direction: TextDirection.rtl),
+    );
+    void expectSequence(List<Rect> places) => expect(places.first.right, lessThanOrEqualTo(places.last.left + 0.01));
+    expectSequence(tester.partsOf('\u2212200', ['\u2212', '200']));
+    expectSequence(tester.partsOf('5 trips', ['5', 'trips']));
+    // The category is at the start side, and the word after it is at its left side.
+    expectSequence(tester.partsOf('Projected', ['March', 'Projected']).reversed.toList());
+    final tick = tester.plot.ticks.first.text;
+    expectSequence(placesIn(tick.plainText, ['\u2212', '2'], tick.getBoxesForSelection));
+  });
+
+  testWidgets('chart/minus: a copy has no marks for the direction', (tester) async {
+    String? copied;
+    await tester.pumpChart(
+      SelectableRegion(
+        selectionControls: emptyTextSelectionControls,
+        onSelectionChanged: (content) => copied = content?.plainText,
+        child: trips(count: 3, projectedFrom: 2, series: letters(7), initialView: MonoChartView.table),
+      ),
+    );
+    tester.state<SelectableRegionState>(find.byType(SelectableRegion)).selectAll();
+    await tester.pumpAndSettle();
+    final table = copied!.substring(copied!.indexOf('Month'));
+    expect(table, contains('F (Other)'));
+    expect(table, contains('March 2026  Projected'));
+    expect(table, isNot(contains(RegExp('[\u2066-\u2069]'))));
+  });
+
   group('chart/share:', () {
     const share = MonoChartShare(
       label: 'Storage by file type',
@@ -184,7 +223,46 @@ void main() {
       expect(tester.heard.last, contains('0%'));
     });
 
-    sizeTests('chart share', {'share': (_) => const SingleChildScrollView(child: share)});
+    testWidgets('a long value goes below its name, and nothing is cut', (tester) async {
+      for (final textSize in [1.0, 2.0, 3.0]) {
+        for (final direction in TextDirection.values) {
+          await tester.pumpChart(
+            _amounts,
+            around: Around(size: Windows.narrow, textSize: textSize, direction: direction),
+          );
+          expect(tester.takeException(), isNull, reason: '$textSize');
+          final name = tester.getRect(find.text('Groceries and household articles'));
+          final value = tester.getRect(find.textContaining('12,345,678.50'));
+          final percent = tester.getRect(find.text('84%'));
+          for (final box in [name, value, percent]) {
+            expect(box.left >= 16 && box.right <= 304, isTrue, reason: '$textSize: $box');
+          }
+          expect(name.width, greaterThan(90));
+          expect(value.top >= name.bottom, textSize > 1, reason: '$textSize: $name $value');
+          expect(value.overlaps(percent), isFalse);
+          // The values stay in one column at the end side.
+          final isRtl = direction == TextDirection.rtl;
+          expect(isRtl ? percent.left : percent.right, closeTo(isRtl ? 16 : 304, 0.5), reason: '$textSize');
+        }
+      }
+    });
+
+    testWidgets('it has a width and a height with no layout', (tester) async {
+      await tester.pumpMono(const IntrinsicWidth(child: IntrinsicHeight(child: _amounts)));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(MonoChartShare)).width, lessThanOrEqualTo(Windows.phone.width));
+    });
+
+    testWidgets('chart/direction: the unit comes after the number', (tester) async {
+      await tester.pumpChart(share, around: const Around(direction: TextDirection.rtl));
+      final [number, unit] = tester.partsOf('96.5 GB', ['96.5', 'GB']);
+      expect(number.right, lessThanOrEqualTo(unit.left));
+    });
+
+    sizeTests('chart share', {
+      'share': (_) => const SingleChildScrollView(child: share),
+      'long values': (_) => const SingleChildScrollView(child: _amounts),
+    });
     contrastTests('chart share', {'share': (_) => share});
   });
 
@@ -198,3 +276,12 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MonoChartSparkline>(), isNull);
   });
 }
+
+const _amounts = MonoChartShare(
+  label: 'Sales',
+  format: MonoChartFormat.money('EUR'),
+  parts: [
+    MonoChartPart(label: 'Groceries and household articles', value: 12345678.5),
+    MonoChartPart(label: 'Books', value: 2345678.25),
+  ],
+);

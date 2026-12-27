@@ -12,18 +12,25 @@ typedef _Goal = ({bool above, bool atEnd});
 /// The side of the last actual point: the text ends at the point, has its center there, or starts there.
 enum _Side { before, after, center }
 
-/// The text of the last actual value. It moves away from its point by [push], when the text of the goal has no other place.
-typedef _Last = ({bool above, _Side side, double push});
+/// The text of the last actual value: above or below its point, at one of the sides.
+typedef _Last = ({bool above, _Side side});
 
-/// The places of the two texts, from the start and from the top edge of the plot.
-({Rect? goal, Rect? last}) placesOf(PlotLayout layout) {
-  final model = layout.model;
-  final space = layout.look.mono.space;
+/// The vertical part that a line or a text has in the width of a box.
+typedef _Part = ({double top, double bottom});
+
+/// The cost of a text with a line through it. The text goes nearly always to a place that is farther from its point.
+const double crossedCost = 300;
+
+/// The places of the two texts, from the start and from the top edge of the plot, and their cost: zero for the usual places,
+/// and [crossedCost] or more when a line goes through a text, or when a text goes out of the plot.
+({Rect? goal, Rect? last, double cost}) placesOf(PlotLayout layout) {
+  final PlotLayout(:model, :look) = layout;
+  final space = look.mono.space;
   final size = layout.plot.size;
   final (goal, index) = (model.goal, model.lastActual);
-  final near = space.x1, reach = layout.look.geometry.markerActiveSize / 2 + near;
+  final near = space.x1, reach = look.geometry.markerActiveSize / 2 + near;
   final (goalSize, lastSize) = (layout.goalText?.size, layout.lastText?.size);
-  if (size.isEmpty) return (goal: null, last: null);
+  if (size.isEmpty) return (goal: null, last: null, cost: 0);
   final px = size.height / 100;
   final goalY = goal == null ? null : goal.y * px;
   final point = index < 0 ? Offset.zero : Offset(layout.xOf(index), model.positions.series.first[index]! * px);
@@ -34,6 +41,8 @@ typedef _Last = ({bool above, _Side side, double push});
             for (final line in linesOf(ys, ys.length).actual)
               [for (final p in line) Offset(layout.xOf(p.index), p.y * px)],
         ];
+  // The space between a text and the center of a line. A line with a marker at each point needs more.
+  final room = (layout.isDense ? look.geometry.lineWidth : look.geometry.markerSize) / 2 + space.x05;
 
   Rect? goalBox(_Goal? place) {
     if (place == null || goalSize == null || goalY == null) return null;
@@ -43,7 +52,7 @@ typedef _Last = ({bool above, _Side side, double push});
 
   Rect? lastBox(_Last? place) {
     if (place == null || lastSize == null) return null;
-    final top = place.above ? point.dy - reach - place.push - lastSize.height : point.dy + reach + place.push;
+    final top = place.above ? point.dy - reach - lastSize.height : point.dy + reach;
     final left =
         point.dx -
         switch (place.side) {
@@ -54,61 +63,84 @@ typedef _Last = ({bool above, _Side side, double push});
     return Offset(left.clamp(0, math.max(size.width - lastSize.width, 0)).toDouble(), top) & lastSize;
   }
 
-  /// The distance that the last value moves, to be out of the text of the goal.
-  double pushOf(Rect? goal, Rect? last, {required bool above}) =>
-      goal != null &&
-          last != null &&
-          last.left < goal.right + near &&
-          goal.left < last.right + near &&
-          last.top < goal.bottom &&
-          goal.top < last.bottom
-      ? (above ? last.bottom - goal.top : goal.bottom - last.top)
-      : 0;
+  /// The lines of the values in the width of [box], with the space around them.
+  List<_Part> linesAt(Rect? box) => [
+    if (box != null)
+      for (final points in lines)
+        if (_partOf(points, box.left - room, box.right + room) case final part?)
+          (top: part.top - room, bottom: part.bottom + room),
+  ];
+
+  /// The text of the goal with a space around it, when it is in the width of [box].
+  List<_Part> goalAt(Rect? box, Rect? goal) => [
+    if (box != null && goal != null && box.left < goal.right + near && goal.left < box.right + near)
+      (top: goal.top - near, bottom: goal.bottom + near),
+  ];
+  // The line of the goal goes through the full width of the plot.
+  final goalLine = [if (goalY != null) (top: goalY, bottom: goalY)];
+
   double outOf(Rect? box) => box == null ? 0 : math.max(-box.top, 0) + math.max(box.bottom - size.height, 0);
-  bool isStruck(Rect? box) => box != null && goalY != null && box.top < goalY && box.bottom > goalY;
 
   final usualGoal = goalSize == null ? null : _usualGoal(layout);
   final usualLast = lastSize == null ? null : _usualLast(layout, index);
   final a = goalBox(usualGoal), b = lastBox(usualLast);
-  if (pushOf(a, b, above: true) == 0 && outOf(a) == 0 && outOf(b) == 0 && !isStruck(b)) return (goal: a, last: b);
+  final isOn = _isOn(a, linesAt(a)) || _isOn(b, [...linesAt(b), ...goalLine, ...goalAt(b, a)]);
+  if (!isOn && outOf(a) == 0 && outOf(b) == 0) return (goal: a, last: b, cost: 0);
 
-  // Each pair of places has a cost. A text out of the plot costs the most, then a line through a text, then a text that is
-  // far from its point. Between equal pairs, the usual place stays.
-  var best = (goal: a, last: b);
-  var least = double.infinity;
-  for (final goalPlace in <_Goal?>[
+  /// The places of the last value next to the text of the goal at [goal], with their costs.
+  Iterable<({Rect? box, double cost})> lastPlaces(Rect? goal) sync* {
+    if (usualLast == null) {
+      yield (box: null, cost: 0);
+      return;
+    }
+    for (final above in [true, false]) {
+      for (final side in _Side.values) {
+        final start = lastBox((above: above, side: side))!;
+        final texts = goalAt(start, goal), all = [...texts, ...goalLine, ...linesAt(start)];
+        // The text moves away from its point until it is free. With no space there, it only leaves the text of the goal.
+        for (final parts in [all, texts]) {
+          final box = _pushed(start, parts, above: above);
+          final cost = (box.top - start.top).abs() + 1000 * outOf(box) + (_isOn(box, all) ? crossedCost : 0);
+          yield (box: box, cost: cost + (above == usualLast.above ? 0 : 4) + (side == usualLast.side ? 0 : 1));
+        }
+      }
+    }
+  }
+
+  // A text out of the plot costs the most, then a line through a text, then a text that is far from its point. Between equal
+  // pairs, the usual place stays.
+  var best = (goal: a, last: b, cost: double.infinity);
+  for (final place in <_Goal?>[
     if (usualGoal == null)
       null
     else
       for (final above in [true, false])
         for (final atEnd in [true, false]) (above: above, atEnd: atEnd),
   ]) {
-    final box = goalBox(goalPlace);
-    var own = 1000 * outOf(box) + (box != null && _isCrossed(box, lines) ? 100 : 0);
-    if (goalPlace != null && usualGoal != null) {
-      own += (goalPlace.above == usualGoal.above ? 0 : 2) + (goalPlace.atEnd == usualGoal.atEnd ? 0 : 3);
+    final box = goalBox(place);
+    var own = 1000 * outOf(box) + (_isOn(box, linesAt(box)) ? crossedCost : 0);
+    if (place != null && usualGoal != null) {
+      own += (place.above == usualGoal.above ? 0 : 2) + (place.atEnd == usualGoal.atEnd ? 0 : 3);
     }
-    for (final free in <_Last?>[
-      if (usualLast == null)
-        null
-      else
-        for (final above in [true, false])
-          for (final side in _Side.values) (above: above, side: side, push: 0),
-    ]) {
-      final push = free == null ? 0.0 : pushOf(box, lastBox(free), above: free.above);
-      final text = lastBox(free == null ? null : (above: free.above, side: free.side, push: push));
-      var cost = own + 1000 * outOf(text) + (text != null && _isCrossed(text, lines) ? 100 : 0);
-      if (isStruck(text)) cost += 100;
-      if (free != null && usualLast != null) {
-        cost += push + (free.above == usualLast.above ? 0 : 4) + (free.side == usualLast.side ? 0 : 1);
-      }
-      if (cost < least) {
-        best = (goal: box, last: text);
-        least = cost;
-      }
+    for (final last in lastPlaces(box)) {
+      if (own + last.cost < best.cost) best = (goal: box, last: last.box, cost: own + last.cost);
     }
   }
   return best;
+}
+
+/// True when [box] is on one of [parts].
+bool _isOn(Rect? box, List<_Part> parts) =>
+    box != null && parts.any((part) => part.top < box.bottom - 0.01 && part.bottom > box.top + 0.01);
+
+/// [box] after it moved up or down until it is on none of [parts].
+Rect _pushed(Rect box, List<_Part> parts, {required bool above}) {
+  // The nearest part is the first one: the box never comes back to a part that it passed.
+  final way = [...parts]..sort((a, b) => above ? b.bottom.compareTo(a.bottom) : a.top.compareTo(b.top));
+  return way.fold(
+    box,
+    (at, part) => _isOn(at, [part]) ? at.translate(0, above ? part.top - at.bottom : part.bottom - at.top) : at,
+  );
 }
 
 /// The usual place of the text of the goal: at the end side above the line. It goes below the line when there is no space
@@ -149,23 +181,20 @@ _Last _usualLast(PlotLayout layout, int index) {
         : after == above
         ? _Side.before
         : _Side.after,
-    push: 0,
   );
 }
 
-/// True when a line goes through the box.
-bool _isCrossed(Rect box, List<List<Offset>> lines) {
-  for (final points in lines) {
-    for (var i = 0; i < points.length; i++) {
-      final to = points[i], from = i > 0 ? points[i - 1] : to;
-      if (to.dx < box.left || from.dx > box.right) continue;
-      // The heights of the line at the two sides of the box.
-      double at(double side) => to.dx == from.dx
-          ? to.dy
-          : from.dy + (to.dy - from.dy) * (side.clamp(from.dx, to.dx) - from.dx) / (to.dx - from.dx);
-      final a = at(box.left), b = at(box.right);
-      if (math.max(a, b) > box.top && math.min(a, b) < box.bottom) return true;
+/// The highest and the lowest place of a line between [left] and [right]. Null: the line is not there.
+_Part? _partOf(List<Offset> points, double left, double right) {
+  var top = double.infinity, bottom = double.negativeInfinity;
+  for (final (i, to) in points.indexed) {
+    final from = i > 0 ? points[i - 1] : to;
+    if (to.dx < left || from.dx > right) continue;
+    for (final x in [math.max(left, from.dx), math.min(right, to.dx)]) {
+      final y = to.dx == from.dx ? to.dy : from.dy + (to.dy - from.dy) * (x - from.dx) / (to.dx - from.dx);
+      top = math.min(top, y);
+      bottom = math.max(bottom, y);
     }
   }
-  return false;
+  return top <= bottom ? (top: top, bottom: bottom) : null;
 }
