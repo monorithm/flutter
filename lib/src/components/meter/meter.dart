@@ -44,7 +44,7 @@ class MonoMeter extends StatelessWidget {
     this.max,
     this.variant = MonoMeterVariant.full,
     this.valueText,
-    this.formatValue,
+    this.format,
     this.noValueText,
     this.locale,
   });
@@ -70,7 +70,7 @@ class MonoMeter extends StatelessWidget {
   final String Function(String value, String max)? valueText;
 
   /// The text of one number, for example with its unit. The default is the number format of the language.
-  final String Function(double value)? formatValue;
+  final String Function(double value)? format;
 
   /// The text at the place of the value when [value] is not a number, for example "No data".
   final String? noValueText;
@@ -90,7 +90,7 @@ class MonoMeter extends StatelessWidget {
     final geometry = MeterGeometry(mono);
     final words = MonoLocalizations.of(context);
     final formats = MonoFormats.of(context, locale: locale);
-    String text(double number) => formatValue?.call(number) ?? _number(formats, number);
+    String text(double number) => format?.call(number) ?? _number(formats, number);
 
     final max = this.max;
     final measured = value.isFinite;

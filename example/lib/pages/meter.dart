@@ -48,7 +48,7 @@ class _PageState extends State<_Page> {
         ),
         GallerySection(
           title: 'A value against a limit',
-          children: [MonoMeter(label: 'Storage', value: 96, max: 240, formatValue: (value) => '${number(value)} GB')],
+          children: [MonoMeter(label: 'Storage', value: 96, max: 240, format: (value) => '${number(value)} GB')],
         ),
         const GallerySection(
           title: 'No goal',
