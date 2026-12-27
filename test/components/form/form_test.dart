@@ -11,6 +11,7 @@ import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/reveal.dart';
 import 'package:monorithm_ui/src/components/action_bar/action_bar.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/checkbox/checkbox.dart';
 import 'package:monorithm_ui/src/components/form/form.dart';
@@ -19,11 +20,11 @@ import 'package:monorithm_ui/src/components/form/form_summary.dart';
 import 'package:monorithm_ui/src/components/radio_group/radio_group.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
-import 'package:monorithm_ui/src/feedback/moments.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import 'form_tester.dart';
 
 // n/a form/browser-errors: there is no browser. The app finds the errors, and the other tests show them.
 // n/a form/tv: this package has no TV.
@@ -31,7 +32,6 @@ import '../../common/common_tests.dart';
 // n/a form/watch: this package has no watch.
 // n/a form/xr: this package has no headset.
 
-const _computer = Around(size: Size(1024, 1200), density: MonoDensity.pointer);
 const _noName = 'Enter your name.';
 const _noEmail = 'Enter an email address.';
 
@@ -39,22 +39,6 @@ String? _name(String value) => value.isEmpty ? _noName : null;
 String? _email(String value) => value.contains('@') ? null : _noEmail;
 
 void main() {
-  Finder entry(String label) =>
-      find.descendant(of: find.widgetWithText(MonoTextField, label), matching: find.byType(EditableText));
-  Finder save() => find.widgetWithText(MonoButton, 'Save');
-  Finder summary() => find.byType(FormSummary);
-  bool isIn(Finder finder) => find
-      .descendant(of: finder, matching: find.byElementPredicate((it) => it == primaryFocus?.context))
-      .evaluate()
-      .isNotEmpty;
-  bool onSummary() => primaryFocus?.debugLabel == 'form summary';
-
-  /// The texts of the summary: the title and each error.
-  List<String> rows(WidgetTester tester) => [
-    for (final text in tester.widgetList<RichText>(find.descendant(of: summary(), matching: find.byType(RichText))))
-      if (text.text.toPlainText() case final words when words.length > 1) words,
-  ];
-
   MonoTextField name({String? error, FocusNode? focusNode, TextEditingController? controller}) => MonoTextField(
     label: 'Name',
     name: 'name',
@@ -95,12 +79,6 @@ void main() {
     semanticLabel: semanticLabel,
     children: children ?? [name(), email, plan(), owner()],
   );
-  Future<List<MonoMomentEvent>> show(
-    WidgetTester tester,
-    Widget child, {
-    Around around = _computer,
-    List<MonoMomentEvent>? moments,
-  }) => tester.pumpMono(child, around: around, alignment: null, moments: moments);
 
   group('the column', () {
     for (final (density, gap) in [(MonoDensity.pointer, 16.0), (MonoDensity.touch, 20.0)]) {
@@ -216,11 +194,11 @@ void main() {
       await show(tester, page(), around: const Around(keyboard: 300));
       expect(tester.getRect(find.widgetWithText(MonoButton, 'Cancel')).bottom, lessThanOrEqualTo(844 - 300));
       expect(tester.getRect(entry('Field 7')).bottom, lessThan(button().top));
-      expect(isIn(find.widgetWithText(MonoTextField, 'Field 7')), isTrue);
+      expect(hasFocus(find.widgetWithText(MonoTextField, 'Field 7')), isTrue);
       // The window has less than 320 px.
       await show(tester, page(), around: const Around(size: Size(390, 600), keyboard: 300));
       expect(save().hitTestable(), findsNothing);
-      expect(isIn(find.widgetWithText(MonoTextField, 'Field 7')), isTrue);
+      expect(hasFocus(find.widgetWithText(MonoTextField, 'Field 7')), isTrue);
     });
 
     testWidgets('form/actions-phone: the values and the focus stay at a new width', (tester) async {
@@ -250,7 +228,7 @@ void main() {
         form(
           secondary: [MonoButton(onPressed: () {}, child: const Text('Cancel'))],
         ),
-        around: _computer.copyWith(direction: TextDirection.rtl),
+        around: computer.copyWith(direction: TextDirection.rtl),
       );
       await tester.click(save());
       await tester.pumpAndSettle();
@@ -368,7 +346,7 @@ void main() {
       expect((label.style!.decoration, label.style!.decorationColor), (TextDecoration.underline, mono.color.fgMuted));
 
       await tester.tab();
-      expect(isIn(summary()), isTrue);
+      expect(hasFocus(summary()), isTrue);
       expect(primaryFocus!.context!.findAncestorWidgetOfExactType<FormSummary>(), isNotNull);
       final first = primaryFocus;
       expect(
@@ -377,10 +355,10 @@ void main() {
       );
       await tester.tab();
       expect(primaryFocus, isNot(first));
-      expect(isIn(summary()), isTrue);
+      expect(hasFocus(summary()), isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(isIn(find.widgetWithText(MonoTextField, 'Email')), isTrue);
+      expect(hasFocus(find.widgetWithText(MonoTextField, 'Email')), isTrue);
     });
 
     testWidgets('form/focus: after a key, the summary shows the ring', (tester) async {
@@ -436,6 +414,96 @@ void main() {
       expect(onSummary(), isTrue);
       final title = tester.getRect(find.text('Correct 14 fields to continue'));
       expect((title.top >= 0, title.bottom < 600), (true, true));
+      // The user scrolls a little: the summary is still in the window, but its title is not.
+      await tester.drag(find.byType(MonoForm), const Offset(0, -150));
+      await tester.pumpAndSettle();
+      expect(find.text('Correct 14 fields to continue').hitTestable(), findsNothing);
+      await tester.tap(save());
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('Correct 14 fields to continue')), title);
+    });
+
+    for (final scrolls in [false, true]) {
+      testWidgets('form/summary form/actions-phone: a form in a sheet, scrolls: $scrolls', (tester) async {
+        late BuildContext page;
+        await show(
+          tester,
+          Builder(
+            builder: (context) {
+              page = context;
+              return const SizedBox.expand();
+            },
+          ),
+          around: const Around(padding: EdgeInsets.only(top: 47, bottom: 34)),
+        );
+        unawaited(
+          showMonoSheet<void>(
+            context: page,
+            title: 'Address',
+            scrolls: !scrolls,
+            initialSnap: MonoSheetSnap.full,
+            builder: (_) => form(
+              scrolls: scrolls,
+              children: [for (var i = 0; i < 12; i++) MonoTextField(label: 'Field $i', name: '$i', validator: need)],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.showKeyboard(entry('Field 6'));
+        // The keyboard opens in one step.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(entry('Field 6')).bottom, lessThan(844 - 336));
+        if (scrolls) expect(tester.getRect(save()).bottom, lessThanOrEqualTo(844 - 336));
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(save());
+        await tester.pumpAndSettle();
+        await tester.tap(save());
+        await tester.pumpAndSettle();
+        expect(onSummary(), isTrue);
+        expect(find.text('Correct 12 fields to continue').hitTestable(), findsOneWidget);
+      });
+    }
+
+    testWidgets('form/actions: in a sheet on a tablet, the keyboard makes no empty space at the end', (tester) async {
+      late BuildContext page;
+      await show(
+        tester,
+        Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox.expand();
+          },
+        ),
+        around: const Around(size: Windows.tablet, padding: EdgeInsets.only(top: 24, bottom: 20)),
+      );
+      unawaited(
+        showMonoSheet<void>(
+          context: page,
+          title: 'Address',
+          scrolls: false,
+          initialSnap: MonoSheetSnap.full,
+          builder: (_) => form(children: [for (var i = 0; i < 20; i++) MonoTextField(label: 'Field $i')]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final list = tester
+          .stateList<ScrollableState>(find.descendant(of: find.byType(MonoForm), matching: find.byType(Scrollable)))
+          .first
+          .position;
+      Future<double> bottom() async {
+        list.jumpTo(list.maxScrollExtent);
+        await tester.pumpAndSettle();
+        return tester.getRect(save()).bottom;
+      }
+
+      expect(await bottom(), closeTo(1194 - 20, 1));
+      await tester.showKeyboard(entry('Field 19'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+      await tester.pumpAndSettle();
+      expect(await bottom(), closeTo(1194 - 336, 1));
     });
 
     testWidgets('form/summary-field: each error goes to its field, and a closed section opens', (tester) async {
@@ -466,7 +534,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(row);
         await tester.pumpAndSettle();
-        expect(isIn(field), isTrue, reason: label);
+        expect(hasFocus(field), isTrue, reason: label);
         expect(field.hitTestable(), findsOneWidget, reason: label);
       }
     });
@@ -488,7 +556,7 @@ void main() {
       await tester.enterText(entry('Email'), 'sam@example.com');
       await tester.pumpAndSettle();
       expect(summary(), findsNothing);
-      expect(isIn(find.widgetWithText(MonoTextField, 'Email')), isTrue);
+      expect(hasFocus(find.widgetWithText(MonoTextField, 'Email')), isTrue);
     });
 
     testWidgets('form/focus-kept: when the app corrects the value, the summary or the first field gets the focus', (
@@ -519,7 +587,7 @@ void main() {
       texts[1].text = 'sam@example.com';
       await tester.pumpAndSettle();
       expect(summary(), findsNothing);
-      expect(isIn(find.widgetWithText(MonoTextField, 'Name')), isTrue);
+      expect(hasFocus(find.widgetWithText(MonoTextField, 'Name')), isTrue);
     });
 
     testWidgets('form/server-errors: at the field and in the summary, until the user changes the value', (
@@ -583,6 +651,32 @@ void main() {
       expect(tester.state<State<MonoCheckbox>>(find.byType(MonoCheckbox)), isA<FieldValue<bool?, MonoCheckbox>>());
       expect(find.text('Ask the owner.'), findsNothing);
       expect(summary(), findsNothing);
+    });
+
+    testWidgets('form/correct: an error of the full form goes away when the user corrects a value', (tester) async {
+      const either = 'Enter an email or a phone number.';
+      await show(
+        tester,
+        form(
+          validator: (data) => {'': data['mail'] == '' && data['phone'] == '' ? either : null},
+          children: const [
+            MonoTextField(label: 'Mail', name: 'mail'),
+            MonoTextField(label: 'Phone', name: 'phone'),
+          ],
+        ),
+      );
+      for (final label in ['Mail', 'Phone']) {
+        await tester.enterText(entry(label), '');
+        await tester.click(save());
+        await tester.pumpAndSettle();
+        expect(rows(tester), ['The form was not sent', either]);
+        await tester.enterText(entry(label), '1');
+        await tester.pumpAndSettle();
+        expect(summary(), findsNothing);
+        await tester.enterText(entry(label), '');
+        await tester.pumpAndSettle();
+        expect(summary(), findsNothing, reason: 'form/summary-stable');
+      }
     });
 
     testWidgets('form/correct: an error stays until the end of the press that corrects it', (tester) async {
@@ -756,6 +850,39 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
       expect((sent.single.action, sent.single['owner']), (null, true));
     });
+
+    testWidgets('form/enter: on a tablet, Enter of a hardware keyboard sends, and the key of the screen does not', (
+      tester,
+    ) async {
+      var count = 0;
+      await show(
+        tester,
+        form(
+          children: [
+            name(),
+            const MonoTextField(label: 'Next', name: 'next', textInputAction: TextInputAction.next),
+          ],
+          onSubmit: (_) {
+            count++;
+            return null;
+          },
+        ),
+        around: const Around(size: Windows.tablet),
+      );
+      await tester.enterText(entry('Name'), 'Sam');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect((count, primaryFocus?.context?.widget is EditableText), (0, false));
+      for (final (label, action) in [('Name', TextInputAction.done), ('Next', TextInputAction.next)]) {
+        await tester.showKeyboard(entry(label));
+        // The platform tells the key, and then the action of the field.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.testTextInput.receiveAction(action);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+      }
+      expect(count, 2);
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android}));
 
     testWidgets('form/press: one press on an action operates while a field with an error has the focus', (
       tester,
@@ -994,7 +1121,7 @@ void main() {
     });
 
     testWidgets('padding is the space around the fields, and not around the actions of a phone', (tester) async {
-      for (final around in [const Around(), _computer]) {
+      for (final around in [const Around(), computer]) {
         await tester.pumpMono(
           MonoForm(padding: const EdgeInsets.only(top: 20), onSubmit: (_) => null, children: [name()]),
           around: around,
@@ -1026,7 +1153,7 @@ void main() {
       testWidgets('form/motion form/motion-reduced: ${reduced ? 'no fade' : 'a fade of 150 ms'}, and no scroll', (
         tester,
       ) async {
-        await show(tester, form(), around: _computer.copyWith(reducedMotion: reduced));
+        await show(tester, form(), around: computer.copyWith(reducedMotion: reduced));
         await tester.click(save());
         while (summary().evaluate().isEmpty) {
           await tester.pump();
@@ -1042,6 +1169,45 @@ void main() {
         expect(tester.getRect(summary()), place);
       });
     }
+  });
+
+  group('a form that scrolls, in a place with no limited height, tells what to do:', () {
+    void expectOneError(WidgetTester tester) {
+      final error = tester.takeException();
+      expect(error, isFlutterError);
+      expect(error.toString(), contains('MonoForm.scrolls'));
+      expect(entry('Name').hitTestable(), findsOneWidget);
+    }
+
+    testWidgets('in a scroll view', (tester) async {
+      await show(
+        tester,
+        SingleChildScrollView(child: Column(children: [form()])),
+        around: const Around(),
+      );
+      expectOneError(tester);
+      // It tells it one time.
+      await tester.enterText(entry('Name'), 'Sam');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('in a sheet', (tester) async {
+      late BuildContext page;
+      await show(
+        tester,
+        Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox.expand();
+          },
+        ),
+        around: const Around(),
+      );
+      unawaited(showMonoSheet<void>(context: page, title: 'Address', builder: (_) => form()));
+      await tester.pumpAndSettle();
+      expectOneError(tester);
+    });
   });
 
   testWidgets('MonoForm.of gives the controller of the form', (tester) async {

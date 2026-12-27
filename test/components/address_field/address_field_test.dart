@@ -1295,6 +1295,78 @@ void main() {
   });
 
   group('in a form', () {
+    late MonoFormController form;
+    setUp(() => form = MonoFormController());
+    tearDown(() => form.dispose());
+
+    testWidgets('address-field/value form/send: a change of a part and of the country is a change of the form', (
+      tester,
+    ) async {
+      final answer = Completer<MonoFormErrors?>();
+      await tester.pumpMono(
+        MonoForm(
+          controller: form,
+          onSubmit: (_) => answer.future,
+          children: [_field(name: 'home', initialValue: berlin)],
+        ),
+        around: tall,
+      );
+      expect(form.isChanged, isFalse);
+      await tester.typeIn('City', 'Bonn');
+      expect(form.isChanged, isTrue);
+      await tester.typeIn('City', 'Berlin');
+      expect(form.isChanged, isFalse);
+      await tester.select('Country or region', 'Ghana');
+      expect(form.isChanged, isTrue);
+      await tester.select('Country or region', 'Germany');
+      expect(form.isChanged, isFalse);
+      await tester.typeIn('City', 'Bon');
+      form.submit();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(form.isSending, isTrue);
+      // The user corrects the city during the send, thus an error for the old city does not show.
+      await tester.showKeyboard(input('City'));
+      tester.testTextInput.enterText('Bonn');
+      answer.complete({'home.city': 'We do not know Bon.', 'home.name': 'Type the full name.'});
+      await tester.pumpAndSettle();
+      expect([errorIn(tester, 'City'), errorIn(tester, 'Full name')], [null, 'Type the full name.']);
+      expect(form.isChanged, isTrue);
+    });
+
+    testWidgets('address-field/error-timing form/draft: a press on Save the draft shows no error of the part', (
+      tester,
+    ) async {
+      var drafts = 0;
+      await tester.pumpMono(
+        MonoForm(
+          controller: form,
+          onSubmit: (_) {
+            drafts++;
+            return null;
+          },
+          secondary: const [
+            MonoButton.submit(
+              action: 'draft',
+              validate: false,
+              variant: MonoButtonVariant.secondary,
+              child: Text('Save the draft'),
+            ),
+          ],
+          children: [_field(name: 'home', initialValue: berlin)],
+        ),
+        around: wide,
+      );
+      await tester.typeIn('City', '');
+      await tester.click(find.text('Save the draft'));
+      await tester.pumpAndSettle();
+      expect([drafts, errorIn(tester, 'City')], [1, null]);
+      await tester.typeIn('City', '');
+      await tester.leave();
+      expect(errorIn(tester, 'City'), isNotNull, reason: 'With no send, the error of the part shows');
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
     testWidgets('address-field/value: a list of the page keeps an address that the user changed', (tester) async {
       Widget page({bool hasForm = true}) => ListView.builder(
         itemCount: 40,

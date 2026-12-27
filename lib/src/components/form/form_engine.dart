@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/field_value.dart';
 import '../../base/in_view.dart';
 import '../../base/reveal.dart';
-import '../../base/roving.dart';
+import '../../base/tree_order.dart';
 import '../../feedback/feedback.g.dart';
 import '../../theme/mono_theme.dart';
 import 'form.dart';
@@ -21,7 +21,7 @@ final class FormProblem {
   /// The field. Null for an error of the full form.
   final FormEntry? field;
 
-  /// The name of the field.
+  /// The name of the field or of the error. Null with no [field]: the text of a send that failed.
   final String? name;
 
   /// The label of the field.
@@ -59,9 +59,46 @@ abstract interface class FormHost {
   void goToSummary();
 }
 
+/// One send of the form, from the press to the answer of the app.
+class _Send {
+  _Send(this.action, {required this.checks});
+
+  final String? action;
+
+  /// False: the form does not examine its fields, for example for a draft.
+  final bool checks;
+
+  /// The values for the app. Null until the form reads its fields.
+  Map<FormEntry, Object?>? values;
+
+  /// The fields that the user changed after the form read them.
+  final Set<FormEntry> changed = {};
+
+  /// True after the app got the data.
+  bool isGiven = false;
+
+  /// True while the app needs time for its answer.
+  bool isWaiting = false;
+
+  /// True after a reset. The errors of the answer are then for values that the form does not have any more.
+  bool isDropped = false;
+
+  /// True when the user changed the value of [field], thus an error for the value of this send is not correct any more.
+  bool isOld(FormEntry field) => changed.contains(field) && !_isSame(field.formValue, values?[field]);
+}
+
+/// Compares two values of a field. Two lists with the same items are the same value.
+bool _isSame(Object? a, Object? b) => switch ((a, b)) {
+  (final List<Object?> a, final List<Object?> b) => listEquals(a, b),
+  (final Set<Object?> a, final Set<Object?> b) => setEquals(a, b),
+  (final Map<Object?, Object?> a, final Map<Object?, Object?> b) => mapEquals(a, b),
+  _ => a == b,
+};
+
 /// The fields of a form, their errors, and the send.
 class FormEngine extends FormRegistry {
   FormHost? _host;
+  bool _isDisposed = false;
   final List<FormEntry> _fields = [];
 
   /// The errors of the check of the app, by name. The empty name is the error of the full form.
@@ -70,11 +107,16 @@ class FormEngine extends FormRegistry {
   /// The errors of the server, by name. Only a change of the user removes one.
   Map<String, String> _server = const {};
 
+  /// The text after a send or a check that failed. It stays until the next send.
+  String? _failure;
+
   List<FormProblem> _problems = const [];
-  bool _isBusy = false;
-  bool _isSending = false;
+
+  /// The send that is in progress.
+  _Send? _now;
   bool _isQuiet = false;
   bool _isWatching = false;
+  bool _reviewWaits = false;
 
   /// The action of the last send. The check of the app can depend on it.
   String? _action;
@@ -82,18 +124,14 @@ class FormEngine extends FormRegistry {
   /// The values of the last check of the app.
   Map<String, Object?> _seen = const {};
 
-  /// The values that the user did not change, or that the form sent.
+  /// The fields that the user changed, with the value from before the first change. Thus a value that the app gave before is no
+  /// change of the user. A value that the app gives after it does not end the change: it is often the answer to the user, for
+  /// example the same text in capital letters.
   final Map<FormEntry, Object?> _kept = {};
-
-  /// The fields that the user changed.
-  final Set<FormEntry> _touched = {};
   bool _isChanged = false;
 
-  /// The values of the last send.
-  Map<String, Object?> _sent = const {};
-
-  /// The number of the resets. A check that waits does nothing after a reset.
-  int _resets = 0;
+  /// The number of the sends and of the resets. The check of a field that the user left does nothing after one of them.
+  int _round = 0;
 
   /// The field with the focus, or the field that opened the surface with the focus.
   FormEntry? _focused;
@@ -102,24 +140,62 @@ class FormEngine extends FormRegistry {
   List<FormProblem> get problems => _problems;
 
   @override
-  bool get isSending => _isSending;
+  bool get isSending => _now?.isWaiting ?? false;
 
   @override
   bool get isQuiet => _isQuiet;
 
+  @override
+  bool get skipsCheck => _now != null && !_now!.checks;
+
   /// Connects the form.
   void attach(FormHost host) {
-    assert(_host == null, 'A MonoFormController can control only one form.');
+    final old = _host;
     _host = host;
-    FocusManager.instance.addListener(_onFocus);
+    if (old == null) return FocusManager.instance.addListener(_onFocus);
+    // The next form can take the controller in the frame in which the old form goes away.
+    _clear();
+    assert(() {
+      _afterFrame(() {
+        assert(!old.mounted, 'A MonoFormController can control only one form.');
+      });
+      return true;
+    }());
   }
 
   /// Ends the connection of [host].
   void detach(FormHost host) {
     if (_host != host) return;
     _host = null;
-    _isBusy = _isSending = _isQuiet = false;
     FocusManager.instance.removeListener(_onFocus);
+    _clear();
+  }
+
+  /// Forgets the send and the errors. The answer of a send that still runs then does nothing, also in the next form of the
+  /// controller.
+  void _clear() {
+    final wasActive = _now != null || _problems.isNotEmpty || _checks.isNotEmpty || _server.isNotEmpty;
+    _now = null;
+    _isQuiet = false;
+    _checks = _server = const {};
+    _failure = _action = null;
+    _problems = const [];
+    _round++;
+    // The tree changes now, and the fields of the form go away with it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _lookForChange();
+      if (wasActive) _tell();
+    });
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
+  void _tell() {
+    if (!_isDisposed) notifyListeners();
   }
 
   FormHost? get _live => (_host?.mounted ?? false) ? _host : null;
@@ -127,42 +203,39 @@ class FormEngine extends FormRegistry {
   // The fields.
 
   @override
-  void add(FormEntry field) {
-    _fields.add(field);
-    _kept[field] = field.formValue;
-  }
+  void add(FormEntry field) => _fields.add(field);
 
   @override
   void remove(FormEntry field) {
     _fields.remove(field);
-    _kept.remove(field);
     if (_focused == field) _focused = null;
-    if (_touched.remove(field) && _isChanged) _afterFrame(_lookForChange);
+    if (!_kept.containsKey(field)) return;
+    _kept.remove(field);
+    if (_isChanged) _afterFrame(_lookForChange);
   }
 
   /// True while the user has a change that the form did not send.
   bool get isChanged => _isChanged;
 
   bool get _hasChange =>
-      _touched.any((field) => field.name != null && field.isEnabled && !_isSame(field.formValue, _kept[field]));
+      _kept.entries.any((it) => it.key.name != null && it.key.isEnabled && !_isSame(it.key.formValue, it.value));
 
   void _lookForChange() {
-    if (_live == null || _hasChange == _isChanged) return;
+    if (_hasChange == _isChanged) return;
     _isChanged = !_isChanged;
-    notifyListeners();
+    _tell();
   }
 
-  static bool _isSame(Object? a, Object? b) => switch ((a, b)) {
-    (final List<Object?> a, final List<Object?> b) => listEquals(a, b),
-    (final Set<Object?> a, final Set<Object?> b) => setEquals(a, b),
-    (final Map<Object?, Object?> a, final Map<Object?, Object?> b) => mapEquals(a, b),
-    _ => a == b,
-  };
+  @override
+  void willChange(FormEntry field) {
+    if (!_kept.containsKey(field)) _kept[field] = field.formValue;
+    if (_now?.values != null) _now!.changed.add(field);
+  }
 
   @override
   void changed(FormEntry field) {
-    _touched.add(field);
     _lookForChange();
+    _watch();
     if (!_server.containsKey(field.name)) return;
     afterPress(() {
       if (_server.containsKey(field.name)) _setErrors(server: {..._server}..remove(field.name));
@@ -170,36 +243,100 @@ class FormEngine extends FormRegistry {
   }
 
   @override
+  void forgetChange(FormEntry field) {
+    _kept.remove(field);
+    _lookForChange();
+  }
+
+  @override
   String? serverErrorOf(String name) => _server[name] ?? _checks[name];
 
-  /// The values of the fields that have a name and are not disabled.
-  Map<String, Object?> get values {
-    final values = <String, Object?>{};
+  /// The fields of now. While an animation puts one field in the place of another one with the same name, for example in an
+  /// `AnimatedSwitcher`, only the new field counts.
+  List<FormEntry> get _current {
+    final names = <String, List<FormEntry>>{};
     for (final field in _fields) {
-      final name = field.name;
-      if (name == null || !field.isEnabled) continue;
-      assert(!values.containsKey(name), 'Two fields of the form have the name "$name".');
-      values[name] = field.formValue;
+      if (field.name case final name?) (names[name] ??= []).add(field);
     }
-    return values;
+    bool leaves(FormEntry field) =>
+        names[field.name]?.any((other) => other != field && _leavesFor(field, other)) ?? false;
+    return [
+      for (final field in _fields)
+        if (!leaves(field)) field,
+    ];
   }
+
+  /// True while a transition takes [field] away, and not [other].
+  static bool _leavesFor(FormEntry field, FormEntry other) {
+    final mine = _around(field), others = _around(other);
+    if (mine == null || others == null) return mine == null;
+    return mine.takeWhile((element) => !others.contains(element)).any((element) {
+      final motion = switch (element.widget) {
+        FadeTransition(:final opacity) => opacity,
+        AnimatedWidget(:final Animation<Object?> listenable) => listenable,
+        _ => null,
+      };
+      return motion?.status == AnimationStatus.reverse;
+    });
+  }
+
+  /// The elements around [field], from the inner one to the root. Null when the build of now removes the field: a page can read
+  /// the values during this build.
+  static Set<Element>? _around(FormEntry field) {
+    if (!field.context.mounted) return null;
+    final around = <Element>{};
+    try {
+      field.context.visitAncestorElements(around.add);
+    } on FlutterError {
+      // Only a debug build gives this error.
+      return null;
+    }
+    return around.contains(WidgetsBinding.instance.rootElement) ? around : null;
+  }
+
+  /// The field of each name that the form sends. The last one of two fields with the same name counts.
+  Map<String, FormEntry> get _sent => {
+    for (final field in _current)
+      if (field.name case final name? when field.isEnabled) name: field,
+  };
+
+  /// Only a send examines the names: a page can read [values] in the middle of a build, when the tree has the old field and
+  /// also the new one.
+  bool _hasDifferentNames() {
+    final names = <String>{};
+    for (final field in _current) {
+      final name = field.name;
+      assert(name == null || !field.isEnabled || names.add(name), 'Two fields of the form have the name "$name".');
+    }
+    return true;
+  }
+
+  /// The values of the fields that have a name and are not disabled.
+  Map<String, Object?> get values => _sent.map((name, field) => MapEntry(name, field.formValue));
 
   /// The fields that the user can change, in the sequence of the page.
-  List<FormEntry> get _inOrder {
-    final fields = _fields.where((field) => field.isEnabled && field.context.mounted).toList();
-    if (fields.isEmpty) return fields;
-    return inReadingOrder(fields, (field) {
-      final box = field.context.findRenderObject();
-      return box is RenderBox && box.hasSize && box.attached ? box.localToGlobal(Offset.zero) & box.size : Rect.zero;
-    }, direction: Directionality.of(fields.first.context));
+  List<FormEntry> get _inOrder =>
+      inTreeOrder(_current.where((field) => field.isEnabled && field.context.mounted), (field) => field.context);
+
+  FormEntry? _fieldOf(String name) {
+    final fields = _current.where((field) => field.name == name);
+    return fields.where((field) => field.isEnabled).firstOrNull ?? fields.firstOrNull;
   }
 
-  FormEntry? _named(String name) =>
-      _fields.where((field) => field.name == name && field.isEnabled).firstOrNull ??
-      _fields.where((field) => field.name == name).firstOrNull;
+  /// Moves the focus to the first field that shows.
+  void focusFirst() => _inOrder.where((field) => !_isClosed(field.context)).firstOrNull?.takeFocus();
 
-  /// Moves the focus to the first field.
-  void focusFirst() => _inOrder.firstOrNull?.takeFocus();
+  /// True in a part of the page that cannot have the focus, for example in a closed section.
+  static bool _isClosed(BuildContext place) {
+    var isClosed = false;
+    place.visitAncestorElements(
+      (element) => !(isClosed = switch (element.widget) {
+        ExcludeFocus(:final excluding) => excluding,
+        _ => false,
+      }),
+    );
+    return isClosed;
+  }
 
   /// Moves the focus to [field] and brings the field into view. A closed part around it opens first.
   void goTo(FormEntry field) {
@@ -209,20 +346,28 @@ class FormEngine extends FormRegistry {
       // The focus arrives in a microtask.
       scheduleMicrotask(() {
         if (!field.context.mounted) return;
-        unawaited(bringIntoView(field.context, alignment: 0.5, animate: false));
+        _bring(field.context, alignment: 0.5);
         _showControl(field);
-        if (isOpening) _follow(field);
+        if (isOpening) return _follow(field);
+        // A row of a lazy list has its correct place only after the scroll.
+        _afterFrame(() {
+          if (field.context.mounted && !_showControl(field)) _bring(field.context);
+        });
       });
     }
 
     Reveal.openAround(field.context) ? _afterFrame(() => go(isOpening: true)) : go();
   }
 
+  /// Brings a place into view with no motion.
+  static void _bring(BuildContext place, {double? alignment}) =>
+      unawaited(bringIntoView(place, alignment: alignment, animate: false));
+
   /// In a field that is higher than the window, the control with the focus is in view.
   static bool _showControl(FormEntry field) {
     final control = primaryFocus?.context;
     if (control == null || !_isIn(field, control)) return false;
-    unawaited(bringIntoView(control, animate: false));
+    _bring(control);
     return true;
   }
 
@@ -230,7 +375,7 @@ class FormEngine extends FormRegistry {
   void _follow(FormEntry field, [Duration? end]) => WidgetsBinding.instance.addPostFrameCallback((time) {
     final host = _live;
     if (host == null || !field.context.mounted) return;
-    unawaited(bringIntoView(field.context, animate: false));
+    _bring(field.context);
     final until = end ?? time + host.context.mono.duration.base * 2;
     if (_showControl(field) && time < until) _follow(field, until);
   });
@@ -242,36 +387,53 @@ class FormEngine extends FormRegistry {
 
   @override
   void submit({String? action, bool validate = true}) {
-    if (_isBusy || _live == null) return;
-    _isBusy = _isQuiet = true;
+    if (_now != null || _live == null) return;
+    final send = _now = _Send(action, checks: validate);
+    _isQuiet = true;
+    _round++;
     // The changes of the app in the same event are on the page after the frame.
-    _afterFrame(() => validate ? _examine(action) : _send(_dataFor(action)));
+    _afterFrameOf(send, () {
+      final data = _read(send);
+      if (data != null) validate ? _examine(send, data) : _give(send, data);
+    });
   }
 
-  MonoFormData _dataFor(String? action) {
-    _action = action;
-    return MonoFormData(values, action: action);
-  }
+  /// Runs [work] after the frame, if [send] is still in progress then.
+  void _afterFrameOf(_Send send, VoidCallback work) => _afterFrame(() {
+    if (_now == send && _live != null) work();
+  });
 
-  void _examine(String? action) {
-    final host = _live;
-    if (host == null) return;
-    final data = _dataFor(action);
-    final failed = {'': host.failedText};
-    var checks = _check(data) ?? failed;
-    _setErrors(checks: checks, server: const {});
+  /// The data for the app. Null when the form cannot read it: the developer gets the error, and the user can send again.
+  MonoFormData? _read(_Send send) {
     try {
-      for (final field in _fields.toList()) {
+      assert(_hasDifferentNames());
+      final fields = _sent;
+      final values = send.values = {for (final field in fields.values) field: field.formValue};
+      _action = send.action;
+      return MonoFormData(fields.map((name, field) => MapEntry(name, values[field])), action: send.action);
+    } catch (error, stack) {
+      _report(error, stack);
+      _finish();
+      return null;
+    }
+  }
+
+  void _examine(_Send send, MonoFormData data) {
+    final checks = _check(data);
+    _failure = checks == null ? _live!.failedText : null;
+    _setErrors(checks: checks ?? const {}, server: const {});
+    try {
+      for (final field in _current) {
         if (field.isEnabled) field.check();
       }
     } catch (error, stack) {
       _report(error, stack);
-      _setErrors(checks: checks = failed);
+      _failure = _live!.failedText;
     }
     // The fields show the errors of the app after the next frame.
-    _afterFrame(() {
+    _afterFrameOf(send, () {
       final problems = _find();
-      problems.isEmpty ? _send(data) : _refuse(problems);
+      problems.isEmpty ? _give(send, data) : _refuse(problems);
     });
   }
 
@@ -286,87 +448,111 @@ class FormEngine extends FormRegistry {
     }
   }
 
-  void _send(MonoFormData data) {
-    final host = _live;
-    if (host == null) return;
+  void _give(_Send send, MonoFormData data) {
+    _failure = null;
     _setProblems(const []);
-    _sent = data.values;
+    send.isGiven = true;
     final FutureOr<MonoFormErrors?> answer;
     try {
-      answer = host.widget.onSubmit(data);
+      answer = _live!.widget.onSubmit(data);
     } catch (error, stack) {
-      return _fail(error, stack);
+      return _fail(send, error, stack);
     }
-    if (answer is! Future<MonoFormErrors?>) return _end(answer);
-    _isQuiet = false;
-    _isSending = true;
-    notifyListeners();
-    unawaited(answer.then(_end, onError: _fail));
-  }
-
-  void _fail(Object error, StackTrace stack) {
-    _report(error, stack);
-    _end({'': _live?.failedText});
-  }
-
-  void _end(MonoFormErrors? answer) {
-    final host = _live;
-    if (host == null) return;
-    final errors = _withText(answer);
-    if (errors.isNotEmpty) {
-      _isQuiet = true;
-      _setErrors(server: errors);
-      return _afterFrame(() => _refuse(_find()));
-    }
-    _isBusy = _isSending = _isQuiet = false;
-    final isStopped = identical(answer, MonoForm.stopped);
-    if (!isStopped) {
-      // The user can change a value while the form sends.
-      for (final field in _fields) {
-        _kept[field] = _sent.containsKey(field.name) ? _sent[field.name] : field.formValue;
-      }
-      _isChanged = _hasChange;
-    }
-    notifyListeners();
-    if (isStopped) return;
-    // The system can offer to keep a password.
-    TextInput.finishAutofillContext();
-    host.emit(MonoMoment.success);
-  }
-
-  /// The send stops, and the summary shows the errors.
-  void _refuse(List<FormProblem> problems) {
-    final host = _live;
-    if (host == null) return;
-    _isBusy = _isSending = false;
-    _setProblems(problems);
-    host.emit(MonoMoment.error);
-    _afterFrame(() {
-      _live?.goToSummary();
+    if (answer is! Future<MonoFormErrors?>) return _end(send, answer);
+    if (_now == send) {
+      send.isWaiting = true;
       _isQuiet = false;
+      _tell();
+    }
+    unawaited(
+      answer.then(
+        (answer) => _end(send, answer),
+        onError: (Object error, StackTrace stack) => _fail(send, error, stack),
+      ),
+    );
+  }
+
+  void _fail(_Send send, Object error, StackTrace stack) {
+    _report(error, stack);
+    _end(send, null, hasFailed: true);
+  }
+
+  void _end(_Send send, MonoFormErrors? answer, {bool hasFailed = false}) {
+    // The form went away. The controller can already have a different form.
+    if (_now != send || _live == null) return;
+    final errors = _withText(answer);
+    if (errors.isEmpty && !hasFailed) return _complete(send, isStopped: identical(answer, MonoForm.stopped));
+    if (send.isDropped) return _finish();
+    // The user can correct a value while the form sends. An error for the old value then does not show.
+    errors.removeWhere(
+      (name, _) => switch (_fieldOf(name)) {
+        null => false,
+        final field => send.isOld(field),
+      },
+    );
+    _isQuiet = true;
+    _failure = hasFailed ? _live!.failedText : null;
+    _setErrors(server: errors);
+    _afterFrameOf(send, () {
+      if (send.isDropped) return _finish();
+      _refuse(errors.isEmpty && !hasFailed ? const [] : _find());
     });
   }
 
-  /// Gives each field its first value and removes each error.
+  void _complete(_Send send, {required bool isStopped}) {
+    if (!isStopped && !send.isDropped) {
+      // The app has the values of now, or the ones from before a change during the send. It does not have a disabled field.
+      for (final MapEntry(key: field, :value) in send.values!.entries) {
+        if (!_kept.containsKey(field)) continue;
+        send.changed.contains(field) ? _kept[field] = value : _kept.remove(field);
+      }
+    }
+    _isChanged = _hasChange;
+    _finish();
+    if (isStopped) return;
+    // The system can offer to keep a password.
+    TextInput.finishAutofillContext();
+    _live?.emit(MonoMoment.success);
+  }
+
+  /// The send stops, and the summary shows [problems]. With none, the user can send again, and only the moment tells that the
+  /// send did not complete.
+  void _refuse(List<FormProblem> problems) {
+    _setProblems(problems);
+    _now = null;
+    _tell();
+    _live?.emit(MonoMoment.error);
+    _afterFrame(() {
+      if (problems.isNotEmpty) _live?.goToSummary();
+      _endQuiet();
+    });
+  }
+
+  void _finish() {
+    _now = null;
+    _endQuiet();
+    _tell();
+  }
+
+  void _endQuiet() => _isQuiet = _now != null && !_now!.isWaiting;
+
+  /// Gives each field its first value and removes each error. While the app sends, a second send still waits for the answer,
+  /// but the errors of this answer do not show.
   void reset() {
     final host = _live;
     if (host == null || host.widget.onReset?.call() == false) return;
-    _resets++;
+    _round++;
     _isQuiet = true;
+    if (_now case final send?) send.isGiven ? send.isDropped = true : _now = null;
+    _failure = _action = null;
     _setErrors(checks: const {}, server: const {});
     for (final field in _fields.toList()) {
       field.reset();
     }
     _setProblems(const []);
-    _touched.clear();
+    _kept.clear();
     _lookForChange();
-    _afterFrame(() {
-      _isQuiet = _isBusy && !_isSending;
-      // A field that the app controls has its first value after the build.
-      for (final field in _fields) {
-        _kept[field] = field.formValue;
-      }
-    });
+    _afterFrame(_endQuiet);
   }
 
   // The errors.
@@ -381,14 +567,14 @@ class FormEngine extends FormRegistry {
     _checks = checks ?? _checks;
     _server = server ?? _server;
     _watch();
-    notifyListeners();
+    _tell();
   }
 
   void _setProblems(List<FormProblem> problems) {
     if (listEquals(problems, _problems)) return;
     _problems = problems;
     _watch();
-    notifyListeners();
+    _tell();
   }
 
   FormProblem? _problemOf(FormEntry field) {
@@ -399,47 +585,71 @@ class FormEngine extends FormRegistry {
   }
 
   /// Each error in the sequence of the fields, then the errors with no field.
-  List<FormProblem> _find() => [
-    for (final field in _inOrder) ?_problemOf(field),
-    for (final MapEntry(key: name, value: text) in {..._checks, ..._server}.entries)
-      if (switch (_named(name)) {
-        null => true,
-        // The user cannot correct a disabled field, thus only an error of the server counts.
-        final field => !field.isEnabled && _server.containsKey(name),
-      })
-        FormProblem(name: name, text: text),
-  ];
+  List<FormProblem> _find() {
+    // One field can have two names, for example a range with a first day and a last day. It shows one error for the two.
+    final shown = <(BuildContext, String)>{};
+    return [
+      for (final field in _inOrder)
+        if (_problemOf(field) case final problem? when shown.add((field.context, problem.text))) problem,
+      for (final MapEntry(key: name, value: text) in {..._checks, ..._server}.entries)
+        if (switch (_fieldOf(name)) {
+          null => true,
+          // The user cannot correct a disabled field, thus only an error of the server counts.
+          final field => !field.isEnabled && _server.containsKey(name),
+        })
+          FormProblem(name: name, text: text),
+      if (_failure case final text?) FormProblem(text: text),
+    ];
+  }
 
-  /// After each frame, the errors that are correct now go away. The page can change for many causes, for example a value of
-  /// the app or a field that goes away.
+  /// After each frame, the errors that are correct now go away, and the form looks if the user still has a change. The page can
+  /// change for many causes, for example a value of the app or a field that goes away.
   void _watch() {
-    if (_isWatching || (_problems.isEmpty && _checks.isEmpty)) return;
+    if (_isWatching || (_problems.isEmpty && _checks.isEmpty && _kept.isEmpty)) return;
     _isWatching = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _isWatching = false;
-      if (_live == null) return;
-      if (!_isBusy) afterPress(_review);
+      if (_isDisposed) return;
+      _lookForChange();
+      if (!PressWatch.isDown) {
+        _review();
+      } else if (!_reviewWaits) {
+        _reviewWaits = true;
+        afterPress(_review);
+      }
       _watch();
     });
   }
 
   /// Removes the errors that are correct now. A field that the app replaced is the field with the same name.
   void _review() {
-    if (_isBusy || _live == null) return;
-    final values = this.values;
-    if (_checks.isNotEmpty && !mapEquals(values, _seen)) {
-      final now = _check(MonoFormData(values, action: _action));
-      if (now != null) {
-        _setErrors(checks: {..._checks}..removeWhere((name, _) => name.isNotEmpty && !now.containsKey(name)));
-      }
-    }
+    _reviewWaits = false;
+    if (_now != null || _live == null || (_problems.isEmpty && _checks.isEmpty)) return;
+    if (_checks.isNotEmpty && !_isSeen(values)) _examineAgain();
     _setProblems([
       for (final problem in _problems)
         if (problem.field case final field?)
-          ?_problemOf(_fields.contains(field) ? field : _named(problem.name ?? '') ?? field)
-        else if (serverErrorOf(problem.name!) != null)
+          ?_problemOf(_fields.contains(field) ? field : _fieldOf(problem.name ?? '') ?? field)
+        else if (problem.name == null ? _failure != null : serverErrorOf(problem.name!) != null)
           problem,
     ]);
+  }
+
+  bool _isSeen(Map<String, Object?> values) =>
+      values.length == _seen.length &&
+      values.entries.every((it) => _seen.containsKey(it.key) && _isSame(it.value, _seen[it.key]));
+
+  /// Calls the check of the app for the values of now. An error can only go away, but the error of [name] can also come.
+  void _examineAgain({String? name}) {
+    final now = _check(MonoFormData(values, action: _action));
+    if (now == null) return;
+    _setErrors(
+      checks: {
+        for (final MapEntry(:key, :value) in _checks.entries)
+          if (key != name && now.containsKey(key)) key: value,
+        ?name: ?now[name],
+      },
+    );
   }
 
   // The focus.
@@ -461,9 +671,9 @@ class FormEngine extends FormRegistry {
     // A list or a calendar that the field opened, for example a sheet: the user did not leave the field.
     if (now == null && last != null && node != null && _isApart(node, last)) return;
     _focused = now;
-    if (last == null) return;
-    final resets = _resets;
-    afterPress(() => _afterFrame(() => _leave(last, resets)));
+    if (last == null || skipsCheck) return;
+    final round = _round;
+    afterPress(() => _afterFrame(() => _leave(last, round)));
   }
 
   static bool _isApart(FocusNode node, FormEntry field) {
@@ -474,14 +684,10 @@ class FormEngine extends FormRegistry {
   }
 
   /// The error of one field shows after the user moves the focus out of it, and no other error.
-  void _leave(FormEntry field, int resets) {
-    if (_live == null || _isBusy || resets != _resets || _focused == field) return;
-    if (!_fields.contains(field) || !field.isEnabled) return;
-    final name = field.name;
-    if (name != null && _host!.widget.validator != null) {
-      final text = _check(MonoFormData(values, action: _action))?[name];
-      _setErrors(checks: text == null ? ({..._checks}..remove(name)) : {..._checks, name: text});
-    }
+  void _leave(FormEntry field, int round) {
+    if (_live == null || _now != null || round != _round || _focused == field) return;
+    if (!_current.contains(field) || !field.isEnabled) return;
+    if (field.name case final name? when _host!.widget.validator != null) _examineAgain(name: name);
     field.check();
   }
 

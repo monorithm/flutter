@@ -134,6 +134,31 @@ void main() {
     expect(find.text('inside').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('openAround opens each closed part around a place, from the inner one to the outer one', (tester) async {
+    final log = <String>[];
+    Widget page({required bool isOpen}) => Reveal(
+      open: isOpen,
+      keepsContent: true,
+      onOpen: () => log.add('section'),
+      child: ClosedPart(
+        onOpen: isOpen ? null : () => log.add('panel'),
+        child: Reveal(
+          open: isOpen,
+          keepsContent: true,
+          onOpen: () => log.add('inner section'),
+          child: const Text('field'),
+        ),
+      ),
+    );
+    await tester.pumpMono(page(isOpen: false));
+    final field = tester.element(find.text('field', skipOffstage: false));
+    expect(Reveal.openAround(field), isTrue);
+    expect(log, ['inner section', 'panel', 'section']);
+    await tester.pumpMono(page(isOpen: true));
+    expect(Reveal.openAround(field), isFalse);
+    expect(log, hasLength(3));
+  });
+
   testWidgets('the end in the middle of a motion gives no error', (tester) async {
     await show(tester, open: false);
     await show(tester, open: true);

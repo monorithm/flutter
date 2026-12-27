@@ -39,11 +39,12 @@ class Reveal extends StatefulWidget {
   /// The content.
   final Widget child;
 
-  /// Opens each closed part around [context]. True when there was one: its content can get the focus after the next frame.
+  /// Opens each closed part around [context], also a [ClosedPart]. True when there was one: its content can get the focus after
+  /// the next frame.
   static bool openAround(BuildContext context) {
     var wasClosed = false;
     context.visitAncestorElements((element) {
-      if (element.widget case Reveal(open: false, :final onOpen?)) {
+      if (element.widget case Reveal(open: false, :final onOpen?) || ClosedPart(:final onOpen?)) {
         wasClosed = true;
         onOpen();
       }
@@ -54,6 +55,21 @@ class Reveal extends StatefulWidget {
 
   @override
   State<Reveal> createState() => _RevealState();
+}
+
+/// A part of the page that a different part hides, for example the panel of a tab. [Reveal.openAround] opens it.
+class ClosedPart extends StatelessWidget {
+  /// Makes the part.
+  const ClosedPart({super.key, required this.onOpen, required this.child});
+
+  /// Shows the part. Null while it shows.
+  final VoidCallback? onOpen;
+
+  /// The content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
