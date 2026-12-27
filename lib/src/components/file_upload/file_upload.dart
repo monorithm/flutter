@@ -18,6 +18,7 @@ import '../../base/pressable.dart';
 import '../../base/spinner.dart';
 import '../../base/spoken.dart';
 import '../../base/text_style.dart';
+import '../../base/written_text.dart';
 import '../../feedback/moments.dart';
 import '../../feedback/feedback.g.dart';
 import '../../icons/icons.g.dart';
@@ -622,8 +623,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     final keys = HardwareKeyboard.instance;
     final isApple = defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;
     if (!(isApple ? keys.isMetaPressed : keys.isControlPressed)) return KeyEventResult.ignored;
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (focused?.findAncestorStateOfType<EditableTextState>() != null) return KeyEventResult.ignored;
+    if (WrittenText.focused != null) return KeyEventResult.ignored;
     final fields = [
       for (final field in _fields)
         if (field._takesPaste) field,

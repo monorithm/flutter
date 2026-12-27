@@ -14,8 +14,10 @@ import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/base/text_entry.dart';
 import 'package:monorithm_ui/src/base/value_track.dart';
+import 'package:monorithm_ui/src/base/written_text.dart';
 import 'package:monorithm_ui/src/components/file_upload/upload_grid.dart';
 import 'package:monorithm_ui/src/components/file_upload/upload_tile.dart';
+import 'package:monorithm_ui/rich_text.dart';
 
 import '../../common/common_tests.dart';
 import '../../common/sample_image.dart';
@@ -248,6 +250,38 @@ void main() {
         ..drop([_file('front.jpg')]);
       await tester.pump();
       expect(shown(tester), isEmpty, reason: 'A disabled field takes no file');
+    });
+
+    testWidgets('a paste in a text with formats does not go to the field', (tester) async {
+      var pastes = 0;
+      await tester.pumpMono(
+        Column(
+          children: [
+            const MonoRichTextEditor(label: 'Details'),
+            app.field(
+              onPaste: () async {
+                pastes++;
+                return const [];
+              },
+            ),
+          ],
+        ),
+        around: const Around(size: Size(1000, 1600), density: MonoDensity.pointer),
+      );
+      Future<void> paste() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+      }
+
+      await paste();
+      expect(pastes, 1);
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(WrittenText.focused, isNotNull);
+      await paste();
+      expect(pastes, 1);
     });
 
     testWidgets('a paste goes to the field with the focus, or to the first one that can use an image', (tester) async {
