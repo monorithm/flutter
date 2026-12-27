@@ -64,8 +64,33 @@ void main() {
       ('+7 701 234 5678', 'KZ'),
       ('+44 1534 123456', 'JE'),
     ]) {
-      expect(parsePhone(text)?.region, region, reason: text);
+      expect(regionOf(parsePhone(text)!), region, reason: text);
     }
+    expect(regionOf(parsePhone('+80012345678')!), isNull);
+  });
+
+  test('phone-field: a number that more than one region can have', () {
+    // The sample of each region is a number of the region, also when a different region has the same form.
+    for (final region in allPhoneCountries) {
+      final sample = parsePhone(exampleNumber(region), region)!;
+      expect(regionOf(sample, selected: region), region, reason: region);
+      expect(regionOf(sample, accepts: (other) => other == region), region, reason: region);
+    }
+    final free = parsePhone('+18002345678')!;
+    expect(
+      [
+        regionOf(free),
+        regionOf(free, selected: 'CA'),
+        regionOf(free, selected: 'DE'),
+        regionOf(free, accepts: (region) => region == 'CA' || region == 'JM'),
+        regionOf(free, selected: 'JM', accepts: (region) => region == 'CA' || region == 'JM'),
+        regionOf(free, selected: 'JM', accepts: (region) => region == 'CA'),
+        regionOf(free, accepts: (region) => region == 'DE'),
+      ],
+      ['US', 'CA', 'US', 'CA', 'JM', 'CA', 'US'],
+    );
+    // The digits come before the selected region.
+    expect(regionOf(parsePhone('+14165550143')!, selected: 'US'), 'CA');
   });
 
   test('phone-field: the groups of a number', () {
@@ -78,18 +103,39 @@ void main() {
   test('phone-field: each country has a code, an example, and digits', () {
     expect(allPhoneCountries.length, greaterThan(240));
     for (final region in allPhoneCountries) {
-      final (:min, :max) = digitCounts(region);
+      final counts = digitCounts(region);
       expect(callingCodeOf(region), matches(r'^[1-9]\d{0,2}$'), reason: region);
-      expect([min, max], [greaterThan(1), lessThanOrEqualTo(15 - callingCodeOf(region).length)], reason: region);
-      expect(min, lessThanOrEqualTo(max), reason: region);
+      expect(counts.length, inInclusiveRange(1, 3), reason: region);
+      expect(counts, [...counts]..sort(), reason: region);
+      expect(
+        [counts.first, counts.last],
+        [greaterThan(1), lessThanOrEqualTo(15 - callingCodeOf(region).length)],
+        reason: region,
+      );
       final example = exampleNumber(region);
       expect(read('+${callingCodeOf(region)} $example'), isNotNull, reason: '$region $example');
     }
   });
 
+  test('phone-field: the numbers of digits that an error tells', () {
+    expect(['FR', 'GB', 'BZ', 'DE', 'AU', 'XX'].map(digitCounts), [
+      [9],
+      [7, 9, 10],
+      [7, 11],
+      // Germany has numbers of 4 to 13 digits, and Australia of 5 to 12 digits: the sample number gives the count.
+      [11],
+      [9],
+      isEmpty,
+    ]);
+  });
+
   test('phone-field: a number for a reader', () {
     expect(formatPhone('+4930123456', home: 'DE'), '030\u00a0123456');
     expect(formatPhone('+4930123456', home: 'FR'), '+49\u00a030\u00a0123456');
+    // A free number of the United States is also a number of Canada, and a number of Guernsey is not one of Jersey.
+    expect(formatPhone('+18002345678', home: 'CA'), formatPhone('+18002345678', home: 'US'));
+    expect(formatPhone('+18002345678', home: 'DE'), '+1\u00a0800\u00a0234\u00a05678');
+    expect(formatPhone('+447911123456', home: 'JE'), startsWith('+44'));
     expect(formatPhone('no number', home: 'FR'), 'no number');
     expect(formatPhone('', home: 'FR'), '');
   });

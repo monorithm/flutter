@@ -277,3 +277,31 @@ const Map<String, String> countryShortNames = {
   'TF': 'French Southern Territories',
   'US': 'US',
 };
+
+/// More English names that people type, for a search. This list is not from CLDR.
+const Map<String, List<String>> countryUsualNames = {
+  'AE': ['UAE'],
+  'BL': ['Saint Barts'],
+  'BS': ['The Bahamas'],
+  'CD': ['DR Congo', 'Democratic Republic of the Congo', 'DRC'],
+  'CG': ['Republic of the Congo'],
+  'CI': ['Ivory Coast'],
+  'CV': ['Cabo Verde'],
+  'CZ': ['Czech Republic'],
+  'GB': ['Great Britain', 'England', 'Scotland', 'Wales', 'Northern Ireland'],
+  'GM': ['The Gambia'],
+  'IE': ['Republic of Ireland'],
+  'KR': ['Republic of Korea'],
+  'MO': ['Macau'],
+  'NL': ['The Netherlands', 'Holland'],
+  'PH': ['The Philippines'],
+  'RU': ['Russian Federation'],
+  'SX': ['Saint Maarten'],
+  'SZ': ['Swaziland'],
+  'TL': ['East Timor'],
+  'TR': ['Turkey'],
+  'US': ['USA', 'United States of America'],
+  'VA': ['Holy See'],
+  'VC': ['Saint Vincent and the Grenadines'],
+  'VN': ['Viet Nam'],
+};

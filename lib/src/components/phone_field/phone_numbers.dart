@@ -48,13 +48,19 @@ typedef PhoneDigits = ({
 
   /// The number after the country code.
   String national,
-
-  /// The region of the number. Null: some regions have the same code, and the digits do not tell the region.
-  String? region,
 });
 
-/// The country and the text after a country code that the user typed.
-typedef PhoneStart = ({String? region, String national});
+/// A text that starts with a country code.
+typedef PhoneStart = ({
+  /// The country code.
+  String code,
+
+  /// The region that the digits after the code give. Null: they do not tell the region.
+  String? region,
+
+  /// The text after the code. A complete number has the groups of its country.
+  String national,
+});
 
 /// The text with the digits 0 to 9, and with no sign that does not show. A copy from a list of contacts or from a
 /// right-to-left page can have signs for the direction.
@@ -104,7 +110,7 @@ PhoneDigits? parsePhone(String text, [String? region]) {
     if (code == null) return null;
     final digits = international.substring(code.length);
     if (_worldCodes[code] case final lengths?) {
-      return lengths.contains(digits.length) ? (code: code, national: digits, region: null) : null;
+      return lengths.contains(digits.length) ? (code: code, national: digits) : null;
     }
     // The main country has the lengths and the prefix of all the regions with the same code.
     return _numberOf(code, digits, countryCodeToIsoCode[code]!.first);
@@ -120,7 +126,7 @@ PhoneDigits? _numberOf(String code, String digits, IsoCode iso) {
       national.length >= _minDigits &&
       national.length + code.length <= _maxDigits &&
       _lengthsOf(iso).contains(national.length);
-  return isPossible ? (code: code, national: national, region: _regionOf(code, national)) : null;
+  return isPossible ? (code: code, national: national) : null;
 }
 
 /// The possible numbers of digits after the country code.
@@ -167,32 +173,44 @@ String _withoutPrefix(String digits, IsoCode iso) {
   return general.hasMatch(digits) && !general.hasMatch(result) ? digits : result;
 }
 
-/// The region of a number, from its digits.
-String? _regionOf(String code, String national) {
-  final regions = countryCodeToIsoCode[code]!;
-  if (regions.length == 1) return regions.single.name;
-  for (final iso in regions) {
-    final leading = metadataByIsoCode[iso]!.leadingDigits;
-    if (leading != null) {
-      if (RegExp(leading).matchAsPrefix(national) != null) return iso.name;
-      continue;
-    }
-    final patterns = metadataPatternsByIsoCode[iso]!;
-    final types = [
-      patterns.fixedLine,
-      patterns.mobile,
-      patterns.tollFree,
-      patterns.premiumRate,
-      patterns.sharedCost,
-      patterns.personalNumber,
-      patterns.voip,
-      patterns.uan,
-      patterns.pager,
-      patterns.voiceMail,
-    ];
-    if (types.any((type) => type.isNotEmpty && RegExp('^(?:$type)\$').hasMatch(national))) return iso.name;
-  }
-  return null;
+/// The region of [number], from its digits. Null: the digits do not tell the region.
+///
+/// Some regions have the same country code, and a number can have the form of more than one of them. [selected] then comes first,
+/// after it the regions that [accepts] permits, and then the others. In each group, the main region of the code is the first one.
+String? regionOf(PhoneDigits number, {String? selected, bool Function(String region)? accepts}) {
+  final regions = [for (final iso in countryCodeToIsoCode[number.code] ?? const <IsoCode>[]) iso.name];
+  if (regions.length < 2) return regions.firstOrNull;
+  final possible = [
+    ?selected,
+    ...regions,
+  ].where((region) => regions.contains(region) && _fits(number.national, region));
+  return possible.where(accepts ?? (_) => true).firstOrNull ?? possible.firstOrNull;
+}
+
+/// True: the digits after the country code can be a number of [region].
+bool _fits(String national, String region) {
+  final iso = _isoCodes[region]!;
+  if (_startsLike(national, iso)) return true;
+  final patterns = metadataPatternsByIsoCode[iso]!;
+  final types = [
+    patterns.fixedLine,
+    patterns.mobile,
+    patterns.tollFree,
+    patterns.premiumRate,
+    patterns.sharedCost,
+    patterns.personalNumber,
+    patterns.voip,
+    patterns.uan,
+    patterns.pager,
+    patterns.voiceMail,
+  ];
+  return types.any((type) => type.isNotEmpty && RegExp('^(?:$type)\$').hasMatch(national));
+}
+
+/// True: the first digits are the ones of [iso]. The data does not have such digits for each region.
+bool _startsLike(String national, IsoCode iso) {
+  final leading = metadataByIsoCode[iso]!.leadingDigits;
+  return leading != null && RegExp(leading).matchAsPrefix(national) != null;
 }
 
 /// The value in E.164.
@@ -200,7 +218,8 @@ String e164Of(PhoneDigits number) => '+${number.code}${number.national}';
 
 /// The number after the country code, in the groups of its country and with no national prefix: "30 123456".
 String nationalGroups(PhoneDigits number) {
-  final iso = _isoCodes[number.region ?? mainCountryOf(number.code)];
+  // The main region of a code gives the groups of all its regions.
+  final iso = _isoCodes[mainCountryOf(number.code)];
   if (iso == null) return number.national.replaceAllMapped(_three, (match) => '${match[0]} ');
   final text = PhoneNumberFormatter.format(number.national, iso, PhoneNumberFormat.international);
   // The international format has only spaces between the groups.
@@ -215,9 +234,9 @@ final RegExp _three = RegExp(r'\d{3}(?=\d)');
 /// The number with its country code: "+49 30 123456".
 String internationalGroups(PhoneDigits number) => '+${number.code} ${nationalGroups(number)}';
 
-/// The country and the number of a text that starts with a plus sign or with the prefix for a different country. Null: not such
-/// a text, or the country code is not complete.
-PhoneStart? readInternational(String text, String selected) {
+/// The parts of a text that starts with a plus sign or with the prefix for a different country. Null: not such a text, or the
+/// country code is not complete. [selected] and [accepts] are the ones of [regionOf].
+PhoneStart? readInternational(String text, String selected, {bool Function(String region)? accepts}) {
   final latin = latinPhone(text);
   if (!_phoneText.hasMatch(latin)) return null;
   final digits = _afterPlus(latin, selected);
@@ -225,23 +244,13 @@ PhoneStart? readInternational(String text, String selected) {
   if (code == null) return null;
   final rest = digits!.substring(code.length);
   final number = parsePhone(latin, selected);
-  if (_worldCodes.containsKey(code)) {
-    return (region: null, national: number == null ? rest : nationalGroups(number));
+  if (number != null) {
+    final region = regionOf(number, selected: selected, accepts: accepts);
+    return (code: code, region: region, national: nationalGroups(number));
   }
-  // Some regions have the same country code. The digits can give the region. Else the selected country stays.
-  final region =
-      number?.region ??
-      _regionByStart(code, rest) ??
-      (callingCodeOf(selected) == code ? selected : mainCountryOf(code));
-  return (region: region, national: number == null ? rest : nationalGroups(number));
-}
-
-String? _regionByStart(String code, String digits) {
-  for (final iso in countryCodeToIsoCode[code]!) {
-    final leading = metadataByIsoCode[iso]!.leadingDigits;
-    if (leading != null && RegExp(leading).matchAsPrefix(digits) != null) return iso.name;
-  }
-  return null;
+  // The first digits of the main region tell nothing: a number of a different region can have them too.
+  final others = countryCodeToIsoCode[code]?.skip(1) ?? const <IsoCode>[];
+  return (code: code, region: others.where((iso) => _startsLike(rest, iso)).firstOrNull?.name, national: rest);
 }
 
 /// A sample number of [region] in its groups: "23 123 4567".
@@ -249,17 +258,20 @@ String exampleNumber(String region) {
   final samples = metadataExamplesByIsoCode[_isoCodes[region]];
   if (samples == null) return '';
   final digits = samples.mobile.isNotEmpty ? samples.mobile : samples.fixedLine;
-  return digits.isEmpty ? '' : nationalGroups((code: callingCodeOf(region), national: digits, region: region));
+  return digits.isEmpty ? '' : nationalGroups((code: callingCodeOf(region), national: digits));
 }
 
-/// The minimum and the maximum number of digits after the country code.
-({int min, int max}) digitCounts(String region) {
+/// The numbers of digits after the country code that an error tells, the smallest first. Three numbers are the maximum: for more
+/// of them, it is only the one of the sample number.
+List<int> digitCounts(String region) {
   final iso = _isoCodes[region];
-  final lengths = iso == null ? const {1} : _lengthsOf(iso);
-  return (
-    min: lengths.reduce(math.min),
-    max: math.min(lengths.reduce(math.max), _maxDigits - callingCodeOf(region).length),
-  );
+  if (iso == null) return const [];
+  final most = _maxDigits - callingCodeOf(region).length;
+  final counts = [
+    for (final length in _lengthsOf(iso))
+      if (length >= _minDigits && length <= most) length,
+  ]..sort();
+  return counts.length > 3 ? [exampleNumber(region).replaceAll(_other, '').length] : counts;
 }
 
 /// The region of [locale]. When it has no region, the first locale of the device that has one gives it.
@@ -273,7 +285,8 @@ String localeCountry(Locale? locale) {
 String formatPhone(String value, {required String home}) {
   final number = parsePhone(value);
   if (number == null) return value;
-  final text = number.region != home
+  // A number of a shared code can have the form of the home country too. It is then a national number for the reader.
+  final text = regionOf(number, selected: home) != home
       ? internationalGroups(number)
       : PhoneNumberFormatter.format(number.national, _isoCodes[home]!, PhoneNumberFormat.national);
   return text.replaceAll(' ', '\u00a0');

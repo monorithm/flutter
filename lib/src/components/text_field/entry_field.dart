@@ -353,6 +353,10 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   @override
   Object? get formValue => widget.format.formValue(value);
 
+  /// The value that a reset brings back. The rule of the text can ask for it.
+  @override
+  T get firstValue => super.firstValue;
+
   /// The error on the screen. An error of the app can wait until the end of the edit.
   @override
   String? get shownError => isEnabled && (_shown?.isError ?? false) ? _shown!.text : null;
@@ -491,17 +495,28 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     });
   }
 
-  /// Reads the text again after a change of the rule, for example a different country. The text stays.
-  void readAgain() {
+  /// Reads the text again after a change of the rule, for example a different country. The text stays, or [text] replaces it.
+  void readAgain([String? text]) {
+    if (text != null) _write(text);
     final now = widget.format.read(_text, _from);
     _draft = now;
     if (now != value) {
       _typed = (now,);
-      change(now);
+      isEnabled ? change(now) : correctValue(now);
       _afterFrame(_followApp);
     }
     setState(_recheck);
   }
+
+  /// Writes the value of the app again in this build, also while the user types. The app gave a different text, for example a part
+  /// of a number, and the value can be the same: no value.
+  void rewrite() {
+    _isTyping = false;
+    _draft = null;
+    _hasNewText = true;
+  }
+
+  bool _hasNewText = false;
 
   /// Examines the value again after a change of a rule. It can only remove a message.
   void examineAgain() => setState(_recheck);
@@ -535,10 +550,11 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (format.isText) {
       _write(format.write(now));
     } else if (!_isTyping) {
-      final keeps = format.isWrong(_text, _draft ?? now) && now == widget.empty;
+      final keeps = !_hasNewText && format.isWrong(_text, _draft ?? now) && now == widget.empty;
       if (!keeps) _write(format.write(now));
     }
-    if (isOther) _recheck();
+    if (isOther || _hasNewText) _recheck();
+    _hasNewText = false;
     _last = now;
   }
 

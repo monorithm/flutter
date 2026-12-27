@@ -27,14 +27,11 @@ mixin PhoneFieldWords on CommonWords {
   String phoneFieldExample(String country, String example) =>
       'Example for $country: $example. You can type spaces, hyphens, and brackets.';
 
-  /// The error of a number with a wrong number of digits.
+  /// The error of a number with a wrong number of digits. [count] can have more than one number, for example "7, 9, or 10".
+  /// [amount] is the last one, for the plural.
   String phoneFieldIncomplete(String count, int amount, {required String code, required String example}) => amount == 1
       ? 'Enter $count digit after $code. For example, $example.'
       : 'Enter $count digits after $code. For example, $example.';
-
-  /// The same error for a country with numbers of different lengths.
-  String phoneFieldIncompleteRange(String min, String max, {required String code, required String example}) =>
-      'Enter $min to $max digits after $code. For example, $example.';
 
   /// The error of a number of a country that is not in the list.
   String get phoneFieldOtherCountry =>
@@ -43,10 +40,10 @@ mixin PhoneFieldWords on CommonWords {
   /// The name of a country or an area. [region] is its code, for example "DE". The address field also uses it.
   String phoneFieldCountryName(String region) => countryNames[region] ?? region;
 
-  /// A shorter name that the search also finds, for example "UK". Null: there is no shorter name.
-  String? phoneFieldCountryShortName(String region) => switch (region) {
-    'US' => 'USA',
-    'AE' => 'UAE',
-    _ => countryShortNames[region],
-  };
+  /// Other names that the search also finds, for example "UK" and "Turkey". They do not show.
+  List<String> phoneFieldCountryOtherNames(String region) {
+    final name = phoneFieldCountryName(region);
+    final written = name.replaceAll('&', 'and').replaceAll('St.', 'Saint').replaceAll('.', '');
+    return [if (written != name) written, ?countryShortNames[region], ...?countryUsualNames[region]];
+  }
 }
