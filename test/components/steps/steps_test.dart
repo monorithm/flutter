@@ -276,6 +276,22 @@ void main() {
     'five': (context) => steps(five, current: 4),
   });
 
+  testWidgets('steps/style: the number stays in the middle of its mark with the line height of the user', (
+    tester,
+  ) async {
+    tester.useTextOptions();
+    await tester.pumpMono(
+      steps(three, current: 0, width: 300),
+      around: const Around(size: Windows.narrow, textSize: 2),
+    );
+    for (final (index, number) in ['1', '2', '3'].indexed) {
+      final text = tester.renderObject<RenderParagraph>(find.text(number));
+      expect(text.size.height, greaterThanOrEqualTo(text.textSize.height), reason: number);
+      final gap = tester.getCenter(find.text(number)) - tester.getCenter(mark(index));
+      expect(gap.distance, lessThan(0.6), reason: number);
+    }
+  });
+
   testWidgets('steps/narrow: a scaler that is not linear, as on Android, cuts no label', (tester) async {
     for (var width = 560.0; width <= 1300; width += 40) {
       await tester.pumpMono(
