@@ -122,6 +122,7 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
     List<FoundOption<T>> Function(List<MonoComboboxOption<T>> options, String query)? find,
     required MonoDuration times,
   }) {
+    final isNewPlace = _isOpen && (onSearch == null) == _isRemote;
     _options = options;
     _suggestions = suggestions ?? const [];
     _ask = onSearch;
@@ -131,8 +132,17 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
       _groups = null;
       return;
     }
+    if (isNewPlace) {
+      // The options come from a server now, or they do not come from it any more. The query starts again.
+      _stop();
+      _phase = _Phase.rest;
+      _answer = null;
+      _wantsFirst = _query.isNotEmpty;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_isDisposed) _show();
+      if (_isDisposed) return;
+      _show();
+      if (isNewPlace && _isOpen) _search();
     });
   }
 

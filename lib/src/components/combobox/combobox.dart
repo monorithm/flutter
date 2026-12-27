@@ -70,6 +70,7 @@ class MonoCombobox<T extends Object> extends StatefulWidget {
     this.autofillHints = const [],
     this.messages = const MonoComboboxMessages(),
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
     this.onOpenChanged,
   });
@@ -139,6 +140,9 @@ class MonoCombobox<T extends Object> extends StatefulWidget {
   /// The focus of the field.
   final FocusNode? focusNode;
 
+  /// True gives the focus to the field at the start. The list stays closed.
+  final bool autofocus;
+
   /// Called when the focus comes into the field or its search, and when it goes out of the two.
   final ValueChanged<bool>? onFocusChange;
 
@@ -170,6 +174,10 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
   String _start = '';
   bool _usesScreen = false;
   bool _isHovered = false;
+
+  /// True only in the first build. In a wider window, for example of a foldable phone, a different part takes the focus, and
+  /// the keyboard must not open by itself.
+  late bool _takesFocus = widget.autofocus;
 
   /// The text now and the text before the last change.
   TextEditingValue _now = TextEditingValue.empty, _before = TextEditingValue.empty;
@@ -217,6 +225,7 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
     LastInput.instance.hold();
     _surface.addListener(_onSurface);
     _text.addListener(_onTextValue);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takesFocus = false);
   }
 
   @override
@@ -528,6 +537,8 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
           final spoken = spokenField(
             context,
             label: widget.label,
+            optional: widget.optional,
+            optionalLabel: widget.optionalLabel,
             isRequired: widget.isRequired,
             enabled: isEnabled,
             error: shownError,
@@ -599,6 +610,7 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
             entryKey: _entry,
             controller: _text,
             focusNode: fieldFocusNode,
+            autofocus: _takesFocus,
             placeholder: widget.placeholder,
             enabled: isEnabled,
             valueLocale: locale,
@@ -694,6 +706,7 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
                 ],
                 child: Focus(
                   focusNode: fieldFocusNode,
+                  autofocus: _takesFocus,
                   onKeyEvent: _onButtonKey,
                   includeSemantics: false,
                   child: ExcludeSemantics(

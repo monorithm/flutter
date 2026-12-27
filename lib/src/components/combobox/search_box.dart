@@ -162,6 +162,7 @@ class SearchEntry extends StatelessWidget {
     this.entryKey,
     required this.controller,
     required this.focusNode,
+    this.autofocus = false,
     this.placeholder,
     this.enabled = true,
     this.valueLocale,
@@ -182,6 +183,9 @@ class SearchEntry extends StatelessWidget {
 
   /// The focus of the text.
   final FocusNode focusNode;
+
+  /// True gives the focus to the text at the start.
+  final bool autofocus;
 
   /// An example of the text.
   final String? placeholder;
@@ -241,6 +245,7 @@ class SearchEntry extends StatelessWidget {
         key: entryKey,
         controller: controller,
         focusNode: focusNode,
+        autofocus: autofocus,
         enabled: enabled,
         placeholder: placeholder,
         minLines: 1,

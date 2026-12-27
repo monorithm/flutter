@@ -204,6 +204,34 @@ void main() {
       expect(tester.semanticsOf(_trigger).hint, contains('Select one'));
     });
 
+    testWidgets('select/label: a screen reader hears the word optional with the label', (tester) async {
+      for (final (optionalLabel, name) in [
+        (null, 'Category (optional)'),
+        ('(if you want)', 'Category (if you want)'),
+      ]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          MonoSelect(label: 'Category', options: _options, optional: true, optionalLabel: optionalLabel),
+        );
+        expect(tester.spoken().single, startsWith(name));
+      }
+    });
+
+    testWidgets('select/focus: with autofocus, the field has the focus at the start, and the list stays closed', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        const Column(
+          children: [
+            MonoTextField(label: 'Name'),
+            MonoSelect(label: 'Category', options: _options, autofocus: true),
+          ],
+        ),
+      );
+      expect(Focus.of(tester.element(_box)).hasPrimaryFocus, isTrue);
+      expect(_list, findsNothing);
+    });
+
     testWidgets('select/hover: a mouse gives the muted line, and a finger does not', (tester) async {
       await tester.pumpMono(_select(), around: _desktop);
       await tester.hover(_trigger);
