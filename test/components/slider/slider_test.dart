@@ -131,28 +131,29 @@ void main() {
     expect(values(tester)..sort(), ['0', '100'], reason: 'With no value, a range is full');
   });
 
-  testWidgets('slider/role: the actions of a screen reader change the value by one step, with no moment', (
-    tester,
-  ) async {
-    final changes = <double>[], ends = <double>[];
-    final moments = await tester.pumpMono(
-      MonoSlider(
-        label: 'Zoom',
-        initialValue: 25,
-        step: 10,
-        stepped: true,
-        onChanged: changes.add,
-        onChangeEnd: ends.add,
-      ),
-    );
-    tester.semantics.increase(find.semantics.byLabel('Zoom'));
-    await tester.pumpAndSettle();
-    tester.semantics.decrease(find.semantics.byLabel('Zoom'));
-    await tester.pumpAndSettle();
-    expect(changes, [30, 20]);
-    expect(ends, changes);
-    expect(moments, isEmpty);
-  });
+  testWidgets(
+    'slider/role slider/moment: the actions of a screen reader change the value by one step, with snap at each step that the user can feel',
+    (tester) async {
+      final changes = <double>[], ends = <double>[];
+      final moments = await tester.pumpMono(
+        MonoSlider(
+          label: 'Zoom',
+          initialValue: 25,
+          step: 10,
+          stepped: true,
+          onChanged: changes.add,
+          onChangeEnd: ends.add,
+        ),
+      );
+      tester.semantics.increase(find.semantics.byLabel('Zoom'));
+      await tester.pumpAndSettle();
+      tester.semantics.decrease(find.semantics.byLabel('Zoom'));
+      await tester.pumpAndSettle();
+      expect(changes, [30, 20]);
+      expect(ends, changes);
+      expect(moments, [moment(MonoMoment.snap, 'slider'), moment(MonoMoment.snap, 'slider')]);
+    },
+  );
 
   testWidgets('slider/value: the format of the app is on the screen and for a screen reader', (tester) async {
     await tester.pumpMono(const MonoSlider(label: 'Price', initialValue: 240, max: 500, format: _euro));
@@ -1076,4 +1077,11 @@ void main() {
   sizeTests('slider', {...samples, 'disabled': (_) => sample(enabled: false)});
   targetTests('slider', samples);
   contrastTests('slider', samples);
+
+  test('slider/name: an empty label gives an assertion with a clear text', () {
+    final isNameless = throwsA(isA<AssertionError>().having((error) => '${error.message}', 'text', contains('label')));
+    const empty = String.fromEnvironment('nothing');
+    expect(() => MonoSlider(label: empty.trim()), isNameless);
+    expect(() => MonoSliderRange(label: empty.trim()), isNameless);
+  });
 }
