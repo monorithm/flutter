@@ -41,6 +41,7 @@ class SidebarItem extends StatelessWidget {
     source: 'sidebar',
     destination: destination,
     current: current,
+    scrolls: true,
     onPressed: onPressed,
     builder: _look,
   );

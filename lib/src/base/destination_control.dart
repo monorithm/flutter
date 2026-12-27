@@ -3,7 +3,10 @@ import 'package:flutter/widgets.dart';
 import '../feedback/feedback.g.dart';
 import '../l10n/formats.dart';
 import '../l10n/localizations.dart';
+import '../theme/mono_theme.dart';
 import 'destination.dart';
+import 'in_view.dart';
+import 'last_input.dart';
 import 'pressable.dart';
 import 'roving.dart';
 import 'spoken.dart';
@@ -37,6 +40,7 @@ class DestinationControl extends StatelessWidget {
     required this.destination,
     required this.current,
     this.value,
+    this.scrolls = false,
     required this.onPressed,
     required this.builder,
   });
@@ -52,6 +56,9 @@ class DestinationControl extends StatelessWidget {
 
   /// A value for a screen reader, for example the position.
   final String? value;
+
+  /// True in a bar that can scroll: the full focus ring then shows, and not only the control.
+  final bool scrolls;
 
   /// The action.
   final VoidCallback onPressed;
@@ -79,6 +86,7 @@ class DestinationControl extends StatelessWidget {
         // A press on the current destination changes nothing, thus it has no moment.
         moment: current ? null : MonoMoment.select,
         onPressed: destination.enabled ? onPressed : null,
+        onFocusChange: scrolls ? (hasFocus) => _showRing(context, hasFocus: hasFocus) : null,
         label: joinSpoken(context, [destination.label, badge]),
         value: value,
         hint: destination.enabled ? null : destination.disabledReason ?? words.commonDisabled,
@@ -86,5 +94,12 @@ class DestinationControl extends StatelessWidget {
         builder: builder,
       ),
     );
+  }
+
+  void _showRing(BuildContext context, {required bool hasFocus}) {
+    if (!hasFocus || !LastInput.isKey) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) bringIntoView(context, margin: context.mono.space.x2, animate: false);
+    });
   }
 }

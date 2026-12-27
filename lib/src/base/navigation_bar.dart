@@ -76,19 +76,22 @@ class NavigationSide extends StatelessWidget {
                   child: CustomScrollView(
                     primary: false,
                     slivers: [
-                      SliverPadding(
-                        padding: space,
-                        sliver: footer == null
-                            ? SliverToBoxAdapter(child: child)
-                            : SliverFillRemaining(
-                                hasScrollBody: false,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [child, footer!],
-                                ),
-                              ),
-                      ),
+                      if (footer == null)
+                        SliverToBoxAdapter(
+                          child: Padding(padding: space, child: child),
+                        )
+                      else
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Padding(
+                            padding: space,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [child, footer!],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
