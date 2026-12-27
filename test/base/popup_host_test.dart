@@ -39,6 +39,55 @@ void main() {
     expect(moments, isEmpty);
   });
 
+  testWidgets('a screen reader goes back to a field that kept the focus when its list closes', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final nodes = <int>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (message) async {
+      if (message case {'type': 'focus', 'nodeId': final int id}) nodes.add(id);
+      return null;
+    });
+    addTearDown(() => messenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, null));
+    final controller = MonoOverlayController();
+    addTearDown(controller.dispose);
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    await tester.pumpMono(
+      Center(
+        child: AnchoredSurface(
+          controller: controller,
+          source: 'combobox',
+          movesFocus: false,
+          returnFocusNode: field,
+          surface: (context) => const Text('Option'),
+          child: Focus(
+            focusNode: field,
+            child: Semantics(container: true, label: 'City', child: const SizedBox.square(dimension: 48)),
+          ),
+        ),
+      ),
+    );
+    field.requestFocus();
+    await tester.pump();
+    controller.open();
+    await tester.pumpAndSettle();
+    expect(nodes, isEmpty);
+    controller.close();
+    await tester.pumpAndSettle();
+    expect(nodes, hasLength(1));
+    expect(field.hasFocus, isTrue);
+    // With the focus in a different part, the screen reader stays there.
+    nodes.clear();
+    controller.open();
+    await tester.pumpAndSettle();
+    field.unfocus();
+    await tester.pump();
+    controller.close();
+    await tester.pumpAndSettle();
+    expect(nodes, isEmpty);
+    semantics.dispose();
+  });
+
   testWidgets('a screen reader goes into a surface at its open, and back to the trigger at its close', (tester) async {
     final semantics = tester.ensureSemantics();
     final nodes = <int>[];

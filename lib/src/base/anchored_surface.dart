@@ -458,7 +458,13 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
       _endTip?.call();
       _endTip = null;
       // A press on a different control keeps its own focus.
-      if (_scope.hasFocus) _giveFocusBack();
+      if (_scope.hasFocus) {
+        _giveFocusBack();
+      } else if (!widget.movesFocus) {
+        // The focus of the keyboard did not leave the field, but a screen reader can be in the list that goes away.
+        final field = widget.returnFocusNode ?? _opener;
+        if (field?.hasFocus ?? false) moveReaderTo(field!.context);
+      }
       _show
         ..reverseDuration = mono.duration.press
         ..reverse();
