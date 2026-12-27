@@ -653,8 +653,8 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
 
 /// Keeps the height of the message, thus an error that comes or goes away moves nothing below it.
 ///
-/// It has space for an error of a usual length. On a narrow screen and with a large text, this is two lines. After a longer
-/// message, it keeps the space of that one.
+/// It has space for an error of a usual length. On a narrow screen and with a large text, this is two or more lines. After a
+/// longer message, it keeps the space of that one.
 class _MessageSpace extends SingleChildRenderObjectWidget {
   const _MessageSpace({required this.textSize, required this.lineHeight, super.child});
 
@@ -674,6 +674,10 @@ class _RenderMessageSpace extends RenderProxyBox {
   /// An error of approximately 40 characters has this number of text sizes as its width.
   static const double _usual = 20;
 
+  /// The largest text of iOS needs three lines on the narrowest phone. A place with almost no width, for example at the start of
+  /// a movement, does not get more space than this number of lines.
+  static const int _maxLines = 4;
+
   double _textSize, _lineHeight;
   double _held = 0, _width = 0;
 
@@ -686,7 +690,7 @@ class _RenderMessageSpace extends RenderProxyBox {
   }
 
   double _heightIn(double width, double own) {
-    final lines = width < _usual * _textSize ? 2 : 1;
+    final lines = (_usual * _textSize / width).clamp(1, _maxLines).ceil();
     return [lines * _textSize * _lineHeight, own, if (width == _width) _held].reduce(math.max);
   }
 

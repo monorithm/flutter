@@ -644,13 +644,17 @@ void main() {
       expect(((painted(tester, 0).border! as Border).top.color, opacity()), (color.danger, 1));
     });
 
-    testWidgets('code-entry/motion: an error of two lines moves nothing below the boxes', (tester) async {
+    testWidgets('code-entry/motion: an error of more than one line moves nothing below the boxes', (tester) async {
       Widget page(String? error) => Padding(
         padding: const EdgeInsets.all(16),
         child: MonoCodeEntry(error: error, help: 'See your email', timer: 'Send a new code in 0:42'),
       );
-      for (final (width, textSize) in [(320.0, 1.0), (360.0, 1.0), (390.0, 1.3), (390.0, 2.0), (320.0, 2.0)]) {
-        final around = Around(size: Size(width, 900), textSize: textSize);
+      for (final (width, textSize) in [
+        ...[(320.0, 1.0), (360.0, 1.0), (390.0, 1.3), (390.0, 2.0), (320.0, 2.0)],
+        // The three largest text sizes of iOS.
+        for (final width in [320.0, 360.0, 390.0, 430.0]) ...[(width, 2.35), (width, 2.75), (width, 3.1)],
+      ]) {
+        final around = Around(size: Size(width, 1600), textSize: textSize);
         await tester.pumpMono(const SizedBox());
         await tester.pumpMono(page(null), around: around, alignment: Alignment.topLeft);
         double timer() => tester.getTopLeft(find.textContaining('0:42')).dy;
