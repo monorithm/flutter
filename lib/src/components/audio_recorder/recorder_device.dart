@@ -36,8 +36,8 @@ class MonoAudioRecorderException implements Exception {
 ///
 /// [T] is the recording of the library, for example the path of a file, or bytes. The recorder calls one function at a time.
 ///
-/// Make one object, and keep it while the app runs. Two recorders can have the same object. A recording that the user sent can
-/// end after its page closed.
+/// Make one object, and keep it while the app runs. A recording that the user sent can end after its page closed. Two recorders
+/// can have the same object: when the second one starts, the recording of the first one stops and waits for its user.
 ///
 /// This example connects the package `record` on a phone or a computer. `newPath` gives a new file in a temporary folder.
 ///
@@ -101,6 +101,8 @@ abstract class MonoAudioRecorderDevice<T extends Object> {
 
   /// Stops the microphone and removes the recording of the last [start], also when the microphone went off before, and also a
   /// recording that [stop] gave. An error of it has no effect.
+  ///
+  /// It is only for the last [start]. Thus there is no call for a recording that a second recorder stopped.
   Future<void> cancel();
 
   /// Call it when the microphone went off by itself, for example because of a call. The recording is not lost: the user sends it
