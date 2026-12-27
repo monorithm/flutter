@@ -410,6 +410,7 @@ class _GalleryViewerState extends State<GalleryViewer> with SingleTickerProvider
             onPressed: _canZoom && _zoom.scale < Zoom.max ? () => _go(_zoom.larger) : null,
           ),
           MonoIconButton(
+            key: StandardComponentType.closeButton.key,
             label: words.galleryClose,
             icon: const MonoIcon(MonoIcons.close),
             focusNode: widget.closeNode,

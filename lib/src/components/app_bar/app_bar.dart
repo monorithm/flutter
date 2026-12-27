@@ -214,6 +214,8 @@ class MonoAppBar extends StatelessWidget {
     if (_variant == _Variant.detail) {
       final words = MonoLocalizations.of(context);
       return MonoIconButton(
+        // Thus find.backButton() of a test finds it.
+        key: StandardComponentType.backButton.key,
         label: backTo == null ? words.appBarBack : words.appBarBackTo(backTo!),
         icon: MonoIcon(MonoIcons.back, size: mono.size.iconNav),
         onPressed: onBack ?? () => Navigator.maybePop(context),
@@ -221,6 +223,7 @@ class MonoAppBar extends StatelessWidget {
     }
     if (_variant == _Variant.cover) {
       return MonoIconButton(
+        key: StandardComponentType.closeButton.key,
         label: MonoLocalizations.of(context).commonClose,
         icon: MonoIcon(MonoIcons.close, size: mono.size.iconNav),
         onPressed: onBack ?? () => Navigator.maybePop(context),

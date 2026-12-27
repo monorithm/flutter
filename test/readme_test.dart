@@ -395,7 +395,7 @@ void main() {
 
   testWidgets('a test of an app finds each part as README.md tells it', (tester) async {
     final questions = <String>[];
-    var closed = 0;
+    var pressed = 0;
     await tester.pumpWidget(
       MonoApp(
         home: Column(
@@ -410,7 +410,7 @@ void main() {
             const MonoCard(
               children: [MonoCardStat(label: 'Sales', value: 'EUR 774.00', headingLevel: 2)],
             ),
-            MonoIconButton(label: 'Close', icon: const MonoIcon(MonoIcons.close), onPressed: () => closed++),
+            MonoIconButton(label: 'Add an item', icon: const MonoIcon(MonoIcons.plus), onPressed: () => pressed++),
             MonoCombobox<String>(
               label: 'City',
               onSearch: (query, canceled) async {
@@ -431,8 +431,8 @@ void main() {
     expect(find.widgetWithText(MonoSelect<String>, 'Size'), findsOneWidget);
     expect(find.text('EUR 774.00'), findsNothing);
     expect(find.textContaining('774.00'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Close'));
-    expect(closed, 1);
+    await tester.tap(find.bySemanticsLabel('Add an item'));
+    expect(pressed, 1);
     await tester.tap(find.bySemanticsLabel(RegExp('^City')));
     await tester.pumpAndSettle();
     questions.clear();
@@ -443,6 +443,23 @@ void main() {
     expect(questions, ['Ly']);
     await tester.pumpAndSettle();
     expect(find.text('Lyon'), findsOneWidget);
+  });
+
+  testWidgets('a test finds the Back button of a bar and the close button of a sheet with the finders of Flutter', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MonoApp(home: ShopPage()));
+    await tester.tap(find.text('Notebook'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.backButton());
+    await tester.pumpAndSettle();
+    expect(find.text('This item is in stock.'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Add an item'));
+    await tester.pumpAndSettle();
+    expect(find.text('New item'), findsOneWidget);
+    await tester.tap(find.closeButton());
+    await tester.pumpAndSettle();
+    expect(find.text('New item'), findsNothing);
   });
 
   testWidgets('a test finds a row of a data table after a search, and the controls of the row', (tester) async {

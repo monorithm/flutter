@@ -78,6 +78,8 @@ class SheetHeader extends StatelessWidget {
               if (onClose != null) ...[
                 SizedBox(width: gap),
                 MonoIconButton(
+                  // Thus find.closeButton() of a test finds it.
+                  key: StandardComponentType.closeButton.key,
                   label: closeLabel ?? MonoLocalizations.of(context).bottomSheetClose,
                   icon: const MonoIcon(MonoIcons.close),
                   onPressed: onClose,
