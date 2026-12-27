@@ -1,0 +1,250 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../base/bar_text.dart';
+import '../../base/directed_text.dart';
+import '../../base/text_style.dart';
+import '../../icons/icons.g.dart';
+import '../../icons/mono_icon.dart';
+import '../../l10n/localizations.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
+import '../icon_button/icon_button.dart';
+import 'bar_layout.dart';
+
+export 'app_bar_switcher.dart';
+
+enum _Variant { header, primary, account, detail }
+
+/// The bar at the top edge of the screen. It adds the top safe area to its height, and its fill continues behind the status
+/// bar.
+///
+/// The text of the bar grows with the text size of the user to 130 %, and the height does not change.
+///
+/// ```dart
+/// MonoAppBar.detail(
+///   title: 'Order 1047',
+///   backTo: 'Orders',
+///   end: [MonoIconButton(label: 'More actions', icon: const MonoIcon(MonoIcons.more), onPressed: showMore)],
+/// )
+/// ```
+class MonoAppBar extends StatelessWidget {
+  /// The header of a wide window: the control of the sidebar and the mark of the product at the start, then the breadcrumb,
+  /// then search and the account at the end.
+  const MonoAppBar.header({super.key, this.start, this.brand, this.child, this.end = const []})
+    : _variant = _Variant.header,
+      title = null,
+      headingLevel = 1,
+      switcher = null,
+      onBack = null,
+      backTo = null;
+
+  /// The bar of a primary screen on a phone: a large title, and one or two actions.
+  const MonoAppBar.primary({super.key, required String this.title, this.headingLevel = 1, this.end = const []})
+    : _variant = _Variant.primary,
+      start = null,
+      brand = null,
+      child = null,
+      switcher = null,
+      onBack = null,
+      backTo = null;
+
+  /// The bar of the first screen of an account on a phone. Put the title of the screen in its content.
+  const MonoAppBar.account({super.key, required Widget this.switcher, this.end = const []})
+    : _variant = _Variant.account,
+      title = null,
+      headingLevel = 1,
+      start = null,
+      brand = null,
+      child = null,
+      onBack = null,
+      backTo = null;
+
+  /// The bar of a detail screen on a phone: Back, a title at the center, and the actions.
+  const MonoAppBar.detail({
+    super.key,
+    required String this.title,
+    this.headingLevel = 1,
+    this.onBack,
+    this.backTo,
+    this.end = const [],
+  }) : _variant = _Variant.detail,
+       start = null,
+       brand = null,
+       child = null,
+       switcher = null;
+
+  final _Variant _variant;
+
+  /// The name of the screen. It is the main heading.
+  final String? title;
+
+  /// The level of the heading for a screen reader, from 1 to 6.
+  final int headingLevel;
+
+  /// The control of the sidebar. A line separates it from the content.
+  final Widget? start;
+
+  /// The mark of the product with its name. A long name ends with an ellipsis, and the breadcrumb keeps a quarter of the bar.
+  final Widget? brand;
+
+  /// The breadcrumb of a header.
+  final Widget? child;
+
+  /// The control that changes the account, a `MonoAppBarSwitcher`.
+  final Widget? switcher;
+
+  /// The action of Back. Null goes back to the page before.
+  final VoidCallback? onBack;
+
+  /// The name of the place that Back goes to, for example Orders. A screen reader then reads "Back to Orders".
+  final String? backTo;
+
+  /// The actions at the end side. On a phone, show two or less, and put the other ones in a menu.
+  final List<Widget> end;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = AppBarGeometry(mono);
+    final safe = MediaQuery.viewPaddingOf(context);
+    final isHeader = _variant == _Variant.header;
+    final hasLine = isHeader || _variant == _Variant.detail;
+    final gap = isHeader ? geometry.headerGap : geometry.phoneGap;
+    final padding = EdgeInsetsDirectional.only(
+      start: switch (_variant) {
+        _Variant.header => geometry.headerPadding,
+        _Variant.primary || _Variant.account => geometry.primaryPaddingStart,
+        _Variant.detail => geometry.detailPaddingStart,
+      },
+      end: isHeader ? geometry.headerPadding : geometry.phonePaddingEnd,
+    );
+    final start = _start(context, gap);
+    final content = _content(context);
+    Widget row = CustomMultiChildLayout(
+      delegate: BarLayout(gap: gap, centers: _variant == _Variant.detail, direction: Directionality.of(context)),
+      children: [
+        if (start != null) LayoutId(id: BarPart.start, child: start),
+        if (brand case final brand?)
+          LayoutId(
+            id: BarPart.brand,
+            child: _OneLine(child: brand),
+          ),
+        if (content != null) LayoutId(id: BarPart.content, child: content),
+        if (end.isNotEmpty)
+          LayoutId(
+            id: BarPart.end,
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: gap, children: end),
+          ),
+      ],
+    );
+    // On a phone, the actions have a larger icon.
+    if (!isHeader) row = IconSize(size: mono.size.iconNav, child: row);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // The signs of the status bar show on the fill of the bar.
+      value: _statusBar(mono.brightness),
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: DecoratedBox(
+          // The line is in the height of the bar.
+          decoration: BoxDecoration(
+            color: mono.color.bg,
+            border: hasLine
+                ? Border(
+                    bottom: BorderSide(color: mono.color.lineSubtle, width: geometry.line),
+                  )
+                : null,
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(safe.left, safe.top, safe.right, 0), // ignore-rule: sides of the device
+            child: SizedBox(
+              height: isHeader ? mono.size.header : geometry.phoneHeight,
+              child: Padding(
+                padding: padding,
+                child: BarText(child: row),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget? _start(BuildContext context, double gap) {
+    final mono = context.mono;
+    final geometry = AppBarGeometry(mono);
+    if (_variant == _Variant.detail) {
+      final words = MonoLocalizations.of(context);
+      return MonoIconButton(
+        label: backTo == null ? words.appBarBack : words.appBarBackTo(backTo!),
+        icon: MonoIcon(MonoIcons.back, size: mono.size.iconNav),
+        onPressed: onBack ?? () => Navigator.maybePop(context),
+      );
+    }
+    if (start == null) return null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: gap,
+      children: [
+        start!,
+        SizedBox(
+          width: geometry.separatorWidth,
+          height: geometry.separatorHeight,
+          child: ColoredBox(color: mono.color.line),
+        ),
+      ],
+    );
+  }
+
+  Widget? _content(BuildContext context) {
+    final title = this.title;
+    if (title == null) return switcher ?? child;
+    final mono = context.mono;
+    return Semantics(
+      headingLevel: headingLevel,
+      // Android reads the name of a new page. iOS reads the heading.
+      namesRoute: switch (defaultTargetPlatform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => null,
+        _ => true,
+      },
+      child: DirectedText(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: textStyleOf(
+          context,
+          _variant == _Variant.primary ? MonoTextSize.title2 : MonoTextSize.title3,
+          color: mono.color.fgStrong,
+          weight: mono.fontWeight.strong,
+        ),
+      ),
+    );
+  }
+}
+
+SystemUiOverlayStyle _statusBar(Brightness theme) {
+  final isDark = theme == Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: const Color(0x00000000), // ignore-rule: no color, thus the bar shows below the status bar
+    statusBarBrightness: theme,
+    statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+  );
+}
+
+class _OneLine extends StatelessWidget {
+  const _OneLine({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DefaultTextStyle.merge(
+    style: textStyleOf(context, MonoTextSize.body),
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    child: child,
+  );
+}
