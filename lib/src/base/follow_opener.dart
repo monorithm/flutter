@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/mono_theme.dart';
+import '../theme/theme_defaults.dart';
 
 /// The place that opened a surface: its theme, its motion, its direction, its language, and its inherited themes.
 ///
@@ -79,7 +80,12 @@ class _FollowOpenerState extends State<FollowOpener> {
   @override
   Widget build(BuildContext context) {
     final values = widget.link._now(_start);
-    Widget child = ThemeScope(values: values, live: widget.link._live, child: widget.child);
+    Widget child = ThemeScope(
+      values: values,
+      live: widget.link._live,
+      // The text around the opener can have one line or a different size.
+      child: ThemeDefaults(child: widget.child),
+    );
     if (values.locale case final locale? when locale != Localizations.maybeLocaleOf(context)) {
       child = Localizations.override(context: context, locale: locale, child: child);
     }

@@ -9,6 +9,7 @@ import '../l10n/localizations.dart';
 import '../theme/mono_theme.dart';
 import '../components/bottom_sheet/sheet_focus.dart';
 import 'announcer.dart';
+import 'dismiss.dart';
 import 'follow_opener.dart';
 import 'last_input.dart';
 import 'motion.dart';
@@ -103,7 +104,7 @@ ModalSurfaceRoute<T> modalSurfaceRoute<T>({
 );
 
 /// The route of a modal surface. Use [showModalSurface].
-class ModalSurfaceRoute<T> extends PopupRoute<T> {
+class ModalSurfaceRoute<T> extends PopupRoute<T> with HoldsBack<T> {
   /// Makes the route.
   ModalSurfaceRoute({
     required this.opener,
@@ -179,7 +180,7 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> {
         final scrim = context.mono.color.scrim;
         final color = hasScrim ? scrim : scrim.withValues(alpha: 0);
         return Listener(
-          onPointerDown: (_) => _takesPress = isCurrent,
+          onPointerDown: (_) => _takesPress = isTop,
           child: AnimatedModalBarrier(
             color: _curve.drive(ColorTween(begin: color.withValues(alpha: 0), end: color)),
             // When the scrim cannot close the surface, the barrier of the framework makes a sound at a press.

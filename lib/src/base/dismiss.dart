@@ -8,8 +8,9 @@ import 'field_value.dart';
 /// Gets Back while a surface that is not a route is open, for example a popover. Back then closes only the surface, and not
 /// the page.
 ///
-/// It puts a route with no look and no focus above the page. A `LocalHistoryEntry` is not sufficient: a `PopScope` of the
-/// page gets Back before it, and a surface in a second navigator does not get Back.
+/// A route with [HoldsBack] keeps the guard in itself. The app can then close the route from the surface, with a result.
+/// Above each other route, the guard is a route with no look and no focus. A `LocalHistoryEntry` is not sufficient there: a
+/// `PopScope` of the page gets Back before it, and a surface in a second navigator does not get Back.
 final class BackGuard {
   /// Calls [onBack] for Back while the guard holds.
   BackGuard(this.onBack);
@@ -18,14 +19,21 @@ final class BackGuard {
   final VoidCallback onBack;
 
   _BackRoute? _route;
+  HoldsBack<Object?>? _holder;
 
   /// True when nothing opened above the surface, for example a dialog.
-  bool get isTop => _route == null || !_route!.isActive || _route!.isCurrent;
+  bool get isTop {
+    if (_holder case final holder?) return holder.isCurrent && holder._guards.last == this;
+    return _route == null || !_route!.isActive || _route!.isCurrent;
+  }
 
   static PointerDownEvent? _press;
 
   /// True during the callbacks of a pointer down. [PressWatch] knows the press only after them.
   static bool _isAtPress = false;
+
+  /// True during the callbacks of a pointer up in a surface. [PressWatch] knows the end of the press only after them.
+  static bool _isAtLift = false;
 
   /// True when a press outside of the surface closes it. One press closes only the top surface: a second press closes the
   /// next one.
@@ -37,10 +45,21 @@ final class BackGuard {
     return true;
   }
 
+  /// Tells the end of a press in a surface, before its control gets it. The control can close the surface and then its page:
+  /// the guard must not be above the page at that time.
+  static void lift() {
+    _isAtLift = true;
+    scheduleMicrotask(() => _isAtLift = false);
+  }
+
   /// Starts at the open of the surface.
   void hold(BuildContext context) {
     final navigator = Navigator.maybeOf(context, rootNavigator: true);
-    if (navigator == null || _route != null) return;
+    if (navigator == null || _route != null || _holder != null) return;
+    if (_pageOf(context, navigator) case final HoldsBack<Object?> page when page.isCurrent) {
+      _holder = page.._add(this);
+      return;
+    }
     final route = _route = _BackRoute(this);
     PressWatch.hold();
     _whenFree(() {
@@ -48,8 +67,21 @@ final class BackGuard {
     });
   }
 
+  /// The page or the dialog of [context] in [root]. A page in a second navigator is a part of a page in [root].
+  static ModalRoute<Object?>? _pageOf(BuildContext context, NavigatorState root) {
+    var page = ModalRoute.of(context);
+    while (page != null && page.navigator != root) {
+      final navigator = page.navigator;
+      if (navigator == null) return null;
+      page = ModalRoute.of(navigator.context);
+    }
+    return page;
+  }
+
   /// Ends at the close of the surface, and before an action that opens a different page.
   void release() {
+    _holder?._remove(this);
+    _holder = null;
     final route = _route;
     if (route == null) return;
     _route = null;
@@ -60,10 +92,64 @@ final class BackGuard {
   }
 }
 
+/// A route that gives Back to the surfaces that are open in it, for example a menu, before its own content gets it.
+///
+/// A pop of the app closes the route together with its surfaces.
+mixin HoldsBack<T> on ModalRoute<T> {
+  final List<BackGuard> _guards = [];
+
+  /// True when no surface is open in the route and no route is above it.
+  bool get isTop => isCurrent && _guards.isEmpty;
+
+  void _add(BackGuard guard) {
+    _guards.add(guard);
+    if (_guards.length == 1) _tell();
+  }
+
+  void _remove(BackGuard guard) {
+    _guards.remove(guard);
+    if (_guards.isEmpty) _tell();
+  }
+
+  /// Tells the system if the app gets Back now. Android closes the app if not.
+  void _tell() => SchedulerBinding.instance
+    ..addPostFrameCallback((_) {
+      final context = subtreeContext;
+      if (!isActive || !isCurrent || context == null || !context.mounted) return;
+      NavigationNotification(canHandlePop: popDisposition == RoutePopDisposition.doNotPop).dispatch(context);
+    })
+    ..ensureVisualUpdate();
+
+  @override
+  RoutePopDisposition get popDisposition => _guards.isEmpty ? super.popDisposition : RoutePopDisposition.doNotPop;
+
+  @override
+  void onPopInvokedWithResult(bool didPop, T? result) {
+    if (!didPop && _guards.isNotEmpty) return _guards.last.onBack();
+    super.onPopInvokedWithResult(didPop, result);
+  }
+
+  /// A new page covers the surfaces: they close.
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    if (nextRoute is! PageRoute || _guards.isEmpty) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      for (final guard in _guards.reversed.toList()) {
+        guard.onBack();
+      }
+    });
+  }
+}
+
 /// A navigator does not change during a build. It also cancels each press at a change: a press outside of a popover would
 /// then close the popover, and the pressed control would do nothing. Thus the change waits for the end of the press.
-void _whenFree(VoidCallback work) =>
-    BackGuard._isAtPress ? scheduleMicrotask(() => afterPress(work)) : _outsideBuild(() => afterPress(work));
+///
+/// At the end of a press in a surface, there is no press to cancel.
+void _whenFree(VoidCallback work) {
+  if (BackGuard._isAtPress) return scheduleMicrotask(() => afterPress(work));
+  _outsideBuild(BackGuard._isAtLift ? work : () => afterPress(work));
+}
 
 /// A navigator does not change during a build.
 void _outsideBuild(VoidCallback work) {

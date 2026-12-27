@@ -191,23 +191,21 @@ class _TipLook extends StatelessWidget {
       decoration: BoxDecoration(color: mono.color.fgStrong, borderRadius: BorderRadius.circular(mono.radius.sm)),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: geometry.tipPaddingInline, vertical: geometry.tipPaddingBlock),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        // The key goes to the next line when it does not fit next to the text.
+        child: Wrap(
           spacing: geometry.keysGap,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Flexible(
-              child: DirectedText(
-                content.text,
-                textScaler: content.textScaler,
-                style: textStyleOf(context, MonoTextSize.caption, color: color),
-              ),
+            DirectedText(
+              content.text,
+              textScaler: content.textScaler,
+              style: textStyleOf(context, MonoTextSize.caption, color: color),
             ),
             if (content.keys case final keys?)
               Text(
                 keys,
                 textScaler: content.textScaler,
                 textDirection: TextDirection.ltr,
-                softWrap: false,
                 style: textStyleOf(
                   context,
                   MonoTextSize.caption,
