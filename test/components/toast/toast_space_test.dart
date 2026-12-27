@@ -1,6 +1,8 @@
 import 'dart:async';
 
-// The controls of an app are often from Material.
+// The pages and the controls of an app are often from Material or Cupertino.
+// ignore: deprecated_member_use
+import 'package:flutter/cupertino.dart' show CupertinoPageScaffold;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart'
     show FloatingActionButton, FloatingActionButtonLocation, Icons, MaterialApp, MaterialPageRoute, Scaffold;
@@ -172,4 +174,76 @@ void main() {
     );
     expect(find.text('A bar'), findsOneWidget);
   });
+
+  // These pages end above the keyboard, and tell their content nothing about it.
+  for (final (kind, scaffold) in <(String, Widget Function(Widget body))>[
+    ('a Scaffold', (body) => Scaffold(key: pageKey, body: body)),
+    ('a CupertinoPageScaffold', (body) => CupertinoPageScaffold(key: pageKey, child: body)),
+  ]) {
+    for (final (part, control, body) in <(String, Finder, Widget)>[
+      (
+        'MonoActionBarView',
+        find.widgetWithText(MonoButton, 'Save'),
+        MonoActionBarView(
+          bar: MonoActionBar(
+            primary: MonoButton(onPressed: () {}, child: const Text('Save')),
+          ),
+          child: const SizedBox(height: 1200),
+        ),
+      ),
+      (
+        'MonoForm',
+        find.widgetWithText(MonoButton, 'Save'),
+        MonoForm(
+          submitLabel: 'Save',
+          onSubmit: (_) => null,
+          children: const [MonoTextField(label: 'Name', name: 'name')],
+        ),
+      ),
+      (
+        'MonoPageBody',
+        find.widgetWithText(MonoButton, 'Save'),
+        MonoPageBody(
+          actionBar: MonoActionBar(
+            primary: MonoButton(onPressed: () {}, child: const Text('Save')),
+          ),
+          child: const SizedBox(height: 1200),
+        ),
+      ),
+      (
+        'MonoComposer in a MonoToastSpace',
+        find.byType(MonoComposer),
+        Column(
+          children: [
+            const Expanded(child: SizedBox.expand()),
+            MonoToastSpace(
+              child: MonoComposer(label: 'Write a message', onSend: (_) {}),
+            ),
+          ],
+        ),
+      ),
+    ]) {
+      testWidgets('in $kind, a toast shows above $part, also while the keyboard opens and closes', (tester) async {
+        Future<void> look(double keyboard) async {
+          await page(
+            tester,
+            around: _safePhone.copyWith(keyboard: keyboard),
+            child: scaffold(body),
+          );
+          await tester.pumpAndSettle();
+          final place = tester.getRect(control);
+          expect(place.bottom, lessThanOrEqualTo(844 - keyboard));
+          expect(_toast(tester).bottom, lessThanOrEqualTo(place.top), reason: 'keyboard: $keyboard');
+          expect(_toast(tester).bottom, greaterThan(place.top - 60), reason: 'keyboard: $keyboard');
+        }
+
+        await page(tester, around: _safePhone.copyWith(keyboard: 300), child: scaffold(body));
+        await tester.pumpAndSettle();
+        await show(tester, action: undo);
+        await look(300);
+        await look(0);
+        await look(300);
+      });
+    }
+  }
 }
