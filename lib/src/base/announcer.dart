@@ -7,13 +7,19 @@ import 'package:flutter/widgets.dart';
 /// Tells [message] to the screen reader one time, with no move of the focus.
 ///
 /// The nearest [AnnouncerHost] tells it: the app, or the modal surface that is open. [assertive] stops the message that the
-/// screen reader reads now. Use it only for an error that stops the task of the user.
+/// screen reader reads now. Where an app cannot do that, for example on Android, the message comes before the polite ones.
+/// Use it only for an error that stops the task of the user.
+///
+/// Messages wait in a queue, which never loses the message of a different [source]. The default source is the component of
+/// [context]. When more than three messages of one source wait, for example because the user holds an arrow key, the oldest
+/// one of them goes away. A component that tells about many things, for example about each file of a list, gives the thing as
+/// the source.
 ///
 /// A component can call it while it builds, for example in `didUpdateWidget`. A [context] that is not in the tree does
 /// nothing.
-void announce(BuildContext context, String message, {bool assertive = false}) {
+void announce(BuildContext context, String message, {bool assertive = false, Object? source}) {
   if (message.isEmpty || !context.mounted) return;
-  context.findAncestorStateOfType<AnnouncerHostState>()?.say(message, assertive: assertive);
+  context.findAncestorStateOfType<AnnouncerHostState>()?.say(message, assertive: assertive, source: source ?? context);
 }
 
 /// The live region of a part of the screen. `MonoApp` has one, and each modal surface has its own one.
@@ -28,21 +34,25 @@ class AnnouncerHost extends StatefulWidget {
   State<AnnouncerHost> createState() => AnnouncerHostState();
 }
 
-/// The state of an [AnnouncerHost]. It keeps a queue of three messages.
+/// A message that waits.
+typedef _Waiting = ({String message, bool assertive, Object source});
+
+/// The state of an [AnnouncerHost]. It keeps the queue: the assertive messages, and then the polite ones.
 class AnnouncerHostState extends State<AnnouncerHost> {
+  /// The largest number of polite messages of one source that wait.
   static const int _limit = 3;
   static const Duration _hold = Duration(milliseconds: 1000); // ignore-rule: a time for a screen reader, not a motion
 
-  final List<String> _queue = [];
+  final List<_Waiting> _queue = [];
   String _message = '';
   Timer? _timer;
 
   /// Adds a message to the queue. A message that is in the queue, or that the region tells now, does not come again.
-  void say(String message, {bool assertive = false}) {
+  void say(String message, {required Object source, bool assertive = false}) {
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
       // The region cannot change during a build.
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) say(message, assertive: assertive);
+        if (mounted) say(message, source: source, assertive: assertive);
       });
       return;
     }
@@ -57,11 +67,23 @@ class AnnouncerHostState extends State<AnnouncerHost> {
       );
       return;
     }
-    if (message == _message || _queue.contains(message)) return;
-    if (assertive) _queue.clear();
-    _queue.add(message);
-    if (_queue.length > _limit) _queue.removeAt(0);
-    if (_timer == null || assertive) _next();
+    bool isOwn(_Waiting waiting) => waiting.source == source;
+    // The last message of a component is its state now. Thus "On" comes again after an "Off" that waits.
+    _queue.removeWhere((waiting) => isOwn(waiting) && waiting.message == message && (assertive || !waiting.assertive));
+    if (message == _message && !_queue.any(isOwn)) return;
+    if (_queue.where((waiting) => waiting.message == message).firstOrNull case final same?) {
+      if (same.assertive || !assertive) return;
+      _queue.remove(same);
+    }
+    final firstPolite = _queue.indexWhere((waiting) => !waiting.assertive);
+    _queue.insert(assertive && firstPolite >= 0 ? firstPolite : _queue.length, (
+      message: message,
+      assertive: assertive,
+      source: source,
+    ));
+    final polite = _queue.where((waiting) => isOwn(waiting) && !waiting.assertive);
+    if (polite.length > _limit) _queue.remove(polite.first);
+    if (_timer == null) _next();
   }
 
   void _next() {
@@ -69,7 +91,7 @@ class AnnouncerHostState extends State<AnnouncerHost> {
     _timer = null;
     if (!mounted) return;
     // A live region speaks when its label changes. Thus it becomes empty after each message.
-    setState(() => _message = _queue.isEmpty ? '' : _queue.removeAt(0));
+    setState(() => _message = _queue.isEmpty ? '' : _queue.removeAt(0).message);
     if (_message.isNotEmpty) _timer = Timer(_hold, _next);
   }
 
