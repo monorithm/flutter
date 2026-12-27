@@ -212,7 +212,7 @@ class _ScrubberState extends State<Scrubber> with FocusRingState<Scrubber> {
         slider: true,
         enabled: _isControl,
         label: widget.label,
-        value: duration == null ? null : textOf(position),
+        value: textOf(position),
         increasedValue: textAfter(Scrubber.step),
         decreasedValue: textAfter(-Scrubber.step),
         onIncrease: move(Scrubber.step),

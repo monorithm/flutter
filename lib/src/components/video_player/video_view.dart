@@ -621,8 +621,9 @@ class VideoViewState extends State<VideoView> {
                   focusNode: _timeline,
                   position: shown,
                   duration: duration,
-                  textOf: (time) =>
-                      words.videoPlayerSeekValue(formats.clock(time), formats.clock(duration ?? Duration.zero)),
+                  textOf: (time) => duration == null
+                      ? formats.clock(time)
+                      : words.videoPlayerSeekValue(formats.clock(time), formats.clock(duration)),
                   onSeek: _seek,
                   onScrub: (time) {
                     setState(() => _scrub = time);
