@@ -11,107 +11,18 @@ import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/press_scale.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/audio_recorder/recorder_microphone.dart';
-import 'package:monorithm_ui/src/components/audio_recorder/recorder_session.dart';
 import 'package:monorithm_ui/src/feedback/feedback_output.dart';
 
 import '../../base/announcements.dart';
 import '../../base/fake_microphone.dart';
 import '../../base/fake_playback.dart';
 import '../../common/common_tests.dart';
+import 'recorder_tester.dart';
 
 const _source = 'audio-recorder';
-const _hint = 'Hold to record. Release to send.';
-const _again = 'You can use the microphone now. Hold to record.';
-const _denied = 'The microphone is blocked. Allow it in the settings of the device, then try again.';
-const _stopped = 'Recording stopped';
-const _release = 'Release to cancel';
-const _second = Duration(seconds: 1);
 const _pointer = Around(density: MonoDensity.pointer);
 
-Finder get _mic => find.byType(RecorderMicrophone);
-Finder get _dot => find.bySemanticsLabel('Recording');
-Finder get _cancel => find.text('Cancel');
-Finder get _send => find.text('Stop and send');
-Finder get _slide => find.text('Slide to cancel');
 Finder _icon(MonoIconData icon) => find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == icon);
-
-/// The recorder of an app, and what the app got.
-class _App {
-  final FakeMicrophone microphone = FakeMicrophone();
-  final List<String> events = [];
-  final List<Duration> lengths = [];
-
-  MonoAudioRecorder<String> call({
-    MonoAudioRecorderForm? form = MonoAudioRecorderForm.hold,
-    MonoAudioRecorderDevice<String>? device,
-    Duration? maxDuration,
-    Widget? field,
-    String? label,
-    VoidCallback? onStart,
-    VoidCallback? onOpenSettings,
-  }) => MonoAudioRecorder(
-    device: device ?? microphone,
-    form: form,
-    maxDuration: maxDuration,
-    field: field,
-    label: label,
-    onOpenSettings: onOpenSettings,
-    onStart: () {
-      events.add('start');
-      onStart?.call();
-    },
-    onSend: (recording) {
-      events.add('send ${recording.content}');
-      lengths.add(recording.duration);
-    },
-    onCancel: () => events.add('cancel'),
-    onError: (problem) => events.add('error ${problem.name}'),
-  );
-}
-
-extension on WidgetTester {
-  /// The device answered, and the next frame shows it. Two frames, because a focus moves after the first one.
-  Future<void> next() async {
-    await idle();
-    await pump();
-    await idle();
-    await pump();
-  }
-
-  /// A finger comes on the microphone and stays there.
-  Future<TestGesture> hold() async {
-    final finger = await startGesture(getCenter(_mic));
-    await next();
-    return finger;
-  }
-
-  /// A press of a mouse on the microphone.
-  Future<void> start() async {
-    await click(_mic);
-    await next();
-  }
-
-  Future<void> choose(Finder finder) async {
-    await tap(finder);
-    await next();
-  }
-
-  FocusNode get focused => FocusManager.instance.primaryFocus!;
-  bool isFocusIn(Finder finder) {
-    final focus = focused.context;
-    if (focus == null) return false;
-    var found = false;
-    void visit(Element element) {
-      if (element == focus) found = true;
-      if (!found) element.visitChildren(visit);
-    }
-
-    visit(element(finder));
-    return found;
-  }
-
-  bool isOnButton(Finder text) => isFocusIn(find.ancestor(of: text, matching: find.byType(MonoButton)));
-}
 
 /// A recorder that starts when it shows, for the tests of the look.
 class _Started extends StatefulWidget {
@@ -183,17 +94,11 @@ class _FieldState extends State<_Field> {
 }
 
 void main() {
-  late _App app;
+  late RecorderApp app;
 
   setUp(() {
-    app = _App();
-    final real = recorderClock;
-    recorderClock = () => Duration(
-      microseconds: (TestWidgetsFlutterBinding.instance as AutomatedTestWidgetsFlutterBinding).clock
-          .now()
-          .microsecondsSinceEpoch,
-    );
-    addTearDown(() => recorderClock = real);
+    app = RecorderApp();
+    useTestClock();
   });
 
   // n/a audio-recorder/forced-colors: the platforms of Flutter have no forced colors.
@@ -210,9 +115,9 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Record audio')),
       isSemantics(label: 'Record audio', isButton: true, hasTapAction: true, isFocusable: true),
     );
-    expect(_dot, findsNothing);
+    expect(dot, findsNothing);
     final finger = await tester.hold();
-    expect(tester.getSemantics(_dot), isSemantics(label: 'Recording', isImage: true));
+    expect(tester.getSemantics(dot), isSemantics(label: 'Recording', isImage: true));
     await finger.up();
     await tester.pumpMono(app(label: 'Voice message'));
     expect(find.bySemanticsLabel('Voice message'), findsOneWidget);
@@ -221,41 +126,41 @@ void main() {
   group('audio-recorder/permission:', () {
     testWidgets('the recorder asks only after the user starts', (tester) async {
       await tester.pumpMono(app());
-      await tester.pump(_second);
-      expect(app.microphone.calls, isEmpty);
+      await tester.pump(second);
+      expect(app.device.calls, isEmpty);
       final finger = await tester.hold();
-      expect(app.microphone.calls, ['start']);
+      expect(app.device.calls, ['start']);
       await finger.up();
     });
 
     testWidgets('a release before the answer cancels, and a late answer starts nothing', (tester) async {
-      final answer = app.microphone.answer = Completer();
+      final answer = app.device.answer = Completer();
       await tester.pumpMono(app());
       final finger = await tester.hold();
       await finger.up();
       await tester.next();
-      expect(find.text(_hint), findsOneWidget);
+      expect(find.text(hintText), findsOneWidget);
       answer.complete();
       await tester.next();
-      expect(app.microphone.isOn, isFalse);
-      expect(app.microphone.calls, ['start', 'cancel']);
-      expect(_dot, findsNothing);
+      expect(app.device.isOn, isFalse);
+      expect(app.device.calls, ['start', 'cancel']);
+      expect(dot, findsNothing);
       expect(app.events, isEmpty, reason: 'The app did not get a start');
     });
 
     testWidgets('a second press during a late answer records', (tester) async {
-      final first = app.microphone.answer = Completer();
+      final first = app.device.answer = Completer();
       await tester.pumpMono(app());
       await (await tester.hold()).up();
       await tester.next();
-      app.microphone.answer = null;
+      app.device.answer = null;
       final finger = await tester.hold();
-      expect(app.microphone.calls, ['start'], reason: 'The device does one thing at a time');
+      expect(app.device.calls, ['start'], reason: 'The device does one thing at a time');
       first.complete();
       await tester.next();
-      expect(app.microphone.calls, ['start', 'cancel', 'start']);
-      expect(_dot, findsOneWidget);
-      await tester.pump(_second);
+      expect(app.device.calls, ['start', 'cancel', 'start']);
+      expect(dot, findsOneWidget);
+      await tester.pump(second);
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'send sound 1']);
@@ -263,24 +168,24 @@ void main() {
 
     testWidgets('a wait shows a spinner in place of the icon', (tester) async {
       for (final form in MonoAudioRecorderForm.values) {
-        final answer = app.microphone.answer = Completer();
+        final answer = app.device.answer = Completer();
         await tester.pumpMono(const SizedBox());
         await tester.pumpMono(app(form: form));
         final messages = listen(tester);
-        final rect = tester.getRect(_mic);
-        await tester.click(_mic);
+        final rect = tester.getRect(microphone);
+        await tester.click(microphone);
         await tester.pump();
         expect(_icon(MonoIcons.mic), findsOneWidget, reason: 'A short wait does not change the control');
-        await tester.pump(_second);
+        await tester.pump(second);
         await tester.pump();
         expect(_icon(MonoIcons.mic), findsNothing);
         expect(find.byType(Spinner), findsOneWidget);
-        expect(tester.getRect(_mic), rect);
+        expect(tester.getRect(microphone), rect);
         expect(messages, ['Waiting for the microphone']);
         answer.complete();
         await tester.next();
         expect(find.byType(Spinner), findsNothing);
-        await tester.choose(_cancel);
+        await tester.choose(cancelButton);
         expect(_icon(MonoIcons.mic), findsOneWidget);
       }
     });
@@ -290,17 +195,19 @@ void main() {
     testWidgets('after a send, a cancel, and a failure', (tester) async {
       await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle));
       await tester.start();
-      expect(app.microphone.isOn, isTrue);
-      await tester.pump(_second);
-      await tester.choose(_send);
-      expect(app.microphone.isOn, isFalse);
+      expect(app.device.isOn, isTrue);
+      await tester.pump(second);
+      await tester.choose(sendButton);
+      expect(app.device.isOn, isFalse);
+      await tester.pump(doublePress);
       await tester.start();
-      await tester.choose(_cancel);
-      expect(app.microphone.isOn, isFalse);
+      await tester.choose(cancelButton);
+      expect(app.device.isOn, isFalse);
+      await tester.pump(doublePress);
       await tester.start();
-      app.microphone.tellFailed();
+      app.device.tellFailed();
       await tester.next();
-      expect(app.microphone.isOn, isFalse);
+      expect(app.device.isOn, isFalse);
       expect(app.events, ['start', 'send sound 1', 'start', 'cancel', 'start', 'error failed']);
     });
 
@@ -308,18 +215,18 @@ void main() {
       await tester.pumpMono(app());
       await tester.hold();
       await tester.pumpMono(const SizedBox());
-      expect(app.microphone.isOn, isFalse);
-      expect(app.microphone.calls, ['start', 'cancel']);
+      expect(app.device.isOn, isFalse);
+      expect(app.device.calls, ['start', 'cancel']);
 
-      final answer = app.microphone.answer = Completer();
-      app.microphone.calls.clear();
+      final answer = app.device.answer = Completer();
+      app.device.calls.clear();
       await tester.pumpMono(app());
       await tester.start();
       await tester.pumpMono(const SizedBox());
       answer.complete();
       await tester.next();
-      expect(app.microphone.isOn, isFalse);
-      expect(app.microphone.calls, ['start', 'cancel']);
+      expect(app.device.isOn, isFalse);
+      expect(app.device.calls, ['start', 'cancel']);
       expect(tester.takeException(), isNull);
     });
 
@@ -327,12 +234,12 @@ void main() {
       addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
       await tester.pumpMono(app());
       final finger = await tester.hold();
-      await tester.pump(_second);
+      await tester.pump(second);
       for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden]) {
         tester.binding.handleAppLifecycleStateChanged(state);
       }
       await tester.idle();
-      expect(app.microphone.isOn, isFalse);
+      expect(app.device.isOn, isFalse);
       await finger.up();
       await tester.idle();
       for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
@@ -340,26 +247,26 @@ void main() {
       }
       await tester.next();
       expect(app.events, ['start'], reason: 'The late release does not send');
-      expect(find.text(_stopped), findsOneWidget);
-      await tester.choose(_send);
+      expect(find.text(stoppedText), findsOneWidget);
+      await tester.choose(sendButton);
       expect(app.events, ['start', 'send sound 1']);
-      expect(app.lengths, [_second]);
+      expect(app.lengths, [second]);
     });
 
     testWidgets('a different page covers the recorder', (tester) async {
       final navigator = GlobalKey<NavigatorState>();
       await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle), navigatorKey: navigator);
       await tester.start();
-      await tester.pump(_second);
+      await tester.pump(second);
       unawaited(
         navigator.currentState!.push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const SizedBox.expand())),
       );
       await tester.pumpAndSettle();
-      expect(app.microphone.isOn, isFalse);
+      expect(app.device.isOn, isFalse);
       navigator.currentState!.pop();
       await tester.pumpAndSettle();
-      expect(find.text(_stopped), findsOneWidget);
-      expect(_send, findsOneWidget);
+      expect(find.text(stoppedText), findsOneWidget);
+      expect(sendButton, findsOneWidget);
     });
 
     testWidgets('a new device of the app ends the recording of the old one', (tester) async {
@@ -368,12 +275,13 @@ void main() {
       await tester.start();
       await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle, device: next));
       await tester.next();
-      expect(app.microphone.isOn, isFalse);
+      expect(app.device.isOn, isFalse);
       expect(app.events, ['start', 'cancel']);
-      expect(tester.isFocusIn(_mic), isTrue);
-      app.microphone.tellFailed();
+      expect(tester.isFocusIn(microphone), isTrue);
+      app.device.tellFailed();
       await tester.next();
       expect(app.events, ['start', 'cancel'], reason: 'The recorder does not listen to the old device');
+      await tester.pump(doublePress);
       await tester.start();
       expect(next.isOn, isTrue);
     });
@@ -385,16 +293,16 @@ void main() {
       final finger = await tester.hold();
       expect(app.events, ['start']);
       await tester.pump(const Duration(seconds: 2));
-      expect(app.microphone.isOn, isTrue);
+      expect(app.device.isOn, isTrue);
       expect(find.text('0:02'), findsOneWidget);
-      expect(_slide, findsOneWidget);
-      expect(_send, findsNothing);
+      expect(slideText, findsOneWidget);
+      expect(sendButton, findsNothing);
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'send sound 1']);
       expect(app.lengths, [const Duration(seconds: 2)]);
-      expect(_dot, findsNothing);
-      expect(find.text(_hint), findsNothing);
+      expect(dot, findsNothing);
+      expect(find.text(hintText), findsNothing);
     });
 
     testWidgets('the page does not scroll below the finger, and a second finger changes nothing', (tester) async {
@@ -410,10 +318,10 @@ void main() {
       final finger = await tester.hold();
       await finger.moveBy(const Offset(0, -80));
       await finger.moveBy(const Offset(0, -80));
-      await tester.pump(_second);
+      await tester.pump(second);
       expect(scroll.offset, 0);
-      final second = await tester.startGesture(tester.getCenter(_mic), pointer: 77);
-      await second.up();
+      final other = await tester.startGesture(tester.getCenter(microphone), pointer: 77);
+      await other.up();
       await tester.next();
       expect(app.events, ['start']);
       await finger.up();
@@ -423,15 +331,15 @@ void main() {
 
     testWidgets('a pen holds, and a mouse presses', (tester) async {
       await tester.pumpMono(app());
-      final pen = await tester.startGesture(tester.getCenter(_mic), kind: PointerDeviceKind.stylus);
+      final pen = await tester.startGesture(tester.getCenter(microphone), kind: PointerDeviceKind.stylus);
       await tester.next();
-      expect(_slide, findsOneWidget);
-      await tester.pump(_second);
+      expect(slideText, findsOneWidget);
+      await tester.pump(second);
       await pen.up();
       await tester.next();
       expect(app.events, ['start', 'send sound 1']);
       await tester.start();
-      expect(_send, findsOneWidget);
+      expect(sendButton, findsOneWidget);
     });
 
     testWidgets('the form comes from the density, and it stays during a hold', (tester) async {
@@ -441,7 +349,7 @@ void main() {
       expect(find.byType(MonoIconButton), findsNothing);
       final finger = await tester.hold();
       await tester.pumpMono(app(form: null), around: _pointer, settle: false);
-      await tester.pump(_second);
+      await tester.pump(second);
       expect(find.byType(MonoIconButton), findsNothing);
       await finger.up();
       await tester.next();
@@ -454,36 +362,36 @@ void main() {
       testWidgets('a slide to the start side cancels (${direction.name})', (tester) async {
         await tester.pumpMono(app(), around: Around(direction: direction));
         final finger = await tester.hold();
-        await tester.pump(_second);
+        await tester.pump(second);
         await finger.moveBy(Offset(95 * side, 0));
         await tester.pump();
-        expect(find.text(_release), findsNothing);
+        expect(find.text(releaseText), findsNothing);
         await finger.moveBy(Offset(2 * side, 0));
         await tester.pump();
-        expect(find.text(_release), findsOneWidget);
+        expect(find.text(releaseText), findsOneWidget);
         await finger.up();
         await tester.next();
         expect(app.events, ['start', 'cancel']);
-        expect(app.microphone.calls, ['start', 'cancel']);
-        expect(find.text(_hint), findsNothing);
+        expect(app.device.calls, ['start', 'cancel']);
+        expect(find.text(hintText), findsNothing);
       });
 
       testWidgets('a slide back, and a slide to the end side, send (${direction.name})', (tester) async {
         await tester.pumpMono(app(), around: Around(direction: direction));
         final back = await tester.hold();
-        await tester.pump(_second);
+        await tester.pump(second);
         await back.moveBy(Offset(120 * side, 0));
         await tester.pump();
         await back.moveBy(Offset(-60 * side, 0));
         await tester.pump();
-        expect(find.text(_release), findsNothing);
+        expect(find.text(releaseText), findsNothing);
         await back.up();
         await tester.next();
         final end = await tester.hold();
-        await tester.pump(_second);
+        await tester.pump(second);
         await end.moveBy(Offset(-150 * side, 0));
         await tester.pump();
-        expect(find.text(_release), findsNothing);
+        expect(find.text(releaseText), findsNothing);
         await end.up();
         await tester.next();
         expect(app.events, ['start', 'send sound 1', 'start', 'send sound 2']);
@@ -491,16 +399,16 @@ void main() {
     }
 
     testWidgets('a slide before the answer cancels after the start', (tester) async {
-      final answer = app.microphone.answer = Completer();
+      final answer = app.device.answer = Completer();
       await tester.pumpMono(app());
       final finger = await tester.hold();
       await finger.moveBy(const Offset(-120, 0));
       await tester.pump();
-      expect(find.text(_release), findsNothing);
+      expect(find.text(releaseText), findsNothing);
       answer.complete();
       await tester.next();
-      expect(find.text(_release), findsOneWidget);
-      await tester.pump(_second);
+      expect(find.text(releaseText), findsOneWidget);
+      await tester.pump(second);
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'cancel']);
@@ -516,25 +424,25 @@ void main() {
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'cancel']);
-      expect(app.microphone.isOn, isFalse);
-      expect(find.text(_hint), findsOneWidget);
-      expect(messages, [_hint]);
-      final time = tester.monoAt(_mic).duration.toast;
+      expect(app.device.isOn, isFalse);
+      expect(find.text(hintText), findsOneWidget);
+      expect(messages, [hintText]);
+      final time = tester.monoAt(microphone).duration.toast;
       await tester.pump(time - const Duration(milliseconds: 100));
-      expect(find.text(_hint), findsOneWidget);
+      expect(find.text(hintText), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.text(_hint), findsNothing);
+      expect(find.text(hintText), findsNothing);
     });
 
     testWidgets('Stop and send ignores a press in this time', (tester) async {
       await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle));
       await tester.start();
-      await tester.choose(_send);
+      await tester.choose(sendButton);
       expect(app.events, ['start']);
-      expect(app.microphone.isOn, isTrue);
+      expect(app.device.isOn, isTrue);
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.choose(_send);
+      await tester.choose(sendButton);
       expect(app.events, ['start', 'send sound 1']);
     });
   });
@@ -543,17 +451,18 @@ void main() {
     await tester.pumpMono(app(form: null), around: _pointer);
     await tester.start();
     expect(app.events, ['start']);
-    expect(_mic, findsNothing);
+    expect(microphone, findsNothing);
     await tester.pump(const Duration(seconds: 3));
-    expect(app.microphone.isOn, isTrue, reason: 'A release does not send');
-    await tester.choose(_send);
+    expect(app.device.isOn, isTrue, reason: 'A release does not send');
+    await tester.choose(sendButton);
     expect(app.events, ['start', 'send sound 1']);
     expect(app.lengths, [const Duration(seconds: 3)]);
+    await tester.pump(doublePress);
     await tester.start();
-    await tester.pump(_second);
-    await tester.choose(_cancel);
+    await tester.pump(second);
+    await tester.choose(cancelButton);
     expect(app.events, ['start', 'send sound 1', 'start', 'cancel']);
-    expect(app.microphone.calls.last, 'cancel');
+    expect(app.device.calls.last, 'cancel');
   });
 
   group('audio-recorder/keyboard:', () {
@@ -562,23 +471,24 @@ void main() {
         testWidgets('${key.keyLabel.trim()} operates the form ${form.name}', (tester) async {
           await tester.pumpMono(app(form: form));
           await tester.tab();
-          expect(tester.isFocusIn(_mic), isTrue);
+          expect(tester.isFocusIn(microphone), isTrue);
           await tester.sendKeyEvent(key);
           await tester.next();
           expect(app.events, ['start']);
-          expect(_cancel, findsOneWidget);
-          expect(tester.isOnButton(_send), isTrue);
-          await tester.pump(_second);
+          expect(cancelButton, findsOneWidget);
+          expect(tester.isOnButton(sendButton), isTrue);
+          await tester.pump(second);
           await tester.sendKeyEvent(key);
           await tester.next();
           expect(app.events, ['start', 'send sound 1']);
-          expect(tester.isFocusIn(_mic), isTrue, reason: 'The focus goes back');
+          expect(tester.isFocusIn(microphone), isTrue, reason: 'The focus goes back');
+          await tester.pump(doublePress);
           await tester.sendKeyEvent(key);
           await tester.next();
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.next();
           expect(app.events.last, 'cancel');
-          expect(tester.isFocusIn(_mic), isTrue);
+          expect(tester.isFocusIn(microphone), isTrue);
         });
       }
     }
@@ -588,7 +498,7 @@ void main() {
       tester.semantics.tap(find.semantics.byLabel('Record audio'));
       await tester.next();
       expect(app.events, ['start']);
-      expect(_send, findsOneWidget);
+      expect(sendButton, findsOneWidget);
     });
 
     testWidgets('a key that the user holds down starts one recording and does not send it', (tester) async {
@@ -596,7 +506,7 @@ void main() {
       await tester.tab();
       await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
       await tester.next();
-      await tester.pump(_second);
+      await tester.pump(second);
       for (var i = 0; i < 3; i++) {
         await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
         await tester.next();
@@ -604,12 +514,12 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
       await tester.next();
       expect(app.events, ['start']);
-      expect(app.microphone.calls, ['start']);
+      expect(app.device.calls, ['start']);
     });
 
     testWidgets('Escape before the answer cancels, and at rest it goes to the dialog', (tester) async {
       var others = 0;
-      final answer = app.microphone.answer = Completer();
+      final answer = app.device.answer = Completer();
       await tester.pumpMono(
         Focus(
           canRequestFocus: false,
@@ -628,7 +538,7 @@ void main() {
       expect(others, 0);
       answer.complete();
       await tester.next();
-      expect(app.microphone.isOn, isFalse);
+      expect(app.device.isOn, isFalse);
       expect(app.events, isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(others, 1);
@@ -639,7 +549,7 @@ void main() {
       final node = FocusNode();
       addTearDown(text.dispose);
       addTearDown(node.dispose);
-      app.microphone.answer = Completer();
+      app.device.answer = Completer();
       await tester.pumpMono(
         app(
           field: _Field(controller: text, node: node),
@@ -649,7 +559,7 @@ void main() {
       final finger = await tester.hold();
       text.value = const TextEditingValue(text: 'ka', composing: TextRange(start: 0, end: 2));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      app.microphone.answer!.complete();
+      app.device.answer!.complete();
       await tester.next();
       expect(app.events, ['start']);
       await finger.up();
@@ -660,40 +570,41 @@ void main() {
     testWidgets('the system takes the finger: the two controls show', (tester) async {
       await tester.pumpMono(app());
       final finger = await tester.hold();
-      await tester.pump(_second);
+      await tester.pump(second);
       await finger.moveBy(const Offset(-120, 0));
       await finger.cancel();
       await tester.next();
       expect(app.events, ['start']);
-      expect(app.microphone.isOn, isTrue);
-      expect(_cancel, findsOneWidget);
-      await tester.choose(_send);
+      expect(app.device.isOn, isTrue);
+      expect(cancelButton, findsOneWidget);
+      await tester.choose(sendButton);
       expect(app.events, ['start', 'send sound 1']);
     });
 
     testWidgets('the question of the system takes the finger: the next text tells to hold again', (tester) async {
-      final answer = app.microphone.answer = Completer();
+      final answer = app.device.answer = Completer();
       await tester.pumpMono(app());
       final finger = await tester.hold();
       await finger.cancel();
       await tester.next();
-      expect(find.text(_hint), findsNothing);
+      expect(find.text(hintText), findsNothing);
+      await tester.pump(second);
       answer.complete();
       await tester.next();
-      expect(find.text(_again), findsOneWidget);
-      expect(app.microphone.isOn, isFalse);
+      expect(find.text(againText), findsOneWidget);
+      expect(app.device.isOn, isFalse);
       expect(app.events, isEmpty);
     });
 
     testWidgets('the user does not permit the microphone in this question', (tester) async {
-      final answer = app.microphone.answer = Completer();
-      app.microphone.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
+      final answer = app.device.answer = Completer();
+      app.device.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
       await tester.pumpMono(app());
       final finger = await tester.hold();
       await finger.cancel();
       answer.complete();
       await tester.next();
-      expect(find.text(_denied), findsOneWidget);
+      expect(find.text(deniedText), findsOneWidget);
       expect(app.events, ['error denied']);
     });
   });
@@ -705,9 +616,9 @@ void main() {
       final finger = await tester.hold();
       await tester.pump(const Duration(seconds: 2));
       await tester.next();
-      expect(app.microphone.isOn, isFalse);
-      expect(find.text(_stopped), findsOneWidget);
-      expect(messages, [_stopped]);
+      expect(app.device.isOn, isFalse);
+      expect(find.text(stoppedText), findsOneWidget);
+      expect(messages, [stoppedText]);
       await tester.pump(const Duration(seconds: 5));
       expect(app.events, ['start']);
       expect(find.text('0:02'), findsOneWidget);
@@ -718,12 +629,12 @@ void main() {
     });
 
     testWidgets('after a stop, a slide still cancels', (tester) async {
-      await tester.pumpMono(app(maxDuration: _second));
+      await tester.pumpMono(app(maxDuration: second));
       final finger = await tester.hold();
-      await tester.pump(_second);
+      await tester.pump(second);
       await finger.moveBy(const Offset(-100, 0));
       await tester.pump();
-      expect(find.text(_release), findsOneWidget);
+      expect(find.text(releaseText), findsOneWidget);
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'cancel']);
@@ -732,64 +643,64 @@ void main() {
     testWidgets('the microphone goes off by itself: Stop and send sends the part before', (tester) async {
       await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle, maxDuration: const Duration(minutes: 1)));
       await tester.start();
-      await tester.pump(_second);
-      app.microphone.tellStopped();
+      await tester.pump(second);
+      app.device.tellStopped();
       await tester.next();
-      expect(find.text(_stopped), findsOneWidget);
-      expect(_dot, findsNothing);
+      expect(find.text(stoppedText), findsOneWidget);
+      expect(dot, findsNothing);
       await tester.pump(const Duration(minutes: 2));
       expect(app.events, ['start']);
-      await tester.choose(_send);
+      await tester.choose(sendButton);
       expect(app.events, ['start', 'send sound 1']);
-      expect(app.lengths, [_second]);
-      expect(app.microphone.calls, ['start', 'stop']);
+      expect(app.lengths, [second]);
+      expect(app.device.calls, ['start', 'stop']);
     });
   });
 
   group('audio-recorder/error:', () {
     for (final (problem, text) in [
-      (MonoAudioRecorderProblem.denied, _denied),
+      (MonoAudioRecorderProblem.denied, deniedText),
       (MonoAudioRecorderProblem.noMicrophone, 'There is no microphone. Connect a microphone, then try again.'),
       (MonoAudioRecorderProblem.notSupported, 'This device cannot record audio. Use a different device.'),
       (MonoAudioRecorderProblem.failed, 'Cannot record the audio. Try again.'),
     ]) {
       testWidgets('the text tells the problem and the next step: ${problem.name}', (tester) async {
-        app.microphone.problem = problem == MonoAudioRecorderProblem.failed
+        app.device.problem = problem == MonoAudioRecorderProblem.failed
             ? StateError('An error of the library')
             : MonoAudioRecorderException(problem);
         await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle));
         final messages = listen(tester);
-        final rect = tester.getRect(_mic);
+        final rect = tester.getRect(microphone);
         await tester.start();
         expect(find.text(text), findsOneWidget);
         expect(messages, [text]);
         expect(app.events, ['error ${problem.name}']);
-        expect(tester.getRect(_mic).right, rect.right);
+        expect(tester.getRect(microphone).right, rect.right);
         await tester.pump(const Duration(minutes: 1));
         expect(find.text(text), findsOneWidget, reason: 'A problem stays until the next press');
-        app.microphone.problem = null;
+        app.device.problem = null;
         await tester.start();
         expect(find.text(text), findsNothing);
-        expect(_dot, findsOneWidget);
+        expect(dot, findsOneWidget);
       });
     }
 
     testWidgets('a recording that the library loses is a problem', (tester) async {
-      app.microphone.lost = StateError('No file');
+      app.device.lost = StateError('No file');
       await tester.pumpMono(app());
       final finger = await tester.hold();
-      await tester.pump(_second);
+      await tester.pump(second);
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'error failed']);
-      expect(_mic, findsOneWidget);
+      expect(microphone, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('with a field, the text is above the row, and the field and the microphone keep their places', (
       tester,
     ) async {
-      app.microphone.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
+      app.device.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
       for (final form in MonoAudioRecorderForm.values) {
         await tester.pumpMono(const SizedBox());
         await tester.pumpMono(
@@ -798,11 +709,11 @@ void main() {
           alignment: Alignment.bottomCenter,
         );
         final field = tester.getRect(find.byType(_Field));
-        final mic = tester.getRect(_mic);
+        final mic = tester.getRect(microphone);
         await tester.start();
         expect(tester.getRect(find.byType(_Field)), field);
-        expect(tester.getRect(_mic), mic);
-        final text = tester.getRect(find.text(_denied));
+        expect(tester.getRect(microphone), mic);
+        final text = tester.getRect(find.text(deniedText));
         expect(text.bottom, lessThan(mic.top));
         expect(text.width, greaterThan(field.width));
       }
@@ -810,12 +721,13 @@ void main() {
 
     testWidgets('a blocked microphone has a control for the settings', (tester) async {
       var opened = 0;
-      app.microphone.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
+      app.device.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
       await tester.pumpMono(app(onOpenSettings: () => opened++));
       await tester.start();
       await tester.choose(find.text('Open the settings'));
       expect(opened, 1);
-      app.microphone.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.noMicrophone);
+      await tester.pump(doublePress);
+      app.device.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.noMicrophone);
       await tester.start();
       expect(find.text('Open the settings'), findsNothing);
     });
@@ -843,7 +755,7 @@ void main() {
   testWidgets('audio-recorder/time: from the start of the sound, with figures of the same width, and no live region', (
     tester,
   ) async {
-    final answer = app.microphone.answer = Completer();
+    final answer = app.device.answer = Completer();
     await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle));
     await tester.start();
     await tester.pump(const Duration(seconds: 4));
@@ -865,17 +777,17 @@ void main() {
       for (final density in MonoDensity.values) {
         await tester.pumpMono(const SizedBox());
         await tester.pumpMono(app(), around: Around(density: density));
-        expect(tester.getSize(_mic), const Size(52, 52));
-        final mic = tester.getRect(_mic);
+        expect(tester.getSize(microphone), const Size(52, 52));
+        final mic = tester.getRect(microphone);
         final row = tester.getSize(find.byType(MonoAudioRecorder<String>));
         final finger = await tester.hold();
-        expect(tester.getRect(_mic), mic);
+        expect(tester.getRect(microphone), mic);
         expect(tester.getSize(find.byType(MonoAudioRecorder<String>)), row);
-        await tester.pump(_second);
+        await tester.pump(second);
         await finger.cancel();
         await tester.next();
         expect(tester.getSize(find.byType(MonoAudioRecorder<String>)), row, reason: 'The two controls');
-        await tester.choose(_cancel);
+        await tester.choose(cancelButton);
       }
     });
 
@@ -890,7 +802,7 @@ void main() {
           final row = tester.getSize(find.byType(MonoAudioRecorder<String>));
           await tester.start();
           expect(tester.getSize(find.byType(MonoAudioRecorder<String>)), row, reason: '$density, $field');
-          await tester.choose(_cancel);
+          await tester.choose(cancelButton);
         }
       }
     });
@@ -901,7 +813,7 @@ void main() {
         around: const Around(size: Windows.narrow, textSize: 2),
       );
       await tester.start();
-      expect(tester.getRect(_send).top, greaterThan(tester.getRect(find.text('0:00')).bottom));
+      expect(tester.getRect(sendButton).top, greaterThan(tester.getRect(find.text('0:00')).bottom));
       expect(tester.takeException(), isNull);
     });
   });
@@ -911,13 +823,13 @@ void main() {
       testWidgets('the text follows the finger 1 : 1 (${reduced ? 'reduced motion' : 'full motion'})', (tester) async {
         await tester.pumpMono(app(), around: Around(reducedMotion: reduced));
         final finger = await tester.hold();
-        final start = tester.getRect(_slide);
+        final start = tester.getRect(slideText);
         await finger.moveBy(const Offset(-40, 7));
         await tester.pump();
-        expect(tester.getRect(_slide).left, closeTo(start.left - 40, 0.01));
+        expect(tester.getRect(slideText).left, closeTo(start.left - 40, 0.01));
         await finger.moveBy(const Offset(90, 0));
         await tester.pump();
-        expect(tester.getRect(_slide).left, closeTo(start.left, 0.01));
+        expect(tester.getRect(slideText).left, closeTo(start.left, 0.01));
         await finger.up();
       });
     }
@@ -925,9 +837,9 @@ void main() {
     testWidgets('a press makes the microphone smaller, but not with reduced motion or during a recording', (
       tester,
     ) async {
-      double scale() => tester.getRect(find.descendant(of: _mic, matching: _icon(MonoIcons.mic))).width / 22;
+      double scale() => tester.getRect(find.descendant(of: microphone, matching: _icon(MonoIcons.mic))).width / 22;
       for (final reduced in [false, true]) {
-        final answer = app.microphone.answer = Completer();
+        final answer = app.device.answer = Completer();
         await tester.pumpMono(const SizedBox());
         await tester.pumpMono(app(), around: Around(reducedMotion: reduced));
         final finger = await tester.hold();
@@ -937,7 +849,7 @@ void main() {
         expect(scale(), reduced ? 1 : lessThan(1));
         answer.complete();
         await tester.next();
-        await tester.pump(_second);
+        await tester.pump(second);
         expect(scale(), closeTo(1, 0.001));
         await finger.up();
         await tester.next();
@@ -949,7 +861,7 @@ void main() {
     final moments = await tester.pumpMono(app());
     final finger = await tester.hold();
     expect(moments, [moment(MonoMoment.press, _source)]);
-    await tester.pump(_second);
+    await tester.pump(second);
     await finger.moveBy(const Offset(-100, 0));
     await finger.moveBy(const Offset(-10, 0));
     await finger.moveBy(const Offset(60, 0));
@@ -960,7 +872,7 @@ void main() {
     await finger.up();
     await tester.next();
     expect(moments.skip(3), [moment(MonoMoment.send, _source)]);
-    app.microphone.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
+    app.device.problem = const MonoAudioRecorderException(MonoAudioRecorderProblem.denied);
     await tester.start();
     expect(moments.skip(4), [moment(MonoMoment.press, _source), moment(MonoMoment.error, _source)]);
   });
@@ -972,7 +884,7 @@ void main() {
     // A send. The microphone is off before the moment of the send.
     var finger = await tester.hold();
     expect(isQuiet(), isTrue);
-    await tester.pump(_second);
+    await tester.pump(second);
     expect(isQuiet(), isTrue);
     await finger.up();
     await tester.next();
@@ -980,8 +892,9 @@ void main() {
     // A cancel.
     await tester.start();
     expect(isQuiet(), isTrue);
-    await tester.choose(_cancel);
+    await tester.choose(cancelButton);
     expect(isQuiet(), isFalse);
+    await tester.pump(doublePress);
     // The maximum length.
     finger = await tester.hold();
     await tester.pump(const Duration(seconds: 3));
@@ -991,11 +904,11 @@ void main() {
     await tester.next();
     // A failure.
     await tester.start();
-    app.microphone.tellFailed();
+    app.device.tellFailed();
     await tester.next();
     expect(isQuiet(), isFalse);
     // The question of the system takes the finger.
-    final answer = app.microphone.answer = Completer();
+    final answer = app.device.answer = Completer();
     finger = await tester.hold();
     await finger.cancel();
     expect(isQuiet(), isFalse);
@@ -1003,6 +916,7 @@ void main() {
     await tester.next();
     expect(isQuiet(), isFalse);
     // The recorder goes away.
+    await tester.pump(doublePress);
     await tester.start();
     expect(isQuiet(), isTrue);
     await tester.pumpMono(const SizedBox());
@@ -1019,8 +933,8 @@ void main() {
       await tester.pump();
       final finger = await tester.hold();
       expect(node.hasFocus, isFalse);
-      expect(tester.isFocusIn(_mic), isTrue);
-      expect(tester.widget<FocusRing>(find.descendant(of: _mic, matching: find.byType(FocusRing))).show, isFalse);
+      expect(tester.isFocusIn(microphone), isTrue);
+      expect(tester.widget<FocusRing>(find.descendant(of: microphone, matching: find.byType(FocusRing))).show, isFalse);
       await finger.up();
     });
 
@@ -1044,8 +958,8 @@ void main() {
       await tester.pump();
       final finger = await tester.hold();
       expect(find.byType(_Field), findsNothing);
-      expect(tester.isFocusIn(_mic), isTrue);
-      await tester.pump(_second);
+      expect(tester.isFocusIn(microphone), isTrue);
+      await tester.pump(second);
       await finger.up();
       await tester.next();
       expect(app.events, ['start', 'send sound 1']);
@@ -1061,30 +975,15 @@ void main() {
       await tester.tab();
       await tester.tab();
       expect(tester.isFocusIn(find.byType(_Field)), isFalse, reason: 'Tab does not go to the field');
-      await tester.choose(_cancel);
+      await tester.choose(cancelButton);
       expect(find.text('Good morning'), findsOneWidget);
+      await tester.pump(doublePress);
       await tester.start();
-      await tester.pump(_second);
-      await tester.choose(_send);
+      await tester.pump(second);
+      await tester.choose(sendButton);
       expect(find.text('Good morning'), findsOneWidget);
       expect(tester.state(find.byType(_Field)), same(state));
     });
-  });
-
-  testWidgets('audio-recorder: Cancel during a slow end of the recording sends nothing', (tester) async {
-    final end = app.microphone.end = Completer();
-    await tester.pumpMono(app(form: MonoAudioRecorderForm.toggle));
-    await tester.start();
-    await tester.pump(_second);
-    await tester.choose(_send);
-    await tester.choose(_send);
-    expect(app.microphone.calls, ['start', 'stop']);
-    expect(_dot, findsOneWidget);
-    await tester.choose(_cancel);
-    end.complete();
-    await tester.next();
-    expect(app.events, ['start', 'cancel']);
-    expect(app.microphone.calls, ['start', 'stop', 'cancel']);
   });
 
   testWidgets('audio-recorder: the theme, the direction, and the text size change during a hold', (tester) async {
@@ -1097,10 +996,10 @@ void main() {
       const Around(size: Windows.landscape),
     ]) {
       await tester.pumpMono(app(), around: around);
-      expect(_dot, findsOneWidget);
+      expect(dot, findsOneWidget);
       expect(tester.takeException(), isNull);
     }
-    await tester.pump(_second);
+    await tester.pump(second);
     await finger.up();
     await tester.next();
     expect(app.events, ['start', 'send sound 1']);
@@ -1111,7 +1010,7 @@ void main() {
     MonoAudioRecorderProblem? problem,
     Duration? maxDuration,
     Widget? field,
-  }) => _App()(
+  }) => RecorderApp()(
     form: form,
     device: FakeMicrophone()..problem = problem == null ? null : MonoAudioRecorderException(problem),
     maxDuration: maxDuration,

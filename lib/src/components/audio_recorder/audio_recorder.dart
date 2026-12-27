@@ -69,6 +69,9 @@ class MonoAudioRecorder<T extends Object> extends StatefulWidget {
   final MonoAudioRecorderDevice<T> device;
 
   /// Called with the recording when the user sends it.
+  ///
+  /// The library can need some time for the recording. The user can start the next recording in this time, or close the page.
+  /// Thus the call can come after the recorder is gone: look at `mounted` before you change a state.
   final ValueChanged<MonoAudioRecorderRecording<T>> onSend;
 
   /// The form. Null: hold for the density of a finger, and toggle for the density of a pointer.
@@ -80,16 +83,18 @@ class MonoAudioRecorder<T extends Object> extends StatefulWidget {
   /// A control that shares the row with the microphone, for example a message field.
   final Widget? field;
 
-  /// The maximum length. The recording then stops, and the user sends it or cancels it.
+  /// The maximum length. The recording then stops, and the user sends it or cancels it. A change also applies to a recording that
+  /// runs.
   final Duration? maxDuration;
 
-  /// Called when the microphone starts to record. [onSend], [onCancel], or [onError] comes after it.
+  /// Called when the microphone starts to record. One of [onSend], [onCancel], and [onError] always comes after it.
   final VoidCallback? onStart;
 
-  /// Called when a recording ends and nothing goes out.
+  /// Called when a recording ends and nothing goes out, also when the recorder goes away.
   final VoidCallback? onCancel;
 
-  /// Called when a recording cannot start or fails. The row shows the problem and the next step.
+  /// Called when a recording cannot start or fails. The row shows the problem and the next step. As [onSend], it can come after
+  /// the recorder is gone.
   final ValueChanged<MonoAudioRecorderProblem>? onError;
 
   /// Opens the settings of the device. When the user blocked the microphone, the row then has a control for it.
@@ -113,7 +118,6 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
 
   /// The distance of the finger from its start.
   final ValueNotifier<double> _slide = ValueNotifier(0);
-  bool _isHeld = false;
 
   /// A release cancels.
   bool _isArmed = false;
@@ -130,28 +134,22 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
       ..device = widget.device
       ..maxDuration = widget.maxDuration
       ..addListener(_onSession);
-    // A recording of an app that is not visible stops, and it is not lost.
-    _app = AppLifecycleListener(onHide: _halt);
+    _app = AppLifecycleListener(onHide: _session.hide);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // A different page covers the recorder.
-    if (!TickerMode.valuesOf(context).enabled) scheduleMicrotask(_halt);
+    if (!TickerMode.valuesOf(context).enabled) scheduleMicrotask(_hide);
   }
 
   @override
   void didUpdateWidget(MonoAudioRecorder<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _session.maxDuration = widget.maxDuration;
-    if (!identical(oldWidget.device, widget.device)) {
-      final isStarted = _session.phase == RecorderPhase.recording;
-      _session.device = widget.device;
-      _endHold();
-      _follow();
-      if (isStarted) scheduleMicrotask(() => widget.onCancel?.call());
-    }
+    _session
+      ..device = widget.device
+      ..maxDuration = widget.maxDuration;
   }
 
   @override
@@ -165,15 +163,11 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     super.dispose();
   }
 
-  void _halt() {
-    if (!mounted || _session.phase != RecorderPhase.recording) return;
-    _session
-      ..halt()
-      ..interrupt();
-    _endHold();
+  void _hide() {
+    if (mounted) _session.hide();
   }
 
-  bool get _hasControls => _session.phase == RecorderPhase.recording && _session.grip == RecorderGrip.controls;
+  bool get _hasControls => _session.phase == RecorderPhase.recording && !_session.isHeld;
 
   void _onSession() {
     _follow();
@@ -195,7 +189,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
         isRecording && !hasControls && isTyping) {
       _moveFocus(_microphoneNode);
     }
-    isRecording ? _arm(_slide.value) : _isArmed = false;
+    _arm();
     final words = MonoLocalizations.of(context);
     final text = _messageOf(words) ?? (_session.isStopped ? words.audioRecorderStopped : null);
     if (text != null && text != _told) announce(context, text);
@@ -207,14 +201,17 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     if (mounted && node.context != null) node.requestFocus();
   });
 
-  // The session.
+  // The session. The end of a recording that the user sent can come after this widget is gone.
+
+  @override
+  bool get isShown => mounted;
 
   @override
   void onStart() => widget.onStart?.call();
 
   @override
   void onSend(MonoAudioRecorderRecording<T> recording) {
-    emitMoment(context, MonoMoment.send, source: 'audio-recorder');
+    if (mounted) emitMoment(context, MonoMoment.send, source: 'audio-recorder');
     widget.onSend(recording);
   }
 
@@ -223,55 +220,44 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
 
   @override
   void onProblem(MonoAudioRecorderProblem problem) {
-    _endHold();
-    emitMoment(context, MonoMoment.error, source: 'audio-recorder');
+    if (mounted) emitMoment(context, MonoMoment.error, source: 'audio-recorder');
     widget.onError?.call(problem);
   }
 
-  // The finger.
+  // The finger. The session can end the hold before the finger leaves, for example when a different app comes to the front.
 
   void _onHold() {
     emitMoment(context, MonoMoment.press, source: 'audio-recorder');
-    setState(() => _isHeld = true);
-    unawaited(_session.start(RecorderGrip.hold));
+    _slide.value = 0;
+    _session.hold();
   }
 
   void _onSlide(double move) {
-    if (!_isHeld) return;
+    if (!_session.isHeld) return;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     // Only a slide to the start side has an effect.
     _slide.value = isRtl ? math.max(0, move) : math.min(0, move);
-    _arm(_slide.value);
+    if (_arm()) setState(() {});
   }
 
-  void _arm(double slide) {
+  /// Reads the slide again. True: a release has a different effect now.
+  bool _arm() {
+    final isHeld = _session.isHeld;
     final isArmed =
-        _isHeld &&
+        isHeld &&
         _session.phase == RecorderPhase.recording &&
-        slide.abs() >= AudioRecorderGeometry(context.mono).slideCancelDistance;
-    if (isArmed == _isArmed) return;
-    setState(() => _isArmed = isArmed);
-    emitMoment(context, MonoMoment.threshold, source: 'audio-recorder', variant: isArmed ? 'on' : 'off');
+        _slide.value.abs() >= AudioRecorderGeometry(context.mono).slideCancelDistance;
+    if (isArmed == _isArmed) return false;
+    _isArmed = isArmed;
+    // The end of the hold is not a slide back.
+    if (isHeld) emitMoment(context, MonoMoment.threshold, source: 'audio-recorder', variant: isArmed ? 'on' : 'off');
+    return true;
   }
 
-  void _endHold() {
-    if (!_isHeld) return;
-    _slide.value = 0;
-    setState(() => _isHeld = _isArmed = false);
-  }
-
-  void _onRelease() {
-    // The recording stopped before, for example because a different app came to the front. The two controls end it.
-    if (!_isHeld) return;
-    final cancels = _isArmed;
-    _endHold();
-    _session.release(cancels: cancels);
-  }
+  void _onRelease() => _session.release(cancels: _isArmed);
 
   void _onInterrupt() {
-    if (!_isHeld) return;
-    _endHold();
-    _session.interrupt();
+    if (_session.isHeld) _session.interrupt();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -304,7 +290,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     final form =
         widget.form ?? (mono.density == MonoDensity.touch ? MonoAudioRecorderForm.hold : MonoAudioRecorderForm.toggle);
     // During a hold, the form stays: the finger is on the microphone.
-    final isRound = _isHeld || form == MonoAudioRecorderForm.hold;
+    final isRound = _session.isHeld || form == MonoAudioRecorderForm.hold;
     final isRecording = _session.phase == RecorderPhase.recording;
     final hasControls = _hasControls;
     final field = widget.field;
@@ -368,13 +354,13 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
                   key: _microphone,
                   isRound: isRound,
                   phase: _session.phase,
-                  isHeld: _isHeld,
+                  isHeld: _session.isHeld,
                   focusNode: _microphoneNode,
                   onHold: _onHold,
                   onSlide: _onSlide,
                   onRelease: _onRelease,
                   onInterrupt: _onInterrupt,
-                  onPress: () => unawaited(_session.start(RecorderGrip.controls)),
+                  onPress: _session.press,
                 ),
             ],
           ),
@@ -450,7 +436,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
           child: SizedBox.square(dimension: geometry.dotSize),
         ),
       ),
-      _RecorderTime(session: _session, isStopped: isStopped),
+      _time(),
     ];
     if (!_hasControls) {
       return Row(
@@ -502,7 +488,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
             variant: MonoButtonVariant.primary,
             size: MonoButtonSize.sm,
             focusNode: _send,
-            onPressed: () => unawaited(_session.send()),
+            onPressed: _session.send,
             child: Text(words.audioRecorderSend),
           ),
         ],
@@ -533,46 +519,15 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
       ),
     );
   }
-}
 
-/// The length of the recording. It has its own state, thus a change builds only this part. It is not a live region: a screen
-/// reader reads it when the user goes to it.
-class _RecorderTime extends StatefulWidget {
-  const _RecorderTime({required this.session, required this.isStopped});
-
-  final RecorderSession<Object> session;
-  final bool isStopped;
-
-  @override
-  State<_RecorderTime> createState() => _RecorderTimeState();
-}
-
-class _RecorderTimeState extends State<_RecorderTime> {
-  static const Duration _step = Duration(milliseconds: 200); // ignore-rule: the time between two reads of a clock
-  late final Timer _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(_step, (_) => setState(() {}));
-  }
-
-  @override
-  void didUpdateWidget(_RecorderTime oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isStopped) _timer.cancel();
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Text(
-    MonoFormats.of(context).clock(widget.session.length),
-    softWrap: false,
-    style: textStyleOf(context, MonoTextSize.code, color: context.mono.color.fgStrong, code: true, tabular: true),
+  /// The length of the recording. A change builds only this part. It is not a live region: a screen reader reads it when the user
+  /// goes to it.
+  Widget _time() => ValueListenableBuilder(
+    valueListenable: _session.length,
+    builder: (context, length, _) => Text(
+      MonoFormats.of(context).clock(length),
+      softWrap: false,
+      style: textStyleOf(context, MonoTextSize.code, color: context.mono.color.fgStrong, code: true, tabular: true),
+    ),
   );
 }

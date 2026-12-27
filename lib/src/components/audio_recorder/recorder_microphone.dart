@@ -44,7 +44,7 @@ class RecorderMicrophone extends StatefulWidget {
   /// The focus of the control.
   final FocusNode focusNode;
 
-  /// A finger comes on the microphone.
+  /// A finger comes on the microphone at rest, or during the wait that a press started.
   final VoidCallback onHold;
 
   /// The finger moved by this distance from its start: to the right it is more than 0.
@@ -84,7 +84,7 @@ class _RecorderMicrophoneState extends State<RecorderMicrophone> {
   }
 
   void _onDown(PointerDownEvent event) {
-    if (_pointer != null || !_fingers.contains(event.kind) || widget.phase != RecorderPhase.idle) return;
+    if (_pointer != null || !_fingers.contains(event.kind) || widget.phase == RecorderPhase.recording) return;
     _pointer = event.pointer;
     _from = event.position.dx;
     widget.onHold();
