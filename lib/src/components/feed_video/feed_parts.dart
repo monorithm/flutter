@@ -121,6 +121,9 @@ enum FeedPart {
   /// The name of the feed and the sound.
   top,
 
+  /// The circle of the play icon.
+  circle,
+
   /// The play icon or the spinner.
   center,
 
@@ -158,9 +161,10 @@ class FeedPartsLayout extends MultiChildLayoutDelegate {
       positionChild(FeedPart.information, Offset(0, size.height - own.height));
       informationTop = size.height - own.height + softEdge(space, fade: fade, least: least);
     }
-    if (hasChild(FeedPart.center)) {
-      final own = layoutChild(FeedPart.center, BoxConstraints.loose(size));
-      positionChild(FeedPart.center, size.center(Offset.zero) - own.center(Offset.zero));
+    for (final part in [FeedPart.circle, FeedPart.center]) {
+      if (!hasChild(part)) continue;
+      final own = layoutChild(part, BoxConstraints.loose(size));
+      positionChild(part, size.center(Offset.zero) - own.center(Offset.zero));
     }
     if (hasChild(FeedPart.length)) {
       final own = layoutChild(FeedPart.length, BoxConstraints.loose(size));
