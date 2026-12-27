@@ -23,6 +23,7 @@ import '../button/button.dart';
 import 'recorder_device.dart';
 import 'recorder_microphone.dart';
 import 'recorder_session.dart';
+import 'recorder_shown.dart';
 
 export 'recorder_device.dart'
     show MonoAudioRecorderDevice, MonoAudioRecorderException, MonoAudioRecorderProblem, MonoAudioRecorderRecording;
@@ -140,8 +141,8 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // A different page covers the recorder.
-    if (!TickerMode.valuesOf(context).enabled) scheduleMicrotask(_hide);
+    // A different page covers the recorder, or a different tab is in its place.
+    if (!TickerMode.valuesOf(context).enabled || !Visibility.of(context)) scheduleMicrotask(_hide);
   }
 
   @override
@@ -196,15 +197,15 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     _told = text;
   }
 
-  /// The control is there after the next frame.
+  /// The control is there after the next frame. A page, a dialog, or a menu above the recorder keeps the focus.
   void _moveFocus(FocusNode node) => SchedulerBinding.instance.addPostFrameCallback((_) {
-    if (mounted && node.context != null) node.requestFocus();
+    if (mounted && node.context != null && !isRecorderCovered(context, evenMenu: true)) node.requestFocus();
   });
 
   // The session. The end of a recording that the user sent can come after this widget is gone.
 
   @override
-  bool get isShown => mounted;
+  bool get isShown => mounted && isRecorderShown(context);
 
   @override
   void onStart() => widget.onStart?.call();
