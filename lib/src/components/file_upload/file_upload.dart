@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/page_shown.dart';
 import '../../base/announcer.dart';
 import '../../base/directed_text.dart';
 import '../../base/field_value.dart';
@@ -79,6 +81,7 @@ class MonoFileUpload extends StatefulWidget {
     this.disabledReason,
     this.optional = false,
     this.optionalLabel,
+    this.isRequired = false,
     this.value,
     this.initialValue,
     this.onChanged,
@@ -92,7 +95,8 @@ class MonoFileUpload extends StatefulWidget {
   /// The name of the field, above the files.
   final String label;
 
-  /// Opens the file picker of the app.
+  /// Opens the file picker of the app. With an exception, for example because the user refused the access to the photos, no
+  /// file comes. Show the cause with [error].
   final MonoPickFiles onPick;
 
   /// Sends one file.
@@ -100,17 +104,20 @@ class MonoFileUpload extends StatefulWidget {
 
   /// Reads the images of the clipboard after a press on the keys for a paste. The app needs a package for it, because the
   /// SDK reads only text. On a page with more than one field, a paste goes to the field with the focus, or to the first one
-  /// that can use an image.
+  /// that can use an image. With an exception, no file comes.
   final Future<List<MonoUploadFile>> Function()? onPaste;
 
   /// Puts the field in a widget that takes a drop, for example with the package desktop_drop. The title then tells that the
-  /// user can drag files to the field.
+  /// user can drag files to the field. Give the size of each file, because the limits need it.
   ///
   /// ```dart
   /// dropArea: (context, target, child) => DropTarget(
   ///   onDragEntered: (_) => target.enter(),
   ///   onDragExited: (_) => target.leave(),
-  ///   onDragDone: (drop) => target.drop([for (final file in drop.files) MonoUploadFile(name: file.name, data: file)]),
+  ///   onDragDone: (drop) async => target.drop([
+  ///     for (final file in drop.files)
+  ///       MonoUploadFile(name: file.name, size: await file.length(), preview: FileImage(File(file.path)), data: file),
+  ///   ]),
   ///   child: child,
   /// )
   /// ```
@@ -141,6 +148,9 @@ class MonoFileUpload extends StatefulWidget {
   /// The word for optional.
   final String? optionalLabel;
 
+  /// Tells a screen reader that the form needs a file. A [validator] examines it.
+  final bool isRequired;
+
   /// The files, if the app keeps them.
   final List<MonoUploadItem>? value;
 
@@ -153,7 +163,12 @@ class MonoFileUpload extends StatefulWidget {
   /// False: the files cannot change. An upload that is in progress continues.
   final bool enabled;
 
-  /// Examines the files when the form sends its data.
+  /// Examines the files when the form sends its data. The list also has the files that failed and the refused ones, thus a list
+  /// with items does not tell that a file is ready.
+  ///
+  /// ```dart
+  /// validator: (items) => items.any((item) => item.state == MonoUploadState.ready) ? null : 'Add a photo.',
+  /// ```
   final String? Function(List<MonoUploadItem> items)? validator;
 
   /// The name in the data of the form.
@@ -168,6 +183,9 @@ class MonoFileUpload extends StatefulWidget {
   @override
   State<MonoFileUpload> createState() => _MonoFileUploadState();
 }
+
+/// The time in which the results of the uploads become one text for a screen reader.
+const Duration _resultTime = Duration(seconds: 1); // ignore-rule: a time for a screen reader, not a motion
 
 /// The file that the user moves.
 @immutable
@@ -200,7 +218,10 @@ class _Drag {
 }
 
 class _MonoFileUploadState extends State<MonoFileUpload>
-    with TickerProviderStateMixin, FieldValue<List<MonoUploadItem>, MonoFileUpload>
+    with
+        TickerProviderStateMixin,
+        FieldValue<List<MonoUploadItem>, MonoFileUpload>,
+        AutomaticKeepAliveClientMixin<MonoFileUpload>
     implements UploadHost, MonoDropTarget {
   late final UploadQueue _queue = UploadQueue(this);
   final FocusNode _ownNode = FocusNode(debugLabel: 'add files');
@@ -215,6 +236,17 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   /// The tile that goes to its place after a drag.
   Object? _landing;
   ScrollPosition? _scroll;
+  EdgeDraggingAutoScroller? _scroller;
+
+  /// The place where a pointer went down out of the files.
+  Offset? _downOutside;
+
+  /// The files that a disabled field gave to the app, until the app builds them.
+  (List<MonoUploadItem>,)? _sent;
+
+  /// The files with a result that the component did not tell yet.
+  final Set<Object> _results = {};
+  Timer? _resultTimer;
   int _serial = 0;
   int _notAdded = 0;
 
@@ -224,8 +256,18 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   bool _picks = false;
   bool _hadFocus = false;
 
-  /// The tile with the focus before a change of the files.
-  Object? _focusedTile;
+  /// The files that can take the focus after a change: the one that has it, the next ones, and then the ones before it.
+  List<Object> _focusOrder = const [];
+
+  /// The files of the last build.
+  List<Object> _shown = const [];
+
+  /// A list that scrolls removes the fields out of view. This one stays, because it has the files and their uploads.
+  @override
+  bool get wantKeepAlive => value.isNotEmpty;
+
+  @override
+  List<MonoUploadItem> get value => _sent?.$1 ?? super.value;
 
   FocusNode get _addNode => widget.focusNode ?? _ownNode;
 
@@ -291,16 +333,47 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   @override
   void tell(MonoUploadItem item) {
     if (!mounted) return;
-    final words = MonoLocalizations.of(context);
-    final name = item.file.name;
+    _results.add(item.id);
+    _resultTimer ??= Timer(_resultTime, _tellResults);
     if (item.state == MonoUploadState.ready) {
-      announce(context, words.fileUploadReady(name));
       // The task is complete when no file is in progress and no upload failed.
       if (MonoUploadItem.areComplete(value)) emitMoment(context, MonoMoment.success, source: 'file-upload');
       return;
     }
-    announce(context, item.isRefused ? _messageOf(item) : words.fileUploadNotUploaded(name));
     emitMoment(context, MonoMoment.error, source: 'file-upload');
+  }
+
+  /// Many files can end at almost the same time, and a screen reader does not tell each of many messages. Thus the results are
+  /// one text, and the files that failed are the first ones.
+  void _tellResults() {
+    final words = MonoLocalizations.of(context);
+    final formats = MonoFormats.of(context);
+    final sequence = _sequence;
+    final names = [for (final item in sequence) item.file.name];
+    final failed = <String>[];
+    final ready = <String>[];
+    for (final item in value.where((item) => _results.contains(item.id))) {
+      final name = item.file.name;
+      // The same name two times: the position tells which file it is.
+      final isSame = names.where((other) => other == name).length > 1;
+      final position = formats.number(sequence.indexOf(item) + 1);
+      final count = formats.number(sequence.length);
+      if (item.isRefused) {
+        failed.add(_messageOf(item));
+      } else if (item.state == MonoUploadState.failed) {
+        failed.add(isSame ? words.fileUploadNotUploadedAt(name, position, count) : words.fileUploadNotUploaded(name));
+      } else if (item.state == MonoUploadState.ready) {
+        ready.add(isSame ? words.fileUploadReadyAt(name, position, count) : words.fileUploadReady(name));
+      }
+    }
+    _dropResults();
+    announce(context, [...failed, ...ready].join(' '));
+  }
+
+  void _dropResults() {
+    _results.clear();
+    _resultTimer?.cancel();
+    _resultTimer = null;
   }
 
   @override
@@ -313,14 +386,23 @@ class _MonoFileUploadState extends State<MonoFileUpload>
 
   @override
   void didUpdateWidget(MonoFileUpload oldWidget) {
+    _sent = null;
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) _filesChanged();
+    if (oldWidget.value != widget.value || oldWidget.enabled != widget.enabled) {
+      _noteFocus();
+      _filesChanged();
+    }
     if (!widget.enabled) _dropHeld();
   }
 
   @override
   void reset() {
     _dropHeld();
+    _dropResults();
+    _noteFocus();
+    _sent = null;
+    // An upload that the user started is not a part of the first files. The first files that are not complete start again.
+    _queue.clear();
     super.reset();
     setState(() => _notAdded = 0);
     _filesChanged();
@@ -330,8 +412,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   void dispose() {
     _fields.remove(this);
     if (_fields.isEmpty) FocusManager.instance.removeEarlyKeyEventHandler(_onPasteKey);
-    FocusManager.instance.removeEarlyKeyEventHandler(_onDragKey);
-    _scroll?.removeListener(_trace);
+    _endDrag();
+    _dropResults();
     _queue.stop();
     for (final nodes in _nodes.values) {
       nodes.dispose();
@@ -356,22 +438,33 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     _noteFocus();
     if (_notAdded != notAdded) setState(() => _notAdded = notAdded);
     if (isEnabled) {
+      _sent = null;
       change(next);
     } else {
-      // An upload continues in a disabled field, for example while the form sends its data.
+      // An upload continues in a disabled field, for example while the form sends its data. A second upload can end before the
+      // app builds the files of the first one.
       takeValue(next);
+      _sent = (next,);
+      WidgetsBinding.instance.scheduleFrameCallback((_) => _sent = null);
       widget.onChanged?.call(next);
     }
     _filesChanged();
   }
 
-  /// The files are different: a move with an old sequence stops, and the parts of the files that went away go too.
+  /// The files are different: a drag with an old sequence stops, and the parts of the files that went away go too.
   void _filesChanged() {
     final held = _held;
-    if (held != null && !listEquals(held.ids, [for (final item in _sequence) item.id])) {
-      final isThere = _sequence.any((item) => item.id == held.id);
-      if (held.byPointer || !isThere) _dropHeld();
+    final ids = [for (final item in _sequence) item.id];
+    if (held != null && !listEquals(held.ids, ids)) {
+      if (held.byPointer || !ids.contains(held.id)) {
+        _dropHeld();
+      } else {
+        // The file stays between the same files.
+        final before = ([...held.ids]..remove(held.id)).take(held.at).toSet();
+        _held = _Held(held.id, at: ids.where(before.contains).length, ids: ids);
+      }
     }
+    updateKeepAlive();
     _followLater();
   }
 
@@ -406,19 +499,22 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   void _noteFocus() {
     if (!_group.hasFocus) return;
     _hadFocus = true;
-    _focusedTile = _nodes.entries.where((e) => e.value.handle.hasFocus || e.value.remove.hasFocus).firstOrNull?.key;
+    final at = _shown.indexWhere(
+      (id) => (_nodes[id]?.handle.hasFocus ?? false) || (_nodes[id]?.remove.hasFocus ?? false),
+    );
+    _focusOrder = at < 0 ? const [] : [..._shown.sublist(at), ..._shown.sublist(0, at).reversed];
   }
 
-  /// The control with the focus can go away: the tiles take the place of the area, or a file is refused after a check. The
-  /// focus then goes to the same file, to the action that adds files, or to the last file.
+  /// The control with the focus can go away: the tiles take the place of the area, the app removes a file, or a file is refused
+  /// after a check. The focus then goes to the same file, to the nearest one, or to the action that adds files. In a disabled
+  /// field, only this action can have the focus.
   void _keepFocus() {
     if (!_hadFocus) return;
     _hadFocus = false;
     final now = FocusManager.instance.primaryFocus;
     if (_group.hasFocus || (now != null && now is! FocusScopeNode)) return;
-    final tile = _focusedTile;
-    final target = (tile == null ? null : _stopOf(tile)) ?? (_isFull ? _stopOf(value.last.id) : _addNode);
-    target?.requestFocus();
+    final tile = widget.enabled ? _focusOrder.map(_stopOf).nonNulls.firstOrNull : null;
+    (tile ?? (_isFull ? _stopOf(value.last.id) : _addNode))?.requestFocus();
   }
 
   // The files that come.
@@ -426,14 +522,22 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   Future<void> _pick() async {
     if (_picks) return;
     _picks = true;
-    try {
-      final count = widget.limits.count;
-      final files = await widget.onPick(
+    final count = widget.limits.count;
+    await _ask(
+      () => widget.onPick(
         MonoPickRequest(types: widget.types, room: count == null ? null : math.max(0, count - _sequence.length)),
-      );
+      ),
+    );
+    _picks = false;
+  }
+
+  /// Gets files from the app.
+  Future<void> _ask(Future<List<MonoUploadFile>> Function() source) async {
+    try {
+      final files = await source();
       if (mounted) _add(files);
-    } finally {
-      _picks = false;
+    } on Object catch (error, stack) {
+      reportUploadError(error, stack);
     }
   }
 
@@ -513,11 +617,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
         fields.where((field) => !field._isFull && field._takesImages).firstOrNull ??
         fields.firstOrNull;
     if (field == null) return KeyEventResult.ignored;
-    unawaited(
-      field.widget.onPaste!().then((files) {
-        if (field.mounted) field._add(files);
-      }),
-    );
+    unawaited(field._ask(field.widget.onPaste!));
     return KeyEventResult.ignored;
   }
 
@@ -533,11 +633,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   bool get _takesImages => UploadTypes(widget.types).kinds.contains(MonoUploadKind.image);
 
   /// A field behind an open dialog does not take a paste.
-  bool get _takesPaste =>
-      widget.enabled &&
-      widget.onPaste != null &&
-      (ModalRoute.of(context)?.isCurrent ?? true) &&
-      TickerMode.valuesOf(context).enabled;
+  bool get _takesPaste => widget.enabled && widget.onPaste != null && isPageShown(context);
 
   // The files that go.
 
@@ -579,8 +675,10 @@ class _MonoFileUploadState extends State<MonoFileUpload>
 
   void _emit(MonoMoment moment) => emitMoment(context, moment, source: 'file-upload');
 
-  /// Puts the file [id] at the position [at].
-  void _put(Object id, int at) {
+  /// Puts the file [id] at the position [at]. [isQuiet]: a drag starts, thus the end of the move before it is no result.
+  void _put(Object id, int at, {bool isQuiet = false}) {
+    // The arrow keys and a drag gave a moment for each position. A press or a screen reader goes to the position in one step.
+    final isStep = _order.indexOf(id) != at;
     _held = null;
     final items = _sequence;
     final item = items.firstWhere((item) => item.id == id);
@@ -590,6 +688,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     ]..insert(at, item);
     setState(() {});
     if (!listEquals(rest, items)) _write([...rest, ..._refused], notAdded: _notAdded);
+    if (isQuiet) return;
+    if (isStep) _emit(MonoMoment.select);
     _emit(MonoMoment.snap);
     _say(MonoLocalizations.of(context).fileUploadPut, id, at);
   }
@@ -625,6 +725,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
 
   void _select(Object id) {
     final held = _held;
+    // A press of a different finger does not end a drag.
+    if (held != null && held.byPointer) return;
     final order = _order;
     final at = order.indexOf(id);
     if (held == null) {
@@ -676,6 +778,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
 
   /// A screen reader moves the file by one position.
   void _step(Object id, int step) {
+    if (_held?.byPointer ?? false) return;
+    _finish();
     final to = _order.indexOf(id) + step;
     if (to < 0 || to >= _sequence.length) return;
     _put(id, to);
@@ -688,23 +792,40 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     return math.max(1, slots.take(_sequence.length).where((slot) => slot.dy == slots.first.dy).length);
   }
 
-  void _startDrag(Object id, Offset position) {
+  /// One drag at a time: a second finger does not take a file.
+  bool _startDrag(Object id, Offset position) {
     final box = _box;
+    if (box == null || !widget.enabled || (_held?.byPointer ?? false)) return false;
+    // A press selected a file before the drag. It stays in the position that shows.
+    if (_held case final held?) _put(held.id, _order.indexOf(held.id), isQuiet: true);
     final at = _order.indexOf(id);
-    if (box == null || at < 0 || !widget.enabled || _held != null) return;
+    if (at < 0) return false;
     final motion = _motionOf(id);
     _landing = null;
     _drag = _Drag(box.globalToLocal(position), box.slots[at] + motion.shift, position);
     motion.follow(motion.shift);
     setState(() => _held = _Held(id, at: at, ids: _order, byPointer: true));
-    _scroll = Scrollable.maybeOf(context)?.position?..addListener(_trace);
+    if (Scrollable.maybeOf(context) case final scrollable?) {
+      _scroll = scrollable.position..addListener(_trace);
+      _scroller = EdgeDraggingAutoScroller(scrollable, velocityScalar: 20, onScrollViewScrolled: _scrollAtEdge);
+    }
     FocusManager.instance.addEarlyKeyEventHandler(_onDragKey);
     _emit(MonoMoment.dragStart);
+    return true;
   }
 
   void _moveDrag(Offset position) {
     _drag?.last = position;
     _trace();
+    _scrollAtEdge();
+  }
+
+  /// The page scrolls while the pointer is at its edge, because the position of the file can be out of view.
+  void _scrollAtEdge() {
+    final drag = _drag;
+    if (drag == null) return;
+    final size = context.mono.size.targetMin;
+    _scroller?.startAutoScrollIfNecessary(Rect.fromCenter(center: drag.last, width: size, height: size));
   }
 
   /// The tile goes to the pointer, and the other tiles make space. The page can also scroll during the drag.
@@ -742,6 +863,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     _drag = null;
     _scroll?.removeListener(_trace);
     _scroll = null;
+    _scroller?.stopAutoScroll();
+    _scroller = null;
     FocusManager.instance.removeEarlyKeyEventHandler(_onDragKey);
   }
 
@@ -830,6 +953,8 @@ class _MonoFileUploadState extends State<MonoFileUpload>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    _shown = [..._order, for (final item in _refused) item.id];
     final mono = context.mono;
     final geometry = FileUploadGeometry(mono);
     final words = MonoLocalizations.of(context);
@@ -839,6 +964,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     final spoken = spokenField(
       context,
       label: optional ? '$label $optionalLabel' : label,
+      isRequired: widget.isRequired,
       enabled: enabled,
       error: error,
       help: help,
@@ -987,7 +1113,6 @@ class _MonoFileUploadState extends State<MonoFileUpload>
   Widget _files(BuildContext context, {required bool invalid}) {
     final mono = context.mono;
     final geometry = FileUploadGeometry(mono);
-    final gap = geometry.tileGap;
     final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final sequence = {for (final item in _sequence) item.id: item};
     final order = _built = _order;
@@ -998,7 +1123,13 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     final held = _held;
     final top = held?.id ?? _landing;
     return TapRegion(
-      onTapOutside: (_) => _finish(),
+      // The space next to the tiles is a part of the files, and a scroll of the page is not a tap.
+      behavior: HitTestBehavior.opaque,
+      onTapOutside: (event) => _downOutside = event.position,
+      onTapUpOutside: (event) {
+        final down = _downOutside;
+        if (down != null && (event.position - down).distance < kTouchSlop) _finish();
+      },
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -1010,64 +1141,58 @@ class _MonoFileUploadState extends State<MonoFileUpload>
           container: true,
           explicitChildNodes: true,
           role: SemanticsRole.list,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final half = constraints.maxWidth.isFinite ? (constraints.maxWidth - gap) / 2 : double.infinity;
-              // With a larger text, a tile is larger too, and two tiles have space next to each other.
-              final tile = math.max(geometry.tileSize, math.min(geometry.tileSize * scale, half)).floorToDouble();
-              return UploadGrid(
-                key: _grid,
-                tile: math.min(tile, constraints.maxWidth),
-                gap: gap,
-                overhang: tileOverhang(context),
-                revision: _revision,
-                children: [
-                  for (final (i, id) in order.indexed)
-                    UploadCell(
-                      key: ValueKey(id),
-                      motion: _motionOf(id),
-                      isOnTop: id == top,
-                      child: UploadTile(
-                        item: sequence[id]!,
-                        amount: _queue.amountOf(sequence[id]!),
-                        position: i + 1,
-                        count: order.length,
-                        isCover: id == cover,
-                        isPicked: held?.id == id,
-                        isLifted: (held != null && held.byPointer && held.id == id) || _landing == id,
-                        isDragged: held != null && held.byPointer && held.id == id,
-                        enabled: widget.enabled,
-                        nodes: _nodes[id] ??= TileNodes(),
-                        moves: TileMoves(
-                          onSelect: () => _select(id),
-                          onKey: (_, event) => _onTileKey(id, event),
-                          onStep: (step) => _step(id, step),
-                          onDragStart: (position) => _startDrag(id, position),
-                          onDragMove: _moveDrag,
-                          onDragEnd: _releaseDrag,
-                        ),
-                        onRetry: () => _retry(id),
-                        onRemove: () => _remove(id),
-                      ),
+          child: UploadGrid(
+            key: _grid,
+            tile: geometry.tileSize,
+            gap: geometry.tileGap,
+            scale: scale,
+            overhang: tileOverhang(context),
+            revision: _revision,
+            children: [
+              for (final (i, id) in order.indexed)
+                UploadCell(
+                  key: ValueKey(id),
+                  motion: _motionOf(id),
+                  isOnTop: id == top,
+                  child: UploadTile(
+                    item: sequence[id]!,
+                    amount: _queue.amountOf(sequence[id]!),
+                    position: i + 1,
+                    count: order.length,
+                    isCover: id == cover,
+                    isPicked: held?.id == id,
+                    isLifted: (held != null && held.byPointer && held.id == id) || _landing == id,
+                    isDragged: held != null && held.byPointer && held.id == id,
+                    enabled: widget.enabled,
+                    nodes: _nodes[id] ??= TileNodes(),
+                    moves: TileMoves(
+                      onSelect: () => _select(id),
+                      onKey: (_, event) => _onTileKey(id, event),
+                      onStep: (step) => _step(id, step),
+                      onDragStart: (position) => _startDrag(id, position),
+                      onDragMove: _moveDrag,
+                      onDragEnd: _releaseDrag,
                     ),
-                  for (final item in _refused)
-                    UploadCell(
-                      key: ValueKey(item.id),
-                      motion: _motionOf(item.id),
-                      child: RefusedTile(
-                        item: item,
-                        nodes: _nodes[item.id] ??= TileNodes(),
-                        onRemove: widget.enabled ? () => _remove(item.id) : null,
-                      ),
-                    ),
-                  if (!_isFull)
-                    UploadCell(
-                      key: const ValueKey('add'),
-                      child: _addTile(context, invalid: invalid),
-                    ),
-                ],
-              );
-            },
+                    onRetry: () => _retry(id),
+                    onRemove: () => _remove(id),
+                  ),
+                ),
+              for (final item in _refused)
+                UploadCell(
+                  key: ValueKey(item.id),
+                  motion: _motionOf(item.id),
+                  child: RefusedTile(
+                    item: item,
+                    nodes: _nodes[item.id] ??= TileNodes(),
+                    onRemove: widget.enabled ? () => _remove(item.id) : null,
+                  ),
+                ),
+              if (!_isFull)
+                UploadCell(
+                  key: const ValueKey('add'),
+                  child: _addTile(context, invalid: invalid),
+                ),
+            ],
           ),
         ),
       ),

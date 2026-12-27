@@ -13,8 +13,8 @@ class TileDragRecognizer extends OneSequenceGestureRecognizer {
   /// The movement in logical pixels that starts a drag with a mouse. A finger that moves by it before the hold does not drag.
   double slop = 8;
 
-  /// The drag starts at a global position.
-  void Function(Offset position)? onStart;
+  /// The drag starts at a global position. False: the tile cannot move now, for example because a different finger has a tile.
+  bool Function(Offset position)? onStart;
 
   /// The pointer moved.
   void Function(Offset position)? onMove;
@@ -47,10 +47,10 @@ class TileDragRecognizer extends OneSequenceGestureRecognizer {
 
   void _begin() {
     _timer?.cancel();
+    // A finger starts at the place of the hold, and a mouse at the place after the slop. Thus the tile does not jump.
+    if (!(onStart?.call(_last) ?? false)) return _finish(canceled: true);
     _drags = true;
     resolve(GestureDisposition.accepted);
-    // A finger starts at the place of the hold, and a mouse at the place after the slop. Thus the tile does not jump.
-    onStart?.call(_last);
   }
 
   @override

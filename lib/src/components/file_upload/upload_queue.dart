@@ -42,7 +42,7 @@ class UploadQueue {
 
   final Map<Object, _Run> _runs = {};
   final List<Object> _waiting = [];
-  final Set<Object> _examined = {};
+  final Map<Object, _LengthCheck> _examined = {};
   final Map<Object, ValueNotifier<double>> _amounts = {};
   bool _isStopped = false;
 
@@ -57,14 +57,14 @@ class UploadQueue {
   /// app with no data does not start.
   void follow() {
     final ids = {for (final item in host.items) item.id};
-    for (final id in {..._runs.keys, ..._waiting, ..._examined}.difference(ids)) {
+    for (final id in {..._runs.keys, ..._waiting, ..._examined.keys}.difference(ids)) {
       _cancel(id);
     }
     _amounts.removeWhere((id, _) => !ids.contains(id));
     for (final item in host.items) {
       final id = item.id;
       if (!item.isPending || item.file.data == null) continue;
-      if (_runs.containsKey(id) || _waiting.contains(id) || _examined.contains(id)) continue;
+      if (_runs.containsKey(id) || _waiting.contains(id) || _examined.containsKey(id)) continue;
       if (item.state == MonoUploadState.processing) _set(item.withState(MonoUploadState.uploading));
       _amounts[id]?.value = 0;
       unawaited(start(item));
@@ -76,15 +76,12 @@ class UploadQueue {
     final id = item.id;
     final read = host.readVideoLength;
     if (item.file.kind == MonoUploadKind.video && item.file.length == null && read != null) {
-      _examined.add(id);
-      Duration? length;
-      try {
-        length = await read(item.file).timeout(_patience, onTimeout: () => null);
-      } on Object catch (error, stack) {
-        _report(error, stack);
-      }
+      final check = _examined[id] = _LengthCheck();
+      unawaited(_read(read, item.file, check));
+      final length = await check.length;
       // The user removed the file, or the field went away.
-      if (!_examined.remove(id)) return;
+      if (_examined[id] != check) return;
+      _examined.remove(id);
       final now = _find(id);
       if (now == null) return;
       if (length != null) {
@@ -98,6 +95,20 @@ class UploadQueue {
     }
     _waiting.add(id);
     _next();
+  }
+
+  Future<void> _read(
+    Future<Duration?> Function(MonoUploadFile file) read,
+    MonoUploadFile file,
+    _LengthCheck check,
+  ) async {
+    Duration? length;
+    try {
+      length = await read(file);
+    } on Object catch (error, stack) {
+      reportUploadError(error, stack);
+    }
+    check.end(length);
   }
 
   void _next() {
@@ -119,7 +130,7 @@ class UploadQueue {
       result = await host.upload(file, run);
     } on Object catch (error, stack) {
       failed = true;
-      if (!run.isCanceled) _report(error, stack);
+      if (!run.isCanceled) reportUploadError(error, stack);
     }
     if (run.isCanceled) return;
     _runs.remove(id);
@@ -147,12 +158,6 @@ class UploadQueue {
     _next();
   }
 
-  /// An exception is a failed upload. An error of the program is also a failed upload, but the developer must see it.
-  void _report(Object error, StackTrace stack) {
-    if (error is! Error) return;
-    FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'monorithm_ui'));
-  }
-
   void _progress(Object id, double fraction) {
     final item = _find(id);
     if (item == null || item.state != MonoUploadState.uploading) return;
@@ -176,17 +181,47 @@ class UploadQueue {
   void _cancel(Object id) {
     _runs.remove(id)?.cancel();
     _waiting.remove(id);
-    _examined.remove(id);
+    _examined.remove(id)?.end(null);
     _next();
+  }
+
+  /// Each upload stops, for example at a reset of the form. [follow] starts the files again that are not complete.
+  void clear() {
+    // No file waits, thus the end of an upload does not start a different one.
+    _waiting.clear();
+    for (final id in {..._runs.keys, ..._examined.keys}) {
+      _cancel(id);
+    }
   }
 
   /// The field goes away: each upload stops.
   void stop() {
     _isStopped = true;
-    for (final id in {..._runs.keys, ..._examined}) {
-      _cancel(id);
-    }
-    _waiting.clear();
+    clear();
+  }
+}
+
+/// Examines an [error] of a function of the app. An exception is a result, for example no connection. An error of the program
+/// has the same result for the user, but the developer must see it.
+void reportUploadError(Object error, StackTrace stack) {
+  if (error is! Error) return;
+  FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'monorithm_ui'));
+}
+
+/// The time while the app reads the length of a video.
+class _LengthCheck {
+  _LengthCheck() {
+    _timer = Timer(_patience, () => end(null));
+  }
+
+  late final Timer _timer;
+  final Completer<Duration?> _length = Completer();
+
+  Future<Duration?> get length => _length.future;
+
+  void end(Duration? length) {
+    _timer.cancel();
+    if (!_length.isCompleted) _length.complete(length);
   }
 }
 
