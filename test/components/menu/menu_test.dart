@@ -259,6 +259,39 @@ void main() {
       expect(tester.getRect(surface()).right, tester.getRect(trigger()).right);
     });
 
+    testWidgets('menu/position menu/direction: a wide trigger at the edge of the window keeps its start edge', (
+      tester,
+    ) async {
+      for (final direction in TextDirection.values) {
+        final isLtr = direction == TextDirection.ltr;
+        await tester.pumpMono(
+          Align(
+            key: UniqueKey(),
+            alignment: AlignmentDirectional.topStart,
+            child: SizedBox(width: 500, child: itemMenu()),
+          ),
+          around: _desktop.copyWith(direction: direction),
+          alignment: null,
+        );
+        await openByPress(tester);
+        final rect = tester.getRect(surface());
+        expect(isLtr ? rect.left : Windows.desktop.width - rect.right, 8, reason: direction.name);
+        // With no space at the side that it grows to, the menu aligns with the end edge.
+        await tester.pumpMono(
+          Align(
+            key: UniqueKey(),
+            alignment: AlignmentDirectional.topEnd,
+            child: SizedBox(width: 200, child: itemMenu()),
+          ),
+          around: _desktop.copyWith(direction: direction),
+          alignment: null,
+        );
+        await openByPress(tester);
+        final other = tester.getRect(surface());
+        expect(isLtr ? Windows.desktop.width - other.right : other.left, 8, reason: direction.name);
+      }
+    });
+
     testWidgets('menu/position-flip: the menu of a row that scrolls away stays in the window', (tester) async {
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
