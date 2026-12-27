@@ -25,14 +25,19 @@ class NotificationAnnouncer extends StatefulWidget {
 }
 
 class _NotificationAnnouncerState extends State<NotificationAnnouncer> {
-  /// The ids that a list or a bell of the same app told.
-  static final Expando<Set<String>> _toldIn = Expando();
+  /// The lists and the bells that show now.
+  static final Set<_NotificationAnnouncerState> _all = {};
+
+  /// The ids that one of them told while this one was there. They go away with this one, because a different user can get a
+  /// notification with the same id.
+  final Set<String> _told = {};
 
   KnownNotifications? _known;
 
   @override
   void initState() {
     super.initState();
+    _all.add(this);
     _read();
   }
 
@@ -42,9 +47,20 @@ class _NotificationAnnouncerState extends State<NotificationAnnouncer> {
     _read();
   }
 
+  @override
+  void dispose() {
+    _all.remove(this);
+    super.dispose();
+  }
+
   void _read() {
     final groups = widget.groups;
-    if (groups == null) return;
+    if (groups == null) {
+      // The next list is a first list again, for example the one of a different user.
+      _known = null;
+      _told.clear();
+      return;
+    }
     final found = findArrivals(groups, _known);
     _known = found.known;
     if (found.arrivals.isEmpty) return;
@@ -55,12 +71,19 @@ class _NotificationAnnouncerState extends State<NotificationAnnouncer> {
   }
 
   void _tell(List<MonoNotification> arrivals) {
-    final told = _toldIn[View.of(context)] ??= {};
+    final view = View.of(context);
+    final inWindow = [
+      for (final one in _all)
+        if (View.of(one.context) == view) one,
+    ];
     final fresh = [
       for (final item in arrivals)
-        if (told.add(item.id)) item,
+        if (!inWindow.any((one) => one._told.contains(item.id))) item,
     ];
     if (fresh.isEmpty) return;
+    for (final one in inWindow) {
+      one._told.addAll(fresh.map((item) => item.id));
+    }
     emitMoment(context, MonoMoment.notify, source: 'notification-list');
     final words = MonoLocalizations.of(context);
     announce(

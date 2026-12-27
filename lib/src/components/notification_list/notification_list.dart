@@ -47,10 +47,10 @@ class MonoNotificationList extends StatelessWidget {
     this.title,
     this.headingLevel = 2,
     this.now,
-  });
+  }) : assert(headingLevel >= 1 && headingLevel <= 6, 'A heading has a level from 1 to 6.');
 
-  /// The notifications in groups, the newest first. Give null while the app gets the first list: the list then shows that it
-  /// loads.
+  /// The notifications in groups, the newest first. Give null while the app gets the first list, also after a different user
+  /// signs in: the list then shows that it loads, and a screen reader tells nothing about the first list.
   final List<MonoNotificationGroup>? groups;
 
   /// Called at the press on a notification. The moment press comes first. Mark it as read, and open the related page.
@@ -71,7 +71,7 @@ class MonoNotificationList extends StatelessWidget {
   /// The name of the list. The default is "Notifications" in the language of the app.
   final String? title;
 
-  /// The level of the title in the page. The names of the groups have the next level.
+  /// The level of the title in the page, from 1 to 6. The names of the groups have the next level, or also the level 6.
   final int headingLevel;
 
   /// The current time, if it is not the time of the device. The list then does not change its times by itself.
