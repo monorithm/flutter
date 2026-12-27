@@ -87,7 +87,7 @@ class NavigationRailItem extends StatelessWidget {
               opacity: state.enabled ? 1 : mono.opacity.disabled,
               child: Smooth<Color>(
                 value: current || isActive ? mono.color.fgStrong : mono.color.fg2,
-                lerp: Color.lerp,
+                lerp: mixColor,
                 builder: (context, color, _) => Column(
                   mainAxisSize: MainAxisSize.min,
                   spacing: geometry.destinationGap,

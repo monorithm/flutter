@@ -84,7 +84,7 @@ class SidebarItem extends StatelessWidget {
               opacity: state.enabled ? 1 : mono.opacity.disabled,
               child: Smooth<Color>(
                 value: current || state.hovered || state.pressed ? mono.color.fg : mono.color.fg2,
-                lerp: Color.lerp,
+                lerp: mixColor,
                 builder: (context, color, _) => Row(
                   spacing: geometry.iconGap,
                   children: [

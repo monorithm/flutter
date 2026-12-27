@@ -161,7 +161,7 @@ class MonoIconButton extends StatelessWidget {
                     children: [
                       Smooth<Color>(
                         value: look.label,
-                        lerp: Color.lerp,
+                        lerp: mixColor,
                         builder: (context, color, child) => DefaultTextStyle.merge(
                           style: TextStyle(color: color),
                           child: child!,

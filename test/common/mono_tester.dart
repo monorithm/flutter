@@ -268,6 +268,27 @@ extension MonoTester on WidgetTester {
       [node.label, node.value, node.hint].where((text) => text.isNotEmpty).join(' | '),
   ]..removeWhere((text) => text.isEmpty);
 
+  /// The light of the point [at] now and in each frame of the next quarter of a second, from 0 to 255. See [goesOneWay].
+  Future<List<int>> lightsAt(Offset at) async {
+    final pictures = <ui.Image>[];
+    void take() =>
+        pictures.add((binding.renderViews.first.debugLayer! as OffsetLayer).toImageSync(at & const Size(1, 1)));
+    take();
+    for (var i = 0; i < 16; i++) {
+      await pump(const Duration(milliseconds: 16));
+      take();
+    }
+    return (await runAsync(() async {
+      final lights = <int>[];
+      for (final picture in pictures) {
+        final point = (await picture.toByteData())!;
+        picture.dispose();
+        lights.add((point.getUint8(0) * 299 + point.getUint8(1) * 587 + point.getUint8(2) * 114) ~/ 1000);
+      }
+      return lights;
+    }))!;
+  }
+
   /// Saves a picture of the page to `build/pictures/<name>.png`, only when the tests run with
   /// `--dart-define=PICTURES=true`.
   Future<void> picture(String name, {Finder? of, double pixelRatio = 2}) async {
@@ -284,6 +305,15 @@ extension MonoTester on WidgetTester {
     });
   }
 }
+
+/// The light of a point goes from its start to its end with no flash between them. See [MonoTester.lightsAt].
+final Matcher goesOneWay = predicate((List<int> lights) {
+  var way = 0;
+  for (var i = 1; i < lights.length; i++) {
+    way += (lights[i] - lights[i - 1]).abs();
+  }
+  return way - (lights.last - lights.first).abs() <= 4;
+}, 'goes from its start to its end with no flash');
 
 class _Direction extends LocalizationsDelegate<WidgetsLocalizations> {
   const _Direction(this.direction);

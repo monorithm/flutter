@@ -242,7 +242,7 @@ class _Level extends StatelessWidget {
               constraints: BoxConstraints(minHeight: mono.size.targetMin),
               child: Smooth<Color>(
                 value: isActive ? mono.color.fg : mono.color.fgMuted,
-                lerp: Color.lerp,
+                lerp: mixColor,
                 builder: (context, color, _) => _Crumb(item: item, color: color),
               ),
             ),

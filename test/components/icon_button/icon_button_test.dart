@@ -207,6 +207,26 @@ void main() {
     expect(tester.getRect(box()).width, 44);
   });
 
+  testWidgets('icon-button/press: the fill goes to the pressed color and back, with no lighter or darker flash', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      for (final variant in MonoIconButtonVariant.values) {
+        await tester.pumpMono(
+          MonoIconButton(label: 'Save', icon: const MonoIcon(MonoIcons.save), variant: variant, onPressed: () {}),
+          around: Around(brightness: brightness),
+        );
+        final button = find.byType(MonoIconButton);
+        // A point of the fill at the side of the icon.
+        final place = tester.getRect(button).centerLeft + const Offset(6, 0);
+        final finger = await tester.startGesture(tester.getCenter(button));
+        expect(await tester.lightsAt(place), goesOneWay, reason: '$brightness $variant');
+        await finger.up();
+        expect(await tester.lightsAt(place), goesOneWay, reason: '$brightness $variant');
+      }
+    }
+  });
+
   testWidgets('icon-button/focus: the ring shows for the keyboard and not for a press', (tester) async {
     await tester.pumpMono(search(variant: MonoIconButtonVariant.round));
     FocusRing ring() => tester.widget<FocusRing>(box());

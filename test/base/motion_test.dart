@@ -72,6 +72,50 @@ void main() {
     expect(values.toSet(), {1});
   });
 
+  test('a color between two colors counts each one with its opacity, as in a browser', () {
+    const light = Color(0xfff0f0f0), dark = Color(0xff303030);
+    // Nothing is often a light color with no opacity. Only the opacity of the dark fill changes.
+    for (final t in [0.1, 0.5, 0.9]) {
+      expect(mixColor(light.withValues(alpha: 0), dark, t), isSameColorAs(dark.withValues(alpha: t)));
+      expect(mixColor(dark, light.withValues(alpha: 0), t), isSameColorAs(dark.withValues(alpha: 1 - t)));
+      expect(mixColor(light, dark, t), isSameColorAs(Color.lerp(light, dark, t)!));
+      expect(mixColor(null, dark, t), isSameColorAs(dark.withValues(alpha: t)));
+    }
+    final soft = light.withValues(alpha: 0.25);
+    expect(mixColor(soft, dark, 0.5)!.a, closeTo(0.625, 0.001));
+    expect(mixColor(soft, dark, 0.5)!.r, closeTo((light.r * 0.125 + dark.r * 0.5) / 0.625, 0.001));
+    for (final (a, b) in [
+      (light, dark),
+      (soft, dark),
+      (light.withValues(alpha: 0), dark),
+      (soft, soft),
+      (dark, soft),
+    ]) {
+      expect(mixColor(a, b, 0), isSameColorAs(a));
+      expect(mixColor(a, b, 1), isSameColorAs(b));
+    }
+    expect(mixColor(null, null, 0.5), isNull);
+  });
+
+  test('a box between two boxes has the same rule for its fill and for each side of its border', () {
+    const light = Color(0xfff0f0f0), dark = Color(0xff303030);
+    final nothing = light.withValues(alpha: 0);
+    BoxDecoration box(Color color, BoxBorder border) => BoxDecoration(color: color, border: border);
+    final half = dark.withValues(alpha: 0.5);
+    final all = mixBox(box(nothing, Border.all(color: nothing)), box(dark, Border.all(color: dark, width: 3)), 0.5)!;
+    expect(all.color, isSameColorAs(half));
+    final Border(:top, :right, :bottom, :left) = all.border! as Border;
+    for (final side in [top, right, bottom, left]) {
+      expect(side.color, isSameColorAs(half));
+      expect(side.width, 2);
+    }
+    // A side with no line is black, and nobody sees it.
+    BorderDirectional start(BorderSide side) => BorderDirectional(start: side);
+    final one = mixBox(box(dark, start(BorderSide.none)), box(dark, start(const BorderSide(color: light))), 0.5)!;
+    expect((one.border! as BorderDirectional).start.color, isSameColorAs(light.withValues(alpha: 0.5)));
+    expect(mixBox(null, box(dark, Border.all(color: dark)), 1), box(dark, Border.all(color: dark)));
+  });
+
   testWidgets('a fade plays when the system turns animations off', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);

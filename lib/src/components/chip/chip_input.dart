@@ -184,7 +184,7 @@ class _ChipInputState extends State<ChipInput> {
                   child: Center(
                     child: Smooth<Color>(
                       value: isRaised ? color.fgStrong : color.fg2,
-                      lerp: Color.lerp,
+                      lerp: mixColor,
                       duration: time,
                       builder: (context, color, _) =>
                           MonoIcon(MonoIcons.close, size: geometry.removeIcon, color: color),

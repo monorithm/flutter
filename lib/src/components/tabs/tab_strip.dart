@@ -316,7 +316,7 @@ class _TabLook extends StatelessWidget {
                         : state.hovered
                         ? mono.color.fg
                         : mono.color.fgMuted,
-                    lerp: Color.lerp,
+                    lerp: mixColor,
                     // The space of the strong weight stays, thus the tabs do not move.
                     builder: (context, color, _) => HeldSize(
                       others: [label(mono.fontWeight.strong, null)],
