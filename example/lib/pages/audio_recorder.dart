@@ -129,33 +129,40 @@ class _ComposerState extends State<_Composer> {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final style = DefaultTextStyle.of(context).style;
-    return DecoratedBox(
-      decoration: BoxDecoration(color: mono.color.surface, borderRadius: BorderRadius.circular(mono.radius.lg)),
+    return ListenableBuilder(
+      listenable: _node,
+      builder: (context, recorder) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: mono.color.surface,
+          borderRadius: BorderRadius.circular(mono.radius.lg),
+          boxShadow: [if (_node.hasFocus) BoxShadow(color: mono.color.ring, spreadRadius: mono.focus.ringWidth)],
+        ),
+        child: recorder,
+      ),
       child: MonoAudioRecorder(
         device: _microphone,
         form: widget.form,
         label: 'Message',
         onSend: (_) {},
         field: ListenableBuilder(
-          listenable: _text,
-          builder: (context, field) => Stack(
+          listenable: Listenable.merge([_text, _node]),
+          builder: (context, _) => Stack(
             children: [
               if (_text.text.isEmpty)
                 ExcludeSemantics(
                   child: Text('Write a message', style: style.copyWith(color: mono.color.fgMuted)),
                 ),
-              field!,
+              Semantics(
+                label: 'Message',
+                child: EditableText(
+                  controller: _text,
+                  focusNode: _node,
+                  style: style.copyWith(color: mono.color.fg),
+                  cursorColor: mono.color.fg,
+                  backgroundCursorColor: mono.color.fgMuted,
+                ),
+              ),
             ],
-          ),
-          child: Semantics(
-            label: 'Message',
-            child: EditableText(
-              controller: _text,
-              focusNode: _node,
-              style: style.copyWith(color: mono.color.fg),
-              cursorColor: mono.color.fg,
-              backgroundCursorColor: mono.color.fgMuted,
-            ),
           ),
         ),
       ),
