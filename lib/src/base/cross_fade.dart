@@ -71,21 +71,32 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
   double _oldOpacity = 1;
   double _oldScale = 1;
   double _from = 1;
+  double _fromOpacity = 0;
 
-  double get _opacity => context.mono.easing.standard.transform(_enter.value);
+  double get _progress => context.mono.easing.standard.transform(_enter.value);
 
-  double _scaleOf(CrossFade content) => content.spring == null ? _from + (1 - _from) * _opacity : _scale.value;
+  double get _opacity => _fromOpacity + (1 - _fromOpacity) * _progress;
+
+  double _scaleOf(CrossFade content) => content.spring == null ? _from + (1 - _from) * _progress : _scale.value;
+
+  double _exitOpacityOf(CrossFade old) =>
+      _oldOpacity * (1 - (old.exitCurve ?? context.mono.easing.standard).transform(_exit.value));
 
   @override
   void didUpdateWidget(CrossFade oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id == widget.id) return;
     final duration = widget.duration ?? context.mono.duration.fast;
-    // A change in the middle of a fade continues from what the user sees.
+    // A change in the middle of a fade continues from what the user sees, also when the old content comes back.
+    final (opacity, scale) = switch (_old) {
+      final old? when old.id == widget.id => (_exitOpacityOf(old), _oldScale),
+      _ => (0.0, widget.fromScale),
+    };
     _oldOpacity = _opacity;
     _oldScale = _scaleOf(oldWidget);
     _old = oldWidget;
-    _from = reducedMotionOf(context) ? 1 : widget.fromScale;
+    _fromOpacity = opacity;
+    _from = reducedMotionOf(context) ? 1 : scale;
     _enter
       ..duration = duration
       ..forward(from: 0);
@@ -140,13 +151,7 @@ class _CrossFadeState extends State<CrossFade> with TickerProviderStateMixin {
     builder: (context, _) => Stack(
       alignment: widget.alignment,
       children: [
-        if (_old case final old?)
-          _layer(
-            old,
-            isOld: true,
-            opacity: _oldOpacity * (1 - (old.exitCurve ?? context.mono.easing.standard).transform(_exit.value)),
-            scale: _oldScale,
-          ),
+        if (_old case final old?) _layer(old, isOld: true, opacity: _exitOpacityOf(old), scale: _oldScale),
         _layer(widget, isOld: false, opacity: _opacity, scale: _scaleOf(widget)),
       ],
     ),
