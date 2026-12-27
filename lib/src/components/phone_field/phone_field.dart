@@ -731,35 +731,29 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
     final words = MonoLocalizations.of(context);
     return SizedBox(
       width: isScreen ? null : PhoneFieldGeometry(context.mono).listWidth,
-      child: Column(
-        mainAxisSize: isScreen ? MainAxisSize.max : MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SearchBar(
-            label: words.phoneFieldSearch,
-            placeholder: words.phoneFieldSearch,
-            controller: _query,
-            focusNode: _searchNode,
-            onChanged: _search.type,
-            onKeyEvent: _onSearchKey,
-            onAction: _enter,
-            closeLabel: words.comboboxClose,
-            onClose: isScreen ? _surface.close : null,
-          ),
-          Flexible(
-            fit: isScreen ? FlexFit.tight : FlexFit.loose,
-            child: SearchPanel<String>(
-              search: _search,
-              source: 'phone-field',
-              label: words.phoneFieldCountries,
-              isSelected: (region) => region == _country,
-              onChosen: _choose,
-              countText: words.phoneFieldCount,
-              emptyText: (_) => words.phoneFieldEmpty,
-              fills: isScreen,
-            ),
-          ),
-        ],
+      child: SearchScreen(
+        fills: isScreen,
+        bar: SearchBar(
+          label: words.phoneFieldSearch,
+          placeholder: words.phoneFieldSearch,
+          controller: _query,
+          focusNode: _searchNode,
+          onChanged: _search.type,
+          onKeyEvent: _onSearchKey,
+          onAction: _enter,
+          closeLabel: words.comboboxClose,
+          onClose: isScreen ? _surface.close : null,
+        ),
+        panel: SearchPanel<String>(
+          search: _search,
+          source: 'phone-field',
+          label: words.phoneFieldCountries,
+          isSelected: (region) => region == _country,
+          onChosen: _choose,
+          countText: words.phoneFieldCount,
+          emptyText: (_) => words.phoneFieldEmpty,
+          fills: isScreen,
+        ),
       ),
     );
   }
