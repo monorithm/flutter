@@ -19,6 +19,7 @@ import 'package:monorithm_ui/src/components/form/form.dart';
 import 'package:monorithm_ui/src/components/form/form_controller.dart' show engineOf;
 import 'package:monorithm_ui/src/components/form/form_summary.dart';
 import 'package:monorithm_ui/src/components/radio_group/radio_group.dart';
+import 'package:monorithm_ui/src/components/text/text.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
@@ -239,7 +240,20 @@ void main() {
       await show(tester, form(semanticLabel: 'Payout account'));
       final node = tester.getSemantics(find.bySemanticsLabel('Payout account'));
       expect(node.role, SemanticsRole.form);
-    }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+    }, variant: TargetPlatformVariant.all());
+
+    testWidgets('form/role: a phone reads the name one time when a heading before the form shows it', (tester) async {
+      await show(
+        tester,
+        Column(
+          children: [
+            const MonoHeading('Payout account', level: 2),
+            form(semanticLabel: 'Payout account'),
+          ],
+        ),
+      );
+      expect(tester.spoken().where((text) => text == 'Payout account'), hasLength(1));
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
     final section = MonoForm(
       semanticLabel: 'Account',
