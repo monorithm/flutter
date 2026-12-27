@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -267,6 +269,26 @@ void main() {
         expect(list, findsNothing);
         expect(Focus.of(tester.element(find.descendant(of: bell, matching: find.byType(MonoBadgeCount)))), isNotNull);
         expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MonoIconButton>(), isNotNull);
+      });
+
+      testWidgets('in the $name, a screen reader reads that the list has it', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpMono(Sample(bell: true, start: three), around: around);
+        final focused = find.semantics.byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue);
+        List<(SemanticsRole, String)> read() => [for (final node in focused.evaluate()) (node.role, node.label)];
+        await tester.tab();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(read(), [(SemanticsRole.dialog, 'Notifications')]);
+        final dialog = focused.evaluate().single;
+        await tester.tab();
+        expect(read().single.$1, isNot(SemanticsRole.dialog));
+        // The screen reader can go back to the list, for example with a press between two controls on the web.
+        dialog.owner!.performAction(dialog.id, SemanticsAction.focus);
+        await tester.pumpAndSettle();
+        expect(read(), [(SemanticsRole.dialog, 'Notifications')]);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'notifications');
+        semantics.dispose();
       });
 
       testWidgets('in the $name, a dialog of the notification keeps it, and then the bell gets it', (tester) async {

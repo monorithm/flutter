@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
@@ -201,31 +200,27 @@ class _MonoNotificationBellState extends State<MonoNotificationBell> {
   Widget _content(BuildContext context, {required bool fills}) {
     final words = MonoLocalizations.of(context);
     final groups = widget.groups == null ? null : uniqueGroups(widget.groups!);
-    return Focus(
-      focusNode: _surface,
-      includeSemantics: false,
-      child: NotificationContent(
-        title: _title(context),
-        groups: groups,
-        unread: widget.unreadCount ?? unreadIn(groups),
-        onOpen: (item) => _closeThen(() => widget.onOpen(item)),
-        onMarkRead: widget.onMarkRead,
-        onMarkAllRead: widget.onMarkAllRead,
-        onSeeAll: widget.onSeeAll == null ? null : () => _closeThen(() => widget.onSeeAll?.call()),
-        onFilterChanged: widget.onFilterChanged,
-        clock: widget.clock,
-        headingLevel: 2,
-        fills: fills,
-        blockFilter: fills,
-        maxHeight: fills ? double.infinity : NotificationListGeometry(context.mono).scrollMaxHeight,
-        close: fills
-            ? MonoIconButton(
-                label: words.notificationListClose,
-                icon: const MonoIcon(MonoIcons.close),
-                onPressed: _controller.close,
-              )
-            : null,
-      ),
+    return NotificationContent(
+      title: _title(context),
+      groups: groups,
+      unread: widget.unreadCount ?? unreadIn(groups),
+      onOpen: (item) => _closeThen(() => widget.onOpen(item)),
+      onMarkRead: widget.onMarkRead,
+      onMarkAllRead: widget.onMarkAllRead,
+      onSeeAll: widget.onSeeAll == null ? null : () => _closeThen(() => widget.onSeeAll?.call()),
+      onFilterChanged: widget.onFilterChanged,
+      clock: widget.clock,
+      headingLevel: 2,
+      fills: fills,
+      blockFilter: fills,
+      maxHeight: fills ? double.infinity : NotificationListGeometry(context.mono).scrollMaxHeight,
+      close: fills
+          ? MonoIconButton(
+              label: words.notificationListClose,
+              icon: const MonoIcon(MonoIcons.close),
+              onPressed: _controller.close,
+            )
+          : null,
     );
   }
 
@@ -234,13 +229,9 @@ class _MonoNotificationBellState extends State<MonoNotificationBell> {
   Widget _buildPopup(BuildContext context) {
     final mono = context.mono;
     final radius = BorderRadius.circular(mono.radius.lg);
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      scopesRoute: true,
-      namesRoute: true,
-      role: SemanticsRole.dialog,
+    return SpokenDialog(
       label: _title(context),
+      focusNode: _surface,
       child: DecoratedBox(
         decoration: BoxDecoration(color: mono.color.raised, borderRadius: radius, boxShadow: mono.shadow.overlay),
         child: ClipRRect(borderRadius: radius, child: _content(context, fills: false)),
@@ -263,7 +254,7 @@ class _MonoNotificationBellState extends State<MonoNotificationBell> {
         controller: _screen,
         source: 'notification-list',
         label: title,
-        initialFocusNode: _surface,
+        surfaceFocusNode: _surface,
         builder: (context) => _content(context, fills: true),
         child: PopupHost(
           key: _host,
