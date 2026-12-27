@@ -80,15 +80,18 @@ class FieldFrame extends StatelessWidget {
             spacing: mono.space.x2,
             children: [
               Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: enabled ? onLabelPressed : null,
-                  child: Wrap(
-                    spacing: mono.space.x1,
-                    children: [
-                      DirectedText(label, style: style),
-                      if (optional) DirectedText(optionalLabel ?? words.commonOptional, style: muted),
-                    ],
+                // A press on the label is not a press out of the text: the field keeps the focus.
+                child: TextFieldTapRegion(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: enabled ? onLabelPressed : null,
+                    child: Wrap(
+                      spacing: mono.space.x1,
+                      children: [
+                        DirectedText(label, style: style),
+                        if (optional) DirectedText(optionalLabel ?? words.commonOptional, style: muted),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -114,8 +117,11 @@ class FieldBox extends StatelessWidget {
     this.invalid = false,
     this.enabled = true,
     this.minHeight,
+    this.alignment = CrossAxisAlignment.center,
     this.padding,
     this.start,
+    this.prefix,
+    this.suffix,
     this.end,
     required this.child,
   });
@@ -135,11 +141,20 @@ class FieldBox extends StatelessWidget {
   /// The minimum height. The default is `size.controlMd`. The box grows with the text size of the user.
   final double? minHeight;
 
+  /// The vertical place of the content in the box. A text with more lines starts at the top.
+  final CrossAxisAlignment alignment;
+
   /// The padding in the box. The default is the horizontal padding of a text field.
   final EdgeInsetsGeometry? padding;
 
   /// The part at the start side, for example an icon.
   final Widget? start;
+
+  /// A text before the content, for example the symbol of a currency. A line separates it from the content.
+  final Widget? prefix;
+
+  /// A text after the content. A line separates it from the content.
+  final Widget? suffix;
 
   /// The part at the end side, for example a button.
   final Widget? end;
@@ -160,34 +175,71 @@ class FieldBox extends StatelessWidget {
         : hovered
         ? mono.color.fgMuted
         : mono.color.fieldLine;
-    return SmoothBox(
-      decoration: BoxDecoration(
-        color: enabled ? mono.color.surface : mono.color.bg,
-        borderRadius: BorderRadius.circular(mono.radius.md),
-        border: Border.all(color: border, width: geometry.inputBorder),
-        boxShadow: [
-          if (focused && enabled)
-            BoxShadow(
-              color: invalid ? mono.color.dangerSoft : mono.color.accentSoft,
-              spreadRadius: mono.focus.fieldRingWidth,
-            ),
-        ],
-      ),
-      child: Opacity(
-        opacity: enabled ? 1 : mono.opacity.disabled,
+    final hasAffix = prefix != null || suffix != null;
+    // With a prefix, the border is around the prefix and the content.
+    final inset = EdgeInsetsDirectional.symmetric(
+      horizontal: geometry.inputPaddingInline + (hasAffix ? 0 : geometry.inputBorder),
+    );
+    Widget affix(Widget child, {required bool atStart}) {
+      final line = BorderSide(color: mono.color.line, width: geometry.prefixSeparator);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: BorderDirectional(end: atStart ? line : BorderSide.none, start: atStart ? BorderSide.none : line),
+        ),
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: geometry.inputPaddingInline + (atStart ? 0 : geometry.prefixSeparator),
+            end: geometry.inputPaddingInline + (atStart ? geometry.prefixSeparator : 0),
+          ),
+          child: Center(widthFactor: 1, child: child),
+        ),
+      );
+    }
+
+    Widget content = Row(
+      crossAxisAlignment: alignment,
+      spacing: geometry.addOnGap,
+      children: [
+        ?start,
+        Expanded(child: child),
+        ?end,
+      ],
+    );
+    content = Padding(padding: padding ?? inset, child: content);
+    if (hasAffix) {
+      // The line has the height of the box, also when the text of the box is large.
+      content = Padding(
+        padding: EdgeInsets.all(geometry.inputBorder),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (prefix case final prefix?) affix(prefix, atStart: true),
+              Expanded(child: content),
+              if (suffix case final suffix?) affix(suffix, atStart: false),
+            ],
+          ),
+        ),
+      );
+    }
+    return Opacity(
+      opacity: enabled ? 1 : mono.opacity.disabled,
+      child: SmoothBox(
+        decoration: BoxDecoration(
+          color: enabled ? mono.color.surface : mono.color.bg,
+          borderRadius: BorderRadius.circular(mono.radius.md),
+          border: Border.all(color: border, width: geometry.inputBorder),
+          boxShadow: [
+            if (focused && enabled)
+              BoxShadow(
+                color: invalid ? mono.color.dangerSoft : mono.color.accentSoft,
+                spreadRadius: mono.focus.fieldRingWidth,
+              ),
+          ],
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight ?? mono.size.controlMd),
-          child: Padding(
-            padding: padding ?? EdgeInsets.symmetric(horizontal: geometry.inputPaddingInline + geometry.inputBorder),
-            child: Row(
-              spacing: geometry.addOnGap,
-              children: [
-                ?start,
-                Expanded(child: child),
-                ?end,
-              ],
-            ),
-          ),
+          child: content,
         ),
       ),
     );
