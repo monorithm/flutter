@@ -412,6 +412,62 @@ void main() {
       }
     });
 
+    testWidgets('a lazy list keeps the row of its trigger, and the surface stays in the window', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        ListView.builder(
+          controller: scroll,
+          itemCount: 100,
+          itemBuilder: (context, i) => SizedBox(
+            height: 60,
+            child: i == 3 ? Align(alignment: Alignment.centerLeft, child: surfaceOf(controller)) : null,
+          ),
+        ),
+        alignment: null,
+      );
+      await open(tester);
+      // The finders do not search in a row that the list keeps out of view, although its surface shows above the page.
+      final surface = find.byKey(const Key('surface'), skipOffstage: false);
+      scroll.jumpTo(100);
+      await tester.pumpAndSettle();
+      final last = tester.getRect(surface);
+      scroll.jumpTo(3000);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(surface), last);
+      expect(surface.hitTestable(), findsOne);
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(surface).top, tester.getRect(find.byType(AnchoredSurface)).bottom + 4);
+      scroll.jumpTo(3000);
+      await tester.pumpAndSettle();
+      controller.close();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(surface, findsOne, reason: 'It has its exit');
+      await tester.pumpAndSettle();
+      expect(surface, findsNothing);
+      expect(find.byType(AnchoredSurface, skipOffstage: false), findsNothing, reason: 'The list removes the row again');
+    });
+
+    testWidgets('a trigger with a size of zero in a motion does not move the surface', (tester) async {
+      Widget page(double scale) => Transform.scale(scale: scale, child: surfaceOf(controller));
+      await tester.pumpMono(page(1));
+      await open(tester);
+      final place = tester.getRect(surface());
+      await tester.pumpMono(page(0));
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(surface()), place);
+    });
+
+    testWidgets('the app can open the surface of a trigger that never showed', (tester) async {
+      controller.open();
+      await tester.pumpMono(Transform.scale(scale: 0, child: surfaceOf(controller)));
+      expect(tester.takeException(), isNull);
+      expect((Offset.zero & Windows.phone).contains(tester.getCenter(surface())), isTrue);
+    });
+
     testWidgets('one press outside closes one surface of two', (tester) async {
       final inner = MonoOverlayController();
       addTearDown(inner.dispose);

@@ -13,6 +13,7 @@ import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/dialog/dialog.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/popover/popover.dart';
+import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
@@ -469,6 +470,103 @@ void main() {
       expect(focus, isNot(isA<FocusScopeNode>()));
       expect(tester.takeException(), isNull);
     });
+
+    // The finders do not search in a row that the list keeps out of view, although its popover shows above the page. Thus the
+    // test asks which text a press at this place gets.
+    Finder shown(String text) => find.text(text, skipOffstage: false).hitTestable();
+
+    // A lazy list with a popover in each row.
+    Widget rows({
+      ScrollController? scroll,
+      ValueChanged<bool>? onOpenChanged,
+      required Widget Function(BuildContext context, VoidCallback close) content,
+    }) => ListView.builder(
+      controller: scroll,
+      itemCount: 200,
+      itemBuilder: (context, i) => SizedBox(
+        height: 60,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: MonoPopover(
+            title: 'Task $i',
+            onOpenChanged: onOpenChanged,
+            content: content,
+            builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text('Row $i')),
+          ),
+        ),
+      ),
+    );
+
+    for (final hasField in [true, false]) {
+      testWidgets(
+        'popover/trigger-hidden: a row that scrolls away keeps its popover${hasField ? ' and its text' : ''}',
+        (tester) async {
+          final scroll = ScrollController();
+          addTearDown(scroll.dispose);
+          final opens = <bool>[];
+          const around = Around(size: Windows.desktop, density: MonoDensity.pointer);
+          final moments = await tester.pumpMono(
+            rows(
+              scroll: scroll,
+              onOpenChanged: opens.add,
+              content: hasField ? (_, _) => const MonoTextField(label: 'Note') : twoButtons,
+            ),
+            around: around,
+          );
+          await tester.click(find.text('Row 3'));
+          await tester.pumpAndSettle();
+          if (hasField) await tester.enterText(find.byType(MonoTextField), 'typed');
+          final window = (Offset.zero & around.size).deflate(8);
+          for (final offset in [120.0, 3000.0, 6000.0]) {
+            scroll.jumpTo(offset);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            expect(shown('Task 3'), findsOne);
+            final box = find.ancestor(of: shown('Task 3'), matching: find.byType(DecoratedBox, skipOffstage: false));
+            expect(window.expandToInclude(tester.getRect(box.first)), window);
+          }
+          if (hasField) {
+            expect(shown('typed'), findsOne);
+            tester.testTextInput.enterText('typed here');
+            await tester.pump();
+            expect(shown('typed here'), findsOne, reason: 'The field keeps the focus');
+          }
+          expect(moments, [moment(MonoMoment.open, 'popover')]);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(find.text('Task 3', skipOffstage: false), findsOne, reason: 'It has its exit');
+          await tester.pumpAndSettle();
+          expect(find.text('Task 3', skipOffstage: false), findsNothing);
+          expect(opens, [true, false]);
+          expect(moments, [moment(MonoMoment.open, 'popover'), moment(MonoMoment.close, 'popover')]);
+          expect(focused(), 'Row 3');
+          // The list then removes the row again.
+          await tester.click(find.text('Row 102'));
+          await tester.pumpAndSettle();
+          expect(find.text('Row 3', skipOffstage: false), findsNothing);
+        },
+      );
+    }
+
+    testWidgets(
+      'popover/trigger-hidden popover/phone: the keyboard makes the list lower, and the sheet of a row stays',
+      (tester) async {
+        final page = Builder(
+          builder: (context) => Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+            child: rows(content: (_, _) => const MonoTextField(label: 'Note')),
+          ),
+        );
+        await tester.pumpMono(page);
+        await tester.tap(find.text('Row 13'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(MonoTextField), 'typed');
+        await tester.pumpMono(page, around: const Around(keyboard: 336));
+        expect(sheet(), findsOne);
+        expect(find.text('typed'), findsOne);
+      },
+    );
 
     testWidgets('popover/layer: the popover of a trigger in a sheet is above the sheet', (tester) async {
       await tester.pumpMono(

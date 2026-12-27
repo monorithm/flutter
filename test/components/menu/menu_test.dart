@@ -258,6 +258,37 @@ void main() {
       expect(tester.getRect(surface()).right, tester.getRect(trigger()).right);
     });
 
+    testWidgets('menu/position-flip: the menu of a row that scrolls away stays in the window', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        ListView.builder(
+          controller: scroll,
+          itemCount: 200,
+          itemBuilder: (context, i) => SizedBox(height: 60, child: Center(child: i == 3 ? itemMenu() : Text('Row $i'))),
+        ),
+        around: _desktop,
+      );
+      await openByKey(tester);
+      final window = (Offset.zero & Windows.desktop).deflate(8);
+      for (final offset in [120.0, 3000.0]) {
+        scroll.jumpTo(offset);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        // The finders do not search in a row that the list keeps out of view, although its menu shows above the page.
+        expect(find.text('Delete item', skipOffstage: false).hitTestable(), findsOne);
+        expect(window.expandToInclude(tester.getRect(find.byType(MenuList, skipOffstage: false))), window);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(active(tester), 'Duplicate');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(actions, ['duplicate']);
+      expect(find.byType(MenuList, skipOffstage: false), findsNothing);
+      expect(triggerHasFocus(), isTrue);
+    });
+
     testWidgets('menu/surface menu/density menu/item menu/target: the sizes and the colors', (tester) async {
       for (final (around, height, text, side, radius) in [
         (_desktop, 32.0, 14.0, 16.0, 12.0),
