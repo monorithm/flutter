@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/controlled_route.dart';
+import '../../base/dismiss.dart';
 import '../../base/field_surface.dart';
 import '../../base/modal_surface.dart';
 import '../../base/motion.dart';
@@ -45,6 +46,7 @@ export 'command.dart';
 ///   action, its [MonoCommand.onSelected] opens a dialog that confirms it.
 /// - Put the menu on the page that has the keys, for example in the bar of the app. While a dialog or a different page covers
 ///   this page, the keys do nothing.
+/// - One press of the keys opens one menu. When a page shows more than one, it is the last one that the app added.
 /// - Below 768 px and on a phone, the menu fills the window.
 class MonoCommandMenu extends StatefulWidget {
   /// Makes the menu for [groups].
@@ -98,7 +100,8 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
   MonoOverlayController? _own;
   final FocusNode _trigger = FocusNode(debugLabel: 'command menu trigger', canRequestFocus: false, skipTraversal: true);
   final FocusNode _input = FocusNode(debugLabel: 'command menu input');
-  late final CommandKeys _keys = CommandKeys(onToggle: _onKeys);
+  late final CommandKeys _keys = CommandKeys(isOpen: () => _controller.isOpen, onToggle: _onKeys);
+  ModalSurfaceRoute<void>? _surface;
   FocusOrigin? _origin;
   bool _wasOpen = false;
 
@@ -157,8 +160,32 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
     trigger == null ? _origin?.restore() : trigger.requestFocus();
   }
 
-  /// True while a dialog or a page is above the page of the menu.
-  bool get _isCovered => !(ModalRoute.of(context)?.isCurrent ?? true);
+  /// True while a dialog or a page is above the page of the menu, in its navigator or in a navigator around it. A side sheet
+  /// and a popover are not modal, thus the keys open the menu above them.
+  bool get _isCovered {
+    for (BuildContext? place = context; place != null;) {
+      final page = ModalRoute.of(place);
+      if (page == null) return false;
+      Route<Object?>? above;
+      page.navigator?.popUntil((top) {
+        above = top;
+        return true;
+      });
+      while (above != null && above != page) {
+        above = switch (above) {
+          FocusSurface(:final pageBeside) => pageBeside,
+          final route? => BackGuard.routeBelow(route),
+          null => null,
+        };
+      }
+      if (above == null) return true;
+      place = page.navigator?.context;
+    }
+    return false;
+  }
+
+  /// True while the page of the menu shows. A tab that does not show can also have a menu.
+  bool get _isShown => Visibility.of(context) && TickerMode.valuesOf(context).enabled;
 
   bool _onKeys({required bool isSlash}) {
     switch (widget.keys) {
@@ -170,12 +197,13 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
         break;
     }
     if (_controller.isOpen) {
-      // In the open menu, "/" is a character of the query.
-      if (isSlash) return false;
+      // In the open menu, "/" is a character of the query. A dialog of the app can be above the menu, for example a question
+      // before the close.
+      if (isSlash || !(_surface?.isCurrent ?? false)) return false;
       _close();
       return true;
     }
-    if (!TickerMode.valuesOf(context).enabled || _isCovered) return false;
+    if (!_isShown || _isCovered) return false;
     _controller.open();
     return true;
   }
@@ -194,7 +222,7 @@ class _MonoCommandMenuState extends State<MonoCommandMenu> {
 
   ModalSurfaceRoute<void> _route(BuildContext context, NavigatorState navigator, Listenable changes) {
     final mono = context.mono;
-    return modalSurfaceRoute<void>(
+    return _surface = modalSurfaceRoute<void>(
       context: context,
       navigator: navigator,
       source: 'command-menu',
