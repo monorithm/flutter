@@ -8,6 +8,7 @@ import 'package:monorithm_gallery/screens/comments.dart';
 import 'package:monorithm_gallery/screens/dashboard.dart';
 import 'package:monorithm_gallery/screens/edit_product.dart';
 import 'package:monorithm_gallery/screens/product.dart';
+import 'package:monorithm_gallery/media/sample_playback.dart';
 import 'package:monorithm_gallery/screens/seller_dashboard.dart';
 import 'package:monorithm_gallery/screens/shop.dart';
 import 'package:monorithm_gallery/screens/sign_in.dart';
@@ -183,6 +184,45 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(_focused()?.controller.text, text);
     }
+  });
+
+  testWidgets('comments: the video continues while the comments are open', (tester) async {
+    double position() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint, skipOffstage: false))
+        .map((paint) => paint.painter)
+        .whereType<SamplePicture>()
+        .single
+        .time;
+    for (final size in [_phone, _desktop]) {
+      await _start(tester, const CommentsScreen(), size: size);
+      await tester.tap(find.bySemanticsLabel(RegExp('^Comments, ')));
+      await tester.pumpAndSettle();
+      final before = position();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(position(), greaterThan(before), reason: '$size');
+      expect(find.textContaining('The colors are beautiful'), findsOneWidget);
+    }
+  });
+
+  testWidgets('edit: a turn keeps the text, the focus, and the scroll position', (tester) async {
+    await _start(tester, const EditProductScreen(Product.bag));
+    await tester.enterText(find.byType(EditableText).first, 'A new name');
+    await tester.pumpAndSettle();
+    for (final size in [_turned, _phone, _desktop, _phone]) {
+      await _resize(tester, size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(_focused()?.controller.text, 'A new name', reason: '$size');
+    }
+    final scroll = Scrollable.of(tester.element(find.byType(MonoSwitch))).position;
+    scroll.jumpTo(scroll.maxScrollExtent / 2);
+    await tester.pumpAndSettle();
+    final place = scroll.pixels;
+    expect(place, greaterThan(0));
+    await _resize(tester, _desktop);
+    await _resize(tester, _phone);
+    expect(Scrollable.of(tester.element(find.byType(MonoSwitch))).position.pixels, closeTo(place, 1));
+    expect(find.text('A new name'), findsOneWidget);
   });
 
   testWidgets('comments: a turn of the phone keeps the sheet, the text, and the focus', (tester) async {

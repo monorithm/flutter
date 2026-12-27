@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/app/toast_layer.dart';
+import 'package:monorithm_ui/src/base/fit_row.dart';
 
 import '../../common/common_tests.dart';
 
@@ -153,6 +154,19 @@ class _Names extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => pushed.add(route.settings.name);
+}
+
+/// The text sizes of Android 14 at 200 %: a large size does not change.
+class _AndroidScaler extends TextScaler {
+  const _AndroidScaler();
+
+  @override
+  double scale(double fontSize) => fontSize >= 100 ? fontSize : fontSize * 2;
+
+  @override
+  // The method is abstract in TextScaler.
+  // ignore: deprecated_member_use
+  double get textScaleFactor => 2;
 }
 
 void main() {
@@ -361,6 +375,28 @@ void main() {
     expect(find.text('Order 1047'), findsOneWidget);
     await tester.pumpMono(page(_header), alignment: null);
     expect(find.text('Order 1047'), findsOneWidget);
+  });
+
+  testWidgets('app-shell/page-head: the space for the title follows the text size, also with the scale of Android 14', (
+    tester,
+  ) async {
+    Future<double> space(TextScaler scaler) async {
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: scaler),
+            child: MonoPageHead(title: 'Orders', actions: [_button('Export', () {})]),
+          ),
+        ),
+        around: _tablet,
+        alignment: null,
+      );
+      return tester.widget<FitRow>(find.byType(FitRow)).minTextWidth;
+    }
+
+    final normal = await space(TextScaler.noScaling);
+    expect(await space(const TextScaler.linear(2)), normal * 2);
+    expect(await space(const _AndroidScaler()), normal * 2);
   });
 
   testWidgets('app-shell/page-title: a screen reader of Android gets the name of a page that has only a page head', (

@@ -94,9 +94,9 @@ class _PageList extends StatelessWidget {
               ),
             ),
             Padding(
-              // A row has a margin of its own.
-              padding: EdgeInsets.symmetric(horizontal: margin - mono.space.x4),
+              padding: EdgeInsets.symmetric(horizontal: margin),
               child: MonoList(
+                flush: true,
                 label: group.title,
                 children: [
                   for (final page in members)

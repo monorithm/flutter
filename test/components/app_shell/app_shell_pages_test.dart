@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/app/page_look.dart';
 import 'package:monorithm_ui/src/app/toast_layer.dart';
 import 'package:monorithm_ui/src/base/destination_control.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
@@ -477,6 +478,65 @@ void main() {
     await tester.pumpMono(show(['Overview', 'Inbox', 'Team']), around: _wide, alignment: null);
     expect(find.text('detail 1').hitTestable(), findsOneWidget);
     expect(_focused(tester), 'Inbox');
+  });
+
+  group('app-shell/page-push of the route', () {
+    final nav = GlobalKey<NavigatorState>();
+    double dx(WidgetTester t, String n) => t.getCenter(find.text(n)).dx;
+    PageCanvas canvasOf(WidgetTester t, String n) =>
+        t.widget(find.ancestor(of: find.text(n), matching: find.byType(PageCanvas)).first);
+    Route<void> two() => MonoPageRoute<void>(builder: (_) => const Center(child: Text('two')));
+
+    for (final size in [Windows.phone, Windows.tablet]) {
+      testWidgets(
+        'app-shell/page-push: 360 ms in and 280 ms out, ease-out, 30 % for the page below, and a black shade: $size',
+        (tester) async {
+          await tester.pumpMono(
+            const Center(child: Text('one')),
+            around: Around(size: size),
+            alignment: null,
+            navigatorKey: nav,
+          );
+          final mono = tester.monoAt(find.text('one'));
+          final c = size.width / 2;
+          nav.currentState!.push(two());
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 90));
+          final p = mono.easing.easeOut.transform(0.25);
+          expect(dx(tester, 'two') - c, closeTo((1 - p) * size.width, 1));
+          expect(dx(tester, 'one') - c, closeTo(-0.3 * p * size.width, 1));
+          expect(canvasOf(tester, 'two').veil.withValues(alpha: 1), const Color(0xFF000000));
+          expect(canvasOf(tester, 'two').veil.a, closeTo(0.3 * p, 0.01));
+          await tester.pump(const Duration(milliseconds: 269));
+          expect(tester.hasRunningAnimations, isTrue);
+          await tester.pump(const Duration(milliseconds: 2));
+          expect(dx(tester, 'two'), c);
+          await tester.pumpAndSettle();
+          nav.currentState!.pop();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 70));
+          expect(dx(tester, 'two') - c, closeTo(p * size.width, 1));
+        },
+      );
+    }
+
+    for (final isKey in [true, false]) {
+      testWidgets('app-shell/page-push-input: a ${isKey ? 'key' : 'press'} does not end a push', (tester) async {
+        await tester.pumpMono(const Center(child: Text('one')), alignment: null, navigatorKey: nav);
+        nav.currentState!.push(two());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final before = dx(tester, 'two');
+        if (isKey) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+        } else {
+          await tester.tapAt(const Offset(300, 700));
+        }
+        await tester.pump();
+        expect(dx(tester, 'two'), closeTo(before, 1));
+        await tester.pumpAndSettle();
+      });
+    }
   });
 
   group('app-shell/page-push on a phone', () {

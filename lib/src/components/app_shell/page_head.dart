@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/mono_window.dart';
 import '../../base/fit_row.dart';
 import '../../base/shell_scope.dart';
+import '../../base/text_style.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
@@ -100,7 +101,7 @@ class MonoPageHead extends StatelessWidget {
                 end: buttons,
                 gap: geometry.pageHeadColumnGap,
                 runGap: geometry.pageHeadColumnGap,
-                minTextWidth: MediaQuery.textScalerOf(context).scale(geometry.pageHeadTextMinWidth),
+                minTextWidth: textFactorOf(context) * geometry.pageHeadTextMinWidth,
                 crossAxisAlignment: CrossAxisAlignment.start,
               ),
       ),
