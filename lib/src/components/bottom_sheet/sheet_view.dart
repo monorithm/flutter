@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/mono_window.dart';
+import '../../base/anchored_surface.dart';
 import '../../base/drag.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
@@ -33,6 +35,7 @@ class SheetView extends StatefulWidget {
     this.isSide = false,
     this.isPersistent = false,
     this.isSingle = false,
+    this.openerPlace,
     this.resizeLabel,
     this.onHandleDown,
     this.header,
@@ -57,6 +60,10 @@ class SheetView extends StatefulWidget {
 
   /// True gives one snap point at the height of the content. The handle is then only a picture.
   final bool isSingle;
+
+  /// The place of the control that opened the sheet, in the window. On a foldable, a bottom sheet stays on this side of the
+  /// fold. With null, it is on the end side.
+  final Rect? openerPlace;
 
   /// The name of the handle.
   final String? resizeLabel;
@@ -103,8 +110,8 @@ class _SheetViewState extends State<SheetView> {
   bool _hasOnePoint = false;
   double _keyboard = 0;
 
-  /// The height of the screen below the area of the sheet, for example of a tab bar. Null before the first build.
-  double? _below;
+  /// The place of the area of the sheet in the window: it can be above a tab bar, or next to a rail. Null before the layout.
+  Rect? _area;
 
   RenderSheetFrame? get _frame => _frameKey.currentContext?.findRenderObject() as RenderSheetFrame?;
 
@@ -145,7 +152,7 @@ class _SheetViewState extends State<SheetView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // A route has the area of its navigator, which has a layout before the sheet opens.
-    _below ??= (widget.isPersistent ? null : _heightBelow(Overlay.maybeOf(context)?.context.findRenderObject())) ?? 0;
+    _area ??= widget.isPersistent ? null : _placeOf(Overlay.maybeOf(context)?.context.findRenderObject());
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     if (keyboard != _keyboard) {
       _keyboard = keyboard;
@@ -255,15 +262,33 @@ class _SheetViewState extends State<SheetView> {
     return false;
   }
 
-  /// The height of the window below [area], or null before its layout.
-  double? _heightBelow(RenderObject? area) {
-    if (area is! RenderBox || !area.attached || !area.hasSize) return null;
-    return math.max(0, MediaQuery.sizeOf(context).height - area.localToGlobal(Offset(0, area.size.height)).dy);
+  /// The place of [area] in the window, or null before its layout.
+  static Rect? _placeOf(RenderObject? area) => area is RenderBox && area.attached && area.hasSize
+      ? MatrixUtils.transformRect(area.getTransformTo(null), Offset.zero & area.size)
+      : null;
+
+  void _measureArea() {
+    final area = mounted ? _placeOf(_frame) : null;
+    if (area == null) return;
+    final before = _area;
+    bool moved(double Function(Rect area) edge) => before == null || (edge(area) - edge(before)).abs() > 0.5;
+    // Without a fold, the edges at the two sides have no effect. A page that slides in moves them in each frame.
+    final hasFold = MonoWindow.of(context).hinge != null;
+    if (moved((area) => area.bottom) || hasFold && (moved((area) => area.left) || moved((area) => area.right))) {
+      setState(() => _area = area);
+    }
   }
 
-  void _measureBelow() {
-    final below = mounted ? _heightBelow(_frame) : null;
-    if (below != null && (below - _below!).abs() > 0.5) setState(() => _below = below);
+  /// The parts of the area at the left and at the right that a bottom sheet does not cover: the other side of a fold.
+  EdgeInsets _besideFold(Size window, Rect area) {
+    if (widget.isSide) return EdgeInsets.zero;
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    final opener = widget.openerPlace ?? Offset(isLtr ? window.width : 0, 0) & Size.zero;
+    final fold = besideHinge(EdgeInsets.zero, window, MonoWindow.of(context).hinge, opener);
+    return EdgeInsets.zero.copyWith(
+      left: fold.left == 0 ? 0 : math.max(0, fold.left - area.left),
+      right: fold.right == 0 ? 0 : math.max(0, fold.right - (window.width - area.right)),
+    );
   }
 
   Widget _handle(BuildContext context) {
@@ -316,9 +341,11 @@ class _SheetViewState extends State<SheetView> {
     final mono = context.mono;
     final geometry = BottomSheetGeometry(mono);
     final media = MediaQuery.of(context);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measureBelow());
-    final keyboard = math.max(0.0, media.viewInsets.bottom - _below!);
-    final safe = media.viewInsets.bottom > 0 ? 0.0 : math.max(0.0, media.padding.bottom - _below!);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureArea());
+    final area = _area ?? Offset.zero & media.size;
+    final below = math.max(0.0, media.size.height - area.bottom);
+    final keyboard = math.max(0.0, media.viewInsets.bottom - below);
+    final safe = media.viewInsets.bottom > 0 ? 0.0 : math.max(0.0, media.padding.bottom - below);
     final hasFooter = widget.footer != null;
     final side = mono.space.x4;
 
@@ -374,6 +401,7 @@ class _SheetViewState extends State<SheetView> {
         handleTop: geometry.handleTop,
         handleHeight: mono.size.sheetHandleHeight,
         safe: media.padding,
+        beside: _besideFold(media.size, area),
         keyboard: keyboard,
       ),
       isSide: widget.isSide,
@@ -419,7 +447,14 @@ class _SheetViewState extends State<SheetView> {
           : _Ordered(
               4,
               order: _tabOrder,
-              child: RepaintBoundary(child: footer),
+              // The actions of a dialog are its largest part, thus a drag on them closes it too.
+              child: widget.isSingle
+                  ? _DragArea(
+                      view: this,
+                      isFooter: true,
+                      child: RepaintBoundary(child: footer),
+                    )
+                  : RepaintBoundary(child: footer),
             ),
     );
     return Listener(
@@ -508,10 +543,11 @@ class _Ordered extends StatelessWidget {
 
 /// A part of the sheet that the user drags.
 class _DragArea extends StatefulWidget {
-  const _DragArea({required this.view, this.isContent = false, required this.child});
+  const _DragArea({required this.view, this.isContent = false, this.isFooter = false, required this.child});
 
   final _SheetViewState view;
   final bool isContent;
+  final bool isFooter;
   final Widget child;
 
   @override
@@ -534,15 +570,19 @@ class _DragAreaState extends State<_DragArea> {
 
   void _down(DragDownDetails details) {
     final place = details.globalPosition;
-    if (!widget.isContent) {
-      _gesture = _engine.pointerDown(place, SheetGrab.header);
-      return;
-    }
+    final parts = widget.isContent || widget.isFooter ? _partsAt(place) : const <HitTestTarget>{};
     // A drag that starts on a text field selects or scrolls. It does not move the sheet.
-    final parts = _partsAt(place);
     final isOnField = parts.any((part) => part is RenderEditable);
-    _gesture = _engine.pointerDown(place, isOnField ? SheetGrab.field : SheetGrab.content);
-    if (_gesture != null) widget.view._scroll.touch(parts);
+    if (widget.isFooter && isOnField) return;
+    _gesture = _engine.pointerDown(
+      place,
+      !widget.isContent
+          ? SheetGrab.header
+          : isOnField
+          ? SheetGrab.field
+          : SheetGrab.content,
+    );
+    if (_gesture != null && widget.isContent) widget.view._scroll.touch(parts);
   }
 
   Set<HitTestTarget> _partsAt(Offset place) {

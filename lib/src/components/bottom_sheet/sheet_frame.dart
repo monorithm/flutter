@@ -41,6 +41,7 @@ final class SheetSizes {
     required this.handleTop,
     required this.handleHeight,
     required this.safe,
+    required this.beside,
     required this.keyboard,
   });
 
@@ -74,6 +75,9 @@ final class SheetSizes {
   /// The safe areas at the top edge and at the two sides of the area of the sheet.
   final EdgeInsets safe;
 
+  /// The parts of the area at the left and at the right that a bottom sheet does not cover.
+  final EdgeInsets beside;
+
   /// The height of the on-screen keyboard.
   final double keyboard;
 
@@ -90,11 +94,12 @@ final class SheetSizes {
       other.handleTop == handleTop &&
       other.handleHeight == handleHeight &&
       other.safe == safe &&
+      other.beside == beside &&
       other.keyboard == keyboard;
 
   @override
   int get hashCode =>
-      Object.hash(screen, maxWidth, sideWidth, gap, half, peek, row, handleTop, handleHeight, safe, keyboard);
+      Object.hash(screen, maxWidth, sideWidth, gap, half, peek, row, handleTop, handleHeight, safe, beside, keyboard);
 }
 
 /// Puts the parts of a sheet in their places and paints its surface. It is as large as the area of the sheet, for example
@@ -284,6 +289,9 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
 
   double _width = 0;
 
+  /// The left edge of a bottom sheet.
+  double _edge = 0;
+
   /// The parts of the sheet in the safe areas at the left and at the right.
   double _inLeft = 0, _inRight = 0;
 
@@ -341,9 +349,12 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   void performLayout() {
     final space = size;
     final safe = _sizes.safe;
-    _width = _isSide ? math.min(_sizes.sideWidth, space.width) : math.min(_sizes.maxWidth, space.width);
+    final beside = _sizes.beside;
+    final width = math.max(0.0, space.width - beside.horizontal);
+    _width = _isSide ? math.min(_sizes.sideWidth, space.width) : math.min(_sizes.maxWidth, width);
+    _edge = beside.left + (width - _width) / 2;
     final left = !_isSide
-        ? (space.width - _width) / 2
+        ? _edge
         : _textDirection == TextDirection.ltr
         ? space.width - _width
         : 0.0;
@@ -408,7 +419,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
   double get _x => engine.x;
 
   double get _left {
-    if (!_isSide) return (size.width - _width) / 2;
+    if (!_isSide) return _edge;
     return _textDirection == TextDirection.ltr ? size.width - _x : _x - _width;
   }
 
