@@ -32,7 +32,14 @@ class ShellScope extends InheritedWidget {
 /// Tells a page about the app bar above it.
 class PageBarScope extends InheritedWidget {
   /// Tells it to the page in [child].
-  const PageBarScope({super.key, required this.hasPhoneBar, required this.hasTitle, required super.child});
+  const PageBarScope({
+    super.key,
+    required this.hasPhoneBar,
+    required this.hasTitle,
+    this.hasPath = false,
+    this.hasDetailBar = false,
+    required super.child,
+  });
 
   /// True when the app bar of a phone is above the page.
   final bool hasPhoneBar;
@@ -40,12 +47,21 @@ class PageBarScope extends InheritedWidget {
   /// True when this bar has the main heading of the screen.
   final bool hasTitle;
 
+  /// True when the bar of a wide window has the breadcrumb: the title of the page and the way back.
+  final bool hasPath;
+
+  /// True when the shell of a phone shows a bar for a detail page.
+  final bool hasDetailBar;
+
   /// The nearest scope, or null.
   static PageBarScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PageBarScope>();
 
   @override
   bool updateShouldNotify(PageBarScope oldWidget) =>
-      hasPhoneBar != oldWidget.hasPhoneBar || hasTitle != oldWidget.hasTitle;
+      hasPhoneBar != oldWidget.hasPhoneBar ||
+      hasTitle != oldWidget.hasTitle ||
+      hasPath != oldWidget.hasPath ||
+      hasDetailBar != oldWidget.hasDetailBar;
 }
 
 /// A part at the start of an app bar that shows only in some windows. Without it, the bar also shows no line after it.

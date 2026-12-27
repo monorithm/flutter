@@ -10,6 +10,7 @@ import '../../app/page_shown.dart';
 import '../../app/router_page.dart';
 import '../../app/shared_photo.dart';
 import '../../app/toast_layer.dart';
+import '../../base/bar_facts.dart';
 import '../../base/destination.dart';
 import '../../base/destination_control.dart';
 import '../../base/follow_opener.dart';
@@ -173,15 +174,17 @@ class MonoAppShell extends StatefulWidget {
 
   /// The app bar. Put a [MonoAppShellToggle] at its start.
   ///
-  /// Give the [MonoAppBar] itself, not a widget that builds it. Else the shell does not know that the bar has the title of the
-  /// page, and you must set [MonoPageHead.titleInBar].
+  /// With a `MonoBreadcrumb` as the child of the [MonoAppBar], the breadcrumb is the way back from a detail page. From 768 px, a
+  /// [MonoPageBody] with a [MonoPageBody.head] then does not show its own [MonoPageBody.appBar].
   final Widget? header;
 
-  /// Builds the app bar of a destination below 768 px. The default is [header]. Give the [MonoAppBar] itself, as for [header].
+  /// Builds the app bar of a destination below 768 px. The default is [header].
   final IndexedWidgetBuilder? phoneHeaderBuilder;
 
-  /// The app bar of the first level below 768 px, with a router. The default is [header]. Give the [MonoAppBar] itself, as for
-  /// [header]. With [detail], it is the bar of the detail page, but it does not move with the page: give the page its own bar.
+  /// The app bar of the first level below 768 px, with a router. The default is [header].
+  ///
+  /// With [detail], it is the bar of the detail page, but it does not move with the page. Thus give null while a detail page is
+  /// open, and give the page its own bar in [MonoPageBody.appBar]. With the two bars, one shows above the other.
   final Widget? phoneHeader;
 
   /// True for a detail page of a router: below 768 px, the page has the full window, with no tab bar and no [header].
@@ -327,6 +330,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
   @override
   void dispose() {
     _setBelow(null);
+    _facts.dispose();
     _keys?.remove(this);
     _focus.dispose();
     super.dispose();
@@ -363,6 +367,9 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
 
   /// The bars that each destination has on a phone. A destination that the user left keeps its own, thus its page does not move.
   final Map<String, _PhoneBars> _phoneBars = {};
+
+  /// What the bar shows. The app can put it into a widget of its own.
+  final BarFacts _facts = BarFacts();
 
   /// The pages of a router in the content.
   final Set<RouterPageState> _routerPages = {};
@@ -508,10 +515,29 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
             ),
           ),
         ),
-      if (bar != null) _part(ShellPart.header, bar),
+      if (bar != null) _part(ShellPart.header, BarPlace(facts: _facts, child: bar)),
     ];
-    final hasTitle = isPhone && bar is MonoAppBar && bar.hasMainHeading;
-    final phoneBars = (hasBar: bar != null, isPhoneBar: phoneHeader != null || widget.detail, hasTitle: hasTitle);
+    // The bar is in the tree when these are read. A bar with no widget of the app around it is known before.
+    bool hasTitle() => isPhone && bar != null && (bar is MonoAppBar ? bar.hasMainHeading : _facts.hasMainHeading);
+    bool hasPath() => !isPhone && bar != null && _facts.hasPath;
+    Widget scope({
+      required bool hasPhoneBar,
+      required bool Function() hasTitle,
+      required bool Function() hasPath,
+      bool hasDetailBar = false,
+      required Widget child,
+    }) => ListenableBuilder(
+      listenable: _facts,
+      builder: (context, child) => PageBarScope(
+        hasPhoneBar: hasPhoneBar,
+        hasTitle: hasTitle(),
+        hasPath: hasPath(),
+        hasDetailBar: hasDetailBar,
+        child: child!,
+      ),
+      child: child,
+    );
+    final phoneBars = (hasBar: bar != null, isPhoneBar: phoneHeader != null || widget.detail, hasTitle: hasTitle());
     if (_idAt(widget.currentIndex) case final id?) _phoneBars[id] = phoneBars;
     Widget firstLevel(int index, Widget child) {
       final isCurrent = index == widget.currentIndex;
@@ -523,7 +549,19 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
         around: data,
         child: MediaQuery(
           data: below(hasBar: own.hasBar),
-          child: PageBarScope(hasPhoneBar: own.isPhoneBar, hasTitle: own.hasTitle, child: child),
+          child: scope(
+            hasPhoneBar: own.isPhoneBar,
+            hasTitle: () {
+              if (!isCurrent) return own.hasTitle;
+              final result = hasTitle();
+              if (_idAt(index) case final id?) {
+                _phoneBars[id] = (hasBar: own.hasBar, isPhoneBar: own.isPhoneBar, hasTitle: result);
+              }
+              return result;
+            },
+            hasPath: hasPath,
+            child: child,
+          ),
         ),
       );
     }
@@ -535,9 +573,11 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
       around: data,
       child: MediaQuery(
         data: isCovered ? data : inner,
-        child: PageBarScope(
+        child: scope(
           hasPhoneBar: phoneHeader != null || widget.detail || isCovered,
-          hasTitle: !isCovered && hasTitle,
+          hasTitle: () => !isCovered && hasTitle(),
+          hasPath: hasPath,
+          hasDetailBar: widget.detail && phoneHeader != null,
           child: RouterPages(host: this, child: child),
         ),
       ),
@@ -545,16 +585,18 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
     _buildRouterPage = (context, {required isBelow, required child}) {
       final hasBars = isBelow && isCovered;
       final around = MediaQuery.of(context);
-      final scope = PageBarScope.maybeOf(context)!;
+      final page = PageBarScope.maybeOf(context)!;
       return _FirstLevel(
         bars: hasBars ? bars : const [],
         isTyping: isTyping,
         around: hasBars ? data : around,
         child: MediaQuery(
           data: hasBars ? inner : around,
-          child: PageBarScope(
-            hasPhoneBar: hasBars ? _firstBar.isPhoneBar : scope.hasPhoneBar,
-            hasTitle: hasBars ? hasTitle : scope.hasTitle,
+          child: scope(
+            hasPhoneBar: hasBars ? _firstBar.isPhoneBar : page.hasPhoneBar,
+            hasTitle: () => hasBars ? hasTitle() : page.hasTitle,
+            hasPath: () => page.hasPath,
+            hasDetailBar: page.hasDetailBar,
             child: child,
           ),
         ),

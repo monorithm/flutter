@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/status_bar_style.dart';
+import '../../base/bar_facts.dart';
 import '../../base/bar_text.dart';
 import '../../base/directed_text.dart';
 import '../../base/shell_scope.dart';
@@ -13,6 +14,7 @@ import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import '../breadcrumb/breadcrumb.dart';
 import '../icon_button/icon_button.dart';
 import 'bar_layout.dart';
 
@@ -174,7 +176,7 @@ class MonoAppBar extends StatelessWidget {
     );
     // On a phone, the actions have a larger icon.
     if (!isHeader) row = IconSize(size: mono.size.iconNav, child: row);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    final bar = AnnotatedRegion<SystemUiOverlayStyle>(
       // The signs of the status bar show on the fill of the bar.
       value: statusBarStyle(mono.brightness),
       child: Semantics(
@@ -203,6 +205,7 @@ class MonoAppBar extends StatelessWidget {
         ),
       ),
     );
+    return BarTeller(hasMainHeading: hasMainHeading, hasPath: child is MonoBreadcrumb, child: bar);
   }
 
   Widget? _start(BuildContext context, double gap) {
