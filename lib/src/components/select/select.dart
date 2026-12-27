@@ -250,6 +250,12 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
     setState(() {});
   }
 
+  void _toggle() {
+    // A finger does not move the focus. The list gives it back to the control that had it.
+    if (!_surface.isOpen) fieldFocusNode.requestFocus();
+    _surface.toggle();
+  }
+
   KeyEventResult _onTriggerKey(FocusNode node, KeyEvent event) {
     if (!isEnabled || _surface.isOpen || event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -415,7 +421,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
         hint: hint,
         expanded: _surface.isOpen,
         focused: fieldFocusNode.hasPrimaryFocus,
-        onPressed: isEnabled ? _surface.toggle : null,
+        onPressed: isEnabled ? _toggle : null,
         onFocus: fieldFocusNode.requestFocus,
         child: child!,
       ),
@@ -424,7 +430,7 @@ class _MonoSelectState<T extends Object> extends State<MonoSelect<T>> with Field
         focusNode: fieldFocusNode,
         enabled: isEnabled,
         moment: null,
-        onPressed: _surface.toggle,
+        onPressed: _toggle,
         onKeyEvent: _onTriggerKey,
         builder: (context, state) => FieldBox(
           focused: focused || state.focused,

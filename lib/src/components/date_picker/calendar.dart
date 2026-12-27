@@ -38,7 +38,6 @@ class Calendar extends StatefulWidget {
     required this.onViewChanged,
     required this.onSelected,
     required this.focusNode,
-    this.fills = false,
   });
 
   /// The names, the numbers, and the months.
@@ -71,10 +70,7 @@ class Calendar extends StatefulWidget {
   /// The focus of the days.
   final FocusNode focusNode;
 
-  /// True: the calendar is as wide as its parent.
-  final bool fills;
-
-  /// The width of [months] months, when there is space for them.
+  /// The width of [months] months, when there is space for them. In a narrow sheet, the columns get smaller.
   static double widthOf(MonoTokens mono, {int months = 1}) {
     final geometry = DatePickerGeometry(mono);
     final month = (_dayOf(mono) + geometry.dayGap) * 7;
@@ -259,7 +255,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
     final mono = context.mono;
     final geometry = DatePickerGeometry(mono);
     return SizedBox(
-      width: widget.fills ? double.infinity : Calendar.widthOf(mono, months: widget.months),
+      width: Calendar.widthOf(mono, months: widget.months),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = (constraints.maxWidth - geometry.calendarGap * (widget.months - 1)) / widget.months;

@@ -241,7 +241,8 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
         listenable: Listenable.merge([widget.controller, widget.focusNode]),
         builder: (context, _) {
           final text = widget.controller.text;
-          final direction = widget.textDirection ?? directionOf(text, layout);
+          // An empty text has no sequence. A text with only digits goes from left to right.
+          final direction = widget.textDirection ?? (text.isEmpty ? layout : directionOf(text));
           final isStart = widget.textAlign == TextAlign.start;
           final editable = EditableText(
             key: editableTextKey,
@@ -305,7 +306,7 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
                       child: Text(
                         widget.placeholder!,
                         style: style.copyWith(color: mono.color.fgMuted),
-                        textDirection: widget.textDirection ?? directionOf(widget.placeholder!, layout),
+                        textDirection: widget.textDirection ?? directionOf(widget.placeholder!),
                         textAlign: sideOf(TextAlign.start, layout),
                         locale: widget.locale,
                         maxLines: widget.maxLines == 1 ? 1 : null,
