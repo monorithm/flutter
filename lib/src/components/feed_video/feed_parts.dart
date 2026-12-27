@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -284,8 +285,13 @@ class _FeedInformationState extends State<FeedInformation> with FocusRingState {
                 container: _isLong,
                 explicitChildNodes: _isLong,
                 label: _isLong ? MonoLocalizations.of(context).feedVideoInformation : null,
+                focusable: _isLong,
+                focused: _isLong ? isFocused : null,
+                onFocus: _isLong && defaultTargetPlatform != TargetPlatform.iOS ? _node.requestFocus : null,
                 child: Focus(
                   focusNode: _node,
+                  // The node with the name tells the focus.
+                  includeSemantics: false,
                   canRequestFocus: _isLong,
                   skipTraversal: !_isLong,
                   descendantsAreFocusable: true,
