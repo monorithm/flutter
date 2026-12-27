@@ -43,7 +43,8 @@ abstract class FormRegistry extends ChangeNotifier {
   /// Removes a field. The field calls it at its end.
   void remove(FormEntry field);
 
-  /// Tells that the user changed the value of [field]. An error of the server for this field goes away.
+  /// Tells that the user changed the value of [field]. An error of the server for this field goes away. A change by the app
+  /// does not remove it, thus the field does not call this for one.
   void changed(FormEntry field);
 
   /// The error of the server for the field [name], or null.
@@ -51,6 +52,9 @@ abstract class FormRegistry extends ChangeNotifier {
 
   /// True while the form sends its data.
   bool get isSending;
+
+  /// True while the form examines all its fields. Then only the form emits a moment for the errors.
+  bool get isQuiet => false;
 
   /// Sends the form after Enter in a text field.
   void submitFrom(FormEntry field);
@@ -261,7 +265,9 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   @protected
   void tellError() {
     final has = shownError != null;
-    if (has && !_hadError && tellsError) emitMoment(context, MonoMoment.error, source: _config.source);
+    if (has && !_hadError && tellsError && !(_form?.isQuiet ?? false)) {
+      emitMoment(context, MonoMoment.error, source: _config.source);
+    }
     _hadError = has;
   }
 
@@ -269,16 +275,23 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   @protected
   T get firstValue => _resetTo != null ? _resetTo!.$1 : _config.initialValue ?? _first;
 
-  /// Changes the value and tells the app. The error of the last check goes away.
+  /// Changes the value and tells the app. The error of the last check goes away, but not during a press.
   void change(T next) {
     if (!isEnabled || next == value) return;
     _given = (next,);
     // Before the next build, thus a value that the app does not take never shows.
     WidgetsBinding.instance.scheduleFrameCallback((_) => _given = null);
+    final error = _checkError;
     setState(() {
       _own = next;
-      _checkError = null;
+      if (!PressWatch.isDown) _checkError = null;
     });
+    // For example a slider: its place stays during the press.
+    if (error != null && _checkError != null) {
+      afterPress(() {
+        if (mounted && _checkError == error) showError(null);
+      });
+    }
     tellError();
     _config.onChanged?.call(next);
     _form?.changed(this);
@@ -301,7 +314,6 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
       _checkError = null;
     });
     tellError();
-    _form?.changed(this);
   }
 
   /// Corrects the value of a field with no value of the app, for example after a new limit. It operates also during the
@@ -316,7 +328,6 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
       ..addPostFrameCallback((_) {
         if (!mounted) return;
         _config.onChanged?.call(next);
-        _form?.changed(this);
       })
       ..ensureVisualUpdate();
   }
