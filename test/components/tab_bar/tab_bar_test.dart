@@ -405,6 +405,29 @@ void main() {
     expect('${tester.takeException()}', contains('MonoTabBar'));
   });
 
+  testWidgets('tab-bar/focus-stays: two equal ids give an error with a clear text', (tester) async {
+    MonoDestination orders(String id) => MonoDestination(id: id, label: 'Orders', icon: const MonoIcon(MonoIcons.home));
+    await tester.pumpMono(bar(destinations: [orders('a'), orders('b'), ...all.skip(2)]));
+    expect(tester.takeException(), isNull);
+    await tester.pumpMono(bar(destinations: [orders('a'), orders('a'), ...all.skip(2)]));
+    expect(tester.takeException(), isAssertionError.having((e) => '${e.message}', 'message', contains('MonoTabBar')));
+  });
+
+  testWidgets('tab-bar/press tab-bar/reduced-motion: a press with a finger changes the color', (tester) async {
+    for (final reduced in [false, true]) {
+      await tester.pumpMono(bar(), around: Around(reducedMotion: reduced));
+      final mono = tester.monoAt(find.byType(MonoTabBar));
+      expect(iconColor(tester, 'Me'), mono.color.fg2);
+      final finger = await tester.startGesture(tester.getCenter(item('Me')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(iconColor(tester, 'Me'), mono.color.fgStrong);
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(iconColor(tester, 'Me'), mono.color.fg2);
+    }
+  });
+
   testWidgets('tab-bar/motion: the weight of the label changes with the color', (tester) async {
     FontWeight? weight() => style(tester, label('Me')).fontWeight;
     await tester.pumpMono(bar());
