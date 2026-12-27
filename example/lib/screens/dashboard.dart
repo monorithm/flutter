@@ -210,7 +210,8 @@ class _OverviewState extends State<_Overview> {
             ],
           ),
           MonoCardGrid(
-            columns: MonoWindow.of(context).layout == MonoLayout.phone ? 2 : 4,
+            columns: 4,
+            minWidth: 140,
             children: [
               for (final stat in _period.stats)
                 MonoCard(
@@ -369,7 +370,8 @@ class _Discover extends StatelessWidget {
       children: [
         const MonoPageHead(title: 'Discover'),
         MonoCardGrid(
-          columns: MonoWindow.of(context).layout == MonoLayout.phone ? 2 : 4,
+          columns: 4,
+          minWidth: 140,
           children: [
             for (final product in Product.values)
               MonoCard.link(
