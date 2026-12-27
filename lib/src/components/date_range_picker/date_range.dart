@@ -29,6 +29,9 @@ final class MonoDateRange {
   @override
   int get hashCode => Object.hash(start, end);
 
+  /// The range in ISO 8601, for JSON.
+  String toJson() => toString();
+
   /// The range in ISO 8601: 2026-10-01/2026-10-27.
   @override
   String toString() => '$start/$end';

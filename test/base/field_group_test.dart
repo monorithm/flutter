@@ -127,9 +127,9 @@ void main() {
       'select': 'a',
       'combobox': 'a',
       'phone': '+493012345678',
-      'date': '2026-10-28',
-      'from': '2026-10-28',
-      'to': '2026-10-30',
+      'date': day,
+      'from': day,
+      'to': const MonoDate(2026, 10, 30),
       'locale': 'en-GB',
     });
   });

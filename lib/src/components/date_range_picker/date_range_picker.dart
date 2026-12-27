@@ -110,7 +110,7 @@ class MonoDateRangePicker extends StatefulWidget {
   /// Called at a press on Apply, when the range changes.
   final ValueChanged<MonoDateRange?>? onChanged;
 
-  /// The name of the first day in the data of the form. The form sends the day in ISO 8601.
+  /// The name of the first day in the data of the form. The form gets the day as a [MonoDate].
   final String? startName;
 
   /// The name of the last day in the data of the form.
@@ -242,7 +242,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
   );
 
   @override
-  Object? get formValue => value?.start.toString();
+  Object? get formValue => value?.start;
 
   @override
   String? get shownError {
@@ -477,6 +477,7 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
       // A range that is not permitted and that the user did not change is still the range of the app.
       if (!isSame || (range != null && _limitError(range) == null)) _applied = range;
       if (isSame) return;
+      _formOfEnd?.willChange(_end);
       change(range);
       _formOfEnd?.changed(_end);
     }
@@ -860,7 +861,7 @@ class _EndDay implements FormEntry {
   bool get isEnabled => _field.isEnabled;
 
   @override
-  Object? get formValue => _field.value?.end.toString();
+  Object? get formValue => _field.value?.end;
 
   // The field shows the errors of the two days.
   @override

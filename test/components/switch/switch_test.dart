@@ -245,7 +245,9 @@ void main() {
     expect(find.text(error), findsOneWidget, reason: 'The app removes the error');
   });
 
-  testWidgets('switch/form: the form gets the value only while the switch is on', (tester) async {
+  testWidgets('switch/form: the form gets the state, or the value of the app only while the switch is on', (
+    tester,
+  ) async {
     final form = ChoiceForm();
     addTearDown(form.dispose);
     Future<void> show({bool enabled = true}) => tester.pumpMono(
@@ -261,7 +263,7 @@ void main() {
       ),
     );
     await show();
-    expect(form.data, {'mail': 'daily'});
+    expect(form.data, {'alerts': false, 'mail': 'daily'});
     await tester.tap(row.first);
     await tester.pumpAndSettle();
     expect(form.data, {'alerts': true, 'mail': 'daily'});
@@ -284,7 +286,7 @@ void main() {
     );
     await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(form.data, isEmpty);
+    expect(form.data, {'alerts': false});
     moments.clear();
     form.reset();
     await tester.pumpAndSettle();

@@ -8,7 +8,6 @@ final fieldCase = FieldCase<bool>(
   'checkbox',
   first: false,
   second: true,
-  formValue: (value) => value ? true : null,
   enter: (tester, field) => tester.tap(field),
   other: (tester, field) async {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);

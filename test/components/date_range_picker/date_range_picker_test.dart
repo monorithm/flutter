@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -208,7 +210,8 @@ void main() {
         child: _picker(startName: 'from', endName: 'to', initialValue: _october, enabled: enabled),
       );
       await tester.pumpMono(page());
-      expect(form.values, {'from': '2026-10-01', 'to': '2026-10-27'});
+      expect(form.values, {'from': const MonoDate(2026, 10, 1), 'to': const MonoDate(2026, 10, 27)});
+      expect(jsonEncode(form.values), '{"from":"2026-10-01","to":"2026-10-27"}');
       form.serverErrors = {'to': 'The last day is not available'};
       await tester.pumpAndSettle();
       expect(find.text('The last day is not available'), findsOneWidget);
@@ -216,7 +219,7 @@ void main() {
       await _tap(tester, _preset('Custom'));
       await _tap(tester, _day('5 October 2026'));
       await _tap(tester, _apply);
-      expect(form.values, {'from': '2026-10-05', 'to': '2026-10-05'});
+      expect(form.values, {'from': const MonoDate(2026, 10, 5), 'to': const MonoDate(2026, 10, 5)});
       expect(find.text('The last day is not available'), findsNothing);
       await tester.pumpMono(page(enabled: false));
       expect(form.values, isEmpty);
@@ -250,14 +253,14 @@ void main() {
         ),
         around: _desktop,
       );
-      expect(form.values, {'from': '2026-10-01', 'to': '2026-10-27', 'note': ''});
+      expect(form.values, {'from': const MonoDate(2026, 10, 1), 'to': const MonoDate(2026, 10, 27), 'note': ''});
       await _open(tester);
       await _tap(tester, _preset('Today'));
       await _tap(tester, _apply);
-      expect(form.values, {'from': '2026-10-28', 'to': '2026-10-28', 'note': ''});
+      expect(form.values, {'from': const MonoDate(2026, 10, 28), 'to': const MonoDate(2026, 10, 28), 'note': ''});
       form.reset();
       await tester.pumpAndSettle();
-      expect(form.values, {'from': '2026-10-01', 'to': '2026-10-27', 'note': ''});
+      expect(form.values, {'from': const MonoDate(2026, 10, 1), 'to': const MonoDate(2026, 10, 27), 'note': ''});
     });
 
     testWidgets('date-range-picker/value: the range of the app shows, and null empties the field', (tester) async {
@@ -969,14 +972,14 @@ void main() {
       await _open(tester);
       await _tap(tester, _preset('Today'));
       await _tap(tester, _apply);
-      expect(form.values, {'from': '2026-10-28', 'to': '2026-10-28'});
+      expect(form.values, {'from': const MonoDate(2026, 10, 28), 'to': const MonoDate(2026, 10, 28)});
       moments.clear();
       form.reset();
       await tester.pumpAndSettle();
       expect(
         [form.values, moments],
         [
-          {'from': '2026-10-01', 'to': '2026-10-27'},
+          {'from': const MonoDate(2026, 10, 1), 'to': const MonoDate(2026, 10, 27)},
           isEmpty,
         ],
       );

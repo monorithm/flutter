@@ -37,8 +37,8 @@ export 'mono_date.dart' show MonoDate;
 
 /// A field for one date. The user types it, or selects it in a calendar.
 ///
-/// The value is a [MonoDate], which has no time and no time zone. The form sends it in ISO 8601, for example 2026-10-27. The field shows
-/// it in the language of the app: 27 Oct 2026.
+/// The value is a [MonoDate], which has no time and no time zone. The form gets this value, and in JSON it is a text in ISO 8601, for
+/// example 2026-10-27. The field shows it in the language of the app: 27 Oct 2026.
 ///
 /// On a phone, the calendar opens in a bottom sheet, or the app opens the picker of the system with [systemPicker]. The user can also
 /// type the date.
@@ -649,9 +649,6 @@ class _DateFormat extends EntryFormat<MonoDate?> {
   void reset() => _field
     .._takeDateOfApp()
     .._last = null;
-
-  @override
-  Object? formValue(MonoDate? value) => value?.toString();
 
   @override
   bool operator ==(Object other) => other is _DateFormat && other._field == _field && other._texts == _texts;

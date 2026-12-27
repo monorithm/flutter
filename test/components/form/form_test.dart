@@ -789,7 +789,7 @@ void main() {
       await tester.click(find.text('Save the draft'));
       await tester.pumpAndSettle();
       expect(sent.single.action, 'draft');
-      expect(sent.single.values, {'name': '', 'email': '', 'plan': null, 'owner': null});
+      expect(sent.single.values, {'name': '', 'email': '', 'plan': null, 'owner': false});
       expect(find.text(_noName), findsNothing);
       expect(moments.where((it) => it.moment == MonoMoment.error), isEmpty);
     });
@@ -1037,7 +1037,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(summary(), findsNothing);
       expect(find.text(_noEmail), findsNothing);
-      expect(controller.values, {'name': '', 'email': '', 'plan': null, 'owner': null});
+      expect(controller.values, {'name': '', 'email': '', 'plan': null, 'owner': false});
       expect(moments.where((it) => it.moment != MonoMoment.press), isEmpty);
     });
 
