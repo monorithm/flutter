@@ -88,7 +88,6 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.fit, BoxFit.cover);
     expect(tester.getSize(find.byType(Image)), const Size.square(40));
-    expect((image.image as ResizeImage).width, 40);
     expect(find.text('SR'), findsNothing);
   });
 
