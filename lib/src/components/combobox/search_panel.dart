@@ -89,10 +89,11 @@ class SearchPanel<T extends Object> extends StatefulWidget {
   final bool enabled;
 
   @override
-  State<SearchPanel<T>> createState() => _SearchPanelState<T>();
+  State<SearchPanel<T>> createState() => SearchPanelState<T>();
 }
 
-class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
+/// The state of a [SearchPanel].
+class SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   final ScrollController _scroll = ScrollController();
   final Map<int, GlobalKey> _rows = {};
   bool _isPointing = false;
@@ -125,8 +126,7 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   @override
   void didUpdateWidget(SearchPanel<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.isInPage || _search.query.isNotEmpty || _selectedIndex() == _shownSelected) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showSelected());
+    _followSelected();
   }
 
   @override
@@ -144,10 +144,10 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     if (_shownQuery != _search.query) {
       _shownQuery = _search.query;
       if (_scroll.hasClients) _scroll.jumpTo(0);
-      if (widget.isInPage && _shownQuery.isEmpty) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _showSelected());
-      }
+      _shownSelected = null;
     }
+    // Also the app can give different options, for example after it loaded them.
+    _followSelected();
     _tellState();
   }
 
@@ -158,10 +158,7 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     // The list does not move below a mouse.
     if (!_isPointing) _showActive();
     final active = _search.active;
-    // The focus is in the text, thus a screen reader does not read the option by itself.
-    if (_search.isMovedByKey && active != null) {
-      announce(context, _spoken(active, withState: true), part: active.label, locale: active.locale);
-    }
+    if (_search.isMovedByKey && active != null) _tell(active, isSelected: widget.isSelected(active.value));
   }
 
   void _point(int index) {
@@ -224,17 +221,34 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     });
   }
 
-  String _spoken(MonoComboboxOption<T> option, {bool withState = false}) => joinSpoken(context, [
-    option.label,
-    option.path,
-    option.detail,
-    if (withState && widget.isSelected(option.value)) MonoLocalizations.of(context).commonSelected,
-    if (withState && !option.enabled) option.disabledReason,
-  ])!;
+  String _spoken(MonoComboboxOption<T> option, [Iterable<String?> state = const []]) =>
+      joinSpoken(context, [option.label, option.path, option.detail, ...state])!;
+
+  /// The focus is in the text, thus a screen reader does not read an option by itself.
+  void _tell(MonoComboboxOption<T> option, {required bool isSelected}) {
+    final state = [
+      if (isSelected) MonoLocalizations.of(context).commonSelected,
+      if (!option.enabled) option.disabledReason,
+    ];
+    announce(context, _spoken(option, state), part: option.label, locale: option.locale);
+  }
+
+  /// Tells a screen reader that a key selected [option] in a list that stays open.
+  void tellSelected(MonoComboboxOption<T> option) => _tell(option, isSelected: true);
 
   // The scroll to an option.
 
   int _selectedIndex() => _search.found.indexWhere((one) => widget.isSelected(one.option.value));
+
+  /// Shows the selected option of a list that is always in view when it has a different place.
+  void _followSelected() {
+    if (widget.isInPage && _search.query.isEmpty && _selectedIndex() != _shownSelected) showSelected();
+  }
+
+  /// Brings the selected option into view, for example after a reset of the form.
+  void showSelected() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) => _showSelected())
+    ..ensureVisualUpdate();
 
   void _showSelected() {
     if (!mounted) return;

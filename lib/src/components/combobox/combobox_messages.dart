@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-/// The texts of one field with a search list: a `MonoCombobox`, a multi-combobox, or a locale picker. A null text is the one
-/// of `MonoLocalizations`.
+/// The texts of one field with a search list: a `MonoCombobox` or a `MonoMultiCombobox`. A null text is the one of
+/// `MonoLocalizations`.
 ///
 /// ```dart
 /// MonoCombobox<int>(

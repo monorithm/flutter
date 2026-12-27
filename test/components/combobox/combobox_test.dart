@@ -582,6 +582,19 @@ void main() {
       }
     });
 
+    testWidgets('combobox/enter: a query with no letter and no digit makes no option active', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_combobox(onChanged: changes.add), around: _desktop);
+      await open(tester);
+      final all = names(tester);
+      await write(tester, "'");
+      expect([names(tester), active(tester)], [all, null]);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect([changes, focused(tester)], [isEmpty, true]);
+      await write(tester, "'p");
+      expect(active(tester), names(tester).first);
+    });
+
     testWidgets('combobox/match-sign: the part that matches is bold and strong', (tester) async {
       await tester.pumpMono(_combobox(), around: _desktop);
       await open(tester);

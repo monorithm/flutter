@@ -8,11 +8,15 @@ import '../../l10n/text_script.dart';
 import '../combobox/combobox_option.dart';
 import '../combobox/option_search.dart';
 
-final RegExp _tag = RegExp(r'^([a-z]{2,3}|[a-z]{5,8})(?:-([a-z]{4}))?(?:-([a-z]{2}|\d{3}))?(?:-[a-z\d]+)*$');
+final RegExp _tag = RegExp(r'^([a-z]{2,3})(?:-([a-z]{4}))?(?:-([a-z]{2}|\d{3}))?(?:-[a-z\d]+)*$');
 final RegExp _afterTag = RegExp(r'[^A-Za-z\d-].*$', dotAll: true);
+final RegExp _region = RegExp(r'^([A-Z]{2}|\d{3})$');
+
+/// True for a region code: two capital letters, or three digits.
+bool isRegionCode(String code) => _region.hasMatch(code);
 
 /// The locale of a tag, or null when the text is not a tag. A system can add a part that is not in BCP 47, for example
-/// "en_US.UTF-8" and "en-US@posix": that part has no effect.
+/// "en_US.UTF-8" and "en-US@posix": that part has no effect. A language has two or three letters: "hello" is a word and no tag.
 Locale? parseLocale(String tag) {
   final match = _tag.firstMatch(tag.replaceAll('_', '-').replaceFirst(_afterTag, '').toLowerCase());
   if (match == null) return null;
@@ -69,9 +73,12 @@ Locale languageOf(Locale locale) {
   );
 }
 
-/// The usual region of a language, for example DE for de. Null: it is not known.
-String? usualRegionOf(Locale locale) =>
-    languageData['${locale.languageCode}-${scriptCodeOf(locale)}']?.region ?? languageData[locale.languageCode]?.region;
+/// The usual region of a language, for example DE for de. Null: it is not known, or the language has no region, for example
+/// Esperanto.
+String? usualRegionOf(Locale locale) {
+  final data = languageData['${locale.languageCode}-${scriptCodeOf(locale)}'] ?? languageData[locale.languageCode];
+  return data?.region == '001' ? null : data?.region;
+}
 
 /// [language] with a region. The language keeps its form. But people in the region can write the language in a different script:
 /// then the tag also has the script, for example zh-Hans-HK for zh with HK.
@@ -91,7 +98,8 @@ String? languageNameOf(Locale language, String? Function(String tag) nameOf) {
 
 /// The languages that match a query: the own name, the name in the language of the app, and the start of the code.
 ///
-/// The start of a code comes first, and a full name comes before a longer name.
+/// A full code comes first, then the start of a code, and a full name comes before a longer name. A query with no word, for
+/// example an apostrophe, finds no language.
 List<FoundOption<Locale>> findLanguages(List<MonoComboboxOption<Locale>> options, String query) {
   final code = query.trim().toLowerCase();
   final found = <(int, FoundOption<Locale>)>[
@@ -108,8 +116,11 @@ List<FoundOption<Locale>> findLanguages(List<MonoComboboxOption<Locale>> options
 
 (int, List<TextRange>)? _rankOf(MonoComboboxOption<Locale> option, String query, String code) {
   final MonoComboboxOption(:value, :label, :path) = option;
-  final match = matchText(label, query, others: [?path]);
-  if (value.toLanguageTag().toLowerCase().startsWith(code)) return (-1, match?.ranges ?? const []);
+  final match = queryWords(query).isEmpty ? null : matchText(label, query, others: [?path]);
+  final tag = value.toLanguageTag().toLowerCase();
+  if (tag.startsWith(code)) {
+    return (tag == code || value.languageCode == code ? -2 : -1, match?.ranges ?? const []);
+  }
   if (match == null) return null;
   final byPath = path == null ? null : matchText(path, query);
   return (math.min(match.rank.index, (byPath ?? match).rank.index), match.ranges);
