@@ -249,6 +249,23 @@ MonoSideSheetSpace(
 )
 ```
 
+These parts have the same work as the widgets of Material that you know:
+
+| Material | This package |
+| --- | --- |
+| `Scaffold` with an `AppBar` | `MonoPageBody` with a `MonoAppBar` |
+| `NavigationBar`, `NavigationRail`, `NavigationDrawer` | `MonoAppShell`: the width of the window selects one of the three |
+| `showDialog` with an `AlertDialog` | `showMonoDialog` |
+| `showModalBottomSheet` | `showMonoSheet` |
+| `SnackBar` | `MonoToasts.of(context).show(...)` |
+| `ListTile` | `MonoListRow` in a `MonoList` |
+| `MenuAnchor`, `PopupMenuButton` | `MonoMenu` |
+| `DropdownMenu` | `MonoSelect`, or `MonoCombobox` with a search |
+| `Form` with `TextFormField` | `MonoForm` with `MonoTextField` |
+| `showDatePicker`, `showDateRangePicker` | `MonoDatePicker`, `MonoDateRangePicker` |
+| `FilterChip`, `InputChip` | `MonoChip` |
+| `PaginatedDataTable` | `MonoDataTable` |
+
 - **Sheets:** on a computer, `showMonoSheet` opens the sheet at the end side of the window. `MonoSideSheetSpace` makes the page smaller while the sheet is open. A page of a `MonoPageRoute` does this without the widget.
 - **Toasts:** `MonoToastSpace` keeps the toasts above a control at the bottom edge.
 - **Pages:** `MonoPageRoute` gives a page the motion of the design. For named routes, make it in `onGenerateRoute` with `MonoPageRoute<void>(settings: settings, builder: ...)`.

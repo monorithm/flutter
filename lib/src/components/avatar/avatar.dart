@@ -26,6 +26,16 @@ enum MonoAvatarKind {
 
 /// The photo or the initials of a person or of an organization. It is not a control.
 ///
+/// Next to a text with the name, the avatar is [decorative], thus a screen reader reads the name one time:
+///
+/// ```dart
+/// MonoListRow.link(
+///   start: const MonoAvatar(name: 'Sam Rivera', decorative: true),
+///   title: 'Sam Rivera',
+///   onPressed: openCustomer,
+/// )
+/// ```
+///
 /// For the avatar that opens the account menu, use [MonoAvatarButton]. For an avatar with a name and a handle, use a
 /// `MonoIdentityLine`.
 class MonoAvatar extends StatelessWidget {

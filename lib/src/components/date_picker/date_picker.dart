@@ -42,7 +42,8 @@ export 'mono_date.dart' show MonoDate;
 /// example 2026-10-27. The field shows it in the language of the app: 27 Oct 2026.
 ///
 /// On a phone, the calendar opens in a bottom sheet, or the app opens the picker of the system with [systemPicker]. The user can also
-/// type the date.
+/// type the date. This is the short way to a date that is many years away, for example a date of birth. In the calendar, the keys
+/// Page Up and Page Down go to the previous and the next month, and together with Shift to the previous and the next year.
 ///
 /// ```dart
 /// MonoDatePicker(
