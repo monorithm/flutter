@@ -588,17 +588,19 @@ class TouchSelection {
     final overlay = _overlay ??= _makeOverlay();
     final text = _editor.textBox;
     final start = _caretOf(isStart: true), end = _caretOf(isStart: false);
+    // A left handle is on the left side of its text on Android. On an iPhone it is the handle at the start: the two blocks can
+    // have different directions.
     final isStartLtr = text.directionAt(selection.start) == TextDirection.ltr;
     final isEndLtr = text.directionAt(selection.end) == TextDirection.ltr;
     overlay
       ..startHandleType = selection.isCollapsed
           ? TextSelectionHandleType.collapsed
-          : isStartLtr
+          : isStartLtr || !_isAndroid
           ? TextSelectionHandleType.left
           : TextSelectionHandleType.right
       ..endHandleType = selection.isCollapsed
           ? TextSelectionHandleType.collapsed
-          : isEndLtr
+          : isEndLtr || !_isAndroid
           ? TextSelectionHandleType.right
           : TextSelectionHandleType.left
       ..lineHeightAtStart = start.height

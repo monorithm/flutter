@@ -8,12 +8,21 @@ import 'text_style.dart';
 // The parts of a text selection that the widgets layer does not draw: the handles, the menu, and the magnifier.
 
 /// The look of the handles. The widgets layer gives the overlay, the drag, and the target of 48 px of each handle.
+///
+/// - Android: a drop below the text.
+/// - iOS: a line along the text line, with a dot at the upper end of the start handle and at the lower end of the end handle. A
+///   selection with no text has no handle.
 class EntrySelectionControls extends TextSelectionControls with TextSelectionHandleControls {
   /// Makes the controls. Use [instance], or keep the object: a new one removes the handles.
-  EntrySelectionControls({this.showsHandles, this.onSpokenCopy});
+  EntrySelectionControls({this.directionOf, this.showsHandles, this.onSpokenCopy});
 
-  /// The one instance.
+  /// The one instance for a text from left to right.
   static final EntrySelectionControls instance = EntrySelectionControls();
+
+  /// The direction of the text. Null: from left to right.
+  ///
+  /// The widgets layer tells only the left and the right handle. In a text from right to left, the right one is at the start.
+  final ValueGetter<TextDirection?>? directionOf;
 
   /// False: the handles do not show now, and they take no press. Null: they always take it.
   final ValueListenable<bool>? showsHandles;
@@ -28,7 +37,12 @@ class EntrySelectionControls extends TextSelectionControls with TextSelectionHan
   @override
   void handleCut(TextSelectionDelegate delegate, [ClipboardStatusNotifier? clipboardStatus]) => onSpokenCopy?.call();
 
+  /// The width of a handle. A drag that starts here is always a drag of the handle. In the rest of the target, the text also gets
+  /// it.
   static const double _side = 20;
+
+  /// The dot of a handle on iOS, and the width of its line.
+  static const double _dot = 10, _line = 2;
 
   /// A computer has no handles. A size of zero also removes their target.
   static bool get _isPhone => switch (defaultTargetPlatform) {
@@ -36,23 +50,39 @@ class EntrySelectionControls extends TextSelectionControls with TextSelectionHan
     _ => false,
   };
 
-  @override
-  Size getHandleSize(double textLineHeight) => _isPhone ? const Size.square(_side) : Size.zero;
+  static bool get _hasLines => defaultTargetPlatform == TargetPlatform.iOS;
+
+  bool _isStart(TextSelectionHandleType type) => directionOf?.call() == TextDirection.rtl
+      ? type == TextSelectionHandleType.right
+      : type == TextSelectionHandleType.left;
 
   @override
-  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) => switch (type) {
-    TextSelectionHandleType.left => const Offset(_side, 0),
-    TextSelectionHandleType.right => Offset.zero,
-    TextSelectionHandleType.collapsed => const Offset(_side / 2, -4),
-  };
+  Size getHandleSize(double textLineHeight) => !_isPhone
+      ? Size.zero
+      : _hasLines
+      ? Size(_side, textLineHeight + _dot)
+      : const Size.square(_side);
+
+  // The point of the handle that is at the lower end of the text line.
+  @override
+  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) => _hasLines
+      ? Offset(_side / 2, _isStart(type) ? textLineHeight + _dot : textLineHeight)
+      : switch (type) {
+          TextSelectionHandleType.left => const Offset(_side, 0),
+          TextSelectionHandleType.right => Offset.zero,
+          TextSelectionHandleType.collapsed => const Offset(_side / 2, -4),
+        };
 
   @override
   Widget buildHandle(BuildContext context, TextSelectionHandleType type, double textLineHeight, [VoidCallback? onTap]) {
-    if (!_isPhone) return const SizedBox.shrink();
+    if (!_isPhone || _hasLines && type == TextSelectionHandleType.collapsed) return const SizedBox.shrink();
     final handle = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: onTap,
-      child: CustomPaint(size: const Size.square(_side), painter: _HandlePainter(context.mono.color.accent, type)),
+      child: CustomPaint(
+        size: getHandleSize(textLineHeight),
+        painter: _HandlePainter(context.mono.color.accent, type, isStart: _hasLines ? _isStart(type) : null),
+      ),
     );
     final shows = showsHandles;
     if (shows == null) return handle;
@@ -66,13 +96,18 @@ class EntrySelectionControls extends TextSelectionControls with TextSelectionHan
 }
 
 class _HandlePainter extends CustomPainter {
-  const _HandlePainter(this.color, this.type);
+  const _HandlePainter(this.color, this.type, {this.isStart});
 
   final Color color;
   final TextSelectionHandleType type;
 
+  /// The handle at the start or at the end, for the line with a dot. Null: a drop.
+  final bool? isStart;
+
   @override
   void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    if (isStart case final isStart?) return _paintLine(canvas, size, paint, isStart);
     final round = Radius.circular(size.width / 2);
     final box = Offset.zero & size;
     canvas.drawRRect(switch (type) {
@@ -89,11 +124,24 @@ class _HandlePainter extends CustomPainter {
         bottomRight: round,
       ),
       TextSelectionHandleType.collapsed => RRect.fromRectAndRadius(box, round),
-    }, Paint()..color = color);
+    }, paint);
+  }
+
+  void _paintLine(Canvas canvas, Size size, Paint paint, bool isStart) {
+    const radius = EntrySelectionControls._dot / 2, half = EntrySelectionControls._line / 2;
+    final middle = size.width / 2;
+    // The line goes to the center of the dot, thus the two have no space between them.
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(middle - half, isStart ? radius : 0, middle + half, isStart ? size.height : size.height - radius),
+        paint,
+      )
+      ..drawCircle(Offset(middle, isStart ? radius : size.height - radius), radius, paint);
   }
 
   @override
-  bool shouldRepaint(_HandlePainter oldDelegate) => oldDelegate.color != color || oldDelegate.type != type;
+  bool shouldRepaint(_HandlePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.type != type || oldDelegate.isStart != isStart;
 }
 
 /// The menu of a text selection. On iOS 16 or newer the system draws it. Else the package draws it.
@@ -146,7 +194,11 @@ class TextMenu extends StatelessWidget {
         // A phone has one row above the selection. A computer has a list at the pointer.
         delegate: isPhone
             ? TextSelectionToolbarLayoutDelegate(
-                anchorAbove: anchors.primaryAnchor - corner - Offset(0, mono.space.x2),
+                // The dot of a start handle of iOS is above the text.
+                anchorAbove:
+                    anchors.primaryAnchor -
+                    corner -
+                    Offset(0, EntrySelectionControls._hasLines ? mono.space.x4 : mono.space.x2),
                 anchorBelow: below - corner + Offset(0, mono.space.x6),
               )
             : DesktopTextSelectionToolbarLayoutDelegate(anchor: anchors.primaryAnchor - corner),
