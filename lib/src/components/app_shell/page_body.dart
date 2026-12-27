@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
+import '../../base/over_margin.dart';
 import '../../base/shell_scope.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -13,8 +14,9 @@ import 'page_head.dart';
 
 /// The content of a screen: it scrolls, it has the margins of the window, and it is never wider than 1200 px.
 ///
-/// The margin at each side is 16 px, 24 px from 768 px, and 40 px from 1024 px. Use it in the content of a [MonoAppShell], or
-/// in a page with no app shell. A screen that needs the full space, for example a map, does not use it.
+/// The margin at each side is 16 px, 24 px from 768 px, and 40 px from 1024 px. In a window less than 768 px wide, the photo of a
+/// `MonoGallery` goes over the margin to the two edges. Use it in the content of a [MonoAppShell], or in a page with no app
+/// shell. A screen that needs the full space, for example a map, does not use it.
 ///
 /// ```dart
 /// MonoPageBody(
@@ -124,7 +126,7 @@ class MonoPageBody extends StatelessWidget {
         bottom: geometry.contentPaddingEnd,
       );
       if (!scrolls) {
-        return Padding(
+        return PagePadding(
           padding: sides,
           child: head == null
               ? child
@@ -154,14 +156,14 @@ class MonoPageBody extends StatelessWidget {
           bar: bar,
           sides: sides,
           controller: controller ?? PrimaryScrollController.maybeOf(context),
-          slivers: [SliverPadding(padding: sides + block, sliver: sliver)],
+          slivers: [SliverPagePadding(padding: sides + block, sliver: sliver)],
         );
       }
       return CustomScrollView(
         controller: controller,
         primary: controller == null,
         slivers: [
-          SliverPadding(
+          SliverPagePadding(
             padding: sides + block + EdgeInsets.only(bottom: bottom),
             sliver: sliver,
           ),
@@ -176,7 +178,8 @@ class MonoPageBody extends StatelessWidget {
           null => window.pageMargin + math.max(0.0, (free - mono.size.contentMaxWidth) / 2),
           final width => math.max(window.pageMargin, (free - width) / 2),
         };
-        if (appBar == null) return body(side);
+        final page = PageMargin(side: side, width: free - 2 * side, child: body(side));
+        if (appBar == null) return page;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -188,7 +191,7 @@ class MonoPageBody extends StatelessWidget {
                 child: PageBarScope(
                   hasPhoneBar: true,
                   hasTitle: appBar is MonoAppBar && appBar.hasMainHeading,
-                  child: body(side),
+                  child: page,
                 ),
               ),
             ),

@@ -68,3 +68,21 @@ class BarMargin extends InheritedWidget {
   @override
   bool updateShouldNotify(BarMargin oldWidget) => side != oldWidget.side;
 }
+
+/// Tells the content of a page the margin next to it, thus a photo can go over the margin to the two edges of the page.
+class PageMargin extends InheritedWidget {
+  /// Gives the margin to the content in [child].
+  const PageMargin({super.key, required this.side, required this.width, required super.child});
+
+  /// The margin at each side, without the safe area of the device.
+  final double side;
+
+  /// The width of the content.
+  final double width;
+
+  /// The margin of the nearest page, or null.
+  static PageMargin? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PageMargin>();
+
+  @override
+  bool updateShouldNotify(PageMargin oldWidget) => side != oldWidget.side || width != oldWidget.width;
+}

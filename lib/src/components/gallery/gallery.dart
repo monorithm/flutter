@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/announcer.dart';
 import '../../base/last_input.dart';
 import '../../base/media_button.dart';
+import '../../base/over_margin.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
 import '../../l10n/localizations.dart';
@@ -34,8 +35,9 @@ export 'gallery_model.dart' show MonoGalleryPhoto;
 /// ```
 ///
 /// - In a window of 768 px or more, the thumbnails are at the start side, and the photo has round corners.
-/// - In a narrower window, the photo has square corners. Put the gallery there with no space at its sides, thus the photo goes
-///   from edge to edge. Dots show below the photo for six photos or less.
+/// - In a narrower window, the photo has square corners. In a `MonoPageBody`, a gallery with the full width of the content goes
+///   over the margin to the two edges of the page. In a page of a different kind, put the gallery there with no space at its
+///   sides. Dots show below the photo for six photos or less.
 /// - A swipe, the arrows, the arrow keys, and the thumbnails show a different photo.
 /// - A photo loads when it is next to the photo that shows. The first ones do not wait for the other ones.
 class MonoGallery extends StatefulWidget {
@@ -312,28 +314,31 @@ class _MonoGalleryState extends State<MonoGallery> with FocusRingState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: geometry.dotsGap,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                if (hasMore && _isWide)
-                  // The column is not higher than the photo. It cuts its content, thus the rings have some space.
-                  PositionedDirectional(
-                    top: -room,
-                    bottom: -room,
-                    start: -room,
-                    width: geometry.thumbnailWidth + 2 * room,
-                    child: PhotoThumbnails(
-                      key: _thumbnails,
-                      model: model,
-                      ratio: widget.ratio.value,
-                      onSelect: _select,
+            OverMargin(
+              enabled: !_isWide,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (hasMore && _isWide)
+                    // The column is not higher than the photo. It cuts its content, thus the rings have some space.
+                    PositionedDirectional(
+                      top: -room,
+                      bottom: -room,
+                      start: -room,
+                      width: geometry.thumbnailWidth + 2 * room,
+                      child: PhotoThumbnails(
+                        key: _thumbnails,
+                        model: model,
+                        ratio: widget.ratio.value,
+                        onSelect: _select,
+                      ),
                     ),
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(start: hasMore && _isWide ? start : 0),
+                    child: frame,
                   ),
-                Padding(
-                  padding: EdgeInsetsDirectional.only(start: hasMore && _isWide ? start : 0),
-                  child: frame,
-                ),
-              ],
+                ],
+              ),
             ),
             if (hasMore && !_isWide && count <= _maxDots) PhotoDots(count: count, index: index),
           ],
