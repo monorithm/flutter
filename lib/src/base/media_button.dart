@@ -1,13 +1,27 @@
 import 'package:flutter/widgets.dart';
 
+import '../feedback/feedback.g.dart';
+import '../icons/mono_icon.dart';
 import '../theme/mono_theme.dart';
-import '../tokens/tokens.g.dart';
 import 'focus_ring.dart';
+import 'motion.dart';
 import 'press_scale.dart';
 import 'pressable.dart';
 
-/// A round button with an icon on a photo or on a video. Its colors do not change with the theme, and its focus ring is
-/// white with a dark gap.
+/// The fill of a [MediaButton].
+enum MediaButtonLook {
+  /// A dark circle below the icon, thus the icon shows on each picture.
+  round,
+
+  /// A control in a bar that has its own shade: no fill at rest, and the medium radius.
+  flat,
+
+  /// An icon with no fill at rest, and a round fill below the pointer. The parent gives the dark ground.
+  bare,
+}
+
+/// A button with an icon on a photo or on a video. Its colors do not change with the theme, and its focus ring is white with
+/// a dark gap.
 class MediaButton extends StatelessWidget {
   /// Makes a button with the name [label].
   const MediaButton({
@@ -15,11 +29,14 @@ class MediaButton extends StatelessWidget {
     required this.source,
     required this.label,
     required this.onPressed,
+    this.look = MediaButtonLook.round,
     this.size,
+    this.iconSize,
     this.toggled,
     this.disabledReason,
     this.focusNode,
     this.tooltip = true,
+    this.moment = MonoMoment.press,
     required this.icon,
   });
 
@@ -32,8 +49,14 @@ class MediaButton extends StatelessWidget {
   /// The action. Null disables the button.
   final VoidCallback? onPressed;
 
+  /// The fill.
+  final MediaButtonLook look;
+
   /// The size. The default is `size.controlMd`.
   final double? size;
+
+  /// The size of the icon. The default is the icon size of the density.
+  final double? iconSize;
 
   /// The state of an action with two states.
   final bool? toggled;
@@ -47,15 +70,24 @@ class MediaButton extends StatelessWidget {
   /// False shows no tooltip, because the label is next to the button.
   final bool tooltip;
 
+  /// The moment of a press. Null when the parent emits a different one.
+  final MonoMoment? moment;
+
   /// The icon.
   final Widget icon;
 
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
-    // Media has the dark theme in each theme of the app.
-    final dark = MonoTokens(density: mono.density, moreContrast: mono.moreContrast);
+    final color = mono.color;
     final side = size ?? mono.size.controlMd;
+    final radius = look == MediaButtonLook.flat ? mono.radius.md : side / 2;
+    Color fill(PressState state) => switch (look) {
+      MediaButtonLook.round => state.hovered || state.pressed ? color.mediaShade : color.mediaScrim,
+      _ when state.pressed || (toggled ?? false) => color.mediaSelected,
+      _ when state.hovered => color.mediaHover,
+      _ => color.mediaHover.withValues(alpha: 0),
+    };
     return Pressable(
       source: source,
       label: label,
@@ -63,27 +95,28 @@ class MediaButton extends StatelessWidget {
       toggled: toggled,
       tip: tooltip ? (onPressed == null ? disabledReason ?? label : label) : null,
       onPressed: onPressed,
+      moment: moment,
       focusNode: focusNode,
       builder: (context, state) => FocusRing(
         show: state.ring,
-        radius: side / 2,
+        radius: radius,
         form: FocusRingForm.media,
         child: PressScale(
           pressed: state.pressed,
           scale: mono.scale.pressIcon,
           child: Opacity(
             opacity: state.enabled ? 1 : mono.opacity.disabled,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: dark.color.scrim.withValues(alpha: state.hovered || state.pressed ? 0.8 : 0.6),
-                shape: BoxShape.circle,
-              ),
+            child: SmoothBox(
+              decoration: BoxDecoration(color: fill(state), borderRadius: BorderRadius.circular(radius)),
               child: SizedBox.square(
                 dimension: side,
                 child: Center(
-                  child: DefaultTextStyle.merge(
-                    style: TextStyle(color: dark.color.fgStrong),
-                    child: icon,
+                  child: IconSize(
+                    size: iconSize ?? mono.size.icon,
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: color.mediaFg),
+                      child: icon,
+                    ),
                   ),
                 ),
               ),

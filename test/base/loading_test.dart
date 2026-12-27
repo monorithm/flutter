@@ -101,6 +101,21 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     });
 
+    testWidgets('with reduced motion and no status, nothing runs; a status starts the clock', (tester) async {
+      Future<void> show(String label) => tester.pumpMono(
+        SkeletonRegion(label: label, child: const SkeletonShape(height: 200)),
+        around: const Around(reducedMotion: true),
+        settle: false,
+      );
+      await show('');
+      expect(tester.hasRunningAnimations, isFalse);
+      await show('Loading');
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+      expect(find.text('Loading'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
     testWidgets('an empty label gives no name and no status', (tester) async {
       await tester.pumpMono(const SkeletonRegion(label: '', child: SkeletonShape(height: 200)), settle: false);
       await tester.pump(const Duration(seconds: 6));
