@@ -108,6 +108,7 @@ class MonoDataTable<T> extends StatefulWidget {
   final String Function(T row) rowId;
 
   /// The name of a row in the names of its controls, for example "order 1048". The default is the text of the first column.
+  /// When the first column has only content of the app, give this name or the `semanticValue` of the column.
   final String Function(T row)? rowName;
 
   /// The columns. The first one identifies the row, and it always shows.
@@ -151,6 +152,8 @@ class MonoDataTable<T> extends StatefulWidget {
   final ValueChanged<MonoDataTableView>? onViewChanged;
 
   /// The numbers of the server, when the server does the search, the filter, the sort, and the pages.
+  ///
+  /// A phone shows a list with the button Load more in place of the pages, thus it also needs [onLoadMore].
   final MonoDataTableRemote? remote;
 
   /// With [remote], in the list layout: called to add the next rows to [rows].
@@ -231,11 +234,48 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
   ({int count, Object what})? _last;
   int? _askedFor;
   String? _announced;
+  String? _announcedSort;
+  _Work<T>? _work;
 
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_onFocus);
+  }
+
+  /// The app can change its list in place, thus each build of the app does the search and the sort again.
+  @override
+  void didUpdateWidget(MonoDataTable<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _work = null;
+  }
+
+  /// The language can change the sort.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _work = null;
+  }
+
+  /// The search, the filter, and the sort of all the rows. A change of the selection does not do them again.
+  _Work<T> _workFor(_What what, MonoDataTableColumn<T>? statusColumn, MonoFormats formats) {
+    if (_work case final work? when work.what == what) return work;
+    final MonoDataTable(:rows, :columns, :rowId) = widget;
+    final (query, status, sort) = what;
+    final found = searchRows(rows, columns, query);
+    final filtered = status == null
+        ? found
+        : [
+            for (final row in found)
+              if (statusColumn!.value!(row) == status) row,
+          ];
+    return _work = _Work(
+      what: what,
+      ids: {for (final row in rows) rowId(row)},
+      foundCount: found.length,
+      counts: countRows(found, statusColumn),
+      matched: sortRows(filtered, columns, sort, formats),
+    );
   }
 
   @override
@@ -280,11 +320,17 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     _setSelected(const {});
   }
 
-  void _tell(String text, {required bool isLoading}) {
+  void _tell(String text, {required String? sort, required bool isLoading}) {
     final before = _announced;
+    final hasNewSort = before != null && sort != null && sort != _announcedSort;
     _announced = text;
-    // The first text is on the screen. Only a load has no text there for a screen reader.
-    if (before == null ? isLoading : before != text) announce(context, text);
+    _announcedSort = sort;
+    // The first text is on the screen. Only a load has no text there for a screen reader. A new sort can give the same range.
+    if (hasNewSort) {
+      announce(context, joinSpoken(context, [sort, text])!);
+    } else if (before == null ? isLoading : before != text) {
+      announce(context, text);
+    }
   }
 
   /// After Load more, the first new row gets the focus, when the user is still at the button.
@@ -319,6 +365,11 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     assert(columns.isNotEmpty, 'The first column identifies the row');
     assert(pageSizes.isNotEmpty, 'A page has a number of rows');
     assert({for (final row in rows) rowId(row)}.length == rows.length, 'Two rows have the same id');
+    assert({for (final column in columns) column.id}.length == columns.length, 'Two columns have the same id');
+    assert(
+      columns.first.isSpoken || widget.rowName != null,
+      'The first column has content of the app. It needs a rowName or a semanticValue for the names of the controls of a row',
+    );
     assert(
       columns.every((column) => column.isSpoken || column == columns.first || column.place == MonoDataTablePlace.none),
       'A column with content of the app needs a semanticValue for a screen reader, or no place in the list layout',
@@ -386,20 +437,8 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     // The rows: the server did the work, or the table does it here.
     final statusColumn = statusColumnOf(columns);
     final query = foldText(view.search.trim());
-    final found = remote == null ? searchRows(rows, columns, query) : rows;
-    final matched = remote == null
-        ? sortRows(
-            view.status == null
-                ? found
-                : [
-                    for (final row in found)
-                      if (statusColumn!.value!(row) == view.status) row,
-                  ],
-            columns,
-            view.sort,
-            formats,
-          )
-        : rows;
+    final work = remote != null ? null : _workFor((query, view.status, view.sort), statusColumn, formats);
+    final matched = work?.matched ?? rows;
     final total = remote?.total ?? matched.length;
     final pages = pageCountOf(total, pageSize);
     final page = math.min(view.page, pages);
@@ -442,8 +481,8 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
 
     // After an error, the counts are not current. While the first rows load, there are no counts.
     final hasCounts = state != MonoDataTableState.error && !(isLoading && rows.isEmpty && remote?.counts == null);
-    final counts = !hasCounts ? null : (remote == null ? countRows(found, statusColumn) : remote.counts);
-    final allCount = !hasCounts ? null : (remote == null ? found.length : remote.allCount);
+    final counts = !hasCounts ? null : (remote == null ? work!.counts : remote.counts);
+    final allCount = !hasCounts ? null : (remote == null ? work!.foundCount : remote.allCount);
     final isFiltered = view.search.trim().isNotEmpty || view.status != null || widget.filtered;
 
     // The selection. The ids of rows that do not exist now have no effect.
@@ -453,8 +492,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
     if (remote != null || !isReady) {
       selected = chosen;
     } else {
-      final known = {for (final row in rows) rowId(row)};
-      selected = {...chosen.where(known.contains)};
+      selected = {...chosen.where(work!.ids.contains)};
     }
     final hasBulk = selectable && selected.isNotEmpty;
     if (hasBulk && !_hasBulk) WidgetsBinding.instance.addPostFrameCallback((_) => _onFocus());
@@ -493,11 +531,25 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
         ? words.dataTableNoResults
         : words.dataTableRange(formats.number(start + 1), formats.number(start + shown.length), formats.number(total));
     final selectedText = words.dataTableSelectedCount(formats.number(selected.length), selected.length);
-    _tell(joinSpoken(context, [message?.title ?? range, if (hasBulk) selectedText])!, isLoading: isLoading);
+    final sort = view.sort;
+    final sorted = columns.where((column) => column.id == sort?.column).firstOrNull;
+    final sortText = sort == null || sorted == null
+        ? null
+        : words.dataTableSortedBy(sorted.header, sortWord(words, sort.direction));
+    _tell(
+      joinSpoken(context, [message?.title ?? range, if (hasBulk) selectedText])!,
+      sort: sortText,
+      isLoading: isLoading,
+    );
 
     // The user can select each of the numbers of rows. Thus only the smallest one tells that there is one page.
     final isSingle = total <= pageSizes.reduce(math.min);
-    final hasMore = isReady && start + shown.length < total;
+    final canLoadMore = remote == null || widget.onLoadMore != null;
+    assert(
+      !isList || !isReady || canLoadMore || start + shown.length >= total,
+      'With remote, the list layout of a phone needs onLoadMore, because it has no pages',
+    );
+    final hasMore = isReady && start + shown.length < total && (canLoadMore || !isList);
     final hasFooter = message == null && (!isSingle || hasMore || (widget.footer ?? (isLoading && total == 0)));
 
     final visible = [
@@ -511,19 +563,16 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
         if (placeOf(column) == place) column,
     ];
 
-    final sort = view.sort;
-    final sorted = columns.where((column) => column.id == sort?.column).firstOrNull;
-    final caption = joinSpoken(context, [
-      widget.label,
-      if (sort != null && sorted != null) words.dataTableSortedBy(sorted.header, sortWord(words, sort.direction)),
-    ])!;
+    final caption = joinSpoken(context, [widget.label, sortText])!;
     final content = TableContent<T>(
       label: widget.label,
       columns: at(MonoDataTableTabletPlace.column),
       below: isTablet ? at(MonoDataTableTabletPlace.below) : const [],
       rows: shown,
       rowId: rowId,
-      rowName: widget.rowName ?? (row) => valueText(columns.first, row, formats, now) ?? '',
+      rowName:
+          widget.rowName ??
+          (row) => columns.first.semanticValue?.call(row) ?? valueText(columns.first, row, formats, now) ?? '',
       // The table searches for the full query, and a server can search for each of its words.
       marks: remote != null ? queryWords(view.search) : [if (query.isNotEmpty) query],
       now: now,
@@ -794,6 +843,34 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
       child: table,
     );
   }
+}
+
+typedef _What = (String query, String? status, MonoDataTableSort? sort);
+
+/// The result of the search, the filter, and the sort of the rows of the app.
+class _Work<T> {
+  const _Work({
+    required this.what,
+    required this.ids,
+    required this.foundCount,
+    required this.counts,
+    required this.matched,
+  });
+
+  /// The query, the status, and the sort.
+  final _What what;
+
+  /// The keys of all the rows.
+  final Set<String> ids;
+
+  /// The number of the rows that the search finds.
+  final int foundCount;
+
+  /// The number of these rows for each status.
+  final Map<String, int> counts;
+
+  /// The rows with the status, in the sequence of the sort.
+  final List<T> matched;
 }
 
 /// A bar of the table with its line: the toolbar, or the row of the chips.

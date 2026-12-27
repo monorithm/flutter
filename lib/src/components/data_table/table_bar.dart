@@ -297,6 +297,12 @@ class _RenderActionFit extends RenderBox
       getChildrenAsList().fold(0, (width, child) => width + child.getMaxIntrinsicWidth(double.infinity) + _gap);
 
   @override
+  double computeMinIntrinsicHeight(double width) => computeDryLayout(BoxConstraints(maxWidth: width)).height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => computeMinIntrinsicHeight(width);
+
+  @override
   Size computeDryLayout(covariant BoxConstraints constraints) => _layout(constraints, ChildLayoutHelper.dryLayoutChild);
 
   @override
