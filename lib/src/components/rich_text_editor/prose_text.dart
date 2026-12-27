@@ -4,9 +4,9 @@ import 'dart:ui' show BoxHeightStyle;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../prose/prose_look.dart';
+import '../prose/prose_model.dart';
 import 'document.dart';
-import 'prose_look.dart';
-import 'prose_model.dart';
 
 /// What a screen reader can do in the text of the editor.
 @immutable

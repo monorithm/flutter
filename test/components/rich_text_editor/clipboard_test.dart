@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/clipboard.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/document.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_html.dart';
-import 'package:monorithm_ui/src/components/rich_text_editor/prose_read.dart';
-import 'package:monorithm_ui/src/components/rich_text_editor/prose_write.dart';
+import 'package:monorithm_ui/src/components/prose/prose_read.dart';
+import 'package:monorithm_ui/src/components/prose/prose_write.dart';
 
 void main() {
   String read(String html) => writeProse(readHtml(html));

@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../prose/prose_read.dart';
+import '../prose/prose_write.dart';
 import 'document.dart';
-
-import 'prose_read.dart';
-import 'prose_write.dart';
 import 'typing.dart';
 
 /// What a change is, for the steps of undo.

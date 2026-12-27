@@ -1,5 +1,5 @@
-import 'prose_inline.dart';
-import 'prose_model.dart';
+import '../prose/prose_inline.dart';
+import '../prose/prose_model.dart';
 
 // The text of the clipboard as blocks of the model. The reader looks only at the names of the elements, at some styles, and at
 // the text. It runs nothing and loads nothing. It makes new blocks from the text, thus no element and no attribute of the

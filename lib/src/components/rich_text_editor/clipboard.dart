@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 
+import '../prose/prose_model.dart';
 import 'document.dart';
 import 'prose_html.dart';
-import 'prose_model.dart';
 
 /// Reads and writes the formats of a text on the clipboard of the system.
 ///

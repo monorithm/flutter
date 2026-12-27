@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/document.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_model.dart';
-import 'package:monorithm_ui/src/components/rich_text_editor/prose_model.dart';
+import 'package:monorithm_ui/src/components/prose/prose_model.dart';
 
 /// A model with the caret at the end, or at a place or a range of the characters.
 EditorModel model(String markdown, [int? from, int? to]) {
