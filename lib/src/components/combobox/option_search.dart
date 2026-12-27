@@ -71,11 +71,17 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
   /// True: the options in the list are not the answer to the query. Enter must not select one of them.
   bool get isStale => _isRemote && _query.isNotEmpty && _answer?.query != _query;
 
-  /// True: the user must type, because the server has the options.
-  bool get needsQuery => _isRemote && _query.isEmpty && !hasFailed && !isPending && found.isEmpty;
+  /// True: the user must type, because the server has the options. It stays true for the first query until the activity
+  /// shows, thus the list always has a content.
+  bool get needsQuery => _isRemote && _hasNothing && (isPending ? _answer == null : _query.isEmpty);
 
-  /// True: no option matches the query.
-  bool get isEmpty => _query.isNotEmpty && !isPending && !hasFailed && found.isEmpty;
+  /// The query that no option matches, or null. While the server has the next query, it is the one before.
+  String? get emptyQuery {
+    final query = isPending ? _answer?.query : _query;
+    return _hasNothing && query != null && query.isNotEmpty ? query : null;
+  }
+
+  bool get _hasNothing => found.isEmpty && !hasFailed && !isSlow;
 
   /// The groups of the list. With no suggestions, there is one group with no name.
   List<FoundGroup<T>> get groups => _groups ??= _find();
@@ -171,7 +177,10 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
       _answer = null;
       list.active = null;
     }
+    // The problem of the last query is not the state of this one. The activity stays while the user types.
+    final wasSlow = isSlow && next.isNotEmpty;
     _stop();
+    _phase = wasSlow ? _Phase.isSlow : _Phase.rest;
     _show();
     _search();
   }
@@ -180,6 +189,7 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
   void retry() {
     if (!hasFailed) return;
     _phase = _Phase.rest;
+    _show();
     _search(wait: Duration.zero);
   }
 
@@ -210,8 +220,7 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
 
   void _search({Duration? wait}) {
     if (!_isRemote || _query.isEmpty) return;
-    final wasSlow = isSlow;
-    _phase = wasSlow ? _Phase.isSlow : _Phase.waits;
+    if (!isSlow) _phase = _Phase.waits;
     notifyListeners();
     _timer = Timer(wait ?? _times!.searchWait, () => unawaited(_request()));
   }

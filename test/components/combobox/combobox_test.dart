@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
 
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -224,6 +224,29 @@ void main() {
       expect([text(tester), changes], ['old', isEmpty]);
     });
 
+    testWidgets('combobox/value: a new name from the app replaces the name in the answer of the server', (
+      tester,
+    ) async {
+      Widget page(String name) => _combobox(
+        options: [MonoComboboxOption(value: 'lisbon', label: name)],
+        onSearch: (_, _) async => _cities,
+      );
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(page('Lisbon'), around: around);
+        await open(tester);
+        await write(tester, 'lis');
+        await tester.tap(option('Lisbon'));
+        await tester.pumpAndSettle();
+        await tester.pumpMono(page('Lisboa'), around: around);
+        expect(
+          find.descendant(of: _box, matching: find.text('Lisboa')),
+          findsOneWidget,
+          reason: '$around',
+        );
+      }
+    });
+
     testWidgets('combobox: the clear button removes the value, keeps the focus, and does not open the list', (
       tester,
     ) async {
@@ -302,6 +325,57 @@ void main() {
       expect(tester.getSize(_rows).height, greaterThan(200));
     });
 
+    testWidgets('combobox/density: at 200 %, the placeholder of the search has all its lines', (tester) async {
+      for (final size in [Windows.phone, Windows.tablet]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          const SizedBox(
+            width: 340,
+            child: MonoCombobox<String>(label: 'Category', placeholder: 'Search the categories', options: _options),
+          ),
+          around: Around(size: size, textSize: 2),
+        );
+        await open(tester);
+        final example = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text('Search the categories').last, matching: find.byType(RichText)),
+        );
+        final lines = example.getMaxIntrinsicHeight(example.size.width);
+        expect([example.size.height, lines > 80], [lines, true], reason: '$size');
+        expect(tester.getSize(find.byType(SearchBox).last).height, greaterThanOrEqualTo(lines));
+      }
+    });
+
+    testWidgets(
+      'combobox/density, combobox/no-result: in a small window with a large text, a long query and its message '
+      'scroll',
+      (tester) async {
+        const query =
+            'A sentence that the user copied from a message, with much more text than the name of a category has';
+        for (final around in [
+          const Around(size: Windows.narrow, textSize: 2),
+          const Around(size: Windows.narrow, textSize: 2, keyboard: 260),
+          const Around(size: Windows.narrow, textSize: 2, direction: TextDirection.rtl, keyboard: 260),
+          const Around(size: Windows.landscape, textSize: 2, keyboard: 210),
+          const Around(size: Windows.landscape, keyboard: 210),
+        ]) {
+          await tester.pumpMono(const SizedBox());
+          await tester.pumpMono(_combobox(), around: around);
+          await open(tester);
+          await write(tester, query);
+          expect(tester.takeException(), isNull, reason: '$around');
+          final free = around.size.height - around.keyboard;
+          expect(tester.getRect(find.byType(SearchBar)).bottom, lessThanOrEqualTo(free / 2), reason: '$around');
+          final message = find.textContaining('No option matches');
+          await tester.drag(
+            find.ancestor(of: message, matching: find.byType(Scrollable)).first,
+            const Offset(0, -2000),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.getRect(message).bottom, lessThanOrEqualTo(free), reason: '$around');
+        }
+      },
+    );
+
     testWidgets('combobox/direction: in a right-to-left layout, the icon is at the right', (tester) async {
       await tester.pumpMono(
         _combobox(initialValue: 'packs'),
@@ -313,6 +387,24 @@ void main() {
       await open(tester);
       final check = find.descendant(of: option('Backpacks'), matching: find.byType(MonoIcon));
       expect(tester.getRect(check).left - tester.getRect(option('Backpacks')).left, lessThan(20));
+    });
+
+    testWidgets('combobox/direction: in a right-to-left layout, a calling code keeps its sign before the number', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        const MonoCombobox<String>(
+          label: 'Country',
+          options: [MonoComboboxOption(value: 'gb', label: 'United Kingdom', detail: '+44')],
+        ),
+        around: const Around(direction: TextDirection.rtl),
+      );
+      await open(tester);
+      final code = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text('+44'), matching: find.byType(RichText)),
+      );
+      double left(int at) => code.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).single.left;
+      expect(left(0), lessThan(left(1)));
     });
 
     testWidgets('combobox/language: a name has its language, and a query has the language of the page', (tester) async {
@@ -497,6 +589,103 @@ void main() {
       await open(tester);
       expect(find.text('Type to search.'), findsOneWidget);
     });
+
+    testWidgets(
+      'combobox/empty-query, combobox/list-error: after a failed search, an empty text shows the options again',
+      (tester) async {
+        await tester.pumpMono(
+          _combobox(options: _cities, onSearch: (_, _) async => throw Exception('No connection')),
+          around: _desktop,
+        );
+        await open(tester);
+        expect(names(tester), ['Lima', 'Lisbon', 'Oslo']);
+        await tester.enterText(_input, 'li');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pumpAndSettle();
+        expect([find.text('Cannot load the options.'), _rows], [findsOneWidget, findsNothing]);
+        await write(tester, '');
+        expect(find.text('Cannot load the options.'), findsNothing);
+        expect(names(tester), ['Lima', 'Lisbon', 'Oslo']);
+      },
+    );
+
+    testWidgets('combobox/no-result: before the answer of the server, the list does not tell a number of results', (
+      tester,
+    ) async {
+      final server = _Server();
+      await tester.pumpMono(
+        _combobox(options: const [], onSearch: server.search),
+        around: _desktop,
+      );
+      await open(tester);
+      await tester.enterText(_input, 'x');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect([find.text('No results'), find.text('Type to search.')], [findsNothing, findsOneWidget]);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 310));
+      expect(
+        [find.text('Searching'), find.text('No results'), find.text('Type to search.')],
+        [findsOneWidget, findsNothing, findsNothing],
+      );
+      server.asks['x']!.complete(const []);
+      await tester.pumpAndSettle();
+      // The last answer stays until the next one.
+      await tester.enterText(_input, 'xy');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect([find.textContaining('\u201cx\u201d'), find.text('No results')], [findsOneWidget, findsNothing]);
+      await tester.pump(const Duration(milliseconds: 200));
+      server.asks['xy']!.complete(const []);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('\u201cxy\u201d'), findsOneWidget);
+    });
+
+    testWidgets(
+      'combobox/loading: after a failed search, the last results stay during the next one, and the row of the '
+      'activity stays while the user types',
+      (tester) async {
+        final server = _Server();
+        await tester.pumpMono(
+          _combobox(options: const [], onSearch: server.search),
+          around: _desktop,
+        );
+        await open(tester);
+        Future<void> ask(String query) async {
+          await tester.enterText(_input, query);
+          await tester.pump(const Duration(milliseconds: 210));
+        }
+
+        await ask('l');
+        server.asks['l']!.complete(_cities.sublist(0, 2));
+        await tester.pumpAndSettle();
+        await ask('li');
+        server.asks['li']!.completeError(Exception('No connection'));
+        await tester.pumpAndSettle();
+        expect([find.text('Cannot load the options.'), _rows], [findsOneWidget, findsNothing]);
+        await ask('lis');
+        expect(
+          [names(tester), find.text('Cannot load the options.')],
+          [
+            ['Lima', 'Lisbon'],
+            findsNothing,
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 310));
+        expect(find.text('Searching'), findsOneWidget);
+        await tester.enterText(_input, 'lisb');
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(find.text('Searching'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 210));
+        server.asks['lisb']!.complete(_cities.sublist(1, 2));
+        await tester.pumpAndSettle();
+        expect(
+          [names(tester), find.text('Searching')],
+          [
+            ['Lisbon'],
+            findsNothing,
+          ],
+        );
+      },
+    );
 
     testWidgets('combobox/loading: 200 ms after the last key, a row after 300 ms, and the last results stay', (
       tester,
@@ -733,6 +922,64 @@ void main() {
       }
     });
 
+    testWidgets(
+      'combobox/keyboard: a composition that ends with an empty text keeps the value until the next key or the '
+      'end of the focus',
+      (tester) async {
+        final changes = <String?>[];
+        Future<void> compose() async {
+          await tester.pumpMono(const SizedBox());
+          changes.clear();
+          await tester.pumpMono(
+            Column(
+              children: [
+                _combobox(options: _cities, initialValue: 'lisbon', onChanged: changes.add),
+                const MonoTextField(label: 'Name'),
+              ],
+            ),
+            around: _desktop,
+          );
+          await open(tester);
+          for (final value in [
+            const TextEditingValue(
+              text: '\u306b',
+              selection: TextSelection.collapsed(offset: 1),
+              composing: TextRange(start: 0, end: 1),
+            ),
+            const TextEditingValue(selection: TextSelection.collapsed(offset: 0)),
+          ]) {
+            tester.testTextInput.updateEditingValue(value);
+            await tester.pumpAndSettle();
+          }
+          expect(changes, isEmpty);
+        }
+
+        await compose();
+        await press(tester, down);
+        expect(changes, [null], reason: 'the next key');
+        await compose();
+        await tester.tab();
+        await tester.pumpAndSettle();
+        expect(changes, [null], reason: 'the end of the focus');
+        await compose();
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(text: 'o', selection: TextSelection.collapsed(offset: 1)),
+        );
+        await tester.pumpAndSettle();
+        expect(changes, [null], reason: 'a character with no composition');
+        await compose();
+        for (final composing in [const TextRange(start: 0, end: 1), TextRange.empty]) {
+          tester.testTextInput.updateEditingValue(
+            TextEditingValue(text: '\u306b', selection: const TextSelection.collapsed(offset: 1), composing: composing),
+          );
+          await tester.pumpAndSettle();
+        }
+        await press(tester, escape);
+        expect(changes, isEmpty, reason: 'the next composition');
+        expect(tester.widget<EditableText>(_input.first).controller.text, 'Lisbon');
+      },
+    );
+
     testWidgets('combobox/enter: Enter selects, or changes nothing, or sends the form', (tester) async {
       final form = TestForm();
       final changes = <String?>[];
@@ -790,6 +1037,47 @@ void main() {
       await press(tester, escape);
       expect(find.text('Filter'), findsNothing);
       await sheet;
+    });
+
+    testWidgets('combobox/escape: on a phone, the same steps, and a key that the user holds closes only the search', (
+      tester,
+    ) async {
+      final changes = <String?>[];
+      var dismissed = 0;
+      await tester.pumpMono(
+        Actions(
+          actions: {DismissIntent: CallbackAction<DismissIntent>(onInvoke: (_) => dismissed++)},
+          child: _combobox(initialValue: 'packs', onChanged: changes.add),
+        ),
+      );
+      await open(tester);
+      await tester.sendKeyDownEvent(escape);
+      await tester.pumpAndSettle();
+      await tester.sendKeyRepeatEvent(escape);
+      await tester.sendKeyUpEvent(escape);
+      expect([find.byType(SearchBar), changes, dismissed], [findsNothing, isEmpty, 0]);
+      await press(tester, escape);
+      expect(
+        [changes, dismissed],
+        [
+          [null],
+          0,
+        ],
+      );
+      await press(tester, escape);
+      expect(dismissed, 1);
+    });
+
+    testWidgets('combobox/enter: on a phone, a key that the user holds does not open the search again', (tester) async {
+      await tester.pumpMono(_combobox(options: _cities));
+      await open(tester);
+      await write(tester, 'os');
+      await tester.sendKeyDownEvent(enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyRepeatEvent(enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyUpEvent(enter);
+      expect([find.byType(SearchBar), find.text('Oslo')], [findsNothing, findsOneWidget]);
     });
 
     testWidgets('combobox/active-option: the fill and a line, and the selected option has a check', (tester) async {
@@ -873,6 +1161,26 @@ void main() {
       await sheet;
     });
 
+    testWidgets('combobox/layer: above the keyboard of a small tablet, the list does not cover the box', (
+      tester,
+    ) async {
+      for (final top in [100.0, 150.0, 200.0]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          Stack(
+            children: [PositionedDirectional(top: top, start: 40, width: 400, child: _combobox())],
+          ),
+          around: const Around(size: Size(1024, 600), keyboard: 320),
+          alignment: null,
+        );
+        await open(tester);
+        final box = tester.getRect(_box), list = tester.getRect(find.byType(RaisedBox));
+        expect(list.overlaps(box), isFalse, reason: '$box $list');
+        expect(list.top == box.bottom + 4 || list.bottom == box.top - 4, isTrue, reason: '$box $list');
+        expect(list.bottom, lessThanOrEqualTo(280));
+      }
+    });
+
     testWidgets('combobox/motion: the list grows and fades in 150 ms, or it only fades', (tester) async {
       for (final reduced in [false, true]) {
         await tester.pumpMono(const SizedBox());
@@ -925,6 +1233,38 @@ void main() {
       );
       expect(told(), [MonoMoment.error]);
       expect(moments.every((event) => event.source == 'combobox'), isTrue);
+    });
+
+    testWidgets('combobox/moment: the key that erases the last letter gives none, and the clear button gives select', (
+      tester,
+    ) async {
+      final changes = <String?>[];
+      final moments = await tester.pumpMono(
+        _combobox(initialValue: 'packs', onChanged: changes.add),
+        around: _desktop,
+      );
+      await open(tester);
+      moments.clear();
+      await write(tester, '');
+      expect(
+        [changes, moments],
+        [
+          [null],
+          isEmpty,
+        ],
+      );
+      await write(tester, 'packs');
+      await press(tester, enter);
+      moments.clear();
+      await tester.click(_clear);
+      await tester.pumpAndSettle();
+      expect(
+        [changes, moments.map((event) => event.moment)],
+        [
+          [null, 'packs', null],
+          [MonoMoment.select],
+        ],
+      );
     });
 
     testWidgets('combobox/no-direct-feedback: with no listener for the moments, the platform gets no haptic', (
@@ -1080,6 +1420,57 @@ void main() {
   });
 
   backTests('combobox', page: (_) => _combobox(), open: open, surface: () => option('Backpacks'));
+
+  testWidgets('combobox/form: a combobox in a different place belongs to its form', (tester) async {
+    final form = MonoFormController();
+    addTearDown(form.dispose);
+    await tester.pumpMono(
+      MonoCombobox(label: 'Category', name: 'category', options: _options, initialValue: 'packs', form: form),
+    );
+    expect(form.values, {'category': 'packs'});
+  });
+
+  testWidgets('combobox: a field can have its own texts', (tester) async {
+    final server = _Server();
+    final messages = MonoComboboxMessages(
+      count: (count, amount) => '$count persons',
+      empty: (query) => 'No person has the name $query.',
+      start: 'Type a name.',
+      loading: 'Looks for persons',
+      error: 'No persons came.',
+      retry: 'Ask again',
+      clear: 'Remove the person',
+      open: 'Show the persons',
+      close: 'Back to the page',
+    );
+    Widget page() =>
+        MonoCombobox<String>(label: 'Person', onSearch: server.search, initialValue: 'sam', messages: messages);
+    await tester.pumpMono(page(), around: _desktop);
+    expect([_button('Remove the person'), _button('Show the persons')], [findsOneWidget, findsOneWidget]);
+    await open(tester);
+    expect(find.text('Type a name.'), findsOneWidget);
+    await tester.enterText(_input, 'a');
+    await tester.pump(const Duration(milliseconds: 210));
+    await tester.pump(const Duration(milliseconds: 310));
+    expect(find.text('Looks for persons'), findsOneWidget);
+    server.asks['a']!.completeError(Exception('No connection'));
+    await tester.pumpAndSettle();
+    expect([find.text('No persons came.'), find.text('Ask again')], [findsOneWidget, findsOneWidget]);
+    for (final (query, options, expected) in [
+      ('al', [const MonoComboboxOption(value: 'alex', label: 'Alex Kim')], '1 persons'),
+      ('alx', const <MonoComboboxOption<String>>[], 'No person has the name alx.'),
+    ]) {
+      await tester.enterText(_input, query);
+      await tester.pump(const Duration(milliseconds: 210));
+      server.asks[query]!.complete(options);
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+    }
+    await tester.pumpMono(const SizedBox());
+    await tester.pumpMono(page());
+    await open(tester);
+    expect(_button('Back to the page'), findsOneWidget);
+  });
 
   group('combobox: the form', () {
     testWidgets('combobox/form: the form sends the value with the name', (tester) async {

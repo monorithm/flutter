@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/bottom_edge.dart';
 import '../../base/field_frame.dart';
 import '../../base/focus_ring.dart';
 import '../../base/pressable.dart';
@@ -21,6 +22,12 @@ String? typedCharacter(KeyEvent event) {
   final keyboard = HardwareKeyboard.instance;
   if (keyboard.isControlPressed || keyboard.isMetaPressed || character == null) return null;
   return character.trim().isEmpty || character.codeUnitAt(0) < 0x20 || character == '\u007f' ? null : character;
+}
+
+/// Tells if an input method changes a part of the text, for example for Japanese.
+extension Composition on TextEditingValue {
+  /// True while the text has a part that the user did not confirm.
+  bool get isComposing => composing.isValid && !composing.isCollapsed;
 }
 
 /// The box of a search: the search icon, the text, and the buttons at the end side.
@@ -226,8 +233,7 @@ class SearchEntry extends StatelessWidget {
       skipTraversal: true,
       includeSemantics: false,
       onKeyEvent: (node, event) {
-        final composing = controller.value.composing;
-        if (!composing.isValid || composing.isCollapsed) return onKeyEvent(node, event);
+        if (!controller.value.isComposing) return onKeyEvent(node, event);
         // The key is for the input method, and not for the list, the text, or a dialog.
         return _keysOfList.contains(event.logicalKey) ? KeyEventResult.skipRemainingHandlers : KeyEventResult.ignored;
       },
@@ -251,6 +257,38 @@ class SearchEntry extends StatelessWidget {
         onEditingComplete: onAction,
         onTap: onTap,
         frame: (context, entry) => Directionality(textDirection: layout, child: frame(context, entry)),
+      ),
+    );
+  }
+}
+
+/// The layout of a full-screen search: the [bar] at the top, then the [panel]. A long text scrolls in the bar, thus the
+/// panel always has half of the height above the keyboard.
+class SearchScreen extends StatelessWidget {
+  /// Puts [bar] above [panel].
+  const SearchScreen({super.key, required this.bar, required this.panel});
+
+  /// The [SearchBar].
+  final Widget bar;
+
+  /// The panel with the options.
+  final Widget panel;
+
+  @override
+  Widget build(BuildContext context) {
+    final covered = BottomEdge.of(context);
+    // One line of a large text and its box.
+    final least = 2 * context.mono.size.targetMin;
+    return LayoutBuilder(
+      builder: (context, space) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: math.max(least, (space.maxHeight - covered) / 2)),
+            child: bar,
+          ),
+          Expanded(child: panel),
+        ],
       ),
     );
   }
