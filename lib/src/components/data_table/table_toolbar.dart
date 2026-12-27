@@ -4,6 +4,7 @@ import 'dart:ui' show SemanticsInputType;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/directed_text.dart';
 import '../../base/focus_after.dart';
 import '../../base/field_frame.dart';
 import '../../base/spoken.dart';
@@ -389,7 +390,7 @@ class _BulkBarState extends State<BulkBar> {
                 child: ActionFit(
                   gap: geometry.toolbarGap,
                   onFit: _onFit,
-                  text: Text(
+                  text: DirectedText(
                     words.dataTableSelectedCount(MonoFormats.of(context).number(selected.length), selected.length),
                     style: textStyleOf(
                       context,
@@ -513,7 +514,7 @@ class TablePager extends StatelessWidget {
           child: BarFlow(
             gap: geometry.pagerGap,
             children: [
-              Text(range, style: style),
+              DirectedText(range, style: style),
               if (!isSingle)
                 BarItem.end(
                   child: Wrap(
@@ -537,7 +538,7 @@ class TablePager extends StatelessWidget {
                             variant: MonoButtonVariant.ghost,
                             size: MonoButtonSize.sm,
                             onPressed: controller.toggle,
-                            child: Text(words.dataTableRowsPerPage(formats.number(pageSize))),
+                            child: DirectedText(words.dataTableRowsPerPage(formats.number(pageSize))),
                           ),
                         ),
                       MonoIconButton(
@@ -549,9 +550,9 @@ class TablePager extends StatelessWidget {
                       ),
                       Padding(
                         padding: EdgeInsets.symmetric(horizontal: geometry.pagerControlGap),
-                        child: Text(
+                        child: DirectedText(
                           words.dataTablePage(formats.number(page), formats.number(pages)),
-                          textAlign: TextAlign.center,
+                          align: TextAlign.center,
                           style: style,
                         ),
                       ),
@@ -610,9 +611,9 @@ class ListFooter extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: geometry.stateGap,
         children: [
-          Text(
+          DirectedText(
             range,
-            textAlign: TextAlign.center,
+            align: TextAlign.center,
             style: textStyleOf(context, MonoTextSize.small, color: mono.color.fg2, tabular: true),
           ),
           if (hasMore)
@@ -658,9 +659,9 @@ class TableMessage extends StatelessWidget {
                 child: IconSize(size: mono.size.iconLg, child: icon),
               ),
             ),
-          Text(
+          DirectedText(
             title,
-            textAlign: TextAlign.center,
+            align: TextAlign.center,
             style: textStyleOf(
               context,
               MonoTextSize.body,
@@ -669,9 +670,9 @@ class TableMessage extends StatelessWidget {
             ),
           ),
           if (text != null)
-            Text(
+            DirectedText(
               text,
-              textAlign: TextAlign.center,
+              align: TextAlign.center,
               style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted),
             ),
           if (action != null)
