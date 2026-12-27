@@ -215,12 +215,15 @@ class _OverviewState extends State<_Overview> {
               for (final stat in _period.stats)
                 MonoCard(
                   children: [
-                    MonoCardStat(
-                      label: stat.label,
-                      headingLevel: 2,
-                      value: stat.count > 0 ? formats.number(stat.count) : price(context, stat.cents),
-                      change: formats.percent(stat.change, plusSign: true),
-                      period: _period.text,
+                    MonoCrossFade(
+                      id: _period,
+                      child: MonoCardStat(
+                        label: stat.label,
+                        headingLevel: 2,
+                        value: stat.count > 0 ? formats.number(stat.count) : price(context, stat.cents),
+                        change: formats.percent(stat.change, plusSign: true),
+                        period: _period.text,
+                      ),
                     ),
                   ],
                 ),

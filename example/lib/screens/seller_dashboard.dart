@@ -263,7 +263,16 @@ class _Stats extends StatelessWidget {
         ].indexed)
           MonoCard(
             children: [
-              MonoCardStat(label: label, headingLevel: 2, value: value, change: change(index), period: period.note),
+              MonoCrossFade(
+                id: period,
+                child: MonoCardStat(
+                  label: label,
+                  headingLevel: 2,
+                  value: value,
+                  change: change(index),
+                  period: period.note,
+                ),
+              ),
             ],
           ),
         MonoCard(

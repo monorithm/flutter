@@ -22,6 +22,7 @@ const base = <String>[
   'src/app/mono_page_route.dart show MonoPage, MonoPageMotion, MonoPageRoute',
   'src/app/mono_window.dart',
   'src/base/anchored_surface.dart show MonoOverlayController',
+  'src/base/cross_fade.dart show MonoCrossFade',
   'src/base/destination.dart',
   'src/base/tone.dart',
   'src/feedback/feedback.g.dart show MonoMoment',
