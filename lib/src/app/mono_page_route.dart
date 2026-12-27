@@ -1,8 +1,9 @@
-import 'package:flutter/physics.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../base/kept_focus.dart';
 import '../base/motion.dart';
 import '../theme/mono_theme.dart';
 import '../tokens/tokens.g.dart';
@@ -338,7 +339,11 @@ mixin MonoPageTransition<T> on PageRoute<T> implements PageBackTarget {
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
-      Semantics(scopesRoute: true, explicitChildNodes: true, child: StatusBarTap(child: buildContent(context)));
+      Semantics(
+        scopesRoute: true,
+        explicitChildNodes: true,
+        child: StatusBarTap(child: FocusHome(child: buildContent(context))),
+      );
 
   @override
   Widget buildTransitions(

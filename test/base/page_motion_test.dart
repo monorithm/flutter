@@ -10,6 +10,7 @@ import 'package:monorithm_ui/src/app/mono_page_route.dart';
 import 'package:monorithm_ui/src/app/open_surfaces.dart';
 import 'package:monorithm_ui/src/app/page_look.dart';
 import 'package:monorithm_ui/src/app/shared_photo.dart';
+import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../common/common_tests.dart';
@@ -644,6 +645,40 @@ void main() {
       expect(find.byKey(const ValueKey('photo')), findsNWidgets(2));
       await tester.pumpAndSettle();
     });
+  });
+
+  testWidgets('after a press removes the control with the focus, the focus stays in the content of the page', (
+    tester,
+  ) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    late BuildContext control;
+    await tester.pumpWidget(
+      MonoApp(
+        home: ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (context, value, _) => value
+              ? Builder(
+                  builder: (context) {
+                    control = context;
+                    return Focus(focusNode: node, child: const SizedBox.square(dimension: 48));
+                  },
+                )
+              : const SizedBox(),
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(400, 500));
+    node.requestFocus();
+    await tester.pump();
+    keepFocusNear(control);
+    shown.value = false;
+    await tester.pumpAndSettle();
+    final focused = FocusManager.instance.primaryFocus!;
+    expect(focused, isNot(isA<FocusScopeNode>()));
+    expect(FocusHome.maybeOf(tester.element(find.byType(ValueListenableBuilder<bool>).last)), focused);
   });
 
   group('in a different app', () {
