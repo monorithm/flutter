@@ -133,6 +133,7 @@ const leftOut = {
 /// subject has a type that makes no line, but an app must know the change.
 const newSubjects = {
   'd8c245f93cd42070feabe0c0b3763c45aacdcf75': 'feat: add the tokens, the 143 icons, and the moments of design 0.16.0',
+  '9b4e406a63d30d3f23dd2aeaf18069fbc33a810a': 'feat: add the haptics and the sounds, which start from the components',
 };
 
 /// The notes of the first version in [changelog], without its title.
