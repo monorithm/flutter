@@ -142,25 +142,33 @@ void main() {
     },
   );
 
-  testWidgets('popover/trigger-state popover/trigger-look: the trigger tells the state and keeps its hover look', (
-    tester,
-  ) async {
-    Color? fill() =>
-        (tester
-                    .widget<DecoratedBox>(find.descendant(of: trigger(), matching: find.byType(DecoratedBox)).first)
-                    .decoration
-                as BoxDecoration)
-            .color;
-    await tester.pumpMono(page(popover()), around: _tablet);
-    final rest = fill();
-    expect(tester.getSemantics(trigger()), isSemantics(isButton: true, isExpanded: false, value: 'Closed'));
-    await openByPress(tester);
-    expect(tester.getSemantics(trigger()), isSemantics(isButton: true, isExpanded: true, value: 'Open'));
-    expect(fill(), isNot(rest));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(fill(), rest);
-  });
+  testWidgets(
+    'popover/trigger-state popover/trigger-look: the trigger tells that it opens a dialog and its state, and it '
+    'keeps its hover look',
+    (tester) async {
+      Color? fill() =>
+          (tester
+                      .widget<DecoratedBox>(find.descendant(of: trigger(), matching: find.byType(DecoratedBox)).first)
+                      .decoration
+                  as BoxDecoration)
+              .color;
+      await tester.pumpMono(page(popover()), around: _tablet);
+      final rest = fill();
+      expect(
+        tester.getSemantics(trigger()),
+        isSemantics(isButton: true, isExpanded: false, value: 'Closed', hint: 'Opens a dialog'),
+      );
+      await openByPress(tester);
+      expect(
+        tester.getSemantics(trigger()),
+        isSemantics(isButton: true, isExpanded: true, value: 'Open', hint: 'Opens a dialog'),
+      );
+      expect(fill(), isNot(rest));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(fill(), rest);
+    },
+  );
 
   testWidgets('popover/trigger-look: with only the tooltip, the trigger has its look at rest', (tester) async {
     await tester.pumpMono(

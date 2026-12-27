@@ -181,7 +181,7 @@ class Pressable extends StatefulWidget {
   /// The value for a screen reader, for example a state in words.
   final String? value;
 
-  /// The description for a screen reader, for example the cause of the disabled state.
+  /// The description for a screen reader, for example the cause of the disabled state. The default tells what a trigger opens.
   final String? hint;
 
   /// The state of an item that can be selected. An option with [inGroup] and [checked] gets it from [checked] on iOS and
@@ -387,7 +387,9 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       },
       // iOS does not read the expanded state.
       value: widget.value ?? (trigger == null ? null : (trigger.isOpen ? words!.commonOpen : words!.commonClosed)),
-      hint: widget.hint,
+      hint:
+          widget.hint ??
+          (trigger == null ? null : (trigger.isMenu ? words!.commonOpensMenu : words!.commonOpensDialog)),
       selected: widget.selected ?? _selectedForApple,
       toggled: widget.toggled,
       checked: widget.checked,

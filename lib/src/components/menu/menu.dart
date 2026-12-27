@@ -147,6 +147,7 @@ class _MonoMenuState extends State<MonoMenu> {
       controller: widget.controller,
       source: MenuSource.of(context),
       label: widget.label,
+      isMenu: true,
       container: widget.container,
       gap: geometry.menuOffset,
       minWidth: geometry.menuMinWidth,

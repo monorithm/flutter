@@ -1,6 +1,6 @@
 import 'common_words.dart';
 
-/// The words of the popover.
+/// The words of the popover. Its trigger tells [commonOpensDialog], and its state is [commonOpen] or [commonClosed].
 mixin PopoverWords on CommonWords {
   /// The name of the close button of the sheet.
   String get popoverClose => commonClose;

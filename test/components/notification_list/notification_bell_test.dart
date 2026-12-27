@@ -100,7 +100,8 @@ void main() {
         Sample(bell: true, start: three, key: ValueKey(around)),
         around: around,
       );
-      expect(tester.semanticsOf(button()).flagsCollection.isButton, isTrue);
+      final bell = tester.semanticsOf(button());
+      expect((bell.flagsCollection.isButton, bell.hint), (true, 'Opens a dialog'));
       await open(tester);
       final dialog = find.semantics.byPredicate((node) => node.role == SemanticsRole.dialog);
       expect(dialog, findsOne);

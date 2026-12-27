@@ -21,8 +21,8 @@ enum MonoOverlayContainer {
 /// A control that opens a surface: next to the control, or in a bottom sheet on a phone.
 ///
 /// - The container follows the window at each open. It stays while the surface is open, thus a typed text and the focus stay.
-/// - The control keeps its hover look while the surface is open, and a screen reader reads the state. A tooltip of the
-///   control does not show then.
+/// - The control keeps its hover look while the surface is open, and a screen reader reads what it opens and the state. A
+///   tooltip of the control does not show then.
 /// - The focus goes back to the control at the close. If the action then removes the control, the focus stays near it.
 /// - A lazy list keeps the row of the control while the surface is open.
 class PopupHost extends StatefulWidget {
@@ -32,6 +32,7 @@ class PopupHost extends StatefulWidget {
     this.controller,
     required this.source,
     required this.label,
+    this.isMenu = false,
     this.container,
     required this.surface,
     required this.sheet,
@@ -57,6 +58,9 @@ class PopupHost extends StatefulWidget {
 
   /// The name of the sheet.
   final String label;
+
+  /// True: the control opens a menu. False: it opens a dialog. A screen reader reads it at the control.
+  final bool isMenu;
 
   /// The container, or null for the container of the window.
   final MonoOverlayContainer? container;
@@ -287,6 +291,7 @@ class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin
           box: () => mounted ? context.findRenderObject() as RenderBox? : null,
           child: TriggerScope(
             isOpen: _open,
+            isMenu: widget.isMenu,
             onKey: widget.onTriggerKey,
             child: Focus(
               focusNode: _trigger,
