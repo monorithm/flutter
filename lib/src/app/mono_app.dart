@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../base/announcer.dart';
+import '../base/keyboard_space.dart';
 import '../base/last_input.dart';
 import '../base/tab_order.dart';
 import '../feedback/moments.dart';
@@ -286,6 +287,10 @@ class _RtlLocalizations extends DefaultWidgetsLocalizations {
 ///
 /// The components also show with no [MonoRoot]. But the toasts, the tooltips, the haptics, the sounds, and the messages for a
 /// screen reader need it.
+///
+/// A bar directly above the on-screen keyboard, for example the one with Next of a number keyboard, is a part of the keyboard
+/// for the app: `MediaQuery.viewInsets` in [child] has its height. Thus a page that keeps out of the keyboard also keeps out of
+/// the bar.
 class MonoRoot extends StatefulWidget {
   /// Puts the parts around [child], for example around the navigator of an app.
   const MonoRoot({
@@ -371,17 +376,19 @@ class _MonoRootState extends State<MonoRoot> {
         child: ScrollConfiguration(
           behavior: const MonoScrollBehavior(),
           child: ThemeDefaults(
-            child: Builder(
-              builder: (context) => PageStatusBar(
-                // A page with no app bar has the correct signs in the status bar.
-                theme: context.mono.brightness,
-                child: ColoredBox(
-                  color: context.mono.color.bg,
-                  child: AnnouncerHost(
-                    child: TipLayer(
-                      child: ToastLayer(
-                        child: PageKeys(
-                          child: FocusTraversalGroup(policy: _tabOrder, child: _photos(context)),
+            child: KeyboardSpace(
+              child: Builder(
+                builder: (context) => PageStatusBar(
+                  // A page with no app bar has the correct signs in the status bar.
+                  theme: context.mono.brightness,
+                  child: ColoredBox(
+                    color: context.mono.color.bg,
+                    child: AnnouncerHost(
+                      child: TipLayer(
+                        child: ToastLayer(
+                          child: PageKeys(
+                            child: FocusTraversalGroup(policy: _tabOrder, child: _photos(context)),
+                          ),
                         ),
                       ),
                     ),
