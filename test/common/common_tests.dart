@@ -1,13 +1,17 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/base/kept_focus.dart';
+import 'package:monorithm_ui/src/base/text_entry.dart';
 import 'package:monorithm_ui/src/feedback/moments.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import 'mono_tester.dart';
 
+export 'field_tests.dart';
 export 'mono_tester.dart';
 
 /// Shows each sample in a narrow phone, with each text size, in the two directions, the two themes, and with more contrast.
@@ -217,4 +221,219 @@ Future<void> expectNoMovement(
     if (part.evaluate().isEmpty) return;
     expect(tester.getRect(part), first, reason: 'after $passed');
   }
+}
+
+/// The item with the focus goes away: one time after a key, one time after a press. The focus then stays near the item, and
+/// it never goes to a text field after a press, because this opens the keyboard of a phone. A key that the user holds down
+/// removes one item only.
+///
+/// [build] shows the items, and [remove] finds the control that removes one of them. [key] is the key that removes the item
+/// with the focus.
+void removalTests(
+  String component, {
+  required Widget Function(List<String> items, ValueChanged<String> onRemove) build,
+  required Finder Function(String item) remove,
+  LogicalKeyboardKey key = LogicalKeyboardKey.enter,
+  Around around = const Around(),
+}) {
+  Future<List<String>> show(WidgetTester tester, List<String> items) async {
+    final left = [...items];
+    final text = TextEditingController();
+    final node = FocusNode();
+    addTearDown(text.dispose);
+    addTearDown(node.dispose);
+    await tester.pumpMono(
+      FocusHome(
+        label: 'Page',
+        child: StatefulBuilder(
+          builder: (context, setState) => Column(
+            children: [
+              build([...left], (item) => setState(() => left.remove(item))),
+              TextEntry(controller: text, focusNode: node),
+            ],
+          ),
+        ),
+      ),
+      around: around,
+    );
+    return left;
+  }
+
+  FocusNode? focus() => FocusManager.instance.primaryFocus;
+  bool isLost() => focus() == null || focus()!.context == null || focus() is FocusScopeNode;
+
+  testWidgets('$component focus: after a key, it goes to a control near the item that goes away', (tester) async {
+    final items = await show(tester, ['Alpha', 'Beta', 'Gamma']);
+    focusIn(tester, remove('Beta'));
+    await tester.pump();
+    await tester.sendKeyDownEvent(key);
+    await tester.pump();
+    for (var i = 0; i < 5; i++) {
+      await tester.sendKeyRepeatEvent(key);
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await tester.sendKeyUpEvent(key);
+    await tester.pumpAndSettle();
+    expect(items, ['Alpha', 'Gamma'], reason: 'A key that the user holds down removes one item only');
+    expect(isLost(), isFalse, reason: 'The focus is not lost');
+    expect(focus()!.rect.overlaps(Offset.zero & around.size), isTrue);
+
+    // The last items.
+    for (var i = 0; i < 2; i++) {
+      focusIn(tester, remove(items.first));
+      await tester.pump();
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+      expect(isLost(), isFalse, reason: 'The focus is not lost after the item ${2 + i}');
+    }
+    expect(items, isEmpty);
+  });
+
+  testWidgets('$component focus: after a press, it does not go to a text field', (tester) async {
+    final items = await show(tester, ['Alpha', 'Beta', 'Gamma']);
+    for (final item in [...items]) {
+      focusIn(tester, remove(item));
+      await tester.pump();
+      await tester.tap(remove(item));
+      await tester.pumpAndSettle();
+      expect(items, isNot(contains(item)));
+      expect(isLost(), isFalse, reason: 'The focus is not lost');
+      expect(tester.testTextInput.isVisible, isFalse, reason: 'The keyboard stays closed');
+    }
+  });
+}
+
+/// Gives the focus to the first control in [finder] that can have it.
+void focusIn(WidgetTester tester, Finder finder) {
+  FocusNode? found;
+  void visit(Element element) {
+    if (found != null) return;
+    if (element.widget case Focus(:final focusNode?) when focusNode.canRequestFocus && !focusNode.skipTraversal) {
+      found = focusNode;
+      return;
+    }
+    element.visitChildren(visit);
+  }
+
+  visit(tester.element(finder));
+  (found ?? Focus.of(tester.element(finder))).requestFocus();
+}
+
+/// The list changes while an item is active. The same item stays active, thus Enter does not start a different one.
+///
+/// [build] shows the items, and calls `onChosen` for the item of Enter. [open] opens the list, and [reach] makes the item
+/// `Beta` active, for example with two arrow keys.
+void changingListTests(
+  String component, {
+  required Widget Function(List<String> items, ValueChanged<String> onChosen) build,
+  Future<void> Function(WidgetTester tester)? open,
+  required Future<void> Function(WidgetTester tester) reach,
+  Around around = const Around(),
+}) {
+  Future<List<String>> choose(WidgetTester tester, List<String> later) async {
+    final chosen = <String>[];
+    late StateSetter change;
+    var items = ['Alpha', 'Beta', 'Gamma'];
+    await tester.pumpMono(
+      StatefulBuilder(
+        builder: (context, setState) {
+          change = setState;
+          return build(items, chosen.add);
+        },
+      ),
+      around: around,
+    );
+    await open?.call(tester);
+    await tester.pumpAndSettle();
+    await reach(tester);
+    await tester.pump();
+    change(() => items = later);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    return chosen;
+  }
+
+  testWidgets('$component late data: the active item stays active when items come before it', (tester) async {
+    expect(await choose(tester, ['New', 'Alpha', 'Beta', 'Gamma']), ['Beta']);
+  });
+
+  testWidgets('$component late data: Enter starts no other item when the active item goes away', (tester) async {
+    expect(await choose(tester, ['Alpha', 'Gamma']), isNot(contains('Beta')));
+  });
+}
+
+/// The answers of a search come in a different sequence. Only the answer of the last question shows, and an answer that comes
+/// after the end of the component does nothing.
+///
+/// [build] shows a component that calls `load` for a text. [search] writes a text and waits until the component asks.
+/// [result] finds an item of the answer.
+void lateAnswerTests(
+  String component, {
+  required Widget Function(Future<List<String>> Function(String query) load) build,
+  required Future<void> Function(WidgetTester tester, String query) search,
+  Finder Function(String item)? result,
+  Around around = const Around(),
+}) {
+  final shown = result ?? (item) => find.textContaining(item);
+  late Map<String, Completer<List<String>>> asks;
+  Future<List<String>> load(String query) => (asks[query] = Completer()).future;
+
+  testWidgets('$component late data: only the answer of the last question shows', (tester) async {
+    asks = {};
+    await tester.pumpMono(build(load), around: around, settle: false);
+    await search(tester, 'al');
+    await search(tester, 'be');
+    expect(asks.keys, containsAll(['al', 'be']));
+    asks['be']!.complete(['Beta']);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    asks['al']!.complete(['Alpha']);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(shown('Beta'), findsWidgets);
+    expect(shown('Alpha'), findsNothing);
+  });
+
+  testWidgets('$component late data: an old error does not hide the new answer', (tester) async {
+    asks = {};
+    await tester.pumpMono(build(load), around: around, settle: false);
+    await search(tester, 'al');
+    await search(tester, 'be');
+    asks['be']!.complete(['Beta']);
+    await tester.pump();
+    asks['al']!.completeError(StateError('No connection'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(shown('Beta'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('$component late data: an answer after the end of the component does nothing', (tester) async {
+    asks = {};
+    await tester.pumpMono(build(load), around: around, settle: false);
+    await search(tester, 'al');
+    await tester.pumpMono(const SizedBox(), around: around);
+    asks['al']!.complete(['Alpha']);
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+/// The component goes out of the tree in the middle of its work, 60 ms after [act], and it leaves no timer and no error.
+void endTests(
+  String component, {
+  required WidgetBuilder build,
+  required Future<void> Function(WidgetTester tester) act,
+  Around around = const Around(),
+}) {
+  testWidgets('$component end: it can go away in the middle of a motion', (tester) async {
+    await tester.pumpMono(Builder(builder: build), around: around, settle: false);
+    await act(tester);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpMono(const SizedBox(), around: around, settle: false);
+    await tester.pump(const Duration(seconds: 30));
+    expect(tester.takeException(), isNull);
+  });
 }
