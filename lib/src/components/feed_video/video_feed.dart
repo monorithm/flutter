@@ -216,45 +216,48 @@ class _MonoVideoFeedState extends State<MonoVideoFeed> with FocusRingState {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    explicitChildNodes: true,
     label: widget.label,
+    // The name and the focus are one node. The posts are in it.
     child: Focus(
       focusNode: _node,
       autofocus: widget.autofocus,
       onKeyEvent: _onKey,
-      child: FocusRing(
-        show: showsRing,
-        radius: 0,
-        form: FocusRingForm.inside,
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _onScroll,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                PageView(
-                  controller: _pages,
-                  scrollDirection: Axis.vertical,
-                  allowImplicitScrolling: true,
-                  children: [
-                    for (final (index, post) in widget.children.indexed)
-                      FeedPlace(
-                        key: post.key == null ? null : ValueKey(post.key),
-                        feed: _posts,
-                        index: index,
-                        child: Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          descendantsAreTraversable: index == _shown,
-                          includeSemantics: false,
-                          child: Listener(onPointerSignal: _onWheel, child: post),
+      child: Semantics(
+        explicitChildNodes: true,
+        child: FocusRing(
+          show: showsRing,
+          radius: 0,
+          form: FocusRingForm.inside,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  PageView(
+                    controller: _pages,
+                    scrollDirection: Axis.vertical,
+                    allowImplicitScrolling: true,
+                    children: [
+                      for (final (index, post) in widget.children.indexed)
+                        FeedPlace(
+                          key: post.key == null ? null : ValueKey(post.key),
+                          feed: _posts,
+                          index: index,
+                          child: Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            descendantsAreTraversable: index == _shown,
+                            includeSemantics: false,
+                            child: Listener(onPointerSignal: _onWheel, child: post),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-                Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _onWheelInScroll),
-              ],
+                    ],
+                  ),
+                  Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _onWheelInScroll),
+                ],
+              ),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,7 +147,18 @@ void main() {
       alignment: null,
     );
     await tester.look();
-    expect(tester.semanticsOf(find.byType(MonoVideoFeed)).label, 'For you');
+    expect(tester.getSemantics(find.byType(MonoVideoFeed)), isSemantics(label: 'For you', isFocusable: true));
+    // A screen reader stops at no node without a name.
+    void visit(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      if (data.flagsCollection.isFocused != ui.Tristate.none) expect(data.label, isNotEmpty);
+      node.visitChildren((child) {
+        visit(child);
+        return true;
+      });
+    }
+
+    visit(tester.getSemantics(find.byType(MonoVideoFeed)));
     expect(tester.semanticsOf(post('Post 0')).label, 'Post 0');
     expect(tester.semanticsOf(pause.first), isSemantics(label: 'Pause video', isButton: true, hasTapAction: true));
     expect(soundOn, findsWidgets);
@@ -858,6 +870,31 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.look();
     expect(positions, isEmpty);
+  });
+
+  testWidgets('feed-video/role: a heading that wants all the space keeps its own height', (tester) async {
+    final posts = _Posts();
+    await tester.pumpMono(
+      feed(
+        posts,
+        build: (i) => posts(
+          'Post $i',
+          heading: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MonoIconButton(label: 'Back', icon: const MonoIcon(MonoIcons.chevronRight), onPressed: () {}),
+          ),
+          information: const [Text('Alex Kim')],
+        ),
+      ),
+      alignment: null,
+    );
+    await tester.look();
+    final information = tester.getRect(find.text('Alex Kim').hitTestable());
+    final back = tester.getRect(find.bySemanticsLabel('Back').hitTestable());
+    expect(back.bottom, lessThan(100));
+    expect(back.left, lessThan(40));
+    expect(information.top, greaterThan(400));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('feed-video/feed: one turn of a wheel goes to the next post', (tester) async {

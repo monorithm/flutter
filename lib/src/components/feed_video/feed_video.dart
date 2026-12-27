@@ -581,7 +581,13 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
                         color: mono.color.mediaFg,
                         weight: mono.fontWeight.strong,
                       ),
-                      child: widget.heading ?? const SizedBox.shrink(),
+                      // The heading has its own height, also when it wants all the space, for example an Align.
+                      child: UnconstrainedBox(
+                        constrainedAxis: Axis.horizontal,
+                        alignment: AlignmentDirectional.topStart,
+                        clipBehavior: Clip.hardEdge,
+                        child: widget.heading ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
