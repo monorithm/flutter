@@ -191,9 +191,11 @@ class RecorderTake<T extends Object> implements DeviceUser {
 
   @override
   Future<void> giveWay() async {
-    if (_step != TakeStep.recording) return;
-    _markStop();
-    row.onTakeStop(this);
+    if (_step == TakeStep.recording) {
+      _markStop();
+      row.onTakeStop(this);
+    }
+    // The end of this take can be in a later turn. It would then end the recording of the other take.
     await _stop();
   }
 
@@ -235,6 +237,9 @@ class RecorderTake<T extends Object> implements DeviceUser {
   }
 
   Future<void> _stop() async {
+    if (_step == TakeStep.ended) return _clear();
+    // A different take needed the microphone before this turn.
+    if (_content != null) return;
     final T content;
     try {
       content = await device.stop().timeout(_patience);

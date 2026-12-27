@@ -455,6 +455,27 @@ void main() {
       expect(app.lengths, [second, second]);
     });
 
+    testWidgets('the first one stops at its start while the second one waits', (tester) async {
+      final device = _Early()..answer = Completer();
+      await tester.pumpMono(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            app(key: const ValueKey(1), form: _toggle, device: device),
+            app(key: const ValueKey(2), form: _toggle, device: device),
+          ],
+        ),
+      );
+      for (final place in [microphone.first, microphone.last]) {
+        await tester.click(place);
+        await tester.next();
+      }
+      device.answer!.complete();
+      await tester.next();
+      expect(device.calls, ['start', 'stop', 'start', 'stop'], reason: 'Each recording ends before the next start');
+      expect(find.text(stoppedText), findsNWidgets(2));
+    });
+
     testWidgets('only the one that records gets the messages of the library', (tester) async {
       await tester.pumpMono(page());
       await tester.click(microphone.first);

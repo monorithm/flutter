@@ -49,8 +49,10 @@ class MonoFeedbackOutput extends StatefulWidget {
   /// Plays the sounds. With null, the app has no sounds. Keep one object: a new player loads all the sounds again.
   final MonoSoundPlayer? soundPlayer;
 
-  /// True while the microphone or the camera of the app records, and in a call: no haptic and no sound starts. The recorder of
-  /// the package does it itself.
+  /// True while the microphone or the camera of the app records, and in a call: no haptic and no sound starts.
+  ///
+  /// `MonoAudioRecorder` does not need it. It stops the sounds itself, and its haptics stay: the finger must feel the point where
+  /// a release cancels.
   final bool isRecording;
 
   /// The widgets that emit the moments.
