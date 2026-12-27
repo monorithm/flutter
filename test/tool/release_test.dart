@@ -183,6 +183,17 @@ void main() {
       expect(git(['show', 'v0.1.0:CHANGELOG.md']), '## 0.1.0\n\n### New\n\n- **button:** add the button');
     });
 
+    test('left out: a commit of the list makes no version and has no line', () {
+      commit('feat: add the skeleton');
+      final skeleton = git(['rev-parse', 'HEAD']);
+      final others = Releases(releases.root, environment: releases.environment, leftOut: {skeleton});
+      expect(releases.plan()?.version, const Version(0, 1, 0));
+      expect(others.plan(), isNull);
+      commit('feat(card): add the card');
+      expect(others.plan()?.notes, '### New\n\n- **card:** add the card\n');
+      expect(leftOut, everyElement(matches(RegExp(r'^[0-9a-f]{40}$'))), reason: 'A short id finds no commit');
+    });
+
     test('docs only: there is no version and no tag', () {
       commit('docs: tell how to start');
       expect(release(), isNull);

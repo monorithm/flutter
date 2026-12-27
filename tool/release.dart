@@ -15,7 +15,8 @@
 //   fix, perf                                                0.1.0 -> 0.1.1
 //   each other type                                          no version
 // The last release is the highest tag v<version>. Its parent is the commit of main where the next release starts. With
-// no tag, the next release starts at the first commit, and its version is 0.1.0.
+// no tag, the next release starts at the first commit, and its version is 0.1.0. The commits in [leftOut] make no version
+// and have no line in the notes.
 import 'dart:io';
 
 /// A version of the package: three numbers.
@@ -116,6 +117,17 @@ String withVersion(String pubspec, Version version) {
   return pubspec.replaceFirst(line, 'version: $version');
 }
 
+/// The commits of main that have no line in the notes. Their subjects have a type that makes a line, but they tell an app
+/// nothing: a later commit tells the same, or only the other components use the change. The history of main does not
+/// change, thus the tool leaves them out.
+const leftOut = {
+  '4afac62a12d4968b733664351bdeb238e5e4bdf5', // The skeleton of the package. The tokens and the root have their own lines.
+  '42bc49386322f6ba4074a35f1e8c91545332a09e', // The button. Its second line has the last names.
+  '65df96cacbb7347e283e05eecc53e53271f936f0', // The size of an icon in a bar.
+  '5ca55ec145dd90688208f5a7ec723ec8c75461cc', // The size of a text in a bar.
+  '97ce93c2e762597677821828d28a88cd7b6875bd', // The height of the actions in a column.
+};
+
 /// The notes of the first version in [changelog], without its title.
 String firstNotes(String changelog) {
   final sections = changelog.split(RegExp('^## ', multiLine: true));
@@ -132,7 +144,7 @@ typedef Gh = ProcessResult Function(List<String> args);
 
 /// The releases of the git repository in the folder [root].
 final class Releases {
-  Releases(this.root, {this.environment = const {}, Gh? gh}) {
+  Releases(this.root, {this.environment = const {}, this.leftOut = const {}, Gh? gh}) {
     this.gh = gh ?? (args) => _run('gh', args);
   }
 
@@ -140,6 +152,9 @@ final class Releases {
 
   /// More environment variables for each command.
   final Map<String, String> environment;
+
+  /// The full ids of the commits that make no version and have no line in the notes.
+  final Set<String> leftOut;
 
   late final Gh gh;
 
@@ -194,8 +209,11 @@ final class Releases {
     if (last != null && !_isBefore('${last.tag}^', 'HEAD')) {
       throw StateError('The last release $last does not start from a commit before HEAD');
     }
-    final subjects = git(['log', '--reverse', '--format=%s', last == null ? 'HEAD' : '${last.tag}^..HEAD']).split('\n');
-    final changes = subjects.map(changeOf).nonNulls.toList();
+    final log = git(['log', '--reverse', '--format=%H %s', last == null ? 'HEAD' : '${last.tag}^..HEAD']).split('\n');
+    final changes = [
+      for (final line in log)
+        if (!leftOut.contains(line.split(' ').first)) ?changeOf(line.substring(line.indexOf(' ') + 1)),
+    ];
     final version = nextVersion(last, changes);
     if (version == null) return null;
     return (version: version, last: last, notes: notesOf(changes));
@@ -271,7 +289,7 @@ final class Releases {
 }
 
 void main(List<String> args) {
-  final releases = Releases('.');
+  final releases = Releases('.', leftOut: leftOut);
   try {
     switch (args) {
       case ['--dry-run']:
