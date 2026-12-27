@@ -123,6 +123,9 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
   /// A release cancels.
   bool _isArmed = false;
 
+  /// The text in the row at the press. It keeps its space during a hold.
+  RecorderMessage? _lastMessage;
+
   /// The focus was in the field, and the field goes away.
   bool _wasTyping = false;
   bool _hadControls = false;
@@ -192,9 +195,11 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     }
     _arm();
     final words = MonoLocalizations.of(context);
-    final text = _messageOf(words) ?? (_session.isStopped ? words.audioRecorderStopped : null);
-    if (text != null && text != _told) announce(context, text);
-    _told = text;
+    final message = _session.message;
+    final text = message == null ? null : _textOf(message, words);
+    final told = text ?? (_session.isStopped ? words.audioRecorderStopped : null);
+    if (told != null && told != _told) announce(context, told);
+    _told = told;
   }
 
   /// The control is there after the next frame. A page, a dialog, or a menu above the recorder keeps the focus.
@@ -230,6 +235,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
   void _onHold() {
     emitMoment(context, MonoMoment.press, source: 'audio-recorder');
     _slide.value = 0;
+    _lastMessage = _session.message;
     _session.hold();
   }
 
@@ -272,8 +278,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
 
   // The look.
 
-  String? _messageOf(MonoLocalizations words) => switch (_session.message) {
-    null => null,
+  String _textOf(RecorderMessage message, MonoLocalizations words) => switch (message) {
     RecorderHint(again: true) => words.audioRecorderHoldAgain,
     RecorderHint() => words.audioRecorderHint,
     RecorderFailure(problem: MonoAudioRecorderProblem.denied) => words.audioRecorderDenied,
@@ -281,6 +286,10 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     RecorderFailure(problem: MonoAudioRecorderProblem.notSupported) => words.audioRecorderNotSupported,
     RecorderFailure(problem: MonoAudioRecorderProblem.failed) => words.audioRecorderFailed,
   };
+
+  // During a hold, nothing changes the height of the row: the microphone stays below the finger, and the page around the
+  // recorder does not move. Thus a part that does not show has its space before the hold, or keeps it. An [IndexedStack] gives
+  // this space, and it hides the part from the pointer, the focus, and a screen reader.
 
   @override
   Widget build(BuildContext context) {
@@ -295,21 +304,27 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     final isRecording = _session.phase == RecorderPhase.recording;
     final hasControls = _hasControls;
     final field = widget.field;
-    final text = _messageOf(words);
-    final isFailed = _session.message is RecorderFailure;
-    final messageFill = isFailed ? color.dangerSoft : color.raised;
-    final message = text == null ? null : _message(context, words, text, isFailed: isFailed);
+    final hasMessage = _session.message != null;
+    final message = _session.message ?? (_session.isHeld ? _lastMessage : null);
+    final messageFill = message is RecorderFailure ? color.dangerSoft : color.raised;
     final gap = isRound ? geometry.containerHoldGap : geometry.containerToggleGap;
-    final content = isRecording
-        ? _recording(context, words, gap)
-        : field == null
-        ? message
-        : null;
+    final content = IndexedStack(
+      alignment: AlignmentDirectional.centerStart,
+      index: isRecording
+          ? 1
+          : hasMessage && field == null
+          ? 0
+          : null,
+      children: [
+        if (message != null && field == null) _message(context, words, message) else const SizedBox.shrink(),
+        if (hasControls) _controls(context, words, gap) else if (isRound) _hold(context, words, gap),
+      ],
+    );
     final row = DecoratedBox(
       decoration: BoxDecoration(
         color: isRecording
             ? color.raised
-            : message != null && field == null
+            : hasMessage && field == null
             ? messageFill
             : null,
         borderRadius: BorderRadius.circular(isRound ? geometry.containerHoldRadius : mono.radius.lg),
@@ -328,7 +343,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
             children: [
               Expanded(
                 child: field == null
-                    ? content ?? const SizedBox.shrink()
+                    ? content
                     : Stack(
                         alignment: AlignmentDirectional.centerStart,
                         children: [
@@ -346,7 +361,7 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
                               child: ExcludeFocus(excluding: isRecording, child: field),
                             ),
                           ),
-                          ?content,
+                          content,
                         ],
                       ),
               ),
@@ -384,12 +399,21 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (message != null)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: messageFill,
-                        borderRadius: BorderRadius.circular(mono.radius.md),
-                      ),
-                      child: Padding(padding: EdgeInsets.all(mono.space.x2), child: message),
+                    IndexedStack(
+                      index: hasMessage ? 0 : null,
+                      sizing: StackFit.passthrough,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: messageFill,
+                            borderRadius: BorderRadius.circular(mono.radius.md),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(mono.space.x2),
+                            child: _message(context, words, message),
+                          ),
+                        ),
+                      ],
                     ),
                   row,
                 ],
@@ -398,69 +422,57 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     );
   }
 
-  Widget _message(BuildContext context, MonoLocalizations words, String text, {required bool isFailed}) {
+  Widget _message(BuildContext context, MonoLocalizations words, RecorderMessage message) {
     final mono = context.mono;
     final openSettings = widget.onOpenSettings;
-    final isDenied = switch (_session.message) {
-      RecorderFailure(problem: MonoAudioRecorderProblem.denied) => true,
-      _ => false,
-    };
+    final color = message is RecorderFailure ? mono.color.dangerText : mono.color.fgMuted;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: mono.space.x2,
       children: [
-        DirectedText(
-          text,
-          style: textStyleOf(context, MonoTextSize.small, color: isFailed ? mono.color.dangerText : mono.color.fgMuted),
-        ),
-        if (isDenied && openSettings != null)
+        DirectedText(_textOf(message, words), style: textStyleOf(context, MonoTextSize.small, color: color)),
+        if (message case RecorderFailure(problem: MonoAudioRecorderProblem.denied) when openSettings != null)
           MonoButton(size: MonoButtonSize.sm, onPressed: openSettings, child: Text(words.audioRecorderOpenSettings)),
       ],
     );
   }
 
-  /// The dot, the time, and the text or the controls.
-  Widget _recording(BuildContext context, MonoLocalizations words, double gap) {
-    final mono = context.mono;
-    final geometry = AudioRecorderGeometry(mono);
-    final isStopped = _session.isStopped;
-    final muted = textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted);
-    final stopped = isStopped ? DirectedText(words.audioRecorderStopped, style: muted) : null;
-    final time = <Widget>[
-      Semantics(
-        container: !isStopped,
-        image: !isStopped,
-        label: isStopped ? null : words.audioRecorderRecording,
-        child: DecoratedBox(
-          decoration: BoxDecoration(shape: BoxShape.circle, color: isStopped ? mono.color.fgFaint : mono.color.danger),
-          child: SizedBox.square(dimension: geometry.dotSize),
-        ),
-      ),
-      _time(),
-    ];
-    if (!_hasControls) {
-      return Row(
-        spacing: gap,
-        children: [
-          ...time,
-          Expanded(
-            child: ClipRect(
-              child: Center(
-                heightFactor: 1,
-                child: _isArmed
-                    ? DirectedText(
-                        words.audioRecorderRelease,
-                        align: TextAlign.center,
-                        style: textStyleOf(context, MonoTextSize.small, color: mono.color.dangerText),
-                      )
-                    : stopped ?? _slideText(context, words, muted),
-              ),
+  /// The dot, the time, and the text of a hold.
+  Widget _hold(BuildContext context, MonoLocalizations words, double gap) {
+    final style = textStyleOf(context, MonoTextSize.small, color: context.mono.color.fgMuted);
+    return Row(
+      spacing: gap,
+      children: [
+        ..._time(context, words),
+        Expanded(
+          child: ClipRect(
+            child: IndexedStack(
+              alignment: Alignment.center,
+              index: _isArmed
+                  ? 2
+                  : _session.isStopped
+                  ? 1
+                  : 0,
+              children: [
+                _slideText(context, words, style),
+                DirectedText(words.audioRecorderStopped, style: style),
+                DirectedText(
+                  words.audioRecorderRelease,
+                  align: TextAlign.center,
+                  style: textStyleOf(context, MonoTextSize.small, color: context.mono.color.dangerText),
+                ),
+              ],
             ),
           ),
-        ],
-      );
-    }
+        ),
+      ],
+    );
+  }
+
+  /// The dot, the time, and the two controls.
+  Widget _controls(BuildContext context, MonoLocalizations words, double gap) {
+    final geometry = AudioRecorderGeometry(context.mono);
     return FitRow(
       gap: gap,
       runGap: geometry.containerPadding,
@@ -469,8 +481,14 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
       text: Row(
         spacing: gap,
         children: [
-          ...time,
-          if (stopped != null) Flexible(child: stopped),
+          ..._time(context, words),
+          if (_session.isStopped)
+            Flexible(
+              child: DirectedText(
+                words.audioRecorderStopped,
+                style: textStyleOf(context, MonoTextSize.small, color: context.mono.color.fgMuted),
+              ),
+            ),
         ],
       ),
       end: Wrap(
@@ -521,14 +539,29 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
     );
   }
 
-  /// The length of the recording. A change builds only this part. It is not a live region: a screen reader reads it when the user
-  /// goes to it.
-  Widget _time() => ValueListenableBuilder(
-    valueListenable: _session.length,
-    builder: (context, length, _) => Text(
-      MonoFormats.of(context).clock(length),
-      softWrap: false,
-      style: textStyleOf(context, MonoTextSize.code, color: context.mono.color.fgStrong, code: true, tabular: true),
-    ),
-  );
+  /// The sign that the microphone records, and the length of the recording. A change of the length builds only its text. It is not
+  /// a live region: a screen reader reads it when the user goes to it.
+  List<Widget> _time(BuildContext context, MonoLocalizations words) {
+    final mono = context.mono;
+    final isOn = !_session.isStopped;
+    return [
+      Semantics(
+        container: isOn,
+        image: isOn,
+        label: isOn ? words.audioRecorderRecording : null,
+        child: DecoratedBox(
+          decoration: BoxDecoration(shape: BoxShape.circle, color: isOn ? mono.color.danger : mono.color.fgFaint),
+          child: SizedBox.square(dimension: AudioRecorderGeometry(mono).dotSize),
+        ),
+      ),
+      ValueListenableBuilder(
+        valueListenable: _session.length,
+        builder: (context, length, _) => Text(
+          MonoFormats.of(context).clock(length),
+          softWrap: false,
+          style: textStyleOf(context, MonoTextSize.code, color: mono.color.fgStrong, code: true, tabular: true),
+        ),
+      ),
+    ];
+  }
 }
