@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../base/destination.dart';
+import '../../base/destination_control.dart';
 import '../../base/navigation_bar.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -39,7 +40,7 @@ class MonoNavigationRail extends StatelessWidget {
   /// The name of the navigation for a screen reader, for example Main.
   final String label;
 
-  /// The destinations, from the top. Each destination has a different label.
+  /// The destinations, from the top. Each destination has a different [MonoDestination.id].
   final List<MonoDestination> destinations;
 
   /// The index of the current destination in [destinations].
@@ -57,6 +58,7 @@ class MonoNavigationRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    assert(hasDifferentIds('MonoNavigationRail', destinations));
     final mono = context.mono;
     final geometry = NavigationRailGeometry(mono);
     return NavigationSide(
@@ -71,7 +73,7 @@ class MonoNavigationRail extends StatelessWidget {
         children: [
           for (final (index, destination) in destinations.indexed)
             NavigationRailItem(
-              key: ValueKey(destination.label),
+              key: ValueKey(destination.id),
               destination: destination,
               current: index == currentIndex,
               maxCount: maxCount,

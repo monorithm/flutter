@@ -11,18 +11,32 @@ import 'pressable.dart';
 import 'roving.dart';
 import 'spoken.dart';
 
-/// The focus nodes of the destinations, by their labels. An app shell gives the same nodes to its three bars, thus a
-/// destination keeps the focus when a different bar shows.
+/// Finds an id that two destinations have. Use it in an `assert` of a widget with destinations: [widget] is its name.
+bool hasDifferentIds(String widget, Iterable<MonoDestination> destinations) {
+  final ids = <String>{};
+  for (final MonoDestination(:id) in destinations) {
+    if (!ids.add(id)) {
+      throw FlutterError(
+        'Two destinations of a $widget have the id "$id".\n'
+        'Give each destination a different id, also in different groups. A destination with no id has its label as its id.',
+      );
+    }
+  }
+  return true;
+}
+
+/// The focus nodes of the destinations, by their ids. An app shell gives the same nodes to its three bars, thus a destination
+/// keeps the focus when a different bar shows.
 class DestinationNodes extends InheritedWidget {
   /// Gives the nodes to the bars in [child].
   const DestinationNodes({super.key, required this.nodeOf, required super.child});
 
-  /// The node for a label.
-  final FocusNode Function(String label) nodeOf;
+  /// The node for the id of a destination.
+  final FocusNode Function(String id) nodeOf;
 
-  /// The node of the app shell for [label], or null with no app shell.
-  static FocusNode? maybeOf(BuildContext context, String label) =>
-      context.dependOnInheritedWidgetOfExactType<DestinationNodes>()?.nodeOf(label);
+  /// The node of the app shell for [id], or null with no app shell.
+  static FocusNode? maybeOf(BuildContext context, String id) =>
+      context.dependOnInheritedWidgetOfExactType<DestinationNodes>()?.nodeOf(id);
 
   @override
   bool updateShouldNotify(DestinationNodes oldWidget) => false;
@@ -76,7 +90,7 @@ class DestinationControl extends StatelessWidget {
         ? destination.badgeLabel ?? words.commonNewItems
         : null;
     return RovingItem(
-      focusNode: DestinationNodes.maybeOf(context, destination.label),
+      focusNode: DestinationNodes.maybeOf(context, destination.id),
       selected: current,
       builder: (context, node, _) => Pressable(
         source: source,

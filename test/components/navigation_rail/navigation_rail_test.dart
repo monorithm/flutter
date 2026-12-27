@@ -296,6 +296,23 @@ void main() {
     expect(ring(tester, 'News'), isTrue);
   });
 
+  testWidgets('navigation-rail/focus-stays: a destination with an id keeps the focus when its label changes', (
+    tester,
+  ) async {
+    Widget show(String label) => rail(
+      destinations: [
+        all[0],
+        MonoDestination(id: 'inbox', label: label, icon: const MonoIcon(MonoIcons.message)),
+        all[1],
+      ],
+    );
+    await tester.pumpMono(show('Messages'));
+    await tester.tab(times: 2);
+    expect(ring(tester, 'Messages'), isTrue);
+    await tester.pumpMono(show('Inbox'));
+    expect(ring(tester, 'Inbox'), isTrue);
+  });
+
   testWidgets('navigation-rail/scroll: a low rail scrolls with no scroll bar, and the page does not', (tester) async {
     final page = ScrollController();
     addTearDown(page.dispose);
