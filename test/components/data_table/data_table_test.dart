@@ -13,6 +13,7 @@ import 'package:monorithm_ui/src/components/badge/badge.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/chip/chip.dart';
 import 'package:monorithm_ui/src/components/data_table/data_table.dart';
+import 'package:monorithm_ui/src/components/data_table/table_bar.dart';
 import 'package:monorithm_ui/src/components/data_table/table_box.dart';
 import 'package:monorithm_ui/src/components/data_table/table_cell.dart';
 import 'package:monorithm_ui/src/components/data_table/table_grid.dart';
@@ -867,6 +868,37 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(directionIn('Make the first order.'), TextDirection.ltr);
+    });
+
+    testWidgets('data-table/bulk the bar is in the middle of a higher toolbar, and at the top edge after a scroll', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        _inPage(
+          MonoDataTable<_Order>(
+            label: 'Orders',
+            rows: _orders,
+            rowId: (row) => row.id,
+            columns: _columns(),
+            empty: _empty,
+            filterable: false,
+            bulkActions: _actions(),
+          ),
+        ),
+        around: const Around(textSize: 2, padding: EdgeInsets.zero),
+      );
+      final toolbar = find.ancestor(of: _button('Sort'), matching: find.byType(StickyPlace));
+      final place = tester.getRect(toolbar);
+      await tester.longPress(find.text('N-100'));
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byType(BulkBar));
+      expect(tester.getRect(find.byType(StickyPlace)), place);
+      expect(place.height, greaterThan(bar.height + 20), reason: 'The toolbar has more than one line');
+      expect(bar.center.dy, moreOrLessEquals(place.center.dy, epsilon: 1));
+      await tester.drag(find.text('N-101'), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(BulkBar)).dy, inInclusiveRange(-1, 2));
+      expect(_iconButton('Clear selection').hitTestable(), findsOneWidget);
     });
 
     testWidgets('data-table/bulk an action with the focus that goes into the menu gives the focus to the menu', (

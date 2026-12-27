@@ -345,14 +345,17 @@ class _RenderActionFit extends RenderBox
   void visitChildrenForSemantics(RenderObjectVisitor visitor) => _shown.forEach(visitor);
 }
 
-/// Puts [bar] on the top edge of [child]. While the page scrolls, the bar stays at the top of the window until the end of
-/// [child].
+/// Puts [bar] in the middle of the [StickyPlace] at the top edge of [child]. While the page scrolls, the bar stays at the top
+/// of the window until the end of [child].
 class StickyBar extends StatelessWidget {
   /// Makes the part. A null [bar] shows only [child].
-  const StickyBar({super.key, required this.bar, required this.child});
+  const StickyBar({super.key, required this.bar, required this.line, required this.child});
 
   /// The bar, or null.
   final Widget? bar;
+
+  /// The line at the bottom edge of the bar, while the bar is not in its place.
+  final BorderSide line;
 
   /// The part below the bar.
   final Widget child;
@@ -366,18 +369,47 @@ class StickyBar extends StatelessWidget {
     position: Scrollable.maybeOf(context, axis: Axis.vertical)?.position,
     // A `ListView` takes the padding away from its content, thus this is the view padding.
     safeTop: MediaQuery.viewPaddingOf(context).top,
+    line: line,
     bar: bar,
     body: child,
   );
 }
 
+/// The part at the top edge of the child of a [StickyBar] that the bar covers at rest. The bar can have less height.
+class StickyPlace extends SingleChildRenderObjectWidget {
+  /// Makes the place around [child].
+  const StickyPlace({super.key, required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderStickyPlace();
+}
+
+class _RenderStickyPlace extends RenderProxyBox {
+  @override
+  void performLayout() {
+    super.performLayout();
+    RenderObject? above = parent;
+    while (above != null && above is! _RenderSticky) {
+      above = above.parent;
+    }
+    if (above is _RenderSticky) above._placeHeight = size.height;
+  }
+}
+
 enum _StickySlot { body, bar }
 
 class _Sticky extends SlottedMultiChildRenderObjectWidget<_StickySlot, RenderBox> {
-  const _Sticky({required this.position, required this.safeTop, required this.bar, required this.body});
+  const _Sticky({
+    required this.position,
+    required this.safeTop,
+    required this.line,
+    required this.bar,
+    required this.body,
+  });
 
   final ScrollPosition? position;
   final double safeTop;
+  final BorderSide line;
   final Widget? bar;
   final Widget body;
 
@@ -391,16 +423,27 @@ class _Sticky extends SlottedMultiChildRenderObjectWidget<_StickySlot, RenderBox
   };
 
   @override
-  _RenderSticky createRenderObject(BuildContext context) => _RenderSticky(position, safeTop);
+  _RenderSticky createRenderObject(BuildContext context) => _RenderSticky(position, safeTop, line);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSticky renderObject) => renderObject
     ..position = position
-    ..safeTop = safeTop;
+    ..safeTop = safeTop
+    ..line = line;
 }
 
 class _RenderSticky extends RenderBox with SlottedContainerRenderObjectMixin<_StickySlot, RenderBox> {
-  _RenderSticky(this._position, this._safeTop);
+  _RenderSticky(this._position, this._safeTop, this._line);
+
+  /// The height of the [StickyPlace].
+  double _placeHeight = 0;
+
+  BorderSide _line;
+  set line(BorderSide value) {
+    if (value == _line) return;
+    _line = value;
+    markNeedsPaint();
+  }
 
   double _safeTop;
   set safeTop(double value) {
@@ -474,23 +517,33 @@ class _RenderSticky extends RenderBox with SlottedContainerRenderObjectMixin<_St
     return bar.size.height + (viewport == null ? 0 : _insetOf(viewport));
   }
 
+  /// The distance from the top edge to the bar at rest.
+  double get _rest => math.max(0, (_placeHeight - _bar!.size.height) / 2);
+
   /// The place of the bar now. A bar of the page at the top of the window, for example an app bar in the same scroll view, is
   /// above it.
   Offset get _place {
     final position = _position;
     final viewport = RenderAbstractViewport.maybeOf(this);
     if (position == null || viewport == null || !position.hasPixels || position.axisDirection != AxisDirection.down) {
-      return Offset.zero;
+      return Offset(0, _rest);
     }
     final top = viewport.getOffsetToReveal(this, 0, axis: Axis.vertical).offset;
     final above = position.pixels - top + _insetOf(viewport);
-    return Offset(0, above.clamp(0, math.max(0, size.height - _bar!.size.height)));
+    return Offset(0, above.clamp(_rest, math.max(_rest, size.height - _bar!.size.height)));
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     context.paintChild(_body, offset);
-    if (_bar case final bar?) context.paintChild(bar, offset + _place);
+    if (_bar case final bar?) {
+      final place = _place;
+      context.paintChild(bar, offset + place);
+      if (place.dy > _rest) {
+        final edge = Offset(0, place.dy + bar.size.height - _line.width) & Size(size.width, _line.width);
+        context.canvas.drawRect(edge.shift(offset), Paint()..color = _line.color);
+      }
+    }
   }
 
   @override

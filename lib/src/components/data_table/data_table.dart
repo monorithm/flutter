@@ -721,6 +721,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
               ),
             ),
           );
+    final barLine = BorderSide(color: mono.color.lineSubtle, width: geometry.line);
     final radius = Radius.circular(math.max(0, mono.radius.lg - geometry.line));
     final corners = BorderRadius.vertical(
       top: controls.isEmpty && (!isList || chips == null) ? radius : Radius.zero,
@@ -734,16 +735,23 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
           part(
             0,
             // The toolbar keeps its place below the bulk bar, thus the rows do not move.
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                toolbar,
-                if (hasBulk)
-                  Positioned.fill(
-                    child: ColoredBox(color: Color.alphaBlend(mono.color.accentSoft, mono.color.surface)),
-                  ),
-                if (!isList) ?bulkBar,
-              ],
+            StickyPlace(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  toolbar,
+                  if (hasBulk)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color.alphaBlend(mono.color.accentSoft, mono.color.surface),
+                          border: Border(bottom: barLine),
+                        ),
+                      ),
+                    ),
+                  if (!isList) ?bulkBar,
+                ],
+              ),
             ),
           ),
         if (isList && chips != null)
@@ -841,7 +849,7 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
             padding: EdgeInsets.all(geometry.line),
             child: ClipRRect(
               borderRadius: BorderRadius.all(radius),
-              child: StickyBar(bar: isList ? bulkBar : null, child: body),
+              child: StickyBar(bar: isList ? bulkBar : null, line: barLine, child: body),
             ),
           ),
         ),

@@ -371,13 +371,8 @@ class _BulkBarState extends State<BulkBar> {
       label: words.dataTableBulkActions,
       child: FocusTraversalGroup(
         policy: WidgetOrderTraversalPolicy(),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Color.alphaBlend(mono.color.accentSoft, mono.color.surface),
-            border: Border(
-              bottom: BorderSide(color: mono.color.lineSubtle, width: geometry.line),
-            ),
-          ),
+        child: ColoredBox(
+          color: Color.alphaBlend(mono.color.accentSoft, mono.color.surface),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: geometry.toolbarMinHeight),
             child: Padding(
