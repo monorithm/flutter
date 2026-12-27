@@ -232,6 +232,46 @@ The names of the parameters are the same in all components:
 | `actions` | The buttons at the end side of a header |
 | `variant`, `size`, and `tone` | The look. No component has a parameter for a color |
 
+## Ask before the user leaves a form
+
+`MonoFormController.isChanged` is true while a form has unsaved changes. This widget then asks a question before the page closes, for each way back: the button in the app bar, the back gesture, and the back button of the device:
+
+```dart
+class LeaveGuard extends StatelessWidget {
+  const LeaveGuard({super.key, required this.form, required this.child});
+
+  final MonoFormController form;
+  final Widget child;
+
+  Future<void> _ask(BuildContext context) async {
+    final leaves = await showMonoDialog(
+      context: context,
+      title: 'Leave the form?',
+      description: 'Your changes are not saved.',
+      confirmLabel: 'Leave',
+      cancelLabel: 'Continue to edit',
+      variant: MonoDialogVariant.destructive,
+    );
+    if (leaves && context.mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: form,
+    builder: (context, child) => PopScope(
+      canPop: !form.isChanged,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _ask(context);
+      },
+      child: child!,
+    ),
+    child: child,
+  );
+}
+```
+
+Put it around the page, and give the same controller to the `LeaveGuard` and to the `MonoForm`. For a form in a sheet, put it into the `builder` of `showMonoSheet`: it then asks before the sheet closes.
+
 ## The libraries of the package
 
 | Library | Contents |
