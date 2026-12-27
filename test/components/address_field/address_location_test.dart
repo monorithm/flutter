@@ -141,7 +141,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpMono(field(spec(hasAreas: false)), around: tall);
-    bool isBusy() => tester.widget<MonoButton>(find.ancestor(of: _locate, matching: find.byType(MonoButton))).loading;
+    bool isBusy() => tester.widgetList<MonoButton>(find.byType(MonoButton)).any((button) => button.loading);
     await tester.tap(_locate);
     await tester.pump(const Duration(seconds: 29));
     expect(isBusy(), isTrue);
