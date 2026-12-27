@@ -43,9 +43,9 @@ const _libraries = <String, _Library>{
   'lib/monorithm_ui.dart': (
     description: 'The Flutter package of the Monorithm Experience Language: the theme, the tokens, and the components.',
     files: [
-      // The two names are for the package only.
+      // These names are for the package only.
       'src/theme/mono_theme.dart hide ThemeScope, ThemeValues',
-      'src/tokens/tokens.g.dart',
+      'src/tokens/tokens.g.dart hide designVersion',
     ],
     components: null,
   ),
