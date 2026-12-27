@@ -23,6 +23,7 @@ enum MonoOverlayContainer {
 /// - The control keeps its hover look while the surface is open, and a screen reader reads the state. A tooltip of the
 ///   control does not show then.
 /// - The focus goes back to the control at the close. If the action then removes the control, the focus stays near it.
+/// - A lazy list keeps the row of the control while the surface is open.
 class PopupHost extends StatefulWidget {
   /// Makes the control with [builder].
   const PopupHost({
@@ -102,7 +103,7 @@ class PopupHost extends StatefulWidget {
 }
 
 /// The state of a [PopupHost].
-class PopupHostState extends State<PopupHost> {
+class PopupHostState extends State<PopupHost> with AutomaticKeepAliveClientMixin {
   MonoOverlayController? _own;
   final MonoOverlayController _anchored = MonoOverlayController();
   final MonoOverlayController _sheet = MonoOverlayController();
@@ -116,6 +117,11 @@ class PopupHostState extends State<PopupHost> {
 
   /// True while the surface is open.
   bool get isOpen => _open;
+
+  /// The sheet closes when its control goes away. An on-screen keyboard makes the page lower, and a lazy list then removes the
+  /// rows at its end.
+  @override
+  bool get wantKeepAlive => _open;
 
   @override
   void initState() {
@@ -159,6 +165,7 @@ class PopupHostState extends State<PopupHost> {
       return SchedulerBinding.instance.addPostFrameCallback((_) => _changed());
     }
     setState(() => _open = _controller.isOpen);
+    updateKeepAlive();
     if (_open) {
       _inSheet = switch (widget.container) {
         MonoOverlayContainer.popover => false,
@@ -227,38 +234,41 @@ class PopupHostState extends State<PopupHost> {
   }
 
   @override
-  Widget build(BuildContext context) => AnchoredSurface(
-    controller: _anchored,
-    source: widget.source,
-    surface: widget.surface,
-    align: widget.align,
-    flipsAlign: widget.flipsAlign,
-    gap: widget.gap,
-    minWidth: widget.minWidth,
-    maxWidth: widget.maxWidth,
-    consumesPressOutside: widget.consumesPressOutside,
-    initialFocusNode: widget.initialFocusNode,
-    child: ControlledSheet(
-      controller: _sheet,
+  Widget build(BuildContext context) {
+    super.build(context);
+    return AnchoredSurface(
+      controller: _anchored,
       source: widget.source,
-      label: widget.label,
-      builder: widget.sheet,
-      initialFocusNode: widget.sheetFocusNode,
-      child: PopupTrigger(
-        isOpen: _open,
-        box: () => mounted ? context.findRenderObject() as RenderBox? : null,
-        child: TriggerScope(
+      surface: widget.surface,
+      align: widget.align,
+      flipsAlign: widget.flipsAlign,
+      gap: widget.gap,
+      minWidth: widget.minWidth,
+      maxWidth: widget.maxWidth,
+      consumesPressOutside: widget.consumesPressOutside,
+      initialFocusNode: widget.initialFocusNode,
+      child: ControlledSheet(
+        controller: _sheet,
+        source: widget.source,
+        label: widget.label,
+        builder: widget.sheet,
+        initialFocusNode: widget.sheetFocusNode,
+        child: PopupTrigger(
           isOpen: _open,
-          onKey: widget.onTriggerKey,
-          child: Focus(
-            focusNode: _trigger,
-            includeSemantics: false,
-            child: FocusAfter(child: Builder(builder: (context) => widget.builder(context, _controller))),
+          box: () => mounted ? context.findRenderObject() as RenderBox? : null,
+          child: TriggerScope(
+            isOpen: _open,
+            onKey: widget.onTriggerKey,
+            child: Focus(
+              focusNode: _trigger,
+              includeSemantics: false,
+              child: FocusAfter(child: Builder(builder: (context) => widget.builder(context, _controller))),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Ends a focus node that a [PopupHost] gave to its surface.

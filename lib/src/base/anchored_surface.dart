@@ -173,7 +173,8 @@ class AnchoredSurface extends StatefulWidget {
   State<AnchoredSurface> createState() => _AnchoredSurfaceState();
 }
 
-class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProviderStateMixin {
+class _AnchoredSurfaceState extends State<AnchoredSurface>
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   final OverlayPortalController _portal = OverlayPortalController();
   final FocusScopeNode _scope = FocusScopeNode(
     debugLabel: 'anchored surface',
@@ -194,6 +195,13 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
   FocusNode? _home;
   VoidCallback? _endTip;
   bool _open = false;
+
+  /// The last place of the trigger that the page showed.
+  Rect? _anchor;
+
+  /// A lazy list keeps the row of the trigger until the end of the exit, thus the surface does not go away with the row.
+  @override
+  bool get wantKeepAlive => _portal.isShowing;
 
   @override
   void initState() {
@@ -284,6 +292,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
   void _onStatus(AnimationStatus status) {
     if (status != AnimationStatus.dismissed || _open) return;
     _portal.hide();
+    updateKeepAlive();
     OpenSurfaces.instance.remove(this);
   }
 
@@ -307,6 +316,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       _opener = _findOpener();
       _home = FocusHome.maybeOf(context);
       _portal.show();
+      updateKeepAlive();
       _show
         ..duration = mono.duration.fast
         ..forward();
@@ -351,6 +361,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_open && !(Visibility.of(context) && TickerMode.valuesOf(context).enabled)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _close();
@@ -396,11 +407,21 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     builder: (context, sideSheet, _) => _placed(context, info, sideSheet),
   );
 
+  /// The place of the trigger in the window. A lazy list gives a transform of zero to a row that it keeps out of view: the
+  /// surface then stays at the last place.
+  Rect _anchorOf(OverlayChildLayoutInfo info) {
+    final transform = info.childPaintTransform;
+    final place = MatrixUtils.transformRect(transform, Offset.zero & info.childSize);
+    if (transform.determinant() != 0 && place.isFinite) return _anchor = place;
+    // The app can open the surface of a row that the user never saw.
+    return _anchor ?? info.overlaySize.center(Offset.zero) & Size.zero;
+  }
+
   Widget _placed(BuildContext context, OverlayChildLayoutInfo info, double sideSheet) {
     final mono = context.mono;
     final direction = Directionality.of(context);
     final media = _window(context);
-    final anchor = MatrixUtils.transformRect(info.childPaintTransform, Offset.zero & info.childSize);
+    final anchor = _anchorOf(info);
     final bars = media.viewPadding.copyWith(bottom: math.max(media.viewPadding.bottom, media.viewInsets.bottom));
     final delegate = AnchorDelegate(
       anchor: anchor,
