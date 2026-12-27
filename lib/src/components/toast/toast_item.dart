@@ -66,6 +66,12 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
   bool _isTold = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.entry.isBuilt = true;
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final mono = context.mono;
@@ -109,7 +115,7 @@ class _ToastItemState extends State<ToastItem> with SingleTickerProviderStateMix
     final content = widget.content;
     _isTold = OpenSurfaces.any;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || widget.entry.phase != ToastPhase.shows) return;
       final before = _toldTone;
       _toldTone = content.tone;
       final moment = switch (content.tone) {
