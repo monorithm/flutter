@@ -320,6 +320,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
     final ids = {for (final destination in _destinations) destination.id};
     _focus.keepOnly(ids);
     _pages.removeWhere((id, _) => widget.builder == null || !ids.contains(id));
+    _phoneBars.removeWhere((id, _) => !ids.contains(id));
     _findBelow(oldWidget);
   }
 
@@ -359,6 +360,9 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
     _current?.showFirstLevel();
     widget.onReselected?.call(index);
   }
+
+  /// The bars that each destination has on a phone. A destination that the user left keeps its own, thus its page does not move.
+  final Map<String, _PhoneBars> _phoneBars = {};
 
   /// The pages of a router in the content.
   final Set<RouterPageState> _routerPages = {};
@@ -456,7 +460,9 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
     final safe = data.viewPadding;
     final direction = Directionality.of(context);
     final isLtr = direction == TextDirection.ltr;
-    _layout = MonoWindow.of(context).layout;
+    final layout = MonoWindow.of(context).layout;
+    if (layout != _layout) _phoneBars.clear();
+    _layout = layout;
     final isPhone = _layout == MonoLayout.phone;
     // On a phone, a detail page covers the bars, and the bars move with the first level below it.
     final hasRouter = widget.builder == null;
@@ -478,14 +484,15 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
     // The keyboard covers the tab bar. While it comes in, and with the low bar of a hardware keyboard, the tab bar still shows.
     final isTyping = data.viewInsets.bottom > (_tabBarHeight ?? mono.size.tabBar) + safe.bottom;
     final isAboveTabBar = hasTabBar && !isTyping;
-    final inner = data
+    MediaQueryData below({required bool hasBar}) => data
         .removeViewInsets(removeBottom: isAboveTabBar)
         .removeViewPadding(
-          removeTop: bar != null,
+          removeTop: hasBar,
           removeLeft: !isPhone && isLtr,
           removeRight: !isPhone && !isLtr,
           removeBottom: isAboveTabBar,
         );
+    final inner = below(hasBar: bar != null);
     final bars = [
       if (hasTabBar)
         _part(
@@ -504,15 +511,23 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
       if (bar != null) _part(ShellPart.header, bar),
     ];
     final hasTitle = isPhone && bar is MonoAppBar && bar.hasMainHeading;
-    Widget firstLevel(int index, Widget child) => _FirstLevel(
-      bars: isCovered && index == widget.currentIndex ? bars : const [],
-      isTyping: isTyping,
-      around: data,
-      child: MediaQuery(
-        data: inner,
-        child: PageBarScope(hasPhoneBar: phoneHeader != null || widget.detail, hasTitle: hasTitle, child: child),
-      ),
-    );
+    final phoneBars = (hasBar: bar != null, isPhoneBar: phoneHeader != null || widget.detail, hasTitle: hasTitle);
+    if (_idAt(widget.currentIndex) case final id?) _phoneBars[id] = phoneBars;
+    Widget firstLevel(int index, Widget child) {
+      final isCurrent = index == widget.currentIndex;
+      final own = _phoneBars[_idAt(index)] ?? phoneBars;
+      return _FirstLevel(
+        bars: isCovered && isCurrent ? bars : const [],
+        isTyping: isTyping,
+        isCurrent: isCurrent,
+        around: data,
+        child: MediaQuery(
+          data: below(hasBar: own.hasBar),
+          child: PageBarScope(hasPhoneBar: own.isPhoneBar, hasTitle: own.hasTitle, child: child),
+        ),
+      );
+    }
+
     // The detail pages of a router have the full window of a phone. The shell gives the bars to the page below them.
     Widget router(Widget child) => _FirstLevel(
       bars: const [],
@@ -674,35 +689,61 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
   }
 }
 
+/// The bars of a phone around the first level of a destination.
+typedef _PhoneBars = ({bool hasBar, bool isPhoneBar, bool hasTitle});
+
 /// The first level of a destination: its content, and the bars of a phone while a detail page is above it.
-class _FirstLevel extends StatelessWidget {
-  const _FirstLevel({required this.bars, required this.isTyping, required this.around, required this.child});
+class _FirstLevel extends StatefulWidget {
+  const _FirstLevel({
+    required this.bars,
+    required this.isTyping,
+    this.isCurrent = true,
+    required this.around,
+    required this.child,
+  });
 
   final List<Widget> bars;
   final bool isTyping;
+
+  /// False for a destination that the user left. It keeps the space of its own bars.
+  final bool isCurrent;
 
   /// The window around the bars.
   final MediaQueryData around;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => MediaQuery(
-    data: around,
-    child: CustomMultiChildLayout(
-      delegate: ShellLayout(
-        direction: Directionality.of(context),
-        isTyping: isTyping,
-        space: bars.isEmpty ? BarSpace.of(context) : EdgeInsets.zero,
-      ),
-      children: [
-        LayoutId(
-          id: ShellPart.content,
-          child: ClipRect(child: child),
+  State<_FirstLevel> createState() => _FirstLevelState();
+}
+
+class _FirstLevelState extends State<_FirstLevel> {
+  EdgeInsets _space = EdgeInsets.zero;
+  Size? _window;
+
+  @override
+  Widget build(BuildContext context) {
+    final space = BarSpace.of(context);
+    final window = widget.around.size;
+    if (widget.isCurrent || window != _window) _space = space;
+    _window = window;
+    return MediaQuery(
+      data: widget.around,
+      child: CustomMultiChildLayout(
+        delegate: ShellLayout(
+          direction: Directionality.of(context),
+          isTyping: widget.isTyping,
+          space: widget.bars.isEmpty ? _space : EdgeInsets.zero,
         ),
-        ...bars,
-      ],
-    ),
-  );
+        children: [
+          LayoutId(
+            id: ShellPart.content,
+            child: ClipRect(child: widget.child),
+          ),
+          ...widget.bars,
+        ],
+      ),
+    );
+  }
 }
 
 /// The button that changes the sidebar of a [MonoAppShell] to the rail, and back. Put it at the start of the app bar.

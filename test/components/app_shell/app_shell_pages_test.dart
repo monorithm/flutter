@@ -749,4 +749,60 @@ void main() {
       }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
     }
   });
+
+  testWidgets(
+    'app-shell/keep: a page of a phone at its end stays at its place in the fade and after the return, also when the '
+    'other destination has a higher bar',
+    (tester) async {
+      final names = ['Orders', 'Products', 'Sales'];
+      var index = 0;
+      late StateSetter set;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return MonoAppShell(
+              label: 'Main',
+              groups: [
+                MonoDestinationGroup(destinations: [for (final name in names) _d(name)]),
+              ],
+              currentIndex: index,
+              onSelected: (_) {},
+              phoneHeaderBuilder: (context, index) => switch (index) {
+                0 => MonoAppBar.primary(title: names[0]),
+                1 => MonoAppBar.account(switcher: Text(names[1])),
+                _ => const SizedBox(height: 180, child: Text('A high bar')),
+              },
+              builder: (context, index) => MonoPageBody(
+                head: MonoPageHead(title: names[index]),
+                child: Column(children: [const SizedBox(height: 2000), Text('End of $index')]),
+              ),
+            );
+          },
+        ),
+        around: const Around(padding: EdgeInsets.only(top: 47, bottom: 34)),
+        alignment: null,
+      );
+      for (final from in [0, 1, 2]) {
+        set(() => index = from);
+        await tester.pumpAndSettle();
+        final end = find.text('End of $from');
+        final position = Scrollable.of(tester.element(end)).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final place = tester.getRect(end), pixels = position.pixels;
+        for (final other in [0, 1, 2]) {
+          set(() => index = other);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 30));
+          if (end.evaluate().isNotEmpty) expect(tester.getRect(end), place, reason: '$from to $other, in the fade');
+          await tester.pumpAndSettle();
+        }
+        set(() => index = from);
+        await tester.pumpAndSettle();
+        expect(position.pixels, pixels, reason: '$from');
+        expect(tester.getRect(end), place, reason: '$from');
+      }
+    },
+  );
 }
