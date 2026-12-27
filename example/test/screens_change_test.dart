@@ -215,8 +215,8 @@ void main() {
     expect(find.text('Choose the options'), findsOneWidget);
   });
 
-  // The header of an app bar, the legend of a chart, and the sample of a phone field have open corrections.
-  const known = {'1512 3456789', 'Sample shop', 'Overview', 'Fashion', 'Beauty', 'Home', 'Other (5)'};
+  // The sample number of the phone field has an open correction.
+  const known = {'1512 3456789'};
   for (final (name, screen) in <(String, Widget Function())>[
     ('sign-in', () => SignInScreen(product: Product.bag, onSignedIn: (_) {})),
     ('dashboard', DashboardScreen.new),
