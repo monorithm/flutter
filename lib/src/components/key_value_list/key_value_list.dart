@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/directed_text.dart';
 import '../../base/plain_copy.dart';
 import '../../base/text_style.dart';
+import '../../base/whole_number.dart';
 import '../../l10n/direction.dart';
 import '../../l10n/localizations.dart';
 import '../../l10n/true_minus.dart';
@@ -157,7 +158,9 @@ class _Row extends StatelessWidget {
     if (!item.numeric) return DirectedText(data, align: align, style: style);
     final amount = withTrueMinus(data);
     return PlainCopy(
-      child: DirectedText(isolate(amount), align: align, style: style, semanticLabel: amount),
+      child: WholeNumber(
+        child: DirectedText(isolate(keptTogether(amount)), align: align, style: style, semanticLabel: amount),
+      ),
     );
   }
 }
