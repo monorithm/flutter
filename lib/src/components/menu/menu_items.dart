@@ -25,7 +25,7 @@ class MonoMenuItem {
   final String? disabledReason;
 }
 
-/// Items of a `MonoMenu` that go together. A separator divides two groups.
+/// Items of a `MonoMenu` that go together. A separator divides two groups. A group with no item does not show.
 sealed class MonoMenuSection {
   const MonoMenuSection({this.label});
 
@@ -100,6 +100,7 @@ class MonoMenuChoiceGroup<T extends Object> extends MonoMenuSection {
     return [
       for (final item in items)
         MenuEntry(
+          value: item.value,
           label: item.label,
           icon: item.icon,
           reason: item.enabled ? null : item.disabledReason,
@@ -140,6 +141,7 @@ class MonoMenuOptionGroup<T extends Object> extends MonoMenuSection {
     return [
       for (final item in items)
         MenuEntry(
+          value: item.value,
           label: item.label,
           icon: item.icon,
           reason: item.enabled ? null : item.disabledReason,
@@ -156,6 +158,7 @@ class MonoMenuOptionGroup<T extends Object> extends MonoMenuSection {
 final class MenuEntry {
   /// Makes an item.
   const MenuEntry({
+    this.value,
     required this.label,
     this.icon,
     this.shortcut,
@@ -174,6 +177,9 @@ final class MenuEntry {
         reason: item.onSelected == null ? item.disabledReason : null,
         onSelected: item.onSelected,
       );
+
+  /// The value of a choice. Null for an action.
+  final Object? value;
 
   /// The name.
   final String label;

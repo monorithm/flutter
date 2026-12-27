@@ -92,6 +92,9 @@ class MenuList extends StatefulWidget {
   State<MenuList> createState() => _MenuListState();
 }
 
+/// The items of a group. The index is that of the group in the list of the app, which also has the groups with no item.
+typedef _Group = ({int index, String? label, List<MenuEntry> entries});
+
 class _MenuListState extends State<MenuList> {
   final ListNavigator _navigator = ListNavigator(loop: true);
   final Map<Object, FocusNode> _nodes = {};
@@ -104,6 +107,10 @@ class _MenuListState extends State<MenuList> {
   @override
   void initState() {
     super.initState();
+    assert(
+      widget.destructive != null || widget.sections.any((section) => entriesOf(section).isNotEmpty),
+      'The menu "${widget.label}" has no item. Disable its trigger, or do not show it.',
+    );
     _navigator.addListener(_onActive);
     widget.focusNode.addListener(_onFocus);
     _onFocus();
@@ -167,12 +174,18 @@ class _MenuListState extends State<MenuList> {
     return _navigator.onKey(event, typeahead: true);
   }
 
-  /// Gives an id to each item, thus the item with the focus keeps it when the app changes the list.
-  void _setItems(List<MenuEntry> entries) {
+  /// Gives an id to each item, thus the item with the focus keeps it when the app changes the list. A choice has its value,
+  /// because its label can change at the press.
+  void _setItems(List<_Group> groups) {
+    final entries = [for (final group in groups) ...group.entries];
     final counts = <String, int>{};
-    final ids = [
-      for (final entry in entries)
-        (entry.label, counts.update(entry.label, (count) => count + 1, ifAbsent: () => 0)) as Object,
+    final ids = <Object>[
+      for (final group in groups)
+        for (final entry in group.entries)
+          if (entry.value case final value?)
+            (group.index, value)
+          else
+            (entry.label, counts.update(entry.label, (count) => count + 1, ifAbsent: () => 0)),
     ];
     final hadItem = _navigator.active != null;
     _ids = ids;
@@ -199,15 +212,17 @@ class _MenuListState extends State<MenuList> {
     final side = inSheet ? geometry.sheetPadding : geometry.menuPadding;
     final gap = inSheet ? geometry.sheetGap : 0.0;
     final groups = [
-      for (final section in widget.sections) (section.label, entriesOf(section)),
-      if (widget.destructive case final item?) (null, [MenuEntry.of(item)]),
-    ];
-    _setItems([for (final (_, entries) in groups) ...entries]);
+      for (final (index, section) in widget.sections.indexed)
+        (index: index, label: section.label, entries: entriesOf(section)),
+      if (widget.destructive case final item?)
+        (index: widget.sections.length, label: null, entries: [MenuEntry.of(item)]),
+    ].where((group) => group.entries.isNotEmpty).toList();
+    _setItems(groups);
 
-    var index = 0;
+    var position = 0;
     final parts = <Widget>[];
-    for (final (place, (label, entries)) in groups.indexed) {
-      if (place > 0) {
+    for (final (:index, :label, :entries) in groups) {
+      if (parts.isNotEmpty) {
         parts.add(
           Padding(
             padding: EdgeInsets.symmetric(vertical: geometry.separatorMargin),
@@ -240,8 +255,7 @@ class _MenuListState extends State<MenuList> {
                   ),
                 ),
               ),
-            for (final entry in entries)
-              _item(entry, index++, isDestructive: widget.destructive != null && place == groups.length - 1),
+            for (final entry in entries) _item(entry, position++, isDestructive: index == widget.sections.length),
           ],
         ),
       );

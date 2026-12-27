@@ -447,6 +447,69 @@ void main() {
       expect(active(tester), 'Delete item');
     });
 
+    testWidgets('menu/separator: a group with no item shows no separator and no name', (tester) async {
+      final empty = [
+        const MonoMenuGroup(label: 'Shared', items: []),
+        MonoMenuChoiceGroup<int>(items: const [], value: null, onChanged: (_) {}),
+      ];
+      for (final container in MonoOverlayContainer.values) {
+        await tester.pumpMono(
+          page(
+            itemMenu(
+              container: container,
+              groups: [
+                ...empty,
+                MonoMenuGroup(
+                  items: [MonoMenuItem(label: 'Edit', onSelected: () {})],
+                ),
+                ...empty,
+              ],
+            ),
+          ),
+          around: _desktop,
+        );
+        await openByPress(tester);
+        final line = find.descendant(
+          of: menu(),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is ColoredBox && widget.color == tester.monoAt(menu()).color.lineSubtle,
+          ),
+        );
+        expect(tester.getRect(line).top, greaterThan(tester.getRect(item('Edit')).bottom));
+        expect(tester.getRect(line).bottom, lessThan(tester.getRect(item('Delete item')).top));
+        expect(find.text('Shared'), findsNothing);
+        if (container == MonoOverlayContainer.popover) {
+          expect(tester.getRect(item('Edit')).top - tester.getRect(surface()).top, 4);
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a menu that opens with no item gives an error to the developer', (tester) async {
+      await tester.pumpMono(
+        page(
+          MonoMenu(
+            label: 'Item actions',
+            builder: (context, controller) => MonoIconButton(
+              label: 'Item actions',
+              icon: const MonoIcon(MonoIcons.more),
+              onPressed: controller.toggle,
+            ),
+          ),
+        ),
+        around: _desktop,
+      );
+      expect(tester.takeException(), isNull, reason: 'The app can disable the trigger');
+      await tester.tap(trigger());
+      await tester.pump();
+      expect(
+        tester.takeException(),
+        isAssertionError.having((error) => error.message, 'message', contains('"Item actions" has no item')),
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('menu/destructive menu/destructive-sign: the last item, after a separator, in the danger colors', (
       tester,
     ) async {
@@ -1125,6 +1188,44 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(menu(), findsNothing);
+    });
+
+    testWidgets('an option whose label changes at the press keeps the focus, also when a different group gets empty', (
+      tester,
+    ) async {
+      var isOn = false;
+      await tester.pumpMono(
+        page(
+          StatefulBuilder(
+            builder: (context, setState) => itemMenu(
+              groups: [
+                MonoMenuGroup(
+                  items: [if (!isOn) MonoMenuItem(label: 'Show the grid again', onSelected: () {})],
+                ),
+                MonoMenuOptionGroup<int>(
+                  items: [
+                    const MonoMenuChoice(value: 1, label: 'Lines'),
+                    MonoMenuChoice(value: 2, label: isOn ? 'Grid is on' : 'Grid is off'),
+                  ],
+                  values: {if (isOn) 2},
+                  onChanged: (_, value) => setState(() => isOn = value),
+                ),
+              ],
+            ),
+          ),
+        ),
+        around: _desktop,
+      );
+      await openByKey(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      expect(active(tester), 'Grid is off');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(active(tester), 'Grid is on');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(active(tester), 'Lines');
     });
 
     testWidgets('the sheet has the same options', (tester) async {

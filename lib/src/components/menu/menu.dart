@@ -24,7 +24,7 @@ export 'menu_items.dart'
 ///
 /// [builder] makes the trigger: a button, an icon button, an avatar button, or a menu chip. The trigger opens the menu with
 /// `onPressed: controller.toggle`. While the menu is open, it keeps its hover look. A null `onPressed` disables the trigger,
-/// and the menu does not open.
+/// and the menu does not open. Disable the trigger, or do not show it, when the menu has no item.
 ///
 /// ```dart
 /// MonoMenu(
