@@ -925,8 +925,8 @@ void main() {
       tester,
     ) async {
       final closed = <String>[];
-      Widget build(String title) => MonoAlertStack(
-        banners: [item('warning', MonoTone.warning, title: title)],
+      Widget build(String title, {bool dismissible = true}) => MonoAlertStack(
+        banners: [item('warning', MonoTone.warning, title: title, dismissible: dismissible)],
         onDismiss: closed.add,
         dismissedLabel: 'You closed all the messages.',
       );
@@ -943,6 +943,12 @@ void main() {
       await press(tester, 'Two');
       expect(alert(), findsNothing);
       expect(find.text('You closed all the messages.'), findsOneWidget);
+      await tester.pumpMono(build('Three'));
+      await tester.tap(closeOf('Three'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpMono(build('Four', dismissible: false));
+      expect(find.text('Four'), findsOneWidget);
+      expect(find.text('You closed all the messages.'), findsNothing, reason: 'No message is closed now');
     });
 
     testWidgets('alert/icon: a tone or an icon that a banner cannot have is an error, and two banners with one id', (
@@ -960,7 +966,7 @@ void main() {
       expect(() => make(MonoTone.info, hasIcon: true), throwsAssertionError);
       expect(make(MonoTone.neutral, hasIcon: true).tone, MonoTone.neutral);
       await tester.pumpMono(MonoAlertStack(banners: [make(MonoTone.info), make(MonoTone.danger)]));
-      expect(tester.takeException(), isAssertionError);
+      expect('${tester.takeException()}', contains('have the same id'));
     });
 
     group('alert/stack-focus:', () {
