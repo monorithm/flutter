@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -381,8 +383,12 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
   void _onFocus(bool focused) {
     if (!focused && !_usesScreen) {
       _endWait();
-      _surface.close();
-      _showName();
+      // The focus system calls its listeners now, and a close changes a focus node.
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        _surface.close();
+        _showName();
+      });
     }
     widget.onFocusChange?.call(focused);
   }
