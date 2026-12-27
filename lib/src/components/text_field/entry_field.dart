@@ -823,7 +823,10 @@ class EntryFieldState<T> extends State<EntryField<T>>
     _afterFrame(() => _isLeaving = false);
     if (!isEnabled) {
       setState(_endEdit);
-      return _setFocusable();
+      // The focus system calls its listeners now, and it does not permit a change of a node.
+      return scheduleMicrotask(() {
+        if (mounted) _setFocusable();
+      });
     }
     setState(_endEdit);
     _save();
