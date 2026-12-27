@@ -290,6 +290,67 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   await testMain();
 }
 
+class ShopAreas extends StatefulWidget {
+  const ShopAreas({super.key});
+
+  @override
+  State<ShopAreas> createState() => _ShopAreasState();
+}
+
+class _ShopAreasState extends State<ShopAreas> {
+  static const _names = ['Home', 'Orders', 'Account'];
+  int _index = 0;
+
+  void _go(int index) => setState(() => _index = index);
+
+  void _open(BuildContext context, String order) => MonoAppShell.openDetail<void>(
+    context,
+    (context) => MonoPageBody(
+      appBar: MonoAppBar.detail(title: order, backTo: 'Orders'),
+      child: const MonoText('The customer paid this order.'),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => MonoAppShell(
+    label: 'Main',
+    groups: const [
+      MonoDestinationGroup(
+        destinations: [
+          MonoDestination(label: 'Home', icon: MonoIcon(MonoIcons.home)),
+          MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.bag)),
+          MonoDestination(label: 'Account', icon: MonoIcon(MonoIcons.user)),
+        ],
+      ),
+    ],
+    currentIndex: _index,
+    onSelected: _go,
+    phoneHeaderBuilder: (context, index) => MonoAppBar.primary(title: _names[index]),
+    header: MonoAppBar.header(
+      start: const MonoAppShellToggle(),
+      child: MonoBreadcrumb(
+        items: [
+          MonoBreadcrumbItem(label: 'Sample shop', onPressed: () => _go(0)),
+          MonoBreadcrumbItem(label: _names[_index]),
+        ],
+      ),
+    ),
+    builder: (context, index) => MonoPageBody(
+      head: MonoPageHead(title: _names[index]),
+      child: index == 1
+          ? MonoList(
+              label: 'Orders',
+              flush: true,
+              children: [
+                for (final order in ['Order 1042', 'Order 1041'])
+                  MonoListRow.link(title: order, onPressed: () => _open(context, order)),
+              ],
+            )
+          : MonoText('This is the area ${_names[index]}.'),
+    ),
+  );
+}
+
 /// The code with no imports, no `main`, no space, and no comma at the end of a list.
 String _plain(String code) => code
     .replaceAll(RegExp(r"^import '.*';$", multiLine: true), '')
@@ -302,7 +363,7 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     final here = _plain(File('test/readme_test.dart').readAsStringSync());
     final examples = [for (final match in RegExp(r'```dart\n(.*?)```', dotAll: true).allMatches(readme)) match[1]!];
-    expect(examples, hasLength(11));
+    expect(examples, hasLength(12));
     for (final example in examples) {
       expect(here, contains(_plain(example)));
     }
@@ -323,6 +384,40 @@ void main() {
     await tester.pumpWidget(const MonoApp(title: 'Example', home: HomePage()));
     expect(find.byType(MonoIcon), findsOneWidget);
   });
+
+  for (final (name, size) in [
+    ('a phone', const Size(390, 844)),
+    ('a tablet', const Size(834, 1194)),
+    ('a computer', const Size(1280, 800)),
+  ]) {
+    testWidgets('on $name, an app with more than one area shows each title one time, and an order opens and closes', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MonoApp(home: ShopAreas()));
+      await tester.pumpAndSettle();
+      for (final area in ['Orders', 'Account', 'Home', 'Orders']) {
+        await tester.tap(find.text(area).hitTestable().last);
+        await tester.pumpAndSettle();
+        final titles = find.semantics.byPredicate(
+          (node) => node.label == area && node.getSemanticsData().headingLevel == 1,
+        );
+        expect(titles, findsOne, reason: area);
+      }
+      await tester.tap(find.text('Order 1042'));
+      await tester.pumpAndSettle();
+      expect(find.text('Order 1042').hitTestable(), findsOneWidget);
+      expect(find.text('The customer paid this order.'), findsOneWidget);
+      expect(find.byType(MonoTabBar).hitTestable(), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Back to Orders'));
+      await tester.pumpAndSettle();
+      expect(find.text('Order 1041').hitTestable(), findsOneWidget);
+      expect(find.byType(MonoTabBar).hitTestable(), size.width < 768 ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('in an app with Material, the theme follows the theme of the app, and a toast shows', (tester) async {
     late BuildContext page;
