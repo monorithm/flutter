@@ -24,7 +24,8 @@ class MonoAccordionSection<T extends Object> {
   final String? summary;
 
   /// The content. It shows only while the section is open, and it keeps its state while the section is closed. In a `MonoForm`,
-  /// the fields in a closed section are part of the form, and the summary of the errors opens the section.
+  /// the fields in a closed section are part of the form, and the summary of the errors opens the section. A field with
+  /// `autofocus` then does not get the focus when the user opens the section.
   ///
   /// Never put an amount, a total, a warning, or a necessary action in it: show them outside the accordion.
   final Widget content;

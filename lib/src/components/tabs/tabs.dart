@@ -37,7 +37,8 @@ class MonoTab<T extends Object> {
   /// The content. It starts directly below the line of the tabs, thus give it its own space at the top.
   ///
   /// It comes into the tree when the user selects the tab for the first time. In a `MonoForm`, it is there from the start, unless
-  /// the tab is disabled: thus its fields are part of the form, and the summary of the errors opens the tab.
+  /// the tab is disabled: thus its fields are part of the form, and the summary of the errors opens the tab. A field with
+  /// `autofocus` then does not get the focus when the user opens the tab.
   final Widget panel;
 }
 
