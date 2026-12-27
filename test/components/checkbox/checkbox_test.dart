@@ -215,7 +215,7 @@ void main() {
         await tester.pumpMono(
           const Column(
             children: [
-              MonoCheckbox(label: 'All files', mixed: true),
+              MonoCheckbox(label: 'All files', value: false, mixed: true),
               MonoCheckbox(label: 'Photos', nested: true),
             ],
           ),
@@ -418,4 +418,21 @@ void main() {
   targetTests('checkbox', samples);
   // A dim label has no contrast rule: the cause below it does.
   contrastTests('checkbox', {...samples}..remove('disabled'));
+
+  testWidgets('checkbox/moment: two presses in one frame give on and off, and the state is off again', (tester) async {
+    final changes = <bool>[];
+    final moments = await tester.pumpMono(MonoCheckbox(label: 'Alerts', onChanged: changes.add));
+    await tester.tap(find.byType(MonoCheckbox));
+    await tester.tap(find.byType(MonoCheckbox));
+    await tester.pumpAndSettle();
+    expect(changes, [true, false]);
+    expect(moments, [
+      moment(MonoMoment.toggle, 'checkbox', variant: 'on'),
+      moment(MonoMoment.toggle, 'checkbox', variant: 'off'),
+    ]);
+  });
+
+  test('checkbox/mixed: a parent with no value of the app gives an assertion', () {
+    expect(() => MonoCheckbox(label: 'All files', mixed: [true].first), throwsAssertionError);
+  });
 }

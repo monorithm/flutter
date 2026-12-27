@@ -6,6 +6,7 @@ import '../../base/field_value.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
@@ -53,7 +54,7 @@ class MonoCheckbox extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
-  });
+  }) : assert(mixed == null || value != null, 'A parent of more options has a value from the app');
 
   /// The name of the option.
   final String label;
@@ -76,7 +77,7 @@ class MonoCheckbox extends StatefulWidget {
   /// Only for a parent of more options: true when some of them are on and not all. The parent then shows a dash, and a press
   /// turns it on. While all or none are on, it is false, and [value] has the state.
   ///
-  /// A parent follows its options, thus a reset of the form does not change it.
+  /// A parent follows its options: it must have a [value], and a reset of the form does not change it.
   final bool? mixed;
 
   /// True for an option of a parent checkbox. It starts at the label of the parent.
@@ -148,6 +149,13 @@ class _MonoCheckboxState extends State<MonoCheckbox> with FieldValue<bool, MonoC
     super.dispose();
   }
 
+  // A second press can come before the next build. Thus the moment has the state of now, not of the last build.
+  void _toggle() {
+    final next = !value;
+    emitMoment(context, MonoMoment.toggle, source: 'checkbox', variant: next ? 'on' : 'off');
+    change(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final MonoCheckbox(:label, :help, :disabledReason, :enabled) = widget;
@@ -167,9 +175,8 @@ class _MonoCheckboxState extends State<MonoCheckbox> with FieldValue<bool, MonoC
     return Pressable(
       source: 'checkbox',
       enabled: enabled,
-      onPressed: () => change(!isOn),
-      moment: MonoMoment.toggle,
-      momentVariant: isOn ? 'off' : 'on',
+      onPressed: _toggle,
+      moment: null,
       focusNode: fieldFocusNode,
       autofocus: widget.autofocus,
       onFocusChange: widget.onFocusChange,
