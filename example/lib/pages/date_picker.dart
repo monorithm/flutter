@@ -46,7 +46,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'A typed date, or a day in the calendar',
         children: [
-          _Column([
+          GalleryFields([
             MonoDatePicker(
               label: 'Delivery date',
               locale: _british,
@@ -76,7 +76,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'The locale',
         children: [
-          _Column([
+          GalleryFields([
             MonoDatePicker(
               label: 'United States',
               locale: Locale('en', 'US'),
@@ -105,7 +105,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'A different calendar, with the same value',
         children: [
-          _Column([
+          GalleryFields([
             MonoDatePicker(
               label: 'Persian calendar',
               locale: Locale('fa', 'IR'),
@@ -126,7 +126,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Error and disabled',
         children: [
-          _Column([
+          GalleryFields([
             MonoDatePicker(
               label: 'End date',
               locale: _british,
@@ -148,13 +148,3 @@ final page = GalleryPage(
 );
 
 bool _isWeekend(MonoDate date) => date.weekday >= DateTime.saturday;
-
-class _Column extends StatelessWidget {
-  const _Column(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.x5, children: children);
-}

@@ -45,42 +45,46 @@ class _Samples extends StatelessWidget {
       GallerySection(
         title: 'States',
         children: [
-          MonoMultiCombobox(
-            label: 'Delivery regions',
-            options: _limited,
-            placeholder: 'Search the regions',
-            help: 'Select each region that you deliver to',
-            name: 'regions',
-          ),
-          MonoMultiCombobox(
-            label: 'Delivery regions, two values',
-            options: _regions,
-            initialValue: const ['north', 'coast'],
-            optional: true,
-          ),
-          MonoMultiCombobox(
-            label: 'Delivery regions, five values',
-            options: _regions,
-            initialValue: const ['north', 'coast', 'lake district', 'upper valley', 'east'],
-          ),
+          GalleryFields([
+            MonoMultiCombobox(
+              label: 'Delivery regions',
+              options: _limited,
+              placeholder: 'Search the regions',
+              help: 'Select each region that you deliver to',
+              name: 'regions',
+            ),
+            MonoMultiCombobox(
+              label: 'Delivery regions, two values',
+              options: _regions,
+              initialValue: const ['north', 'coast'],
+              optional: true,
+            ),
+            MonoMultiCombobox(
+              label: 'Delivery regions, five values',
+              options: _regions,
+              initialValue: const ['north', 'coast', 'lake district', 'upper valley', 'east'],
+            ),
+          ]),
         ],
       ),
       GallerySection(
         title: 'Error and disabled',
         children: [
-          MonoMultiCombobox(
-            label: 'Delivery regions',
-            options: _regions,
-            placeholder: 'Search the regions',
-            error: 'Select one region or more',
-          ),
-          MonoMultiCombobox(
-            label: 'Delivery regions',
-            options: _regions,
-            initialValue: const ['north', 'coast', 'west', 'east'],
-            enabled: false,
-            disabledReason: 'Finish the open orders first',
-          ),
+          GalleryFields([
+            MonoMultiCombobox(
+              label: 'Delivery regions',
+              options: _regions,
+              placeholder: 'Search the regions',
+              error: 'Select one region or more',
+            ),
+            MonoMultiCombobox(
+              label: 'Delivery regions',
+              options: _regions,
+              initialValue: const ['north', 'coast', 'west', 'east'],
+              enabled: false,
+              disabledReason: 'Finish the open orders first',
+            ),
+          ]),
         ],
       ),
     ],

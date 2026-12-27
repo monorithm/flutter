@@ -17,41 +17,47 @@ final page = GalleryPage(
         GallerySection(
           title: 'One value',
           children: [
-            MonoSlider(label: 'Maximum price', initialValue: 240, max: 500, step: 10, format: euro, showLimits: true),
-            MonoSlider(label: 'Volume', initialValue: 0.6, format: formats.percent),
-            MonoSlider(label: 'Volume', format: formats.percent, showLimits: true),
+            GalleryFields([
+              MonoSlider(label: 'Maximum price', initialValue: 240, max: 500, step: 10, format: euro, showLimits: true),
+              MonoSlider(label: 'Volume', initialValue: 0.6, format: formats.percent),
+              MonoSlider(label: 'Volume', format: formats.percent, showLimits: true),
+            ]),
           ],
         ),
         GallerySection(
           title: 'A range',
           children: [
-            _PriceRange(format: euro),
-            MonoSliderRange(label: 'Price', max: 500, step: 10, format: euro),
+            GalleryFields([
+              _PriceRange(format: euro),
+              MonoSliderRange(label: 'Price', max: 500, step: 10, format: euro),
+            ]),
           ],
         ),
         GallerySection(
           title: 'Steps',
           children: [
-            const MonoSlider(
-              label: 'Text size',
-              initialValue: 3,
-              min: 1,
-              max: 5,
-              stepped: true,
-              minText: 'Small',
-              maxText: 'Large',
-              help: 'The text of the page changes immediately.',
-            ),
-            MonoSlider(
-              label: 'Zoom',
-              initialValue: 1.5,
-              min: 0.5,
-              max: 3,
-              step: 0.1,
-              format: (value) => formats.number(value, minDecimals: 1),
-              showLimits: true,
-            ),
-            const MonoSlider(label: 'Temperature', initialValue: -4, min: -10, max: 10, showLimits: true),
+            GalleryFields([
+              const MonoSlider(
+                label: 'Text size',
+                initialValue: 3,
+                min: 1,
+                max: 5,
+                stepped: true,
+                minText: 'Small',
+                maxText: 'Large',
+                help: 'The text of the page changes immediately.',
+              ),
+              MonoSlider(
+                label: 'Zoom',
+                initialValue: 1.5,
+                min: 0.5,
+                max: 3,
+                step: 0.1,
+                format: (value) => formats.number(value, minDecimals: 1),
+                showLimits: true,
+              ),
+              const MonoSlider(label: 'Temperature', initialValue: -4, min: -10, max: 10, showLimits: true),
+            ]),
           ],
         ),
         const GallerySection(
@@ -73,29 +79,26 @@ final page = GalleryPage(
           children: [
             Directionality(
               textDirection: TextDirection.rtl,
-              child: Column(
-                spacing: context.mono.space.x8,
-                children: [
-                  MonoSlider(
-                    label: '\u0627\u0644\u0633\u0639\u0631 \u0627\u0644\u0623\u0642\u0635\u0649',
-                    initialValue: 240,
-                    max: 500,
-                    step: 10,
-                    format: euro,
-                    showLimits: true,
-                  ),
-                  MonoSliderRange(
-                    label: '\u0627\u0644\u0633\u0639\u0631',
-                    startLabel: '\u0627\u0644\u0623\u062f\u0646\u0649',
-                    endLabel: '\u0627\u0644\u0623\u0642\u0635\u0649',
-                    initialValue: (start: 100, end: 400),
-                    max: 500,
-                    step: 10,
-                    format: euro,
-                    showLimits: true,
-                  ),
-                ],
-              ),
+              child: GalleryFields([
+                MonoSlider(
+                  label: '\u0627\u0644\u0633\u0639\u0631 \u0627\u0644\u0623\u0642\u0635\u0649',
+                  initialValue: 240,
+                  max: 500,
+                  step: 10,
+                  format: euro,
+                  showLimits: true,
+                ),
+                MonoSliderRange(
+                  label: '\u0627\u0644\u0633\u0639\u0631',
+                  startLabel: '\u0627\u0644\u0623\u062f\u0646\u0649',
+                  endLabel: '\u0627\u0644\u0623\u0642\u0635\u0649',
+                  initialValue: (start: 100, end: 400),
+                  max: 500,
+                  step: 10,
+                  format: euro,
+                  showLimits: true,
+                ),
+              ]),
             ),
           ],
         ),

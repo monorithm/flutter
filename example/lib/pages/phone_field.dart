@@ -47,7 +47,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'States',
         children: [
-          _Column([
+          GalleryFields([
             MonoPhoneField(label: 'Phone number', locale: Locale('en', 'GH'), name: 'phone'),
             MonoPhoneField(
               label: 'Mobile number',
@@ -75,7 +75,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Only some countries',
         children: [
-          _Column([
+          GalleryFields([
             MonoPhoneField(label: 'Phone number', countries: ['DE', 'AT', 'CH'], defaultCountry: 'AT'),
           ]),
         ],
@@ -83,7 +83,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Right-to-left, with the digits of the locale',
         children: [
-          _Column([
+          GalleryFields([
             Directionality(
               textDirection: TextDirection.rtl,
               child: MonoPhoneField(
@@ -98,13 +98,3 @@ final page = GalleryPage(
     ],
   ),
 );
-
-class _Column extends StatelessWidget {
-  const _Column(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.x5, children: children);
-}

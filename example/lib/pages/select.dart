@@ -31,7 +31,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'States',
         children: [
-          _Column([
+          GalleryFields([
             MonoSelect(
               label: 'Category',
               options: _options,
@@ -58,7 +58,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Sizes',
         children: [
-          _Column([
+          GalleryFields([
             MonoSelect(label: 'Small', options: _options, size: MonoSelectSize.sm, initialValue: 'office'),
             MonoSelect(label: 'Medium', options: _options, initialValue: 'office'),
             MonoSelect(label: 'Large', options: _options, size: MonoSelectSize.lg, initialValue: 'office'),
@@ -72,13 +72,3 @@ final page = GalleryPage(
     ],
   ),
 );
-
-class _Column extends StatelessWidget {
-  const _Column(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.x5, children: children);
-}

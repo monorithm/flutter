@@ -32,13 +32,15 @@ final page = GalleryPage(
       const GallerySection(
         title: 'No selection, with an error',
         children: [
-          _Guests(),
-          MonoOptionGroup(
-            label: 'Size',
-            options: _sizes,
-            initialValue: 'm',
-            error: 'This size is not in stock now. Select a different size',
-          ),
+          GalleryFields([
+            _Guests(),
+            MonoOptionGroup(
+              label: 'Size',
+              options: _sizes,
+              initialValue: 'm',
+              error: 'This size is not in stock now. Select a different size',
+            ),
+          ]),
         ],
       ),
       const GallerySection(
@@ -64,28 +66,25 @@ final page = GalleryPage(
         children: [
           SizedBox(
             width: 240,
-            child: Column(
-              spacing: context.mono.space.x4,
-              children: [
-                MonoOptionGroup(
-                  label: 'Nights',
-                  initialValue: 3,
-                  help: 'The minimum is 1 night.',
-                  options: [
-                    for (final count in [1, 2, 3, 5, 7, 10, 14, 21])
-                      MonoOptionGroupOption(value: count, label: count == 1 ? '1 night' : '$count nights'),
-                  ],
-                ),
-                const MonoOptionGroup(
-                  label: 'Beds',
-                  initialValue: 'sofa',
-                  options: [
-                    MonoOptionGroupOption(value: 'sofa', label: 'Two single beds and one sofa bed in the living room'),
-                    MonoOptionGroupOption(value: 'double', label: 'One double bed'),
-                  ],
-                ),
-              ],
-            ),
+            child: GalleryFields([
+              MonoOptionGroup(
+                label: 'Nights',
+                initialValue: 3,
+                help: 'The minimum is 1 night.',
+                options: [
+                  for (final count in [1, 2, 3, 5, 7, 10, 14, 21])
+                    MonoOptionGroupOption(value: count, label: count == 1 ? '1 night' : '$count nights'),
+                ],
+              ),
+              const MonoOptionGroup(
+                label: 'Beds',
+                initialValue: 'sofa',
+                options: [
+                  MonoOptionGroupOption(value: 'sofa', label: 'Two single beds and one sofa bed in the living room'),
+                  MonoOptionGroupOption(value: 'double', label: 'One double bed'),
+                ],
+              ),
+            ]),
           ),
         ],
       ),

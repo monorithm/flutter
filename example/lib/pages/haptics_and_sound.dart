@@ -85,26 +85,34 @@ class _PageState extends State<_Page> {
                           'the device.',
                 color: MonoTextColor.secondary,
               ),
-              MonoSwitch(label: 'Haptics', value: settings.haptics, onChanged: (value) => settings.haptics = value),
-              // The options have this name for a screen reader.
-              const ExcludeSemantics(
-                child: MonoText('Sounds', size: MonoTextSize.small, color: MonoTextColor.muted),
-              ),
-              MonoSegmentedControl<MonoSoundLevel>(
-                label: 'Sounds',
-                value: settings.sound,
-                onChanged: (value) => settings.sound = value,
-                segments: [
-                  for (final MapEntry(key: level, value: name) in soundLevels.entries)
-                    MonoSegment(value: level, label: name),
-                ],
-              ),
-              MonoSwitch(
-                label: 'The microphone records',
-                help: 'No haptic and no sound starts during a record.',
-                value: _records,
-                onChanged: (value) => setState(() => _records = value),
-              ),
+              GalleryFields([
+                MonoSwitch(label: 'Haptics', value: settings.haptics, onChanged: (value) => settings.haptics = value),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: context.mono.space.x2,
+                  children: [
+                    // The options have this name for a screen reader.
+                    const ExcludeSemantics(
+                      child: MonoText('Sounds', size: MonoTextSize.small, color: MonoTextColor.muted),
+                    ),
+                    MonoSegmentedControl<MonoSoundLevel>(
+                      label: 'Sounds',
+                      value: settings.sound,
+                      onChanged: (value) => settings.sound = value,
+                      segments: [
+                        for (final MapEntry(key: level, value: name) in soundLevels.entries)
+                          MonoSegment(value: level, label: name),
+                      ],
+                    ),
+                  ],
+                ),
+                MonoSwitch(
+                  label: 'The microphone records',
+                  help: 'No haptic and no sound starts during a record.',
+                  value: _records,
+                  onChanged: (value) => setState(() => _records = value),
+                ),
+              ]),
             ],
           ),
           GallerySection(
@@ -214,20 +222,16 @@ class _SamplesState extends State<_Samples> {
   double _volume = 40;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: context.mono.space.x3,
-    children: [
-      MonoSwitch(label: 'Wi-Fi', value: _wifi, onChanged: (value) => setState(() => _wifi = value)),
-      MonoSlider(
-        label: 'Volume',
-        value: _volume,
-        max: 100,
-        step: 10,
-        onChanged: (value) => setState(() => _volume = value),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => GalleryFields([
+    MonoSwitch(label: 'Wi-Fi', value: _wifi, onChanged: (value) => setState(() => _wifi = value)),
+    MonoSlider(
+      label: 'Volume',
+      value: _volume,
+      max: 100,
+      step: 10,
+      onChanged: (value) => setState(() => _volume = value),
+    ),
+  ]);
 }
 
 /// The name of a value of the design as text, for example "Drag start".

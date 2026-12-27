@@ -536,13 +536,19 @@ class _Settings extends StatelessWidget {
   Widget build(BuildContext context) => _Page(
     title: 'Settings',
     children: [
-      _delivery(Delivery.pickup, 'Pickup at the shop', 'Customers can collect their order.'),
-      _delivery(Delivery.express, 'Express delivery', 'The parcel arrives on the next day.'),
-      MonoSwitch(
-        label: 'Email for each new order',
-        help: 'We send it to the owner of the shop.',
-        value: shop.sendsEmail,
-        onChanged: (isOn) => shop.update(() => shop.sendsEmail = isOn),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.mono.space.fieldGap,
+        children: [
+          _delivery(Delivery.pickup, 'Pickup at the shop', 'Customers can collect their order.'),
+          _delivery(Delivery.express, 'Express delivery', 'The parcel arrives on the next day.'),
+          MonoSwitch(
+            label: 'Email for each new order',
+            help: 'We send it to the owner of the shop.',
+            value: shop.sendsEmail,
+            onChanged: (isOn) => shop.update(() => shop.sendsEmail = isOn),
+          ),
+        ],
       ),
     ],
   );

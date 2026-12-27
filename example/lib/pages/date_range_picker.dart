@@ -46,7 +46,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'The locale',
         children: [
-          _Column([
+          GalleryFields([
             MonoDateRangePicker(
               label: 'United States',
               locale: const Locale('en', 'US'),
@@ -71,7 +71,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'The presets of the app, and no presets',
         children: [
-          _Column([
+          GalleryFields([
             MonoDateRangePicker(
               label: 'Quarter',
               locale: _british,
@@ -96,7 +96,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Error and disabled',
         children: [
-          _Column([
+          GalleryFields([
             MonoDateRangePicker(
               label: 'Period',
               locale: _british,
@@ -116,13 +116,3 @@ final page = GalleryPage(
     ],
   ),
 );
-
-class _Column extends StatelessWidget {
-  const _Column(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.x5, children: children);
-}

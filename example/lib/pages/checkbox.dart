@@ -12,15 +12,21 @@ final page = GalleryPage(
       GallerySection(
         title: 'States',
         children: [
-          MonoCheckbox(label: 'Send me a copy', help: 'To the address of your account', initialValue: true),
-          MonoCheckbox(label: 'Remember this device'),
-          MonoCheckbox(label: 'I accept the terms', isRequired: true),
-          MonoCheckbox(label: 'I read the notice', isRequired: true, error: 'Read the notice, then select this option'),
-          MonoCheckbox(
-            label: 'Share the usage data',
-            enabled: false,
-            disabledReason: 'Your organization controls this option',
-          ),
+          GalleryFields([
+            MonoCheckbox(label: 'Send me a copy', help: 'To the address of your account', initialValue: true),
+            MonoCheckbox(label: 'Remember this device'),
+            MonoCheckbox(label: 'I accept the terms', isRequired: true),
+            MonoCheckbox(
+              label: 'I read the notice',
+              isRequired: true,
+              error: 'Read the notice, then select this option',
+            ),
+            MonoCheckbox(
+              label: 'Share the usage data',
+              enabled: false,
+              disabledReason: 'Your organization controls this option',
+            ),
+          ]),
         ],
       ),
       GallerySection(title: 'Mixed', children: [_Files()]),

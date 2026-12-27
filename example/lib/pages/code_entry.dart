@@ -13,7 +13,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'States',
         children: [
-          _States([
+          GalleryFields([
             MonoCodeEntry(label: 'Some digits', initialValue: '123', help: 'We sent the code to your email address'),
             MonoCodeEntry(label: 'An error', initialValue: '123450', error: 'Type the code again, or get a new code'),
             MonoCodeEntry(label: 'Disabled', enabled: false, disabledReason: 'Wait 30 seconds, then get a new code'),
@@ -24,16 +24,6 @@ final page = GalleryPage(
     ],
   ),
 );
-
-class _States extends StatelessWidget {
-  const _States(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.x4, children: children);
-}
 
 class _Check extends StatefulWidget {
   const _Check();

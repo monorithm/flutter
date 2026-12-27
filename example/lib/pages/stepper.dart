@@ -12,7 +12,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Limits',
         children: [
-          _Column([
+          GalleryFields([
             MonoStepper(label: 'Quantity', min: 1, max: 9),
             MonoStepper(label: 'Guests', min: 1, max: 4, initialValue: 4, help: 'A maximum of 4 guests.'),
           ]),
@@ -21,7 +21,7 @@ final page = GalleryPage(
       GallerySection(
         title: 'Format and step',
         children: [
-          _Column([
+          GalleryFields([
             MonoStepper(label: 'Nights', min: 1, max: 14, initialValue: 2, format: _nights),
             MonoStepper<double>(label: 'Hours', max: 8, step: 0.5, initialValue: 1.5, format: _hours),
           ]),
@@ -81,16 +81,6 @@ final page = GalleryPage(
 String _nights(int value) => value == 1 ? '1 night' : '$value nights';
 
 String _hours(double value) => value.toStringAsFixed(1);
-
-class _Column extends StatelessWidget {
-  const _Column(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.x4, children: children);
-}
 
 class _Rooms extends StatefulWidget {
   const _Rooms();

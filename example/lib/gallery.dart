@@ -73,6 +73,17 @@ class GallerySection extends StatelessWidget {
   }
 }
 
+/// Two or more fields of a [GallerySection], one below the other, with the space between the fields of a form.
+class GalleryFields extends StatelessWidget {
+  const GalleryFields(this.children, {super.key});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.mono.space.fieldGap, children: children);
+}
+
 /// The text style of [size] for the texts of the gallery.
 TextStyle galleryStyle(BuildContext context, MonoTextSize size, {Color? color, bool code = false}) {
   final mono = context.mono;
