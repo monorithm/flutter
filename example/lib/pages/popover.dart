@@ -15,7 +15,7 @@ final page = GalleryPage(
       MonoPopover(
         title: 'Share the list',
         description: 'Each person with the link can see it.',
-        content: (context, close) => Column(
+        contentBuilder: (context, close) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
@@ -35,14 +35,14 @@ final page = GalleryPage(
         title: 'Columns',
         size: MonoPopoverSize.lg,
         align: MonoPopoverAlign.end,
-        content: (context, close) => const Text('Select the columns that the table shows.'),
+        contentBuilder: (context, close) => const Text('Select the columns that the table shows.'),
         builder: (context, controller) =>
             MonoButton(onPressed: controller.toggle, child: const Text('Large, at the end edge')),
       ),
       MonoPopover(
         title: 'Share the list',
         container: MonoOverlayContainer.sheet,
-        content: (context, close) =>
+        contentBuilder: (context, close) =>
             MonoButton(variant: MonoButtonVariant.primary, onPressed: close, child: const Text('Copy the link')),
         builder: (context, controller) =>
             MonoButton(variant: MonoButtonVariant.ghost, onPressed: controller.toggle, child: const Text('As a sheet')),

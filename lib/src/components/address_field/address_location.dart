@@ -353,7 +353,7 @@ class _AddressLocationFieldState extends State<AddressLocationField> implements 
     final spec = widget.spec;
     final source = widget.source;
     return [
-      if (spec.map case final map?)
+      if (spec.mapBuilder case final map?)
         Focus(
           focusNode: _mapNode,
           canRequestFocus: false,

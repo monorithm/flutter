@@ -42,7 +42,7 @@ Future<List<Object?>> _openPages(
         _button('Done', () => act(context)),
         MonoPopover(
           title: 'Share the list',
-          content: (context, close) => const Text('Inside'),
+          contentBuilder: (context, close) => const Text('Inside'),
           builder: (context, controller) => _button('More', controller.toggle),
         ),
       ],
@@ -209,7 +209,7 @@ void main() {
           page = context;
           return MonoPopover(
             title: 'Share the list',
-            content: (context, close) => const Text('Inside'),
+            contentBuilder: (context, close) => const Text('Inside'),
             builder: (context, controller) => _button('More', controller.toggle),
           );
         },

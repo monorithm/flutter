@@ -375,7 +375,7 @@ class _RowState<T> extends State<_Row<T>> {
                   Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: geometry.cellPaddingInline,
-                      vertical: column.wrapsInWidth && column.cell == null ? mono.space.x2 : 0,
+                      vertical: column.wrapsInWidth && column.cellBuilder == null ? mono.space.x2 : 0,
                     ),
                     child: Align(
                       alignment: column.atEnd ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
@@ -467,7 +467,7 @@ class _Identifier<T> extends StatelessWidget {
           underline: underline,
         ),
       );
-      final double block = column.cell == null ? mono.space.x2 : mono.space.x05;
+      final double block = column.cellBuilder == null ? mono.space.x2 : mono.space.x05;
       return ConstrainedBox(
         constraints: BoxConstraints(minHeight: geometry.rowHeight),
         child: Padding(
@@ -495,7 +495,7 @@ class _Identifier<T> extends StatelessWidget {
     }
 
     final more = [for (final column in below) spokenValue(context, column, row, now)];
-    final text = column.cell == null || onRowOpen != null
+    final text = column.cellBuilder == null || onRowOpen != null
         ? valueText(column, row, MonoFormats.of(context), now) ?? MonoLocalizations.of(context).dataTableNoValue
         : null;
     if (onRowOpen == null) {

@@ -72,7 +72,7 @@ void main() {
     container: container,
     onOpenChanged: onOpenChanged,
     initialFocusNode: initialFocusNode,
-    content: content ?? twoButtons,
+    contentBuilder: content ?? twoButtons,
     builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
   );
 
@@ -151,7 +151,7 @@ void main() {
       page(
         MonoPopover(
           title: _title,
-          content: twoButtons,
+          contentBuilder: twoButtons,
           builder: (context, controller) =>
               MonoIconButton(label: 'Share it', icon: const MonoIcon(MonoIcons.share), onPressed: controller.toggle),
         ),
@@ -419,7 +419,7 @@ void main() {
                     MonoPopover(
                       key: ValueKey(row),
                       title: 'Task',
-                      content: (context, close) =>
+                      contentBuilder: (context, close) =>
                           MonoButton(onPressed: () => setState(() => rows.remove(row)), child: const Text('Remove')),
                       builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text(row)),
                     ),
@@ -559,7 +559,7 @@ void main() {
           keeps: true,
           MonoPopover(
             title: _title,
-            content: twoButtons,
+            contentBuilder: twoButtons,
             builder: (context, controller) =>
                 shows ? MonoButton(onPressed: controller.toggle, child: const Text('Share')) : const SizedBox.shrink(),
           ),
@@ -696,7 +696,7 @@ void main() {
             child: MonoPopover(
               title: _title,
               controller: controller,
-              content: twoButtons,
+              contentBuilder: twoButtons,
               builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
             ),
           ),
@@ -782,7 +782,7 @@ void main() {
           child: MonoPopover(
             title: 'Task $i',
             onOpenChanged: onOpenChanged,
-            content: content,
+            contentBuilder: content,
             builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text('Row $i')),
           ),
         ),
@@ -1167,7 +1167,7 @@ void main() {
       title: _title,
       description: _description,
       controller: MonoOverlayController(isOpen: true),
-      content: twoButtons,
+      contentBuilder: twoButtons,
       builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
     ),
   };

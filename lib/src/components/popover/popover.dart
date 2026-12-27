@@ -52,7 +52,7 @@ enum MonoPopoverAlign {
 /// MonoPopover(
 ///   title: 'Share the list',
 ///   description: 'Each person with the link can see it.',
-///   content: (context, close) => MonoButton(
+///   contentBuilder: (context, close) => MonoButton(
 ///     variant: MonoButtonVariant.primary,
 ///     onPressed: () {
 ///       _copyLink();
@@ -70,7 +70,7 @@ class MonoPopover extends StatefulWidget {
     required this.title,
     this.titleHidden = false,
     this.description,
-    required this.content,
+    required this.contentBuilder,
     this.size = MonoPopoverSize.md,
     this.flush = false,
     this.align = MonoPopoverAlign.start,
@@ -93,7 +93,7 @@ class MonoPopover extends StatefulWidget {
 
   /// Builds the controls of the task. Call `close` when the task is complete. An action that also opens a dialog calls `close`
   /// first: the focus then goes to the trigger after the dialog.
-  final Widget Function(BuildContext context, VoidCallback close) content;
+  final Widget Function(BuildContext context, VoidCallback close) contentBuilder;
 
   /// The width.
   final MonoPopoverSize size;
@@ -146,7 +146,7 @@ class _MonoPopoverState extends State<MonoPopover> {
 
   Widget _content(BuildContext context) => DefaultTextStyle(
     style: textStyleOf(context, MonoTextSize.body, color: context.mono.color.fg),
-    child: Builder(builder: (context) => widget.content(context, _close)),
+    child: Builder(builder: (context) => widget.contentBuilder(context, _close)),
   );
 
   Widget? _description(BuildContext context) => switch (widget.description) {

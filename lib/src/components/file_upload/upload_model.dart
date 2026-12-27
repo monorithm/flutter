@@ -305,7 +305,7 @@ abstract interface class MonoUploadControls {
   void progress(double fraction);
 }
 
-/// The place for a drop. The widget of a drop package calls it, see `MonoFileUpload.dropArea`.
+/// The place for a drop. The widget of a drop package calls it, see `MonoFileUpload.dropAreaBuilder`.
 abstract interface class MonoDropTarget {
   /// The user holds files above the field.
   void enter();

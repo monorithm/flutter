@@ -300,7 +300,7 @@ void main() {
               id: 'photo',
               header: 'Photo',
               hideHeader: true,
-              cell: (_, _) => const Text('P'),
+              cellBuilder: (_, _) => const Text('P'),
               place: MonoDataTablePlace.none,
             ),
           ],
@@ -1605,7 +1605,7 @@ void main() {
           id: 'open',
           header: 'Open',
           place: place,
-          cell: (_, _) => MonoButton(onPressed: () {}, child: const Text('Print')),
+          cellBuilder: (_, _) => MonoButton(onPressed: () {}, child: const Text('Print')),
         ),
       ];
       await tester.pumpMono(
@@ -1726,7 +1726,7 @@ void main() {
               MonoDataTableColumn.custom(
                 id: 'rating',
                 header: 'Rating',
-                cell: (_, _) => const Text('*****'),
+                cellBuilder: (_, _) => const Text('*****'),
                 semanticValue: (_) => '4 of 5',
               ),
             ],
@@ -1747,7 +1747,7 @@ void main() {
               id: 'client',
               header: 'Client',
               value: (row) => row.client,
-              cell: (_, row) => Text(row.client),
+              cellBuilder: (_, row) => Text(row.client),
             ),
           ],
         ),
@@ -1865,7 +1865,7 @@ void main() {
           rows: [_order(1)],
           selectable: true,
           columns: [
-            MonoDataTableColumn.custom(id: 'id', header: 'Order', cell: (_, row) => Text(row.id)),
+            MonoDataTableColumn.custom(id: 'id', header: 'Order', cellBuilder: (_, row) => Text(row.id)),
             ..._columns().skip(1),
           ],
         ),

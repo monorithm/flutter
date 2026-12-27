@@ -58,7 +58,7 @@ void main() {
     areas: hasAreas ? (values) => optionsOf(areas[values['region']]) : null,
     locate: device.locate,
     onOpenSettings: onOpenSettings,
-    map: map,
+    mapBuilder: map,
   );
 
   Widget field(

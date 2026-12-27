@@ -501,7 +501,7 @@ void main() {
               actions: [
                 MonoPopover(
                   title: 'Comments',
-                  content: (context, close) => SizedBox(
+                  contentBuilder: (context, close) => SizedBox(
                     height: 200,
                     child: ListView(
                       controller: i == 0 ? list : null,

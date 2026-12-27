@@ -74,7 +74,7 @@ class MonoFileUpload extends StatefulWidget {
     required this.onPick,
     required this.onUpload,
     this.onPaste,
-    this.dropArea,
+    this.dropAreaBuilder,
     this.readVideoLength,
     this.types = const ['image/*', 'video/*'],
     this.limits = const MonoUploadLimits(),
@@ -115,7 +115,7 @@ class MonoFileUpload extends StatefulWidget {
   /// user can drag files to the field. Give the size of each file, because the limits need it.
   ///
   /// ```dart
-  /// dropArea: (context, target, child) => DropTarget(
+  /// dropAreaBuilder: (context, target, child) => DropTarget(
   ///   onDragEntered: (_) => target.enter(),
   ///   onDragExited: (_) => target.leave(),
   ///   onDragDone: (drop) async => target.drop([
@@ -125,7 +125,7 @@ class MonoFileUpload extends StatefulWidget {
   ///   child: child,
   /// )
   /// ```
-  final Widget Function(BuildContext context, MonoDropTarget target, Widget child)? dropArea;
+  final Widget Function(BuildContext context, MonoDropTarget target, Widget child)? dropAreaBuilder;
 
   /// Reads the length of a video that has no `length`. With no answer in 4 seconds, the upload starts.
   final Future<Duration?> Function(MonoUploadFile file)? readVideoLength;
@@ -974,7 +974,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     final mono = context.mono;
     final geometry = FileUploadGeometry(mono);
     final words = MonoLocalizations.of(context);
-    final MonoFileUpload(:label, :help, :disabledReason, :enabled, :optional, :dropArea) = widget;
+    final MonoFileUpload(:label, :help, :disabledReason, :enabled, :optional, :dropAreaBuilder) = widget;
     final error = shownError;
     final optionalLabel = widget.optionalLabel ?? words.commonOptional;
     final spoken = spokenField(
@@ -1043,7 +1043,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
         ),
       ),
     );
-    return dropArea == null ? field : dropArea(context, this, field);
+    return dropAreaBuilder == null ? field : dropAreaBuilder(context, this, field);
   }
 
   /// The fill and the line of the place for new files.
@@ -1076,7 +1076,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     final both = photos && kinds.contains(MonoUploadKind.video);
     // A phone has no drop and no keys for a paste.
     final isPointer = mono.density == MonoDensity.pointer;
-    final title = isPointer && widget.dropArea != null
+    final title = isPointer && widget.dropAreaBuilder != null
         ? files
               ? words.fileUploadDropFiles
               : both
