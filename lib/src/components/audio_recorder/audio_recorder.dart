@@ -9,6 +9,7 @@ import '../../base/announcer.dart';
 import '../../base/directed_text.dart';
 import '../../base/fit_row.dart';
 import '../../base/text_style.dart';
+import '../../base/written_text.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
@@ -276,9 +277,8 @@ class _MonoAudioRecorderState<T extends Object> extends State<MonoAudioRecorder<
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event.logicalKey != LogicalKeyboardKey.escape || event is KeyUpEvent) return KeyEventResult.ignored;
     if (_session.phase == RecorderPhase.idle) return KeyEventResult.ignored;
-    final text = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>();
     // This Escape closes the candidates of an input method in the field.
-    if (text != null && text.textEditingValue.composing.isValid) return KeyEventResult.ignored;
+    if (WrittenText.focused?.isComposing ?? false) return KeyEventResult.ignored;
     if (event is KeyDownEvent) _session.cancel();
     return KeyEventResult.handled;
   }
