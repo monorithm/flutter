@@ -1421,6 +1421,18 @@ void main() {
       }
     });
 
+    testWidgets('data-table/list on a phone, the table shows in a parent that asks for its size', (tester) async {
+      await tester.pumpMono(IntrinsicHeight(child: _table()), alignment: Alignment.topCenter);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('N-100').hitTestable(), findsOneWidget);
+      // A dialog of Flutter asks for the width of its content.
+      await tester.pumpMono(IntrinsicWidth(child: _table()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('N-100').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('data-table/list in a column with no scroll view, the next part is directly below the table', (
       tester,
     ) async {
