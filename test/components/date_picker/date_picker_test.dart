@@ -149,6 +149,19 @@ Future<void> _leave(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// A Gregorian calendar of the app. Each object is different.
+class _OwnCalendar extends MonoCalendar {
+  _OwnCalendar(this.id);
+
+  final int id;
+
+  @override
+  MonoCalendarDay dayOf(MonoDate date) => MonoCalendar.gregorian.dayOf(date);
+
+  @override
+  MonoDate? startOf(int year, int month) => MonoCalendar.gregorian.startOf(year, month);
+}
+
 /// A calendar with no month numbers in use.
 class _NoNumbers extends MonoCalendar {
   const _NoNumbers();
@@ -464,17 +477,136 @@ void main() {
       expect(find.text(error), findsOneWidget);
     });
 
-    testWidgets('date-picker/not-permitted, date-picker/error: an app that keeps its date also keeps its error', (
+    testWidgets('date-picker/not-permitted, date-picker/error: a wrong text stays, also when the app keeps its date', (
       tester,
     ) async {
       const error = 'Select a date after 27 October';
-      await tester.pumpMono(_picker(value: _saved, error: error));
-      await tester.showKeyboard(_input);
-      await _write(tester, '31/02/2026');
+      const wrong = 'Type the date as DD/MM/YYYY';
+      final form = TestForm();
+      Widget field(MonoDate date, {bool enabled = true}) => FormScope(
+        registry: form,
+        child: _picker(value: date, error: error, enabled: enabled, name: 'delivery'),
+      );
+      Future<void> type() async {
+        await tester.showKeyboard(_input);
+        await _write(tester, '31/02/2026');
+        await tester.pumpAndSettle();
+        expect([find.text(error), find.text(wrong)], everyElement(findsNothing));
+        await _leave(tester);
+        expect([_text(tester), find.text(wrong), find.text(error)], ['31/02/2026', findsOneWidget, findsNothing]);
+        expect(form.check(), isFalse);
+      }
+
+      await tester.pumpMono(field(_saved));
+      await type();
+      // A new date of the app takes the place of the text, and the error of the app comes back.
+      await tester.pumpMono(field(const MonoDate(2026, 10, 20)));
       await tester.pumpAndSettle();
-      expect(find.text(error), findsNothing);
+      expect([_text(tester), find.text(wrong), find.text(error)], ['20 Oct 2026', findsNothing, findsOneWidget]);
+      // A disabled field shows no error, thus it shows the date of the app.
+      await type();
+      await tester.pumpMono(field(const MonoDate(2026, 10, 20), enabled: false));
+      await tester.pumpAndSettle();
+      expect([_text(tester), find.text(wrong)], ['20 Oct 2026', findsNothing]);
+      await tester.pumpMono(field(const MonoDate(2026, 10, 20)));
+      await tester.pumpAndSettle();
+      expect([_text(tester), find.text(wrong), find.text(error)], ['20 Oct 2026', findsNothing, findsOneWidget]);
+    });
+
+    testWidgets('date-picker/value: an app that keeps its date gets the date of each text one time', (tester) async {
+      final changes = <MonoDate?>[];
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, set) => _picker(
+            value: _saved,
+            min: const MonoDate(2026, 10, 1),
+            // The app makes its calendar again in each build.
+            calendar: _OwnCalendar(changes.length),
+            onChanged: (date) => set(() => changes.add(date)),
+          ),
+        ),
+      );
+      await tester.showKeyboard(_input);
+      for (final (text, date, rest) in [
+        ('5/10/2026', const MonoDate(2026, 10, 5), '14 Oct 2026'),
+        ('5/9/2026', null, '5/9/2026'),
+        ('31/02/2026', null, '31/02/2026'),
+      ]) {
+        changes.clear();
+        await _write(tester, text);
+        // The app builds the field again at each call.
+        await tester.pumpAndSettle();
+        await _leave(tester);
+        expect(
+          [changes, _text(tester)],
+          [
+            [date],
+            rest,
+          ],
+        );
+        await tester.showKeyboard(_input);
+      }
+    });
+
+    testWidgets('date-picker/value: a date that the app keeps after a text of the user is a date of the app', (
+      tester,
+    ) async {
+      final form = TestForm();
+      Widget field({bool Function(MonoDate)? isDateUnavailable}) => FormScope(
+        registry: form,
+        child: _picker(name: 'delivery', value: _saved, isDateUnavailable: isDateUnavailable),
+      );
+      await tester.pumpMono(field());
+      await tester.showKeyboard(_input);
+      await _write(tester, '5/10/2026');
       await _leave(tester);
-      expect([_text(tester), find.text(error)], ['14 Oct 2026', findsOneWidget]);
+      // The app gives its days that are not available after its date, thus the form sends the date.
+      await tester.pumpMono(field(isDateUnavailable: (date) => date == _saved));
+      expect(
+        [form.check(), form.values],
+        [
+          true,
+          {'delivery': '2026-10-14'},
+        ],
+      );
+    });
+
+    testWidgets('date-picker/value: after new limits permit the date of a text at rest, it is a date at rest', (
+      tester,
+    ) async {
+      final form = TestForm();
+      final changes = <MonoDate?>[];
+      Widget field(int min) => FormScope(
+        registry: form,
+        child: _picker(min: MonoDate(2026, 10, min), onChanged: changes.add),
+      );
+      await tester.pumpMono(field(10));
+      await tester.showKeyboard(_input);
+      await _write(tester, '5/10/2026');
+      await _leave(tester);
+      expect([_text(tester), changes], ['5/10/2026', isEmpty]);
+      await tester.pumpMono(field(1));
+      await tester.pumpAndSettle();
+      expect(
+        [_text(tester), changes],
+        [
+          '5 Oct 2026',
+          [const MonoDate(2026, 10, 5)],
+        ],
+      );
+      // The next limit does not take the date away: the form examines it.
+      await tester.pumpMono(field(8));
+      await tester.pumpAndSettle();
+      expect(
+        [_text(tester), changes],
+        [
+          '5 Oct 2026',
+          [const MonoDate(2026, 10, 5)],
+        ],
+      );
+      expect(form.check(), isFalse);
+      await tester.pumpAndSettle();
+      expect(find.text('Select 8 Oct 2026 or a later date'), findsOneWidget);
     });
 
     testWidgets('date-picker/typed: in an input method, Enter and the down arrow select only characters', (
@@ -1186,9 +1318,7 @@ void main() {
       expect(changes, [null, next]);
     });
 
-    testWidgets('date-picker/system-picker: an app that does not take the date keeps its own, with no error', (
-      tester,
-    ) async {
+    testWidgets('date-picker/system-picker: an app that does not take the date keeps its own', (tester) async {
       final changes = <MonoDate?>[];
       Widget field(MonoDate next) => MonoDatePicker(
         label: 'Delivery date',
@@ -1198,14 +1328,24 @@ void main() {
         onChanged: changes.add,
         systemPicker: (_, _, _, _) async => next,
       );
-      for (final (date, change) in [
-        (const MonoDate(2026, 10, 20), const MonoDate(2026, 10, 20)),
-        (const MonoDate(2026, 10, 1), null),
+      for (final (date, change, text) in [
+        (const MonoDate(2026, 10, 20), const MonoDate(2026, 10, 20), '14 Oct 2026'),
+        // A date that is not permitted stays with its error, as in a typed text.
+        (const MonoDate(2026, 10, 1), null, '1 Oct 2026'),
       ]) {
+        changes.clear();
         final moments = await tester.pumpMono(field(date));
         await _open(tester);
-        expect([_text(tester), changes.last, find.textContaining('Select')], ['14 Oct 2026', change, findsNothing]);
-        expect(moments.map((event) => event.moment), isNot(contains(MonoMoment.error)));
+        expect(
+          [_text(tester), changes],
+          [
+            text,
+            [change],
+          ],
+        );
+        final isWrong = change == null;
+        expect(find.text('Select 5 Oct 2026 or a later date'), isWrong ? findsOneWidget : findsNothing);
+        expect(moments.map((event) => event.moment).contains(MonoMoment.error), isWrong);
       }
     });
 
