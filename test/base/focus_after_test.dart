@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
@@ -24,6 +25,8 @@ class _Page extends StatefulWidget {
 class _PageState extends State<_Page> {
   bool _there = true;
 
+  void remove() => setState(() => _there = false);
+
   Widget _control(String name, {VoidCallback? onPressed}) => Pressable(
     key: Key(name),
     source: 'button',
@@ -36,7 +39,7 @@ class _PageState extends State<_Page> {
   Widget build(BuildContext context) {
     final leaving = FocusAfter(
       accepts: widget.accepts,
-      child: _control('leaves', onPressed: () => setState(() => _there = false)),
+      child: _control('leaves', onPressed: remove),
     );
     final part = widget.nested
         ? FocusAfter(
@@ -155,6 +158,124 @@ void main() {
     expect(keys, hasLength(3), reason: 'A new press of the key operates again');
     await tester.sendKeyUpEvent(LogicalKeyboardKey.backspace);
   });
+
+  group('in a lazy list', () {
+    late ScrollController scroll;
+    late StateSetter change;
+    late List<int> rows;
+
+    Future<void> show(WidgetTester tester) async {
+      rows = [for (var i = 0; i < 100; i++) i];
+      scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpMono(
+        FocusHome(
+          label: 'page',
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return ListView.builder(
+                controller: scroll,
+                itemExtent: 60,
+                itemCount: rows.length,
+                findChildIndexCallback: (key) {
+                  final index = rows.indexOf((key as ValueKey<int>).value);
+                  return index < 0 ? null : index;
+                },
+                itemBuilder: (context, index) => FocusAfter(
+                  key: ValueKey(rows[index]),
+                  child: Pressable(
+                    source: 'button',
+                    label: 'row ${rows[index]}',
+                    onPressed: () {},
+                    builder: (_, _) => const SizedBox.square(dimension: 44),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        alignment: null,
+      );
+      await tester.tab(times: 2);
+      expect(focused(), 'row 1');
+    }
+
+    testWidgets('the part with the focus stays while the user scrolls away from it', (tester) async {
+      await show(tester);
+      for (final offset in [500.0, 1500.0, 4000.0]) {
+        scroll.jumpTo(offset);
+        await tester.pumpAndSettle();
+        expect((scroll.offset, focused()), (offset, 'row 1'));
+      }
+    });
+
+    testWidgets('the list does not scroll when a part out of sight goes away', (tester) async {
+      await show(tester);
+      scroll.jumpTo(700);
+      await tester.pumpAndSettle();
+      change(() => rows = [...rows]..remove(1));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, 700);
+      expect(focused(), isNot('row 1'));
+      expect(focused(), isNotNull);
+    });
+
+    testWidgets('the list scrolls to the next control when the user saw the part', (tester) async {
+      await show(tester);
+      // Only the last 20 px of row 1 and the full row 2 show.
+      scroll.jumpTo(100);
+      await tester.pumpAndSettle();
+      change(() => rows = [...rows]..remove(1));
+      await tester.pumpAndSettle();
+      expect((scroll.offset, focused()), (60, 'row 2'));
+      // Row 3 shows already.
+      change(() => rows = [...rows]..remove(2));
+      await tester.pumpAndSettle();
+      expect((scroll.offset, focused()), (60, 'row 3'));
+    });
+  });
+
+  for (final byKey in [true, false]) {
+    testWidgets('a part that goes away below an open page gives its place to a different control (key $byKey)', (
+      tester,
+    ) async {
+      final navigator = GlobalKey<NavigatorState>();
+      final page = GlobalKey<_PageState>();
+      await tester.pumpMono(_Page(key: page), navigatorKey: navigator);
+      await tester.tab(times: 2);
+      expect(focused(), 'leaves');
+      unawaited(
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => Center(
+              child: Pressable(
+                source: 'button',
+                label: 'above',
+                autofocus: true,
+                onPressed: () {},
+                builder: (_, _) => const SizedBox.square(dimension: 44),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(focused(), 'above');
+      if (!byKey) await tester.tapAt(const Offset(5, 5));
+      final changes = <String?>[];
+      void add() => changes.add(focused());
+      FocusManager.instance.addListener(add);
+      page.currentState!.remove();
+      await tester.pumpAndSettle();
+      expect(focused(), 'above');
+      expect(changes, isEmpty);
+      FocusManager.instance.removeListener(add);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(focused(), byKey ? 'after' : 'page');
+    });
+  }
 
   testWidgets('a part that a global key moves keeps the focus', (tester) async {
     final key = GlobalKey();

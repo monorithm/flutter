@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -14,6 +15,10 @@ import 'last_input.dart';
 /// - After a press, and with no such control, it goes to the nearest [FocusHome] that is still there. It never goes to a text
 ///   field, because this opens the keyboard of a phone.
 /// - When the app or an `autofocus` gives the focus to a different place, this place keeps it.
+/// - When a different page is open above, that page keeps the focus. The new control gets it when the page closes.
+/// - The page scrolls to the new control only when the user can see the place of the old one.
+///
+/// In a lazy list, the row with the focus stays while the user scrolls away from it.
 ///
 /// With one [FocusAfter] in another one, the outer one decides when the two go away together.
 class FocusAfter extends StatefulWidget {
@@ -30,7 +35,7 @@ class FocusAfter extends StatefulWidget {
   State<FocusAfter> createState() => _FocusAfterState();
 }
 
-class _FocusAfterState extends State<FocusAfter> {
+class _FocusAfterState extends State<FocusAfter> with AutomaticKeepAliveClientMixin {
   /// The control that lost its place, while its replacement is not known.
   static FocusNode? _leaving;
 
@@ -38,6 +43,10 @@ class _FocusAfterState extends State<FocusAfter> {
   List<FocusNode> _order = const [];
   FocusNode? _focused;
   List<FocusNode> _homes = const [];
+  List<_Place> _places = const [];
+
+  @override
+  bool get wantKeepAlive => _focused != null;
 
   @override
   void initState() {
@@ -58,11 +67,23 @@ class _FocusAfterState extends State<FocusAfter> {
   });
 
   void _onFocus() {
-    final focused = FocusManager.instance.primaryFocus;
-    _focused = focused != null && _isHere(focused) ? focused : null;
-    if (_focused == null) return;
-    _order = readingOrder({...?focused!.nearestScope?.traversalDescendants, focused});
+    final primary = FocusManager.instance.primaryFocus;
+    // Below an open page, the control does not have the focus, but it gets it back.
+    final isCovered = _focused != null && primary != _focused && _isNextOfItsScope(_focused!);
+    if (isCovered) return;
+    _focused = primary != null && _isHere(primary) ? primary : null;
+    updateKeepAlive();
+    final focused = _focused;
+    if (focused == null) return;
+    _order = readingOrder({...?focused.nearestScope?.traversalDescendants, focused});
     _homes = _homesAround;
+    _places = _Place.around(focused);
+  }
+
+  /// True for a control whose page does not have the focus now.
+  static bool _isNextOfItsScope(FocusNode node) {
+    final scope = node.enclosingScope;
+    return scope != null && !scope.hasFocus && scope.focusedChild == node;
   }
 
   /// The parts around, from the nearest one to the page.
@@ -88,7 +109,9 @@ class _FocusAfterState extends State<FocusAfter> {
   @override
   void deactivate() {
     final focused = _focused;
-    if (focused != null && focused.hasPrimaryFocus && _leaving != focused) _leave(focused);
+    if (focused != null && _leaving != focused && (focused.hasPrimaryFocus || _isNextOfItsScope(focused))) {
+      _leave(focused);
+    }
     super.deactivate();
   }
 
@@ -96,25 +119,43 @@ class _FocusAfterState extends State<FocusAfter> {
     final scope = focused.nearestScope;
     if (scope == null) return;
     final byKey = LastInput.isKey;
-    if (byKey) _ignoreRepeats();
+    final isCovered = !focused.hasPrimaryFocus;
+    if (byKey && !isCovered) _ignoreRepeats();
     _leaving = focused;
     // Else Flutter gives the focus to the control that had it before, for example to a text field.
     focused.unfocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _leaving = null;
       // The manager of the focus gives the focus to an `autofocus` in a microtask, thus this one comes after it.
-      scheduleMicrotask(() => _give(focused, scope, byKey: byKey));
+      scheduleMicrotask(() => _give(focused, scope, byKey: byKey, isCovered: isCovered));
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _give(FocusNode focused, FocusScopeNode scope, {required bool byKey}) {
-    if (scope.focusedChild != null || !_isThere(scope)) return;
+  void _give(FocusNode focused, FocusScopeNode scope, {required bool byKey, required bool isCovered}) {
+    // Below an open page, the scope has the control that had the focus before.
+    if (!_isThere(scope) || (isCovered ? scope.hasFocus : scope.focusedChild != null)) return;
+    final above = isCovered ? FocusManager.instance.primaryFocus : null;
     // A global key moved the part to a different place.
-    if (mounted) return focused.requestFocus();
-    final target = byKey ? _next(focused) : null;
-    if (target != null) return FocusTraversalPolicy.defaultTraversalRequestFocusCallback(target);
-    _homes.where(_isThere).firstOrNull?.requestFocus();
+    final next = mounted
+        ? focused
+        : byKey
+        ? _next(focused)
+        : null;
+    if (next != null && !mounted && !isCovered && _places.every((place) => place.shows)) {
+      next.requestFocus();
+      // The function of Flutter for a traversal always moves the control to the edge at the end.
+      for (final edge in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        unawaited(Scrollable.ensureVisible(next.context!, alignmentPolicy: edge));
+      }
+      return;
+    }
+    (next ?? _homes.where(_isThere).firstOrNull)?.requestFocus();
+    // The open page keeps the focus. The two requests are in one step, thus no control gets a change.
+    above?.requestFocus();
   }
 
   static bool _isThere(FocusNode node) => node.canRequestFocus && (node.context?.mounted ?? false);
@@ -145,5 +186,44 @@ class _FocusAfterState extends State<FocusAfter> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+/// The place of a control in the content of a scroll view. The control is out of the tree when it goes away, thus the place
+/// comes from an earlier frame.
+@immutable
+final class _Place {
+  const _Place(this._position, this._leading, this._trailing);
+
+  final ScrollPosition _position;
+
+  /// The offsets of the scroll view that bring the control to its two edges.
+  final double _leading;
+  final double _trailing;
+
+  /// True when a part of the control is in the scroll view.
+  bool get shows {
+    final size = _position.viewportDimension;
+    return _position.pixels < _trailing + size && _position.pixels > _leading - size;
+  }
+
+  /// The places in each scroll view around [node].
+  static List<_Place> around(FocusNode node) {
+    final places = <_Place>[];
+    var context = node.context!;
+    for (var area = Scrollable.maybeOf(context); area != null; area = Scrollable.maybeOf(context)) {
+      final box = context.findRenderObject();
+      final viewport = RenderAbstractViewport.maybeOf(box);
+      final position = area.position;
+      if (box is RenderBox && box.hasSize && viewport != null && position.hasContentDimensions) {
+        final leading = viewport.getOffsetToReveal(box, 0).offset;
+        places.add(_Place(position, leading, viewport.getOffsetToReveal(box, 1).offset));
+      }
+      context = area.context;
+    }
+    return places;
+  }
 }
