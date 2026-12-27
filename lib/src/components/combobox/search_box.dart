@@ -132,6 +132,10 @@ class SearchBoxButton extends StatelessWidget {
       label: name,
       tip: name,
       moment: null,
+      value: switch (expanded) {
+        final open? => spokenOpen(context, open: open),
+        null => null,
+      },
       expanded: expanded,
       focusNode: focusNode,
       canRequestFocus: takesFocus,
