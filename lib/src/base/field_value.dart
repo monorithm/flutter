@@ -1,0 +1,309 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../feedback/feedback.g.dart';
+import '../feedback/moments.dart';
+
+/// What a form knows about one of its fields.
+abstract interface class FormEntry {
+  /// The name of the value in the data of the form. Null: the form does not send the value.
+  String? get name;
+
+  /// The label, for the summary of the errors.
+  String get label;
+
+  /// False for a disabled field. The form does not send its value and does not examine it.
+  bool get isEnabled;
+
+  /// The value that the form sends.
+  Object? get formValue;
+
+  /// The error that shows now.
+  String? get shownError;
+
+  /// The place of the field on the screen. The form gets the sequence of its fields from the places.
+  BuildContext get context;
+
+  /// Examines the value, and shows the error if there is one. True: the value is correct.
+  bool check();
+
+  /// Brings the first value back, with no moment. A value that the app gave in its own reset stays.
+  void reset();
+
+  /// Moves the focus to the field.
+  void takeFocus();
+}
+
+/// The part of a form that its fields use. The component `MonoForm` makes it.
+abstract class FormRegistry extends ChangeNotifier {
+  /// Adds a field. The field calls it at its start.
+  void add(FormEntry field);
+
+  /// Removes a field. The field calls it at its end.
+  void remove(FormEntry field);
+
+  /// Tells that the user changed the value of [field]. An error of the server for this field goes away.
+  void changed(FormEntry field);
+
+  /// The error of the server for the field [name], or null.
+  String? serverErrorOf(String name);
+
+  /// True while the form sends its data.
+  bool get isSending;
+
+  /// Sends the form after Enter in a text field.
+  void submitFrom(FormEntry field);
+
+  /// Sends the form from a button. [action] goes with the data. With [validate] false, the form does not examine its
+  /// fields, for example to save a draft.
+  void submit({String? action, bool validate = true});
+}
+
+/// Gives the registry of a form to the fields below it.
+class FormScope extends InheritedNotifier<FormRegistry> {
+  /// Gives [registry] to [child].
+  const FormScope({super.key, required FormRegistry registry, required super.child}) : super(notifier: registry);
+
+  /// The registry of the nearest form, or null.
+  static FormRegistry? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FormScope>()?.notifier;
+}
+
+/// The properties that each field has. The state of a field makes it from its widget.
+@immutable
+final class FieldConfig<T> {
+  /// Makes the properties.
+  const FieldConfig({
+    required this.source,
+    required this.label,
+    required this.empty,
+    this.value,
+    this.initialValue,
+    this.onChanged,
+    this.name,
+    this.enabled = true,
+    this.error,
+    this.validator,
+    this.form,
+  });
+
+  /// The id of the contract, for example `checkbox`.
+  final String source;
+
+  /// The label.
+  final String label;
+
+  /// The value of a field with no value.
+  final T empty;
+
+  /// The value of the app. Null: the field keeps its own value. When the app changes a value to null, the field becomes
+  /// empty.
+  final T? value;
+
+  /// The value at the start and after a reset.
+  final T? initialValue;
+
+  /// Called one time for each change.
+  final ValueChanged<T>? onChanged;
+
+  /// The name in the data of the form.
+  final String? name;
+
+  /// False disables the field.
+  final bool enabled;
+
+  /// The error of the app.
+  final String? error;
+
+  /// Examines the value when the form sends its data. A text is the error.
+  final String? Function(T value)? validator;
+
+  /// The form of a field that is not below its form.
+  final FormRegistry? form;
+}
+
+/// The value of a field, its errors, and its place in a form.
+///
+/// The value comes from the app, or the field keeps it. One change gives one call of `onChanged`. The state implements
+/// [configOf] and calls [change] when the user changes the value.
+mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
+  late T _own;
+  late T _first;
+  String? _checkError;
+  FormRegistry? _form;
+  bool _hadError = false;
+
+  /// The properties of [widget].
+  FieldConfig<T> configOf(W widget);
+
+  /// The focus node that gets the focus from the form.
+  FocusNode? get fieldFocusNode;
+
+  FieldConfig<T> get _config => configOf(widget);
+
+  /// The value now.
+  T get value => _config.value ?? _own;
+
+  @override
+  String? get name => _config.name;
+
+  @override
+  String get label => _config.label;
+
+  @override
+  bool get isEnabled => _config.enabled;
+
+  @override
+  Object? get formValue => value;
+
+  @override
+  String? get shownError {
+    if (!isEnabled) return null;
+    final name = this.name;
+    return _config.error ?? _checkError ?? (name == null ? null : _form?.serverErrorOf(name));
+  }
+
+  /// The form of the field.
+  FormRegistry? get form => _form;
+
+  @override
+  void initState() {
+    super.initState();
+    final config = _config;
+    _first = config.initialValue ?? config.value ?? config.empty;
+    _own = config.value ?? _first;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _join();
+    _tellError();
+  }
+
+  @override
+  void didUpdateWidget(W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = configOf(oldWidget);
+    final config = _config;
+    if (old.value != config.value) {
+      _own = config.value ?? config.empty;
+      _checkError = null;
+    }
+    _join();
+    _tellError();
+  }
+
+  @override
+  void dispose() {
+    _form?.remove(this);
+    super.dispose();
+  }
+
+  void _join() {
+    final form = _config.form ?? FormScope.maybeOf(context);
+    if (form == _form) return;
+    _form?.remove(this);
+    _form = form?..add(this);
+  }
+
+  /// The moment of an error comes one time, when the error shows. A new text of the same error gives nothing.
+  void _tellError() {
+    final has = shownError != null;
+    if (has && !_hadError) emitMoment(context, MonoMoment.error, source: _config.source);
+    _hadError = has;
+  }
+
+  /// Changes the value and tells the app. The error of the last check goes away.
+  void change(T next) {
+    if (!isEnabled || next == value) return;
+    setState(() {
+      _own = next;
+      _checkError = null;
+    });
+    _config.onChanged?.call(next);
+    _form?.changed(this);
+  }
+
+  /// Shows an error that the field finds by itself, for example a date that is not complete. Null removes it.
+  void showError(String? error) {
+    if (_checkError == error) return;
+    setState(() => _checkError = error);
+    _tellError();
+  }
+
+  /// The error of a value, from the validator of the app. A field can add its own check.
+  String? errorOf(T value) => _config.validator?.call(value);
+
+  @override
+  bool check() {
+    if (!isEnabled) return true;
+    final error = errorOf(value);
+    showError(error);
+    return error == null && _config.error == null;
+  }
+
+  @override
+  void reset() {
+    final config = _config;
+    final start = config.initialValue ?? _first;
+    final changed = start != value;
+    setState(() {
+      _own = start;
+      _checkError = null;
+    });
+    if (changed) config.onChanged?.call(start);
+    _hadError = shownError != null;
+  }
+
+  @override
+  void takeFocus() => fieldFocusNode?.requestFocus();
+}
+
+/// Runs [work] after the press that is in progress, or at once when there is no press.
+///
+/// A field loses the focus at the start of a press. If an error shows at that time, it can move the pressed control away
+/// from the pointer. The field holds [PressWatch] while it is in the tree.
+void afterPress(VoidCallback work) => PressWatch.isDown ? PressWatch._waiting.add(work) : work();
+
+/// Tells if a pointer is down, for [afterPress].
+final class PressWatch {
+  PressWatch._();
+
+  static final Set<int> _down = {};
+  static final List<VoidCallback> _waiting = [];
+  static int _holds = 0;
+
+  /// True while a pointer is down.
+  static bool get isDown => _down.isNotEmpty;
+
+  /// Starts to listen. Call it in initState, and call [release] in dispose.
+  static void hold() {
+    if (_holds++ == 0) WidgetsBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
+  /// Ends one [hold].
+  static void release() {
+    if (--_holds > 0) return;
+    WidgetsBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    _down.clear();
+    _waiting.clear();
+  }
+
+  static void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _down.add(event.pointer);
+    if (event is! PointerUpEvent && event is! PointerCancelEvent) return;
+    _down.remove(event.pointer);
+    if (_down.isNotEmpty) return;
+    // The press of the control comes in the same event, after the global routes.
+    scheduleMicrotask(() {
+      if (_down.isNotEmpty) return;
+      final work = [..._waiting];
+      _waiting.clear();
+      for (final run in work) {
+        run();
+      }
+    });
+  }
+}

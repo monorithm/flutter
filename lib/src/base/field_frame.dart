@@ -1,0 +1,195 @@
+import 'package:flutter/widgets.dart';
+
+import '../l10n/localizations.dart';
+import '../theme/mono_theme.dart';
+import '../tokens/geometry.g.dart';
+import '../tokens/tokens.g.dart';
+import 'directed_text.dart';
+import 'message_line.dart';
+import 'motion.dart';
+import 'text_style.dart';
+
+/// The frame of a field: the label above, the control, and the message below.
+///
+/// The label and the message have no semantics, because the control has them as its name and its description.
+class FieldFrame extends StatelessWidget {
+  /// Puts [label] above [child] and a [MessageLine] below it.
+  const FieldFrame({
+    super.key,
+    required this.label,
+    this.optional = false,
+    this.optionalLabel,
+    this.labelEnd,
+    this.help,
+    this.warning,
+    this.error,
+    this.disabledReason,
+    this.enabled = true,
+    this.onLabelPressed,
+    required this.child,
+  });
+
+  /// The label.
+  final String label;
+
+  /// True shows the mark for a field that is not necessary.
+  final bool optional;
+
+  /// A different text of the mark.
+  final String? optionalLabel;
+
+  /// The end of the label row, for example a counter.
+  final Widget? labelEnd;
+
+  /// The help text.
+  final String? help;
+
+  /// The warning.
+  final String? warning;
+
+  /// The error.
+  final String? error;
+
+  /// The cause of the disabled state.
+  final String? disabledReason;
+
+  /// The state of the field.
+  final bool enabled;
+
+  /// A press on the label moves the focus to the control.
+  final VoidCallback? onLabelPressed;
+
+  /// The control.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final words = MonoLocalizations.of(context);
+    final style = textStyleOf(context, MonoTextSize.small, color: mono.color.fg2, weight: mono.fontWeight.strong);
+    final muted = textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted);
+    final hasMessage = (enabled && (error ?? warning) != null) || (!enabled && disabledReason != null) || help != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: TextFieldGeometry(mono).labelGap,
+      children: [
+        ExcludeSemantics(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: mono.space.x2,
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: enabled ? onLabelPressed : null,
+                  child: Wrap(
+                    spacing: mono.space.x1,
+                    children: [
+                      DirectedText(label, style: style),
+                      if (optional) DirectedText(optionalLabel ?? words.commonOptional, style: muted),
+                    ],
+                  ),
+                ),
+              ),
+              ?labelEnd,
+            ],
+          ),
+        ),
+        child,
+        if (hasMessage)
+          MessageLine(error: error, warning: warning, disabledReason: disabledReason, help: help, enabled: enabled),
+      ],
+    );
+  }
+}
+
+/// The box of a field: the fill, the border, and the soft ring of the focus.
+class FieldBox extends StatelessWidget {
+  /// Puts [start], [child], and [end] in the box.
+  const FieldBox({
+    super.key,
+    this.focused = false,
+    this.hovered = false,
+    this.invalid = false,
+    this.enabled = true,
+    this.minHeight,
+    this.padding,
+    this.start,
+    this.end,
+    required this.child,
+  });
+
+  /// The field has the focus.
+  final bool focused;
+
+  /// A mouse is over the field.
+  final bool hovered;
+
+  /// The field shows an error.
+  final bool invalid;
+
+  /// The state of the field.
+  final bool enabled;
+
+  /// The minimum height. The default is `size.controlMd`. The box grows with the text size of the user.
+  final double? minHeight;
+
+  /// The padding in the box. The default is the horizontal padding of a text field.
+  final EdgeInsetsGeometry? padding;
+
+  /// The part at the start side, for example an icon.
+  final Widget? start;
+
+  /// The part at the end side, for example a button.
+  final Widget? end;
+
+  /// The content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    final geometry = TextFieldGeometry(mono);
+    final border = !enabled
+        ? mono.color.fieldLine
+        : invalid
+        ? mono.color.danger
+        : focused
+        ? mono.color.ring
+        : hovered
+        ? mono.color.fgMuted
+        : mono.color.fieldLine;
+    return SmoothBox(
+      decoration: BoxDecoration(
+        color: enabled ? mono.color.surface : mono.color.bg,
+        borderRadius: BorderRadius.circular(mono.radius.md),
+        border: Border.all(color: border, width: geometry.inputBorder),
+        boxShadow: [
+          if (focused && enabled)
+            BoxShadow(
+              color: invalid ? mono.color.dangerSoft : mono.color.accentSoft,
+              spreadRadius: mono.focus.fieldRingWidth,
+            ),
+        ],
+      ),
+      child: Opacity(
+        opacity: enabled ? 1 : mono.opacity.disabled,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight ?? mono.size.controlMd),
+          child: Padding(
+            padding: padding ?? EdgeInsets.symmetric(horizontal: geometry.inputPaddingInline + geometry.inputBorder),
+            child: Row(
+              spacing: geometry.addOnGap,
+              children: [
+                ?start,
+                Expanded(child: child),
+                ?end,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
