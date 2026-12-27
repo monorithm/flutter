@@ -9,7 +9,6 @@ import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
 import '../../base/announcer.dart';
 import '../../base/check_mark.dart';
-import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
@@ -21,17 +20,18 @@ import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/icons.g.dart';
-import '../../icons/mono_icon.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
+import '../combobox/combobox_messages.dart';
 import '../combobox/combobox_option.dart';
 import '../combobox/option_search.dart';
 import '../combobox/search_box.dart';
 import '../combobox/search_panel.dart';
+import '../form/form_controller.dart';
 import 'chip_flow.dart';
 import 'value_chip.dart';
 
@@ -39,7 +39,7 @@ import 'value_chip.dart';
 /// list stays open after a selection.
 ///
 /// Give [options] for a list that the app has, or [onSearch] for a list that a server has. On a phone, the search has the full
-/// screen. For ten options or less, a `MonoOptionGroup` is better.
+/// screen. For some options that are all in view, a list of `MonoCheckbox` is better. For one option, use a `MonoCombobox`.
 ///
 /// ```dart
 /// MonoMultiCombobox<String>(
@@ -73,7 +73,10 @@ class MonoMultiCombobox<T extends Object> extends StatefulWidget {
     this.enabled = true,
     this.validator,
     this.name,
+    this.form,
+    this.messages = const MonoComboboxMessages(),
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
     this.onOpenChanged,
   }) : assert(maxChips > 0, 'The box shows one chip or more');
@@ -119,7 +122,7 @@ class MonoMultiCombobox<T extends Object> extends StatefulWidget {
   /// The values at the start and after a reset of the form.
   final List<T> initialValue;
 
-  /// Called one time for each value that the user adds or removes, with all the values.
+  /// Called one time for each value that the user adds or removes, with all the values. The app can keep the list and change it.
   final ValueChanged<List<T>>? onChanged;
 
   /// The number of chips in the box. The other values show as a number, for example "+ 2 more".
@@ -134,8 +137,19 @@ class MonoMultiCombobox<T extends Object> extends StatefulWidget {
   /// The name in the data of the form. The form gets the list of the values, and nothing when no value is selected.
   final String? name;
 
+  /// The form of a field that is not below its form.
+  final MonoFormController? form;
+
+  /// Different texts for the list of this field, for example for a search of persons. The other texts, and the texts of the
+  /// chips, come from `MonoLocalizations`. The field has no button that clears it, and the button Done closes the search of a
+  /// phone, thus `clear` and `close` have no effect.
+  final MonoComboboxMessages messages;
+
   /// The focus of the field.
   final FocusNode? focusNode;
+
+  /// True gives the focus to the field at the start. The list stays closed.
+  final bool autofocus;
 
   /// Called when the focus comes into the field or its search, and when it goes out of the two.
   final ValueChanged<bool>? onFocusChange;
@@ -175,13 +189,18 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   final Map<T, FocusNode> _chips = {};
   final Map<T, FocusNode> _removes = {};
 
-  /// The options that the user selected. An answer of a server is not in the options of the app.
+  /// The options that the user selected. An answer of a server is not in the options of the app. An option stays after its value
+  /// goes away, because the app can keep the value or bring it back.
   final Map<T, MonoComboboxOption<T>> _picked = {};
 
   /// True: the text stays when the list closes.
   bool _keepsText = false;
   bool _usesScreen = false;
   bool _isHovered = false;
+
+  /// True only in the first build. In a wider window, for example of a foldable phone, a different part takes the focus, and
+  /// the keyboard must not open by itself.
+  late bool _takesFocus = widget.autofocus;
 
   @override
   FocusNode get fieldFocusNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'multi-combobox'));
@@ -193,17 +212,19 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     empty: _Values(const []),
     value: widget.value == null ? null : _Values(widget.value!),
     initialValue: _Values(widget.initialValue),
-    onChanged: widget.onChanged,
+    // The app can change each list that it gets.
+    onChanged: (values) => widget.onChanged?.call([...values]),
     name: widget.name,
     enabled: widget.enabled,
     error: widget.error,
-    validator: widget.validator,
+    validator: widget.validator == null ? null : (values) => widget.validator!([...values]),
+    form: engineOf(widget.form),
   );
 
   List<T> get _values => value;
 
   @override
-  Object? get formValue => _values.isEmpty ? null : _values;
+  Object? get formValue => _values.isEmpty ? null : [..._values];
 
   TextEditingController get _query => _usesScreen ? _screenText : _text;
 
@@ -225,6 +246,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     super.initState();
     LastInput.instance.hold();
     _surface.addListener(_onSurface);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takesFocus = false);
   }
 
   @override
@@ -348,7 +370,6 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     final place = _usesScreen && _surface.isOpen ? _screenNode.context : null;
     announce(place ?? context, news);
     change(_Values(next));
-    _picked.removeWhere((value, _) => !next.contains(value));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dropNodes();
     });
@@ -495,6 +516,8 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
   KeyEventResult _onButtonKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !isEnabled) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    // The key closed the search or removed a value, and the user holds it. It does not open the search.
+    if (event is KeyRepeatEvent && pressKeys.contains(key)) return KeyEventResult.handled;
     if (!_surface.isOpen && (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp)) {
       _open('');
       return KeyEventResult.handled;
@@ -526,6 +549,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
       heading: widget.onSearch == null
           ? words.multiComboboxSelectedOf(count, formats.number(widget.options.length))
           : words.multiComboboxSelected(count, _values.length),
+      messages: widget.messages,
       fills: fills,
     );
   }
@@ -578,6 +602,8 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
           final spoken = spokenField(
             context,
             label: widget.label,
+            optional: widget.optional,
+            optionalLabel: widget.optionalLabel,
             isRequired: widget.isRequired,
             enabled: isEnabled,
             error: shownError,
@@ -596,10 +622,10 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     );
   }
 
-  Widget _screen(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SearchBar(
+  Widget _screen(BuildContext context) {
+    final done = MonoLocalizations.of(context).multiComboboxDone;
+    return SearchScreen(
+      bar: SearchBar(
         label: widget.label,
         placeholder: widget.placeholder,
         controller: _screenText,
@@ -607,16 +633,12 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
         onChanged: _search.type,
         onKeyEvent: _onKey,
         onAction: _enter,
-        closeLabel: MonoLocalizations.of(context).comboboxClose,
-        end: MonoButton(
-          variant: MonoButtonVariant.ghost,
-          onPressed: _surface.close,
-          child: Text(MonoLocalizations.of(context).multiComboboxDone),
-        ),
+        closeLabel: done,
+        end: MonoButton(variant: MonoButtonVariant.ghost, onPressed: _surface.close, child: Text(done)),
       ),
-      Expanded(child: _panel(context, fills: true)),
-    ],
-  );
+      panel: _panel(context, fills: true),
+    );
+  }
 
   /// The box: the chips, then [entry], and [end] on the first line.
   Widget _box(BuildContext context, {required bool focused, required Widget entry, required Widget end}) {
@@ -710,6 +732,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
         entryKey: _entry,
         controller: _text,
         focusNode: fieldFocusNode,
+        autofocus: _takesFocus,
         placeholder: _values.isEmpty ? widget.placeholder : null,
         enabled: isEnabled,
         onChanged: _onText,
@@ -722,7 +745,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
           entry: entry,
           end: SearchBoxButton(
             icon: MonoIcons.chevron,
-            name: MonoLocalizations.of(context).comboboxOpen,
+            name: widget.messages.open ?? MonoLocalizations.of(context).comboboxOpen,
             onPressed: isEnabled
                 ? () {
                     fieldFocusNode.requestFocus();
@@ -737,56 +760,21 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
 
   /// The field on a phone. A press opens the search.
   Widget _button(BuildContext context, ({String label, String? hint}) spoken, String summary, {required bool focused}) {
-    final mono = context.mono;
-    void open() => _open('');
-    return Actions(
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => open()),
-        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) => open()),
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: isEnabled ? open : null,
-        child: ListenableBuilder(
-          listenable: fieldFocusNode,
-          builder: (context, _) => SpokenButton(
-            label: voiced(spoken.label),
-            value: voiced(
-              joinSpoken(context, [
-                if (_values.isEmpty) widget.placeholder,
-                summary,
-                spokenOpen(context, open: _surface.isOpen),
-              ])!,
-            ),
-            hint: spoken.hint,
-            expanded: _surface.isOpen,
-            focused: fieldFocusNode.hasPrimaryFocus,
-            onPressed: isEnabled ? open : null,
-            onFocus: fieldFocusNode.requestFocus,
-            hasParts: true,
-            child: _box(
-              context,
-              focused: focused || fieldFocusNode.hasPrimaryFocus,
-              entry: Focus(
-                focusNode: fieldFocusNode,
-                onKeyEvent: _onButtonKey,
-                includeSemantics: false,
-                child: ExcludeSemantics(
-                  child: DirectedText(
-                    _values.isEmpty ? widget.placeholder ?? '' : '',
-                    style: textStyleOf(context, MonoTextSize.body, color: mono.color.fgMuted),
-                  ),
-                ),
-              ),
-              end: SizedBox(
-                width: mono.size.controlSm,
-                child: Center(child: MonoIcon(MonoIcons.chevron, color: mono.color.fg2)),
-              ),
-            ),
-          ),
-        ),
-      ),
+    final example = _values.isEmpty ? widget.placeholder ?? '' : '';
+    return SearchFieldButton(
+      label: spoken.label,
+      value: joinSpoken(context, [example, summary])!,
+      hint: spoken.hint,
+      isOpen: _surface.isOpen,
+      focused: focused,
+      focusNode: fieldFocusNode,
+      autofocus: _takesFocus,
+      onKeyEvent: _onButtonKey,
+      onPressed: isEnabled ? () => _open('') : null,
+      text: example,
+      textColor: context.mono.color.fgMuted,
+      frame: (context, text, {required focused}) =>
+          _box(context, focused: focused, entry: text, end: const SearchFieldChevron()),
     );
   }
 }

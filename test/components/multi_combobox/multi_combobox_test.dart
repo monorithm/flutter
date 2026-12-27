@@ -13,10 +13,13 @@ import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/option_row.dart';
 import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/components/combobox/combobox_messages.dart';
 import 'package:monorithm_ui/src/components/combobox/combobox_option.dart';
 import 'package:monorithm_ui/src/components/combobox/search_box.dart';
+import 'package:monorithm_ui/src/components/form/form.dart';
 import 'package:monorithm_ui/src/components/multi_combobox/chip_flow.dart';
 import 'package:monorithm_ui/src/components/multi_combobox/multi_combobox.dart';
 import 'package:monorithm_ui/src/components/multi_combobox/value_chip.dart';
@@ -112,6 +115,25 @@ Future<void> _open(WidgetTester tester) async {
 
 Future<void> _write(WidgetTester tester, String text) async {
   await tester.enterText(_input.last, text);
+  await tester.pumpAndSettle();
+}
+
+/// The user holds the key for some time.
+Future<void> _hold(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyDownEvent(key);
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.sendKeyRepeatEvent(key);
+  }
+  await tester.sendKeyUpEvent(key);
+  await tester.pumpAndSettle();
+}
+
+/// Writes a query, and the server gives its answer.
+Future<void> _ask(WidgetTester tester, _Server server, String query, List<MonoComboboxOption<String>> answer) async {
+  await tester.enterText(_input.last, query);
+  await tester.pump(const Duration(milliseconds: 250));
+  server.asks[query]!.complete(answer);
   await tester.pumpAndSettle();
 }
 
@@ -511,6 +533,79 @@ void main() {
       }
     });
 
+    testWidgets('multi-combobox/chip: a value that the app keeps after a removal, or brings back, keeps its name', (
+      tester,
+    ) async {
+      final server = _Server();
+      final values = ValueNotifier(<String>[]);
+      addTearDown(values.dispose);
+      var keepsAll = true;
+      await tester.pumpMono(
+        ValueListenableBuilder(
+          valueListenable: values,
+          builder: (context, value, _) => _field(
+            options: const [],
+            onSearch: server.search,
+            value: value,
+            onChanged: (next) {
+              if (!keepsAll || next.length > value.length) values.value = next;
+            },
+          ),
+        ),
+        around: _desktop,
+      );
+      await _open(tester);
+      await _ask(tester, server, 'li', const [MonoComboboxOption(value: 'l1', label: 'Lima')]);
+      await _press(tester, _enter);
+      await _press(tester, _escape);
+      await _press(tester, _escape);
+      // The app does not take the removal.
+      await tester.tap(_removeOf('Lima'));
+      await tester.pumpAndSettle();
+      await _open(tester);
+      expect(_chips(tester), ['Lima']);
+      // The app takes it, and then the user undoes it.
+      keepsAll = false;
+      await tester.tap(_removeOf('Lima'));
+      await tester.pumpAndSettle();
+      expect(_chips(tester), isEmpty);
+      values.value = ['l1'];
+      await tester.pumpAndSettle();
+      expect(_chips(tester), ['Lima']);
+    });
+
+    testWidgets('multi-combobox/count: the number of the selected values shows in each state of the list', (
+      tester,
+    ) async {
+      final server = _Server();
+      await tester.pumpMono(_field(options: const [], onSearch: server.search, initialValue: const ['a', 'b']));
+      await _open(tester);
+      final count = find.text('2 selected');
+      expect([find.text('Type to search.'), count], everyElement(findsOneWidget));
+      await tester.enterText(_input.last, 'li');
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(count, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 310));
+      expect([find.byType(Spinner), count], everyElement(findsOneWidget));
+      server.asks['li']!.completeError(Exception('No connection'));
+      await tester.pumpAndSettle();
+      expect([find.text('Cannot load the options.'), count], everyElement(findsOneWidget));
+      await _ask(tester, server, 'lx', const []);
+      expect([find.textContaining('No option matches'), count], everyElement(findsOneWidget));
+      await _ask(tester, server, 'os', const [MonoComboboxOption(value: 'o1', label: 'Oslo')]);
+      expect([_option('Oslo'), count], everyElement(findsOneWidget));
+      // The suggestions of the app have their own names.
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(
+        _field(
+          initialValue: const ['north', 'coast'],
+          suggestions: [MonoComboboxGroup(label: 'Recent', options: _regions.take(3).toList())],
+        ),
+      );
+      await _open(tester);
+      expect([find.text('Recent'), find.text('2 of 8 selected')], everyElement(findsOneWidget));
+    });
+
     testWidgets('multi-combobox/layer: above a sheet, a press outside closes only the list', (tester) async {
       final key = GlobalKey<NavigatorState>();
       await tester.pumpMono(const SizedBox(), around: _desktop, navigatorKey: key);
@@ -878,6 +973,147 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyO, character: 'o');
       await tester.pumpAndSettle();
       expect([_text(tester), _found(tester).first], ['co', 'Coast']);
+    });
+  });
+
+  group('on a small phone, and with a keyboard', () {
+    testWidgets('multi-combobox/screen: with a long query at 200 % and 320 px, all parts stay in the window', (
+      tester,
+    ) async {
+      const around = Around(size: Windows.narrow, textSize: 2, keyboard: 260);
+      await tester.pumpMono(_field(), around: around);
+      await _open(tester);
+      await _write(tester, '$_long $_long');
+      expect(tester.takeException(), isNull);
+      final message = tester.getRect(find.textContaining('No option matches'));
+      expect(message.top, lessThan(Windows.narrow.height - 260));
+      expect(find.widgetWithText(MonoButton, 'Done').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('multi-combobox/screen: a key that the user holds on Done closes the search one time', (tester) async {
+      for (final key in [_enter, LogicalKeyboardKey.space]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(_field());
+        await _open(tester);
+        await tester.tab();
+        expect(_isInInput(tester), isFalse);
+        await _hold(tester, key);
+        expect(find.byType(SearchBar), findsNothing, reason: '$key');
+        expect(_focus(), 'multi-combobox');
+        // The next press opens the search.
+        await _press(tester, key);
+        expect(find.byType(SearchBar), findsOneWidget, reason: '$key');
+        await _press(tester, _escape);
+      }
+    });
+
+    testWidgets('multi-combobox/remove: a key that the user holds on a remove button removes one value', (
+      tester,
+    ) async {
+      for (final key in [_enter, LogicalKeyboardKey.space]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(_field(initialValue: const ['north', 'coast']));
+        await tester.tab();
+        await _hold(tester, key);
+        expect(_chips(tester), ['Coast'], reason: '$key');
+        expect(find.byType(SearchBar), findsNothing, reason: '$key');
+      }
+    });
+  });
+
+  group('the parameters', () {
+    testWidgets('multi-combobox: a field can have its own texts', (tester) async {
+      final server = _Server();
+      final messages = MonoComboboxMessages(
+        empty: (query) => 'No person has the name $query.',
+        start: 'Type a name.',
+        loading: 'Looks for persons',
+        error: 'No persons came.',
+        retry: 'Ask again',
+        open: 'Show the persons',
+      );
+      await tester.pumpMono(
+        MonoMultiCombobox<String>(label: 'Persons', onSearch: server.search, messages: messages),
+        around: _desktop,
+      );
+      expect(find.byWidgetPredicate((widget) => widget is Pressable && widget.label == 'Show the persons'), findsOne);
+      await _open(tester);
+      expect(find.text('Type a name.'), findsOneWidget);
+      await tester.enterText(_input, 'a');
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.pump(const Duration(milliseconds: 310));
+      expect(find.text('Looks for persons'), findsOneWidget);
+      server.asks['a']!.completeError(Exception('No connection'));
+      await tester.pumpAndSettle();
+      expect([find.text('No persons came.'), find.text('Ask again')], everyElement(findsOneWidget));
+      await _ask(tester, server, 'alx', const []);
+      expect(find.text('No person has the name alx.'), findsOneWidget);
+    });
+
+    testWidgets('multi-combobox/field: a screen reader hears the word optional with the label', (tester) async {
+      for (final around in [const Around(), _desktop]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          MonoMultiCombobox<String>(label: 'Regions', options: _regions, optional: true),
+          around: around,
+        );
+        expect(tester.spoken().first, startsWith('Regions (optional)'), reason: '$around');
+      }
+    });
+
+    testWidgets('multi-combobox: with autofocus, the field has the focus at the start, and the list stays closed', (
+      tester,
+    ) async {
+      Widget page() => MonoMultiCombobox<String>(label: 'Regions', options: _regions, autofocus: true);
+      await tester.pumpMono(page(), around: _desktop);
+      expect(_isInInput(tester), isTrue);
+      expect(_rows, findsNothing);
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(page());
+      expect(_focus(), 'multi-combobox');
+      expect(find.byType(SearchBar), findsNothing);
+      // The user leaves the field and opens a foldable phone: the keyboard does not open by itself.
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      await tester.pumpMono(page(), around: const Around(size: Windows.tablet));
+      expect(_isInInput(tester), isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
+    testWidgets('multi-combobox: the app can change each list that it gets', (tester) async {
+      final form = MonoFormController();
+      addTearDown(form.dispose);
+      final kept = <List<String>>[];
+      await tester.pumpMono(
+        MonoMultiCombobox<String>(
+          label: 'Regions',
+          name: 'regions',
+          options: _regions,
+          form: form,
+          onChanged: kept.add,
+          validator: (values) {
+            kept.add(values);
+            return null;
+          },
+        ),
+        around: _desktop,
+      );
+      await _open(tester);
+      await tester.tap(_option('North'));
+      await tester.pumpAndSettle();
+      final state = tester.state(find.byType(MonoMultiCombobox<String>)) as FormEntry;
+      expect(state.check(), isTrue);
+      kept.add(form.values['regions']! as List<String>);
+      expect(kept, everyElement(['north']));
+      expect(kept.length, 3);
+      for (final list in kept) {
+        list.add('east');
+      }
+      await tester.pumpAndSettle();
+      expect(_chips(tester), ['North']);
+      expect(form.values, {
+        'regions': ['north'],
+      });
     });
   });
 

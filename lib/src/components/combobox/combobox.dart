@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
 import '../../base/anchored_surface.dart';
-import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/field_surface.dart';
 import '../../base/field_value.dart';
@@ -11,15 +10,12 @@ import '../../base/last_input.dart';
 import '../../base/option_autofill.dart';
 import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
-import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
-import '../../icons/mono_icon.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../tokens/geometry.g.dart';
-import '../../tokens/tokens.g.dart';
 import '../form/form_controller.dart';
 import 'combobox_messages.dart';
 import 'combobox_option.dart';
@@ -451,21 +447,13 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
     return KeyEventResult.handled;
   }
 
-  static final Set<LogicalKeyboardKey> _presses = {
-    LogicalKeyboardKey.enter,
-    LogicalKeyboardKey.numpadEnter,
-    LogicalKeyboardKey.space,
-    LogicalKeyboardKey.select,
-    LogicalKeyboardKey.gameButtonA,
-  };
-
   /// The keys of the field on a phone. A key that types opens the search with its character.
   KeyEventResult _onButtonKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !isEnabled) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) return _escape(event);
     // The key selected an option, and the user holds it. It does not open the search again.
-    if (event is KeyRepeatEvent && _presses.contains(key)) return KeyEventResult.handled;
+    if (event is KeyRepeatEvent && pressKeys.contains(key)) return KeyEventResult.handled;
     if (!_surface.isOpen && (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp)) {
       _open();
       return KeyEventResult.handled;
@@ -657,74 +645,39 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
     required bool focused,
     required MonoComboboxOption<T>? selected,
   }) {
-    final mono = context.mono;
     final text = selected?.label ?? widget.placeholder ?? '';
-    final locale = selected?.locale;
     return OptionAutofill(
       hints: widget.autofillHints,
       text: selected?.label ?? '',
       enabled: isEnabled,
       onAutofill: _onAutofill,
-      child: Actions(
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => _open()),
-          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) => _open()),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: isEnabled ? _open : null,
-          child: ListenableBuilder(
-            listenable: fieldFocusNode,
-            builder: (context, _) => SpokenButton(
-              label: voiced(spoken.label),
-              value: voiced(
-                joinSpoken(context, [text, spokenOpen(context, open: _surface.isOpen)])!,
-                part: selected?.label,
-                locale: locale,
+      child: SearchFieldButton(
+        label: spoken.label,
+        value: text,
+        valueName: selected?.label,
+        valueLocale: selected?.locale,
+        hint: spoken.hint,
+        isOpen: _surface.isOpen,
+        focused: focused,
+        focusNode: fieldFocusNode,
+        autofocus: _takesFocus,
+        onKeyEvent: _onButtonKey,
+        onPressed: isEnabled ? _open : null,
+        text: text,
+        textColor: selected == null ? context.mono.color.fgMuted : null,
+        frame: (context, text, {required focused}) => _box(
+          focused: focused,
+          end: [
+            if (isEnabled && selected != null)
+              SearchBoxButton(
+                icon: MonoIcons.close,
+                name: widget.messages.clear ?? MonoLocalizations.of(context).comboboxClear,
+                takesFocus: true,
+                onPressed: _clear,
               ),
-              hint: spoken.hint,
-              expanded: _surface.isOpen,
-              focused: fieldFocusNode.hasPrimaryFocus,
-              onPressed: isEnabled ? _open : null,
-              onFocus: fieldFocusNode.requestFocus,
-              hasParts: true,
-              child: _box(
-                focused: focused || fieldFocusNode.hasPrimaryFocus,
-                end: [
-                  if (isEnabled && selected != null)
-                    SearchBoxButton(
-                      icon: MonoIcons.close,
-                      name: widget.messages.clear ?? MonoLocalizations.of(context).comboboxClear,
-                      takesFocus: true,
-                      onPressed: _clear,
-                    ),
-                  SizedBox(
-                    width: mono.size.controlSm,
-                    child: Center(child: MonoIcon(MonoIcons.chevron, color: mono.color.fg2)),
-                  ),
-                ],
-                child: Focus(
-                  focusNode: fieldFocusNode,
-                  autofocus: _takesFocus,
-                  onKeyEvent: _onButtonKey,
-                  includeSemantics: false,
-                  child: ExcludeSemantics(
-                    child: DirectedText(
-                      text,
-                      style: textStyleOf(
-                        context,
-                        MonoTextSize.body,
-                        color: selected == null ? mono.color.fgMuted : null,
-                        locale: locale,
-                      ),
-                      locale: locale,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+            const SearchFieldChevron(),
+          ],
+          child: text,
         ),
       ),
     );

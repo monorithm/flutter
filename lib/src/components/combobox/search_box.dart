@@ -4,17 +4,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/bottom_edge.dart';
+import '../../base/directed_text.dart';
 import '../../base/field_frame.dart';
 import '../../base/focus_ring.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
+import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/icon_data.dart';
 import '../../icons/mono_icon.dart';
 import '../../l10n/scripts.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
 
 /// The character of a key that types, or null. A space is not one of them: it presses a button.
 String? typedCharacter(KeyEvent event) {
@@ -23,6 +26,16 @@ String? typedCharacter(KeyEvent event) {
   if (keyboard.isControlPressed || keyboard.isMetaPressed || character == null) return null;
   return character.trim().isEmpty || character.codeUnitAt(0) < 0x20 || character == '\u007f' ? null : character;
 }
+
+/// The keys that press a button. The user can hold the key that closed the full-screen search or removed a value: its repeats do
+/// not open the search.
+final Set<LogicalKeyboardKey> pressKeys = {
+  LogicalKeyboardKey.enter,
+  LogicalKeyboardKey.numpadEnter,
+  LogicalKeyboardKey.space,
+  LogicalKeyboardKey.select,
+  LogicalKeyboardKey.gameButtonA,
+};
 
 /// Tells if an input method changes a part of the text, for example for Japanese.
 extension Composition on TextEditingValue {
@@ -265,6 +278,129 @@ class SearchEntry extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The field on a phone: a button that looks like the box of the field. A press opens the full-screen search.
+class SearchFieldButton extends StatelessWidget {
+  /// Makes the button.
+  const SearchFieldButton({
+    super.key,
+    required this.label,
+    required this.value,
+    this.valueName,
+    this.valueLocale,
+    this.hint,
+    required this.isOpen,
+    required this.focused,
+    required this.focusNode,
+    this.autofocus = false,
+    required this.onKeyEvent,
+    required this.onPressed,
+    required this.text,
+    this.textColor,
+    required this.frame,
+  });
+
+  /// The name for a screen reader.
+  final String label;
+
+  /// The value for a screen reader. The button adds the word open or closed.
+  final String value;
+
+  /// The part of [value] that has the language [valueLocale].
+  final String? valueName;
+
+  /// The language of the text, when it is a name with its own language.
+  final Locale? valueLocale;
+
+  /// The description for a screen reader.
+  final String? hint;
+
+  /// True while the search is open.
+  final bool isOpen;
+
+  /// True while the focus is in the field or in its search.
+  final bool focused;
+
+  /// The focus of the field.
+  final FocusNode focusNode;
+
+  /// True gives the focus to the field at the start.
+  final bool autofocus;
+
+  /// Gets the keys.
+  final FocusOnKeyEventCallback onKeyEvent;
+
+  /// Opens the search. Null disables the button.
+  final VoidCallback? onPressed;
+
+  /// The text in the box.
+  final String text;
+
+  /// The color of [text]. Null: the color of a value.
+  final Color? textColor;
+
+  /// Makes the box around the text.
+  final Widget Function(BuildContext context, Widget text, {required bool focused}) frame;
+
+  @override
+  Widget build(BuildContext context) => Actions(
+    actions: {
+      ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onPressed?.call()),
+      ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) => onPressed?.call()),
+    },
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: onPressed,
+      child: ListenableBuilder(
+        listenable: focusNode,
+        builder: (context, _) => SpokenButton(
+          label: voiced(label),
+          value: voiced(
+            joinSpoken(context, [value, spokenOpen(context, open: isOpen)])!,
+            part: valueName,
+            locale: valueLocale,
+          ),
+          hint: hint,
+          expanded: isOpen,
+          focused: focusNode.hasPrimaryFocus,
+          onPressed: onPressed,
+          onFocus: focusNode.requestFocus,
+          hasParts: true,
+          child: frame(
+            context,
+            focused: focused || focusNode.hasPrimaryFocus,
+            Focus(
+              focusNode: focusNode,
+              autofocus: autofocus,
+              onKeyEvent: onKeyEvent,
+              includeSemantics: false,
+              child: ExcludeSemantics(
+                child: DirectedText(
+                  text,
+                  style: textStyleOf(context, MonoTextSize.body, color: textColor, locale: valueLocale),
+                  locale: valueLocale,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The icon at the end of a [SearchFieldButton]. The complete box is the button.
+class SearchFieldChevron extends StatelessWidget {
+  /// Shows the icon.
+  const SearchFieldChevron({super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: context.mono.size.controlSm,
+    child: Center(child: MonoIcon(MonoIcons.chevron, color: context.mono.color.fg2)),
+  );
 }
 
 /// The layout of a full-screen search: the [bar] at the top, then the [panel]. A long text scrolls in the bar, thus the
