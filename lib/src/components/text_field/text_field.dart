@@ -401,7 +401,7 @@ class _MonoTextFieldState extends State<MonoTextField> {
     final words = MonoLocalizations.of(context);
     final name = _showsPassword ? words.textFieldHidePassword : words.textFieldShowPassword;
     return Pressable(
-      source: 'text-field',
+      source: 'icon-button',
       label: name,
       tip: name,
       // The user continues to type.

@@ -134,7 +134,8 @@ class MonoPhoneField extends StatefulWidget {
   /// The data for the autofill of the system. The default is a phone number.
   final Iterable<String>? autofillHints;
 
-  /// The action key of the keyboard.
+  /// The action key of the keyboard. The keys for a phone number of an iPhone have no action key, thus a bar above them has it.
+  /// With no action, it shows Next when a text comes after this field in the form, and else Done.
   final TextInputAction? textInputAction;
 
   /// Called for Enter and for the action key of the keyboard.

@@ -8,6 +8,7 @@ import 'package:monorithm_ui/src/base/in_view.dart';
 import 'package:monorithm_ui/src/base/keyboard_bar.dart';
 import 'package:monorithm_ui/src/base/message_line.dart';
 import 'package:monorithm_ui/src/base/text_entry.dart';
+import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/icons/mono_icon.dart';
 
 import '../common/common_tests.dart';
@@ -221,6 +222,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Done'), findsNothing);
     }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android, TargetPlatform.macOS}));
+
+    testWidgets('no press goes through the bar, also not the second press of a quick double press', (tester) async {
+      final below = <Offset>[];
+      await tester.pumpMono(
+        Stack(
+          children: [
+            Positioned.fill(
+              child: Listener(behavior: HitTestBehavior.opaque, onPointerDown: (event) => below.add(event.position)),
+            ),
+            Align(
+              alignment: Alignment.topCenter,
+              child: page(onDone: node.unfocus),
+            ),
+          ],
+        ),
+        around: const Around(keyboard: 300),
+        alignment: null,
+      );
+      for (final wait in [30, 150, 250, 400]) {
+        node.requestFocus();
+        await tester.pumpAndSettle();
+        final key = tester.getCenter(find.text('Done'));
+        // The part of the bar with no key.
+        await tester.tapAt(Offset(20, key.dy));
+        await tester.tapAt(key);
+        await tester.pump(Duration(milliseconds: wait));
+        expect([node.hasFocus, find.text('Done'), below], [false, findsNothing, isEmpty]);
+        await tester.tapAt(key);
+        expect(below, hasLength(wait < 300 ? 0 : 1), reason: '$wait ms');
+        await tester.pump(const Duration(seconds: 1));
+        below.clear();
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+    testWidgets('the key gives the moment of a button', (tester) async {
+      final moments = await tester.pumpMono(page(), around: const Around(keyboard: 300));
+      node.requestFocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(moments, [moment(MonoMoment.press, 'button')]);
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
   });
 
   group('bringIntoView', () {
