@@ -16,6 +16,7 @@ import '../../base/last_input.dart';
 import '../../base/option_autofill.dart';
 import '../../base/press_keys.dart';
 import '../../base/spoken.dart';
+import '../../base/tab_steps.dart';
 import '../../base/text_entry.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
@@ -500,6 +501,13 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     if (active != null && !_search.isStale) _toggle(active);
   }
 
+  /// Tab closes the open list, and the focus goes to the next control.
+  bool _onStep({required bool isForward, required bool Function() goOn}) {
+    if (!_surface.isOpen || !fieldFocusNode.hasPrimaryFocus) return goOn();
+    leaveByTab(_surface, fieldFocusNode, forward: isForward);
+    return true;
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !isEnabled) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -514,10 +522,6 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) return _escape(event);
-    if (key == LogicalKeyboardKey.tab && _surface.isOpen && !_usesScreen) {
-      leaveByTab(_surface, fieldFocusNode, forward: !keyboard.isShiftPressed);
-      return KeyEventResult.handled;
-    }
     if (keyboard.isShiftPressed) return KeyEventResult.ignored;
     final query = _query;
     if (key == LogicalKeyboardKey.backspace) {
@@ -806,32 +810,35 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
         press();
       },
       onFocus: fieldFocusNode.requestFocus,
-      child: SearchEntry(
-        entryKey: _entry,
-        controller: _text,
-        focusNode: fieldFocusNode,
-        autofocus: _takesFocus,
-        placeholder: _values.isEmpty ? widget.placeholder : null,
-        enabled: isEnabled,
-        onChanged: _onText,
-        onKeyEvent: _onKey,
-        onAction: _enter,
-        onTap: press,
-        frame: (context, entry) => _box(
-          context,
-          chips,
-          focused: focused,
-          entry: entry,
-          end: SearchBoxButton(
-            icon: MonoIcons.chevron,
-            name: widget.messages.open ?? MonoLocalizations.of(context).comboboxOpen,
-            expanded: _surface.isOpen,
-            onPressed: isEnabled
-                ? () {
-                    fieldFocusNode.requestFocus();
-                    _surface.isOpen ? _surface.close() : _open();
-                  }
-                : null,
+      child: TabSteps(
+        onStep: _onStep,
+        child: SearchEntry(
+          entryKey: _entry,
+          controller: _text,
+          focusNode: fieldFocusNode,
+          autofocus: _takesFocus,
+          placeholder: _values.isEmpty ? widget.placeholder : null,
+          enabled: isEnabled,
+          onChanged: _onText,
+          onKeyEvent: _onKey,
+          onAction: _enter,
+          onTap: press,
+          frame: (context, entry) => _box(
+            context,
+            chips,
+            focused: focused,
+            entry: entry,
+            end: SearchBoxButton(
+              icon: MonoIcons.chevron,
+              name: widget.messages.open ?? MonoLocalizations.of(context).comboboxOpen,
+              expanded: _surface.isOpen,
+              onPressed: isEnabled
+                  ? () {
+                      fieldFocusNode.requestFocus();
+                      _surface.isOpen ? _surface.close() : _open();
+                    }
+                  : null,
+            ),
           ),
         ),
       ),

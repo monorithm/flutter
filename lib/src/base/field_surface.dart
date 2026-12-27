@@ -281,8 +281,10 @@ void leaveByTab(MonoOverlayController controller, FocusNode node, {required bool
   node.requestFocus();
   // The surface is in the focus order until the next build.
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (node.context == null || !node.hasPrimaryFocus) return;
-    forward ? node.nextFocus() : node.previousFocus();
+    final place = node.context;
+    if (place == null || !node.hasPrimaryFocus) return;
+    // As the key does it: next to a side sheet, the step also goes from the page to the sheet.
+    Actions.maybeInvoke(place, forward ? const NextFocusIntent() : const PreviousFocusIntent());
   });
 }
 

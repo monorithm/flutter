@@ -15,6 +15,7 @@ import 'package:monorithm_ui/src/components/phone_field/phone_numbers.dart';
 import 'package:monorithm_ui/src/icons/icons.g.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/mac_text_input.dart';
 
 // n/a phone-field/forced-colors: Flutter has no forced colors on Android and iOS.
 // n/a phone-field/early-text: only for the web. The program runs before the user can type.
@@ -1722,6 +1723,20 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
       expect([_rows, buttonHasFocus(tester)], [findsNothing, true]);
     });
+
+    testWidgets('phone-field/field-focus: on macOS, Tab in the search leaves the list, also from an input method', (
+      tester,
+    ) async {
+      await tester.pumpMono(_phone(), around: _desktop);
+      for (final byCommand in [false, true]) {
+        for (final back in [false, true]) {
+          await open(tester);
+          expect(_rows, findsWidgets);
+          await tester.step(back: back, byCommand: byCommand);
+          expect([_rows, numberHasFocus(tester), buttonHasFocus(tester)], [findsNothing, !back, back]);
+        }
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
     testWidgets('phone-field/reset: the first country and the first number come back, with no moment', (tester) async {
       final form = TestForm();

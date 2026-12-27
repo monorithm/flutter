@@ -30,6 +30,7 @@ import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../base/announcements.dart';
 import '../../common/common_tests.dart';
+import '../../common/mac_text_input.dart';
 
 // n/a multi-combobox/forced-colors: Flutter has no forced colors.
 // n/a multi-combobox/early-text: only for the web. The program runs before the user can type.
@@ -805,6 +806,33 @@ void main() {
   });
 
   group('the keyboard', () {
+    testWidgets(
+      'multi-combobox/keyboard: on macOS, Tab goes out of the open list, also when an input method sends it',
+      (tester) async {
+        await tester.pumpMono(
+          Column(
+            children: [
+              const MonoTextField(label: 'Before'),
+              _field(),
+              const MonoTextField(label: 'Next'),
+            ],
+          ),
+          around: _desktop,
+        );
+        for (final byCommand in [false, true]) {
+          for (final (back, place) in [(false, 'Next'), (true, 'Before')]) {
+            focusIn(tester, _input.at(1));
+            await tester.pump();
+            await _press(tester, _down);
+            expect(_rows, findsWidgets);
+            await tester.step(back: back, byCommand: byCommand);
+            expect([_rows, focusedName], [findsNothing, place], reason: 'With no key: $byCommand');
+          }
+        }
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    );
+
     testWidgets('multi-combobox/keyboard: the arrows move, Enter adds and removes, and Tab only moves out', (
       tester,
     ) async {

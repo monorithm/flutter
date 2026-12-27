@@ -9,6 +9,7 @@ import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/press_keys.dart';
 import '../../base/pressable.dart';
+import '../../base/tab_steps.dart';
 import '../../base/text_style.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
@@ -561,6 +562,18 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
     if (_surface.isOpen && active != null) _choose(active);
   }
 
+  /// The list is next to the button, thus Tab goes to the number.
+  bool _onSearchStep({required bool isForward, required bool Function() goOn}) {
+    if (!_surface.isOpen || !_searchNode.hasPrimaryFocus || MonoWindow.of(context).opensSheets) return goOn();
+    if (isForward) {
+      leaveByTab(_surface, _buttonNode, forward: true);
+    } else {
+      _surface.close();
+      _buttonNode.requestFocus();
+    }
+    return true;
+  }
+
   KeyEventResult _onSearchKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -572,16 +585,6 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
     }
     if (key == LogicalKeyboardKey.escape) {
       _surface.close();
-      return KeyEventResult.handled;
-    }
-    // The list is next to the button, thus Tab goes to the number.
-    if (key == LogicalKeyboardKey.tab && !MonoWindow.of(context).opensSheets) {
-      if (keyboard.isShiftPressed) {
-        _surface.close();
-        _buttonNode.requestFocus();
-      } else {
-        leaveByTab(_surface, _buttonNode, forward: true);
-      }
       return KeyEventResult.handled;
     }
     final isArrow = key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp;
@@ -740,16 +743,19 @@ class _MonoPhoneFieldState extends State<MonoPhoneField> {
       width: isScreen ? null : PhoneFieldGeometry(context.mono).listWidth,
       child: SearchScreen(
         fills: isScreen,
-        bar: SearchBar(
-          label: words.phoneFieldSearch,
-          placeholder: words.phoneFieldSearch,
-          controller: _query,
-          focusNode: _searchNode,
-          onChanged: _search.type,
-          onKeyEvent: _onSearchKey,
-          onAction: _enter,
-          closeLabel: words.comboboxClose,
-          onClose: isScreen ? _surface.close : null,
+        bar: TabSteps(
+          onStep: _onSearchStep,
+          child: SearchBar(
+            label: words.phoneFieldSearch,
+            placeholder: words.phoneFieldSearch,
+            controller: _query,
+            focusNode: _searchNode,
+            onChanged: _search.type,
+            onKeyEvent: _onSearchKey,
+            onAction: _enter,
+            closeLabel: words.comboboxClose,
+            onClose: isScreen ? _surface.close : null,
+          ),
         ),
         panel: SearchPanel<String>(
           search: _search,
