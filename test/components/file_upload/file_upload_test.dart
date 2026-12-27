@@ -17,9 +17,11 @@ import 'package:monorithm_ui/src/base/value_track.dart';
 import 'package:monorithm_ui/src/base/written_text.dart';
 import 'package:monorithm_ui/src/components/file_upload/upload_grid.dart';
 import 'package:monorithm_ui/src/components/file_upload/upload_tile.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
 import 'package:monorithm_ui/rich_text.dart';
 
 import '../../common/common_tests.dart';
+import '../../common/letters.dart';
 import '../../common/sample_image.dart';
 
 // n/a file-upload/forced-colors: Flutter has no forced colors. The colors for more contrast come from the tokens.
@@ -394,6 +396,59 @@ void main() {
   });
 
   group('file-upload/progress:', () {
+    testWidgets('the line about the files in progress has the same look as the lines about the refused files', (
+      tester,
+    ) async {
+      final files = [
+        _item('a.jpg', state: MonoUploadState.processing),
+        _item('b.jpg', state: MonoUploadState.processing),
+        _refused,
+      ];
+      for (final density in MonoDensity.values) {
+        for (final direction in TextDirection.values) {
+          for (final (width, textSize, lineHeight) in [
+            (390.0, 1.0, null),
+            (1280.0, 1.0, null),
+            (320.0, 2.0, null),
+            (390.0, 1.0, 2.0),
+          ]) {
+            tester.useLineHeight(lineHeight);
+            await tester.pumpMono(
+              SingleChildScrollView(
+                child: app.field(key: UniqueKey(), files: files),
+              ),
+              around: Around(size: Size(width, 844), density: density, direction: direction, textSize: textSize),
+              settle: false,
+            );
+            await tester.pump(const Duration(seconds: 1));
+            final reason = '$density $direction $width $textSize $lineHeight';
+            String words(String start) => tester.widget<Text>(find.textContaining(start).last).data!;
+            final sign = tester.getRect(
+              find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.error).last,
+            );
+            final spinner = tester.getRect(find.byType(Spinner).last);
+            double start(Rect rect) => direction == TextDirection.ltr ? rect.left : -rect.right;
+            final problem = lettersOf(tester, words('large.jpg')).first;
+            final line = lettersOf(tester, words('Processing 2 files')).first;
+            expect(start(spinner), closeTo(start(sign), 0.01), reason: 'The sign: $reason');
+            if (direction == TextDirection.ltr) {
+              expect(line.left, closeTo(problem.left, 1), reason: 'The text: $reason');
+            } else {
+              // At the right edge, the letters of a wrapped line end before its space.
+              final edge = tester.getRect(find.textContaining('Processing 2 files').last).right;
+              expect(edge, tester.getRect(find.textContaining('large.jpg').last).right, reason: 'The text: $reason');
+            }
+            expect(
+              spinner.center.dy - line.center.dy,
+              closeTo(sign.center.dy - problem.center.dy, 0.5),
+              reason: reason,
+            );
+            expect(spinner.center.dy, closeTo(line.center.dy, 1), reason: reason);
+          }
+        }
+      }
+    });
+
     testWidgets('a bar and a percentage for each file, then Processing, then ready', (tester) async {
       final moments = await tester.pumpMono(app.field());
       await pick(tester, [_file('front.jpg'), _file('back.jpg')]);
