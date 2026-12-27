@@ -322,7 +322,7 @@ class _DiscountScreen extends StatelessWidget {
           name: 'code',
           help: 'The customer enters it in the cart.',
           isRequired: true,
-          validator: MonoValidators.notEmpty('Enter a code.'),
+          validator: MonoValidators.notEmpty('Enter a code'),
         ),
         const MonoStepper<int>(
           label: 'Discount in percent',

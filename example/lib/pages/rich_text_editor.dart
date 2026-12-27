@@ -53,7 +53,7 @@ final page = GalleryPage(
           MonoRichTextEditor(
             label: 'Answer',
             help: 'One or two sentences.',
-            error: 'Write an answer of 20 characters or more.',
+            error: 'Write an answer of 20 characters or more',
             initialValue: 'Yes.',
           ),
         ],

@@ -164,7 +164,7 @@ final class MonoAddressFieldLine {
 ///       label: 'Postal code',
 ///       width: MonoAddressFieldWidth.third,
 ///       keyboardType: TextInputType.number,
-///       validator: (value, _) => value.length == 5 ? null : 'Type 5 digits, for example 10115.',
+///       validator: (value, _) => value.length == 5 ? null : 'Type 5 digits, for example 10115',
 ///     ),
 ///     const MonoAddressFieldPart(part: 'city', label: 'City', width: MonoAddressFieldWidth.twoThirds),
 ///   ],

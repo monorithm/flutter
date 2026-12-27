@@ -37,7 +37,7 @@ final page = GalleryPage(
             label: 'Size',
             options: _sizes,
             initialValue: 'm',
-            error: 'This size is not in stock now. Select a different size.',
+            error: 'This size is not in stock now. Select a different size',
           ),
         ],
       ),
@@ -134,7 +134,7 @@ class _GuestsState extends State<_Guests> {
     isRequired: true,
     options: _guests,
     value: _count,
-    error: _count == null ? 'Select the number of guests.' : null,
+    error: _count == null ? 'Select the number of guests' : null,
     onChanged: (count) => setState(() => _count = count),
   );
 }

@@ -148,7 +148,7 @@ class _CodeScreenState extends State<_CodeScreen> {
         ..pop(true);
       return true;
     }
-    setState(() => _error = 'This code is not correct. Look at the SMS again.');
+    setState(() => _error = 'This code is not correct. Look at the SMS again');
     return false;
   }
 

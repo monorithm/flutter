@@ -6,7 +6,7 @@ import '../gallery.dart';
 
 final page = GalleryPage(title: 'Form', group: GalleryGroup.inputs, builder: (context) => const _Page());
 
-String? _email(String value) => value.contains('@') ? null : 'Enter an email address, for example name@example.com.';
+String? _email(String value) => value.contains('@') ? null : 'Enter an email address, for example name@example.com';
 
 class _Page extends StatefulWidget {
   const _Page();
@@ -21,14 +21,14 @@ class _PageState extends State<_Page> {
   Future<MonoFormErrors?> _save(MonoFormData data) async {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     // The server refuses this name.
-    if (data['name'] == 'Alex Kim') return {'name': 'A different account has this name. Enter the name of the owner.'};
+    if (data['name'] == 'Alex Kim') return {'name': 'A different account has this name. Enter the name of the owner'};
     if (mounted) setState(() => _status = 'Saved');
     return null;
   }
 
   Future<MonoFormErrors?> _refuse(MonoFormData data) async {
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    return {'offer': 'The offer ended on 15 November. Load the page again to see the new price.'};
+    return {'offer': 'The offer ended on 15 November. Load the page again to see the new price'};
   }
 
   @override
@@ -54,7 +54,7 @@ class _PageState extends State<_Page> {
                     name: 'name',
                     help: 'Alex Kim gets an error from the server',
                     isRequired: true,
-                    validator: MonoValidators.notEmpty('Enter the name as it is on the documents.'),
+                    validator: MonoValidators.notEmpty('Enter the name as it is on the documents'),
                   ),
                   const MonoTextField(label: 'Email', name: 'email', type: MonoTextFieldType.email, validator: _email),
                 ],
@@ -67,7 +67,7 @@ class _PageState extends State<_Page> {
                     label: 'Plan',
                     name: 'plan',
                     isRequired: true,
-                    validator: MonoValidators.notEmpty('Select a plan.'),
+                    validator: MonoValidators.notEmpty('Select a plan'),
                     options: const [
                       MonoRadioGroupOption(value: 'week', label: 'Each week'),
                       MonoRadioGroupOption(value: 'month', label: 'Each month'),
@@ -77,7 +77,7 @@ class _PageState extends State<_Page> {
                     label: 'The account is in my name',
                     name: 'owner',
                     isRequired: true,
-                    validator: MonoValidators.notEmpty('Confirm that the account is in your name.'),
+                    validator: MonoValidators.notEmpty('Confirm that the account is in your name'),
                   ),
                 ],
               ),

@@ -142,7 +142,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
               name: 'name',
               initialValue: product?.name,
               isRequired: true,
-              validator: MonoValidators.notEmpty('Enter the name of the product.'),
+              validator: MonoValidators.notEmpty('Enter the name of the product'),
             ),
             MonoTextField(label: 'Material', name: 'material', optional: true, initialValue: product?.material),
             MonoMoneyField(
@@ -151,7 +151,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
               currency: currency,
               initialValue: product?.price,
               isRequired: true,
-              validator: MonoValidators.notEmpty('Enter the price.'),
+              validator: MonoValidators.notEmpty('Enter the price'),
             ),
             MonoRichTextEditor(
               label: 'Description',

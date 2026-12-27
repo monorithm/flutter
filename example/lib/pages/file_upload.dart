@@ -122,7 +122,7 @@ class _Page extends StatelessWidget {
             optional: true,
             onPick: _pick,
             onUpload: _upload,
-            error: 'Add a photo or remove this section.',
+            error: 'Add a photo or remove this section',
           ),
           MonoFileUpload(
             label: 'Photos',
@@ -214,7 +214,7 @@ class _WithErrorState extends State<_WithError> {
         onUpload: _upload,
         limits: const MonoUploadLimits(count: 6),
         help: 'Four photos or more give a better result.',
-        error: _sent && _items.length < 3 ? 'Add one more photo.' : null,
+        error: _sent && _items.length < 3 ? 'Add one more photo' : null,
         value: _items,
         onChanged: (items) => setState(() => _items = items),
       ),

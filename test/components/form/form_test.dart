@@ -884,6 +884,49 @@ void main() {
       expect(count, 2);
     }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android}));
 
+    testWidgets(
+      'form/enter: the key of an on-screen keyboard goes to the next text, sends the form, or closes the keyboard',
+      (tester) async {
+        var count = 0;
+        await show(
+          tester,
+          form(
+            children: const [
+              MonoTextField(label: 'Email', name: 'email', type: MonoTextFieldType.email),
+              MonoTextField(label: 'Password', name: 'password', type: MonoTextFieldType.password),
+              MonoTextField(label: 'Search', name: 'search', type: MonoTextFieldType.search),
+              MonoTextField(label: 'Message', name: 'message', type: MonoTextFieldType.message),
+              MonoTextField(label: 'Name', name: 'name'),
+            ],
+            onSubmit: (_) {
+              count++;
+              return null;
+            },
+          ),
+          around: const Around(size: Size(390, 1200)),
+        );
+        bool isIn(String label) => hasFocus(find.widgetWithText(MonoTextField, label));
+        Future<void> press(String label, TextInputAction action) async {
+          await tester.showKeyboard(entry(label));
+          expect(tester.testTextInput.setClientArgs!['inputAction'], '$action');
+          await tester.testTextInput.receiveAction(action);
+          await tester.pumpAndSettle();
+        }
+
+        await press('Email', TextInputAction.next);
+        expect((count, isIn('Password')), (0, true));
+        await press('Password', TextInputAction.go);
+        expect(count, 1);
+        await press('Search', TextInputAction.search);
+        expect(count, 2);
+        await press('Message', TextInputAction.send);
+        expect(count, 3);
+        await press('Name', TextInputAction.done);
+        expect((count, tester.testTextInput.isVisible), (3, false));
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android}),
+    );
+
     testWidgets('form/press: one press on an action operates while a field with an error has the focus', (
       tester,
     ) async {
