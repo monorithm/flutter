@@ -125,6 +125,10 @@ class SheetEngine extends ChangeNotifier {
 
   SheetPoint get _point => _points.where((point) => point.snap == _snap).firstOrNull ?? _points.first;
 
+  /// True for a short content: the sheet has one snap point, and its size does not change.
+  ValueListenable<bool> get hasOnePoint => _hasOnePoint;
+  final ValueNotifier<bool> _hasOnePoint = ValueNotifier(false);
+
   /// The place of the selected snap point.
   double get rest => _points.isEmpty ? 0 : _point.x;
 
@@ -163,6 +167,7 @@ class SheetEngine extends ChangeNotifier {
       content?.sideChanged();
     }
     if (_left) return;
+    _whenThere(() => _hasOnePoint.value = !_side && _points.length == 1);
     // For example, the content became short at Full.
     if (snap != _told) _whenThere(_tellSnap);
     if (_enters) {
@@ -555,6 +560,7 @@ class SheetEngine extends ChangeNotifier {
     _gesture = null;
     content = null;
     _ticker.dispose();
+    _hasOnePoint.dispose();
     super.dispose();
   }
 }

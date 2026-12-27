@@ -37,6 +37,7 @@ final class SheetSizes {
     required this.gap,
     required this.half,
     required this.peek,
+    required this.row,
     required this.handleTop,
     required this.handleHeight,
     required this.safe,
@@ -61,6 +62,9 @@ final class SheetSizes {
   /// The height of Peek.
   final double peek;
 
+  /// The height of one row and of the space above it. This part of the content shows at each snap point.
+  final double row;
+
   /// The space above the handle.
   final double handleTop;
 
@@ -82,6 +86,7 @@ final class SheetSizes {
       other.gap == gap &&
       other.half == half &&
       other.peek == peek &&
+      other.row == row &&
       other.handleTop == handleTop &&
       other.handleHeight == handleHeight &&
       other.safe == safe &&
@@ -89,7 +94,7 @@ final class SheetSizes {
 
   @override
   int get hashCode =>
-      Object.hash(screen, maxWidth, sideWidth, gap, half, peek, handleTop, handleHeight, safe, keyboard);
+      Object.hash(screen, maxWidth, sideWidth, gap, half, peek, row, handleTop, handleHeight, safe, keyboard);
 }
 
 /// Puts the parts of a sheet in their places and paints its surface. It is as large as the area of the sheet, for example
@@ -381,7 +386,7 @@ class RenderSheetFrame extends RenderBox with SlottedContainerRenderObjectMixin<
       top: top,
       content: _natural,
       half: _sizes.half,
-      least: _above + sheetRow + footer,
+      least: _above + _sizes.row + footer,
       peek: _sizes.peek,
       keyboard: _lift,
       persistent: _isPersistent,

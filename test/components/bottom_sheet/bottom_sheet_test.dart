@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,9 @@ import 'sheet_tester.dart';
 // n/a bottom-sheet/watch: a watch is not a target of this package yet.
 // n/a bottom-sheet/xr: an XR headset is not a target of this package yet.
 // n/a bottom-sheet/xr-close: an XR headset is not a target of this package yet.
+//
+// Not made, a SHOULD rule: bottom-sheet/trigger-state. The package does not know the control that opens the sheet. The
+// documentation of showMonoSheet shows how the app tells the state, and a test below looks at this sample.
 
 const Around tabletSide = Around(size: Size(1194, 834));
 
@@ -161,22 +165,113 @@ void main() {
       expect(heard(tester).first, 'Resize the sheet');
     });
 
+    int action(String label) => CustomSemanticsAction.getIdentifier(CustomSemanticsAction(label: label));
+
+    Future<void> act(WidgetTester tester, String label) async {
+      final node = tester.getSemantics(handle);
+      node.owner!.performAction(node.id, SemanticsAction.customAction, action(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('bottom-sheet/handle-role, bottom-sheet/handle-actions: with one snap point, the handle only closes', (
+      tester,
+    ) async {
+      const short = SheetOpener(child: Rows(count: 3));
+      final moments = await tester.openSheet(short);
+      final node = tester.getSemantics(handle);
+      expect(node, isSemantics(label: 'Resize the sheet', isButton: true, isFocusable: true, hasTapAction: false));
+      expect(node.getSemanticsData().flagsCollection.isEnabled, Tristate.none, reason: 'It is not a disabled button');
+      expect(node.getSemanticsData().customSemanticsActionIds, [action('Collapse')]);
+      final height = tester.sheetX;
+      await tester.tap(handle);
+      await tester.tab(back: true);
+      expect(tester.getSemantics(handle), isSemantics(isFocused: true));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(tester.sheetX, height);
+      expect(moments, isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      await tester.openSheet(short);
+      await act(tester, 'Collapse');
+      expect(sheet, findsNothing);
+    });
+
+    testWidgets('bottom-sheet/handle-role: the handle of a short persistent sheet is only a picture', (tester) async {
+      await tester.pumpMono(results());
+      Focus.of(tester.element(find.descendant(of: handle, matching: find.byType(FocusRing)))).requestFocus();
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(handle), isSemantics(isFocused: true));
+      await tester.pumpMono(results(content: const Rows(count: 2)));
+      await tester.pumpAndSettle();
+      expect(handle, findsNothing);
+      expect(Focus.of(tester.element(find.text('Results'))).hasPrimaryFocus, isTrue);
+      await tester.pumpMono(results());
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(handle), isSemantics(hasTapAction: true));
+    });
+
+    testWidgets('bottom-sheet/name: an empty title is an error, and also the snap point Peek of a modal sheet', (
+      tester,
+    ) async {
+      await tester.pumpMono(const SizedBox());
+      final context = tester.element(find.byType(SizedBox).last);
+      Widget nothing(BuildContext context) => const SizedBox();
+      expect(() => showMonoSheet<void>(context: context, title: ' ', builder: nothing), throwsAssertionError);
+      expect(
+        () =>
+            showMonoSheet<void>(context: context, title: 'Comments', initialSnap: MonoSheetSnap.peek, builder: nothing),
+        throwsAssertionError,
+      );
+      expect(
+        // ignore: prefer_const_constructors, a const with this value does not compile
+        () => MonoPersistentSheet(title: '', content: SizedBox(), child: SizedBox()),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets('bottom-sheet/trigger-state: the app tells next to a side sheet that it is open', (tester) async {
+      var isOpen = false;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) => MergeSemantics(
+            child: Semantics(
+              expanded: isOpen,
+              child: MonoButton(
+                onPressed: () async {
+                  setState(() => isOpen = true);
+                  await showMonoSheet<void>(context: context, title: 'Comments', builder: (_) => const Rows());
+                  if (context.mounted) setState(() => isOpen = false);
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+        around: pointer,
+      );
+      Matcher expanded({required bool value}) =>
+          isSemantics(label: 'Open', isButton: true, hasTapAction: true, hasExpandedState: true, isExpanded: value);
+      expect(tester.getSemantics(find.text('Open')), expanded(value: false));
+      await tester.click(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(find.text('Open')), expanded(value: true));
+      await tester.click(close);
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(find.text('Open')), expanded(value: false));
+    });
+
     testWidgets('bottom-sheet/handle-actions, bottom-sheet/moment-snap-other: Expand and Collapse', (tester) async {
       final moments = await tester.openSheet(const SheetOpener());
-      Future<void> act(String label) async {
-        final id = CustomSemanticsAction.getIdentifier(CustomSemanticsAction(label: label));
-        final node = tester.getSemantics(handle);
-        node.owner!.performAction(node.id, SemanticsAction.customAction, id);
-        await tester.pumpAndSettle();
-      }
-
-      await act('Expand');
+      await act(tester, 'Expand');
       expect(tester.sheetX, full);
       expect(namesOf(moments), ['snap']);
-      await act('Collapse');
+      await act(tester, 'Collapse');
       expect(tester.sheetX, half);
       expect(namesOf(moments), ['snap', 'snap']);
-      await act('Collapse');
+      await act(tester, 'Collapse');
       expect(sheet, findsNothing);
       expect(namesOf(moments).last, 'close');
     });
@@ -385,6 +480,55 @@ void main() {
       expect(ring(), isTrue);
     });
 
+    testWidgets('bottom-sheet/focus: the ring of a control at an edge of the content is not cut', (tester) async {
+      final buttons = [
+        for (final name in ['First', 'Last']) MonoButton(block: true, onPressed: () {}, child: Text(name)),
+      ];
+      for (final footer in [save, null]) {
+        await tester.openSheet(
+          SheetOpener(
+            initialSnap: MonoSheetSnap.full,
+            footer: footer,
+            child: Column(children: [buttons.first, const Rows(), buttons.last]),
+          ),
+        );
+        // The part of the ring out of the control is 4 px wide.
+        final first = tester.getRect(find.widgetWithText(MonoButton, 'First'));
+        expect(first.top, tester.getRect(find.byType(SheetHeader)).bottom + 8);
+        expect((first.left, first.right), (16, 390 - 16));
+        await tester.dragBy(const Offset(195, 400), [-8, -5000]);
+        await tester.pumpAndSettle();
+        final last = tester.getRect(find.widgetWithText(MonoButton, 'Last'));
+        expect(last.bottom, footer == null ? 844 - 16 : tester.getRect(find.byWidget(save)).top - 8 - 16);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('bottom-sheet/focus-view: Tab from the last control to the first one scrolls up to it', (tester) async {
+      await tester.openSheet(
+        SheetOpener(
+          initialSnap: MonoSheetSnap.full,
+          child: Column(
+            children: [
+              for (final name in ['First', 'Last']) ...[MonoButton(onPressed: () {}, child: Text(name)), const Rows()],
+            ],
+          ),
+        ),
+      );
+      Future<void> tabTo(String name) async {
+        for (var i = 0; i < 5 && !focusIsAt(find.text(name)); i++) {
+          await tester.tab();
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(name).hitTestable(), findsOneWidget);
+      }
+
+      await tabTo('Last');
+      expect(tester.engine.content!.scrolled, greaterThan(0));
+      await tabTo('First');
+      expect(tester.sheetX, full);
+    });
+
     testWidgets(
       'bottom-sheet/layout-focus: a wider window makes a side sheet, and the handle gives its focus to the title',
       (tester) async {
@@ -555,10 +699,10 @@ void main() {
       tester,
     ) async {
       await tester.openSheet(const SheetOpener(child: Rows(count: 3)));
-      expect(tester.sheetX, headerHeight + 150);
+      expect(tester.sheetX, headerHeight + spaceAbove + 150 + spaceBelow);
       await tester.dragBy(Offset(195, 844 - tester.sheetX + 10), [-8, -300]);
       await tester.pumpAndSettle();
-      expect(tester.sheetX, headerHeight + 150);
+      expect(tester.sheetX, headerHeight + spaceAbove + 150 + spaceBelow);
     });
 
     testWidgets('bottom-sheet/short-content: the app gets the name of the one snap point, and Full again', (
@@ -581,7 +725,7 @@ void main() {
       expect(snaps, [MonoSheetSnap.full]);
       rows.value = 3;
       await tester.pumpAndSettle();
-      expect((tester.sheetX, tester.engine.snap), (headerHeight + 150, MonoSheetSnap.half));
+      expect((tester.sheetX, tester.engine.snap), (headerHeight + spaceAbove + 150 + spaceBelow, MonoSheetSnap.half));
       expect(snaps, [MonoSheetSnap.full, MonoSheetSnap.half]);
       rows.value = 40;
       await tester.pumpAndSettle();
@@ -1051,6 +1195,33 @@ void main() {
       await tester.pumpMono(page, around: const Around(padding: safe, keyboard: 336));
       await tester.pumpAndSettle();
       expect(bottom(), 844 - 336 - 8);
+    });
+
+    testWidgets('bottom-sheet/footer: a list of the app gets the bottom safe area only when there is no footer', (
+      tester,
+    ) async {
+      for (final footer in [save, null]) {
+        final opener = SheetOpener(
+          scrolls: false,
+          initialSnap: MonoSheetSnap.full,
+          footer: footer,
+          child: Builder(
+            builder: (context) => ListView.builder(
+              padding: EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16 + MediaQuery.paddingOf(context).bottom),
+              itemCount: 40,
+              itemBuilder: (context, index) => SizedBox(height: 50, child: Text('Row $index')),
+            ),
+          ),
+        );
+        await tester.openSheet(opener, around: const Around(padding: safe));
+        expect(tester.getRect(find.text('Row 0')).top, tester.getRect(find.byType(SheetHeader)).bottom + 8);
+        await tester.dragBy(const Offset(195, 500), [-8, -5000]);
+        await tester.pumpAndSettle();
+        final last = tester.getRect(find.ancestor(of: find.text('Row 39'), matching: find.byType(SizedBox)).first);
+        final edge = footer == null ? 844 - 34 : tester.getRect(find.byWidget(save)).top - 8;
+        expect(last.bottom, edge - 16);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('bottom-sheet/input-focus: an input brings the sheet to Full, and it stays there', (tester) async {

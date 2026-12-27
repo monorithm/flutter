@@ -38,6 +38,16 @@ export 'side_space.dart' show MonoSideSheetSpace;
 /// - [builder] gives the content. The sheet puts it in a scroll view, and it is never higher than its content. For a long
 ///   list, set [scrolls] to false and give a `ListView.builder` with no controller: the sheet has the controller. When the
 ///   content has more than one list, for example one in each tab, the list below the finger scrolls.
+/// - The space around the content is 8 px at the top, and 16 px at the other edges. A list of the app gives its own space:
+///
+///   ```dart
+///   scrolls: false,
+///   builder: (context) => ListView.builder(
+///     padding: EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16 + MediaQuery.paddingOf(context).bottom),
+///     itemCount: orders.length,
+///     itemBuilder: (context, index) => OrderRow(orders[index]),
+///   ),
+///   ```
 /// - [headerBuilder] gives a part below the title that does not scroll, for example a search field. [footerBuilder] gives an
 ///   input or one primary button at the bottom edge of the screen, above the keyboard.
 /// - [initialSnap] is the snap point at the open. Use [MonoSheetSnap.full] if the user must see all the content.
@@ -48,6 +58,23 @@ export 'side_space.dart' show MonoSideSheetSpace;
 /// - A drag down, a press on the scrim, the close button, Back, and Escape close the sheet. Put a `PopScope` in the content to
 ///   keep the sheet open, for example to ask about a change that is not saved.
 /// - Use the context of a builder for `Navigator.pop`, not the context of the page.
+/// - Next to a side sheet, the page is there for a screen reader too. Tell it that the sheet of the button is open:
+///
+///   ```dart
+///   MergeSemantics(
+///     child: Semantics(
+///       expanded: isOpen,
+///       child: MonoButton(
+///         onPressed: () async {
+///           setState(() => isOpen = true);
+///           await showMonoSheet<void>(context: context, title: 'Comments', builder: buildComments);
+///           if (mounted) setState(() => isOpen = false);
+///         },
+///         child: const Text('Comments'),
+///       ),
+///     ),
+///   )
+///   ```
 Future<T?> showMonoSheet<T>({
   required BuildContext context,
   required String title,
@@ -64,6 +91,8 @@ Future<T?> showMonoSheet<T>({
   bool useRootNavigator = true,
   RouteSettings? settings,
 }) {
+  assert(title.trim().isNotEmpty, 'A sheet needs a title: it is the name of the sheet for a screen reader.');
+  assert(initialSnap != MonoSheetSnap.peek, 'Only MonoPersistentSheet has the snap point Peek.');
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   return navigator.push(
     SheetRoute<T>(
@@ -139,7 +168,7 @@ class MonoPersistentSheet extends StatefulWidget {
     this.onSnapChanged,
     this.resizeLabel,
     required this.child,
-  });
+  }) : assert(title != '', 'A sheet needs a title: it is the name of the sheet for a screen reader.');
 
   /// The name of the sheet.
   final String title;

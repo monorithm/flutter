@@ -42,8 +42,8 @@ final class SheetParts {
   /// controller. When there is more than one list, the list below the finger scrolls.
   final bool scrolls;
 
-  /// The space around [content] when [scrolls] is true. The default is 16 px at the two sides. The sheet adds the safe area
-  /// at the bottom edge.
+  /// The space around [content] when [scrolls] is true. The default is 8 px at the top, and 16 px at the other edges. The
+  /// sheet adds the safe area at the bottom edge.
   final EdgeInsetsGeometry? padding;
 }
 

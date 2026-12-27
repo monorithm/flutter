@@ -11,6 +11,7 @@ import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
+import '../../base/tab_order.dart';
 import '../../base/text_style.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
@@ -60,7 +61,7 @@ class SheetView extends StatefulWidget {
   /// The name of the handle.
   final String? resizeLabel;
 
-  /// The down arrow and the action Collapse at the lowest snap point.
+  /// The down arrow and the action Collapse at the lowest snap point. Null for a sheet that never closes.
   final VoidCallback? onHandleDown;
 
   /// The part below the handle. A drag on it moves the sheet.
@@ -69,7 +70,7 @@ class SheetView extends StatefulWidget {
   /// False: [content] has its own scroll view, which uses the primary scroll controller.
   final bool scrolls;
 
-  /// The space around the content. The default is the padding of the sheet at the two sides.
+  /// The space around the content when [scrolls] is true. The default is 8 px at the top, and 16 px at the other edges.
   final EdgeInsetsGeometry? padding;
 
   /// The content.
@@ -88,10 +89,18 @@ class SheetView extends StatefulWidget {
 class _SheetViewState extends State<SheetView> {
   final GlobalKey _frameKey = GlobalKey();
   final FocusNode _handleNode = FocusNode(debugLabel: 'sheet handle');
+  final PageTabOrder _tabOrder = PageTabOrder();
+  late final OrderedTraversalPolicy _partOrder = OrderedTraversalPolicy(
+    secondary: _tabOrder,
+    requestFocusCallback: showFocused,
+  );
   late final Map<Type, Action<Intent>> _actions = {ScrollIntent: _ScrollKeys(this)};
   late SheetScrollController _scroll = SheetScrollController(widget.engine);
   FocusNode? _seen;
   bool _footerHasFocus = false;
+
+  /// True while the sheet has one snap point.
+  bool _hasOnePoint = false;
   double _keyboard = 0;
 
   /// The height of the screen below the area of the sheet, for example of a tab bar. Null before the first build.
@@ -103,7 +112,21 @@ class _SheetViewState extends State<SheetView> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_focusChanged);
+    _listen(widget.engine);
   }
+
+  void _listen(SheetEngine engine) {
+    engine.hasOnePoint.addListener(_pointsChanged);
+    _hasOnePoint = engine.hasOnePoint.value;
+  }
+
+  void _pointsChanged() {
+    setState(() => _hasOnePoint = widget.engine.hasOnePoint.value);
+    if (!_hasHandle && _handleNode.hasFocus) widget.titleNode?.requestFocus();
+  }
+
+  /// False when a press, a key, and a screen reader can do nothing with the handle. A drag still operates.
+  bool get _hasHandle => !widget.isSide && !widget.isSingle && !(_hasOnePoint && widget.onHandleDown == null);
 
   @override
   void didUpdateWidget(SheetView oldWidget) {
@@ -111,6 +134,8 @@ class _SheetViewState extends State<SheetView> {
     if (oldWidget.engine != widget.engine) {
       _scroll.dispose();
       _scroll = SheetScrollController(widget.engine);
+      oldWidget.engine.hasOnePoint.removeListener(_pointsChanged);
+      _listen(widget.engine);
     }
     // The handle goes away with the focus: the title gets it.
     if (widget.isSide && !oldWidget.isSide && _handleNode.hasFocus) widget.titleNode?.requestFocus();
@@ -131,6 +156,7 @@ class _SheetViewState extends State<SheetView> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusChanged);
+    widget.engine.hasOnePoint.removeListener(_pointsChanged);
     _handleNode.dispose();
     _scroll.dispose();
     super.dispose();
@@ -253,13 +279,23 @@ class _SheetViewState extends State<SheetView> {
       height: size.targetMin,
       child: Center(child: child),
     );
-    if (widget.isSingle) return ExcludeSemantics(child: box(bar));
+    if (!_hasHandle) return ExcludeSemantics(child: box(bar));
     final words = MonoLocalizations.of(context);
+    final down = {CustomSemanticsAction(label: words.bottomSheetCollapse): _down};
+    if (_hasOnePoint) {
+      return _ClosingHandle(
+        label: widget.resizeLabel ?? words.bottomSheetResize,
+        focusNode: _handleNode,
+        onKeyEvent: _onHandleKey,
+        actions: down,
+        builder: (ring) => box(FocusRing(show: ring, radius: radius, child: bar)),
+      );
+    }
     return MergeSemantics(
       child: Semantics(
         customSemanticsActions: {
           CustomSemanticsAction(label: words.bottomSheetExpand): _up,
-          CustomSemanticsAction(label: words.bottomSheetCollapse): _down,
+          ...down,
         },
         child: Pressable(
           source: widget.source,
@@ -291,7 +327,7 @@ class _SheetViewState extends State<SheetView> {
       content = PrimaryScrollController.none(
         child: SingleChildScrollView(
           controller: _scroll,
-          padding: (widget.padding ?? EdgeInsetsDirectional.symmetric(horizontal: side)).add(
+          padding: (widget.padding ?? EdgeInsetsDirectional.fromSTEB(side, mono.space.x2, side, side)).add(
             EdgeInsetsDirectional.only(bottom: hasFooter ? 0 : safe),
           ),
           child: content,
@@ -334,6 +370,7 @@ class _SheetViewState extends State<SheetView> {
         gap: mono.size.sheetGap,
         half: mono.ratio.sheetHalf,
         peek: mono.size.sheetPeek,
+        row: mono.space.x2 + sheetRow,
         handleTop: geometry.handleTop,
         handleHeight: mono.size.sheetHandleHeight,
         safe: media.padding,
@@ -351,12 +388,14 @@ class _SheetViewState extends State<SheetView> {
           ? null
           : _Ordered(
               1,
+              order: _tabOrder,
               child: _DragArea(view: this, child: _handle(context)),
             ),
       header: widget.header == null
           ? null
           : _Ordered(
               2,
+              order: _tabOrder,
               child: _DragArea(
                 view: this,
                 child: RepaintBoundary(child: widget.header),
@@ -364,6 +403,7 @@ class _SheetViewState extends State<SheetView> {
             ),
       content: _Ordered(
         3,
+        order: _tabOrder,
         child: _DragArea(
           view: this,
           isContent: true,
@@ -374,7 +414,13 @@ class _SheetViewState extends State<SheetView> {
           ),
         ),
       ),
-      footer: footer == null ? null : _Ordered(4, child: RepaintBoundary(child: footer)),
+      footer: footer == null
+          ? null
+          : _Ordered(
+              4,
+              order: _tabOrder,
+              child: RepaintBoundary(child: footer),
+            ),
     );
     return Listener(
       onPointerSignal: _onSignal,
@@ -391,7 +437,7 @@ class _SheetViewState extends State<SheetView> {
               ),
           child: DefaultTextStyle(
             style: textStyleOf(context, MonoTextSize.body, color: mono.color.fg),
-            child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: frame),
+            child: FocusTraversalGroup(policy: _partOrder, child: frame),
           ),
         ),
       ),
@@ -402,17 +448,59 @@ class _SheetViewState extends State<SheetView> {
   static const double _leastForFooter = 320;
 }
 
+/// The handle of a sheet with one snap point. The down arrow and the action Collapse close the sheet. There is nothing to press
+/// and nothing to expand.
+class _ClosingHandle extends StatefulWidget {
+  const _ClosingHandle({
+    required this.label,
+    required this.focusNode,
+    required this.onKeyEvent,
+    required this.actions,
+    required this.builder,
+  });
+
+  final String label;
+  final FocusNode focusNode;
+  final FocusOnKeyEventCallback onKeyEvent;
+  final Map<CustomSemanticsAction, VoidCallback> actions;
+  final Widget Function(bool ring) builder;
+
+  @override
+  State<_ClosingHandle> createState() => _ClosingHandleState();
+}
+
+class _ClosingHandleState extends State<_ClosingHandle> with FocusRingState<_ClosingHandle> {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    label: widget.label,
+    customSemanticsActions: widget.actions,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      child: Focus(
+        focusNode: widget.focusNode,
+        onFocusChange: focusChanged,
+        onKeyEvent: widget.onKeyEvent,
+        child: widget.builder(showsRing),
+      ),
+    ),
+  );
+}
+
 /// A part of the sheet with its place in the order of the focus and of a screen reader. The handle is first.
 class _Ordered extends StatelessWidget {
-  const _Ordered(this.place, {required this.child});
+  const _Ordered(this.place, {required this.order, required this.child});
 
   final double place;
+  final PageTabOrder order;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => FocusTraversalOrder(
     order: NumericFocusOrder(place),
     child: FocusTraversalGroup(
+      policy: order,
       child: Semantics(container: true, explicitChildNodes: true, sortKey: OrdinalSortKey(place), child: child),
     ),
   );
