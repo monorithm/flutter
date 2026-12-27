@@ -116,7 +116,8 @@ class MonoIconButton extends StatelessWidget {
     final radius = _isRound ? side / 2 : mono.radius.md;
     final isOn = pressed ?? false;
     final reason = onPressed == null ? disabledReason : null;
-    final name = joinSpoken(context, [label, badge])!;
+    assert(label.trim().isNotEmpty, 'A MonoIconButton needs a label, because it shows only an icon');
+    final name = joinSpoken(context, [label, badge]) ?? label;
     final words = MonoLocalizations.of(context);
     return Pressable(
       source: 'icon-button',
