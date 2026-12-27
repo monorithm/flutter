@@ -247,6 +247,29 @@ void main() {
       }
     });
 
+    testWidgets('a narrow place breaks no word', (tester) async {
+      for (final (width, textSize) in [(120.0, 1.0), (240.0, 2.0), (288.0, 2.0)]) {
+        await tester.pumpChart(
+          const MonoChartShare(
+            label: 'Sales by category',
+            format: MonoChartFormat.money('EUR', decimals: 0),
+            parts: [
+              MonoChartPart(label: 'Fashion', value: 7740),
+              MonoChartPart(label: 'Beauty', value: 4790),
+              MonoChartPart(label: 'Home', value: 3130),
+            ],
+          ),
+          width: width,
+          around: Around(size: Windows.narrow, textSize: textSize),
+        );
+        expect(tester.takeException(), isNull, reason: '$width px, $textSize');
+        for (final name in ['Fashion', 'Beauty', 'Home']) {
+          final text = tester.renderObject<RenderParagraph>(find.text(name, findRichText: true).last);
+          expect(text.size.width, greaterThanOrEqualTo(text.getMinIntrinsicWidth(double.infinity)), reason: name);
+        }
+      }
+    });
+
     testWidgets('two parts with the same name stop with a clear text', (tester) async {
       const part = MonoChartPart(label: 'Videos', value: 5);
       await tester.pumpChart(const MonoChartShare(label: 'Storage', parts: [part, part]));
