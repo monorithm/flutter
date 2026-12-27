@@ -5,6 +5,7 @@ import '../theme/mono_theme.dart';
 import '../tokens/geometry.g.dart';
 import '../tokens/tokens.g.dart';
 import 'directed_text.dart';
+import 'fit_row.dart';
 import 'affix_row.dart';
 import 'lead_row.dart';
 import 'message_line.dart';
@@ -40,7 +41,8 @@ class FieldFrame extends StatelessWidget {
   /// A different text of the mark.
   final String? optionalLabel;
 
-  /// The end of the label row, for example a counter.
+  /// The end of the label row, for example a counter. With a large text, it goes below the label when the longest word of the
+  /// label has no space next to it.
   final Widget? labelEnd;
 
   /// The help text.
@@ -77,28 +79,25 @@ class FieldFrame extends StatelessWidget {
       spacing: TextFieldGeometry(mono).labelGap,
       children: [
         ExcludeSemantics(
-          child: Row(
+          child: FitRow(
+            gap: mono.space.x2,
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: mono.space.x2,
-            children: [
-              Expanded(
-                // A press on the label is not a press out of the text: the field keeps the focus.
-                child: TextFieldTapRegion(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: enabled ? onLabelPressed : null,
-                    child: Wrap(
-                      spacing: mono.space.x1,
-                      children: [
-                        DirectedText(label, style: style),
-                        if (optional) DirectedText(optionalLabel ?? words.commonOptional, style: muted),
-                      ],
-                    ),
-                  ),
+            endAlignment: AlignmentDirectional.centerEnd,
+            // A press on the label is not a press out of the text: the field keeps the focus.
+            text: TextFieldTapRegion(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: enabled ? onLabelPressed : null,
+                child: Wrap(
+                  spacing: mono.space.x1,
+                  children: [
+                    DirectedText(label, style: style),
+                    if (optional) DirectedText(optionalLabel ?? words.commonOptional, style: muted),
+                  ],
                 ),
               ),
-              ?labelEnd,
-            ],
+            ),
+            end: labelEnd,
           ),
         ),
         child,

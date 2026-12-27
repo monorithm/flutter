@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
@@ -69,6 +70,31 @@ void main() {
         around: const Around(size: Windows.narrow, textSize: 2),
       );
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('with a large text, the end part goes below a label whose longest word has no space next to it', (
+      tester,
+    ) async {
+      for (final direction in TextDirection.values) {
+        for (final (scale, isBelow) in [(1.0, false), (2.0, true)]) {
+          await tester.pumpMono(
+            const FieldFrame(label: 'Description', labelEnd: Text('1,120 of 2,000'), child: SizedBox(height: 40)),
+            around: Around(size: const Size(320, 640), textSize: scale, direction: direction),
+          );
+          final frame = tester.getRect(find.byType(FieldFrame));
+          final (label, end) = (tester.getRect(find.text('Description')), tester.getRect(find.text('1,120 of 2,000')));
+          final text = tester.renderObject<RenderParagraph>(find.text('Description'));
+          expect(text.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 11)), hasLength(1));
+          expect(end.top, isBelow ? label.bottom : lessThan(label.bottom), reason: '$scale $direction');
+          final isLtr = direction == TextDirection.ltr;
+          expect(isLtr ? label.left : label.right, isLtr ? frame.left : frame.right);
+          expect(
+            isLtr ? end.right : end.left,
+            isLtr ? frame.right : frame.left,
+            reason: 'At the end side in each case',
+          );
+        }
+      }
     });
   });
 
