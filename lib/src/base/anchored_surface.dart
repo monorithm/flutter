@@ -8,6 +8,7 @@ import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
 import 'dismiss.dart';
 import 'motion.dart';
+import 'name_tip.dart';
 
 /// Opens and closes a surface next to its trigger, for example a popover, a menu, or a list.
 class MonoOverlayController extends ChangeNotifier {
@@ -164,6 +165,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     ..addStatusListener(_onStatus);
   late final BackGuard _back = BackGuard(() => widget.controller.close());
   FocusNode? _opener;
+  VoidCallback? _endTip;
   bool _open = false;
 
   @override
@@ -185,6 +187,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
   @override
   void dispose() {
     _back.release();
+    _endTip?.call();
     widget.controller.removeListener(_onController);
     _show.dispose();
     _scope.dispose();
@@ -205,6 +208,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
     widget.onOpenChanged?.call(_open);
     if (_open) {
       _back.hold(context);
+      _endTip = PopupTrigger.open(context, this);
       _opener = widget.returnFocusNode ?? FocusManager.instance.primaryFocus;
       _portal.show();
       _show
@@ -213,6 +217,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       if (widget.movesFocus) WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
     } else {
       _back.release();
+      _endTip?.call();
+      _endTip = null;
       // A press on a different control keeps its own focus.
       if (_scope.hasFocus) (widget.returnFocusNode ?? _opener)?.requestFocus();
       _show
@@ -249,7 +255,11 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
       controller: _portal,
       overlayLocation: OverlayChildLocation.rootOverlay,
       overlayChildBuilder: _build,
-      child: OutsidePress(group: this, child: widget.child),
+      child: PopupTrigger(
+        isOpen: _open,
+        box: () => context.findRenderObject() as RenderBox?,
+        child: OutsidePress(group: this, child: widget.child),
+      ),
     ),
   );
 
@@ -297,7 +307,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with SingleTickerProv
                     SurfaceAlign.center => AlignmentDirectional.topCenter,
                     SurfaceAlign.end => AlignmentDirectional.topEnd,
                   }.resolve(direction),
-                  child: widget.surface(context),
+                  child: PopupTrigger.content(Builder(builder: widget.surface)),
                 ),
               ),
             ),
