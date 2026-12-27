@@ -121,6 +121,30 @@ void main() {
     expect(style(tester, 'No note').color, mono.color.fgMuted);
   });
 
+  testWidgets('key-value-list/number: a number never breaks, and its minus sign stays with it', (tester) async {
+    for (final (width, text) in [(130.0, 'EUR -1,234,567.00'), (100.0, '-1,234,567,890.00')]) {
+      await tester.pumpMono(
+        SizedBox(
+          width: width,
+          child: MonoKeyValueList(items: [MonoKeyValueItem('Balance', text, numeric: true)]),
+        ),
+        around: const Around(textSize: 1.3),
+      );
+      final value = tester.renderObject<RenderParagraph>(
+        find.byWidgetPredicate((it) => it is RichText && it.text.toPlainText().contains('00')),
+      );
+      final plain = value.text.toPlainText(includeSemanticsLabels: false);
+      final from = plain.indexOf('\u2212'), to = plain.lastIndexOf('0') + 1;
+      final lines = value.getBoxesForSelection(TextSelection(baseOffset: from, extentOffset: to));
+      expect(lines.map((it) => it.top.round()).toSet(), hasLength(1), reason: text);
+      final paint = MatrixUtils.transformRect(value.getTransformTo(null), Offset.zero & value.size);
+      final area = tester.getRect(find.byType(MonoKeyValueList));
+      expect(paint.left, greaterThanOrEqualTo(area.left - 0.01), reason: text);
+      expect(paint.right, lessThanOrEqualTo(area.right + 0.01), reason: text);
+      expect(tester.spoken().join(' '), contains(text.replaceAll('-', '\u2212')));
+    }
+  });
+
   testWidgets('key-value-list/number: tabular figures on one line, and the key wraps next to it', (tester) async {
     await tester.pumpMono(
       const SizedBox(
