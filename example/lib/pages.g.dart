@@ -7,6 +7,7 @@ import 'pages/app_shell.dart' as app_shell_page;
 import 'pages/avatar.dart' as avatar_page;
 import 'pages/badge.dart' as badge_page;
 import 'pages/bottom_sheet.dart' as bottom_sheet_page;
+import 'pages/breadcrumb.dart' as breadcrumb_page;
 import 'pages/button.dart' as button_page;
 import 'pages/card.dart' as card_page;
 import 'pages/chart.dart' as chart_page;
@@ -58,6 +59,7 @@ final List<GalleryPage> pages = [
   avatar_page.page,
   badge_page.page,
   bottom_sheet_page.page,
+  breadcrumb_page.page,
   button_page.page,
   card_page.page,
   chart_page.page,
