@@ -107,6 +107,7 @@ void main() {
       await tester.pumpMono(part(open: false), around: around);
       expect(tester.getSize(find.byType(Reveal)).height, 0);
       await tester.pumpMono(part(open: true), around: around, settle: false);
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
       final height = tester.getSize(find.byType(Reveal)).height;
       expect(height, reduced ? 80 : inExclusiveRange(0, 80));

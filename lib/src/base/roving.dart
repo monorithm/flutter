@@ -1,10 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// A group of controls with one Tab stop. The arrow keys move the focus in the direction on the screen.
 ///
-/// The Tab stop is the item that had the focus last, else the selected item, else the first item. A disabled item is not in
-/// the group for the keys, unless [visitsDisabled] is true.
+/// While the focus is in the group, its item is the Tab stop. Else the Tab stop is the selected item, else the item that had
+/// the focus last, else the first item. A disabled item is not in the group for the keys, unless [visitsDisabled] is true.
+///
+/// When the item with the focus goes out of the tree, the focus goes to the nearest item, or to the selected item when
+/// [returnsToSelected] is true. This does not call [RovingItem.onReached].
 class RovingGroup extends StatefulWidget {
   /// Makes one Tab stop for the items in [child].
   const RovingGroup({
@@ -13,6 +18,8 @@ class RovingGroup extends StatefulWidget {
     this.loop = true,
     this.homeAndEnd = true,
     this.visitsDisabled = false,
+    this.returnsToSelected = false,
+    this.scrollsIntoView = true,
     required this.child,
   });
 
@@ -28,6 +35,12 @@ class RovingGroup extends StatefulWidget {
   /// True: a disabled item also gets the focus, thus the user learns its cause.
   final bool visitsDisabled;
 
+  /// True: when the item with the focus goes away, the selected item gets the focus, not the nearest one.
+  final bool returnsToSelected;
+
+  /// True scrolls to the item that a key reached. False: the component scrolls by itself.
+  final bool scrollsIntoView;
+
   /// The content with its [RovingItem] widgets.
   final Widget child;
 
@@ -42,7 +55,13 @@ class RovingGroup extends StatefulWidget {
 /// The state of a [RovingGroup].
 class RovingGroupState extends State<RovingGroup> {
   final List<_RovingItemState> _items = [];
+
+  /// The items in the reading order at the last change of the group.
+  List<_RovingItemState> _order = const [];
+  _RovingItemState? _current;
   _RovingItemState? _last;
+  int? _lost;
+  bool _refreshes = false;
   int _version = 0;
 
   void _add(_RovingItemState item) {
@@ -50,56 +69,86 @@ class RovingGroupState extends State<RovingGroup> {
     _refresh();
   }
 
-  void _remove(_RovingItemState item) {
+  void _remove(_RovingItemState item, {bool hadFocus = false}) {
     _items.remove(item);
     if (_last == item) _last = null;
+    if (_current == item) _current = null;
+    if (hadFocus) _lost = _order.take(math.max(0, _order.indexOf(item))).where(_items.contains).length;
     _refresh();
   }
 
   void _refresh() {
+    if (_refreshes) return;
+    _refreshes = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _version++);
+      _refreshes = false;
+      if (!mounted) return;
+      setState(() {
+        _order = _ordered;
+        _version++;
+      });
+      if (_lost case final place?) {
+        _lost = null;
+        final selected = widget.returnsToSelected ? _order.where(_isSelected).firstOrNull : null;
+        (selected ?? _nearest(_order, place))?._node.requestFocus();
+      }
     });
   }
 
-  void _focused(_RovingItemState item) {
-    if (_last != item) setState(() => _last = item);
+  void _focusChanged(_RovingItemState item, bool focused) {
+    if (focused ? _current == item : _current != item) return;
+    setState(() {
+      _current = focused ? item : null;
+      if (focused) _last = item;
+    });
   }
 
   bool _canVisit(_RovingItemState item) => item.widget.enabled || widget.visitsDisabled;
 
-  /// The items in the reading order of the screen.
-  List<_RovingItemState> get _ordered {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final places = {
-      for (final item in _items)
-        if (item._node.context?.findRenderObject() case final RenderBox box when box.hasSize)
-          item: box.localToGlobal(box.size.center(Offset.zero)),
-    };
-    return places.keys.toList()..sort((a, b) {
-      final from = places[a]!, to = places[b]!;
-      final row = from.dy.compareTo(to.dy);
-      if (row != 0 && (from.dy - to.dy).abs() > 4) return row;
-      return isRtl ? to.dx.compareTo(from.dx) : from.dx.compareTo(to.dx);
-    });
-  }
+  bool _isSelected(_RovingItemState item) => item.widget.selected && _canVisit(item);
 
-  _RovingItemState? get _stop {
-    if (_items.isEmpty) return null;
-    if (_last case final last? when _items.contains(last) && _canVisit(last)) return last;
-    for (final item in _items) {
-      if (item.widget.selected && _canVisit(item)) return item;
-    }
-    for (final item in _items) {
-      if (_canVisit(item)) return item;
+  /// The item at [place] or the nearest one after it, else before it.
+  _RovingItemState? _nearest(List<_RovingItemState> items, int place) {
+    for (var distance = 0; distance < items.length; distance++) {
+      for (final index in [place + distance, place - 1 - distance]) {
+        if (index >= 0 && index < items.length && _canVisit(items[index])) return items[index];
+      }
     }
     return null;
+  }
+
+  /// The items in the reading order of the screen.
+  List<_RovingItemState> get _ordered => inReadingOrder(
+    _items.where((item) => item._node.context != null),
+    (item) => item._node.rect,
+    direction: Directionality.of(context),
+  );
+
+  _RovingItemState? get _stop {
+    if (_current case final current? when _canVisit(current)) return current;
+    final items = _order.where(_items.contains);
+    return items.where(_isSelected).firstOrNull ??
+        items.where((item) => item == _last && _canVisit(item)).firstOrNull ??
+        items.where(_canVisit).firstOrNull;
+  }
+
+  /// Moves the focus from [leaving] to the nearest item out of it. False: there is no such item.
+  bool _focusNear(RenderObject leaving) {
+    final items = _ordered;
+    bool goes(_RovingItemState item) => isInside(leaving, item._node.context?.findRenderObject());
+    final from = items.indexWhere(goes);
+    final next = from < 0 ? null : _nearest(items.where((item) => !goes(item)).toList(), from);
+    next?._node.requestFocus();
+    return next != null;
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
+    // In a text, the arrow keys move the caret.
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused?.findAncestorStateOfType<EditableTextState>() != null) return KeyEventResult.ignored;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final horizontal = widget.axis != Axis.vertical;
     final vertical = widget.axis != Axis.horizontal;
@@ -114,9 +163,9 @@ class RovingGroupState extends State<RovingGroup> {
       case LogicalKeyboardKey.arrowUp when vertical:
         step = -1;
       case LogicalKeyboardKey.home when widget.homeAndEnd:
-        return _moveTo(_ordered.where(_canVisit).firstOrNull);
+        return _moveTo(_ordered.where(_canReach).firstOrNull, back: true);
       case LogicalKeyboardKey.end when widget.homeAndEnd:
-        return _moveTo(_ordered.where(_canVisit).lastOrNull);
+        return _moveTo(_ordered.where(_canReach).lastOrNull);
       case _:
         return KeyEventResult.ignored;
     }
@@ -129,14 +178,25 @@ class RovingGroupState extends State<RovingGroup> {
         if (!widget.loop) return KeyEventResult.handled;
         index = (index + items.length) % items.length;
       }
-      if (_canVisit(items[index])) return _moveTo(items[index]);
+      if (_canReach(items[index])) return _moveTo(items[index], back: step < 0);
     }
     return KeyEventResult.handled;
   }
 
-  KeyEventResult _moveTo(_RovingItemState? item) {
+  bool _canReach(_RovingItemState item) => _canVisit(item) && item._node.canRequestFocus;
+
+  KeyEventResult _moveTo(_RovingItemState? item, {bool back = false}) {
     if (item == null) return KeyEventResult.ignored;
-    item._node.requestFocus();
+    if (widget.scrollsIntoView) {
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        item._node,
+        alignmentPolicy: back
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    } else {
+      item._node.requestFocus();
+    }
     item.widget.onReached?.call();
     return KeyEventResult.handled;
   }
@@ -197,6 +257,7 @@ class _RovingItemState extends State<RovingItem> {
   FocusNode? _own;
   FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode(debugLabel: 'roving item'));
   RovingGroupState? _group;
+  bool _hadFocus = false;
 
   @override
   void initState() {
@@ -224,15 +285,21 @@ class _RovingItemState extends State<RovingItem> {
   }
 
   @override
+  void deactivate() {
+    _hadFocus = _node.hasFocus;
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     _node.removeListener(_onFocus);
-    _group?._remove(this);
+    _group?._remove(this, hadFocus: _hadFocus);
     _own?.dispose();
     super.dispose();
   }
 
   void _onFocus() {
-    if (_node.hasFocus) _group?._focused(this);
+    _group?._focusChanged(this, _node.hasFocus);
   }
 
   @override
@@ -241,3 +308,44 @@ class _RovingItemState extends State<RovingItem> {
     return widget.builder(context, _node, scope == null || scope.stop == null || scope.stop == this);
   }
 }
+
+/// Moves the focus from the item of a [RovingGroup] in [leaving] to the nearest item of its group. False: there is no such
+/// item.
+bool focusNearestItem(BuildContext leaving) {
+  final area = leaving.findRenderObject();
+  final group = leaving.getInheritedWidgetOfExactType<_RovingScope>()?.group;
+  return area != null && group != null && group.mounted && group._focusNear(area);
+}
+
+/// True when [child] is [area] or is in it.
+bool isInside(RenderObject area, RenderObject? child) {
+  for (RenderObject? node = child; node != null; node = node.parent) {
+    if (node == area) return true;
+  }
+  return false;
+}
+
+/// The [items] in the reading order: row by row from the top, and in each row from the start side to the end side. The items
+/// of a row can have different heights.
+List<T> inReadingOrder<T>(Iterable<T> items, Rect Function(T item) rectOf, {required TextDirection direction}) {
+  final places = [for (final item in items) (item, rectOf(item))]
+    ..sort((a, b) => a.$2.center.dy.compareTo(b.$2.center.dy));
+  final rows = <List<(T, Rect)>>[];
+  for (final place in places) {
+    final row = rows.lastOrNull;
+    if (row != null && _sameRow(row.first.$2, place.$2)) {
+      row.add(place);
+    } else {
+      rows.add([place]);
+    }
+  }
+  final way = direction == TextDirection.rtl ? -1 : 1;
+  return [
+    for (final row in rows)
+      for (final place in row..sort((a, b) => way * a.$2.center.dx.compareTo(b.$2.center.dx))) place.$1,
+  ];
+}
+
+bool _sameRow(Rect a, Rect b) =>
+    math.min(a.bottom, b.bottom) - math.max(a.top, b.top) > math.min(a.height, b.height) / 2 ||
+    a.center.dy == b.center.dy;
