@@ -1746,6 +1746,145 @@ void main() {
     });
   });
 
+  group('small cases', () {
+    testWidgets('data-table/pages: with a server and no onLoadMore, the list tells the developer', (tester) async {
+      MonoDataTable<_Order> table() =>
+          _table(rows: _orders.take(25).toList(), remote: const MonoDataTableRemote(total: 60));
+      await tester.pumpMono(table(), around: _wide);
+      expect(tester.takeException(), isNull);
+      await tester.pumpMono(_inPage(table()));
+      expect(
+        tester.takeException(),
+        isAssertionError.having((error) => '${error.message}', 'message', contains('onLoadMore')),
+      );
+    });
+
+    testWidgets('data-table/search: a list that the app changes in place shows its new rows', (tester) async {
+      final rows = [_order(1), _order(2)];
+      late StateSetter set;
+      await tester.pumpMono(
+        _Host((s) {
+          set = s;
+          return _table(rows: rows);
+        }),
+        around: _wide,
+      );
+      set(() => rows.add(_order(3)));
+      await tester.pumpAndSettle();
+      expect(find.text('N-3'), findsOneWidget);
+    });
+
+    testWidgets('data-table/header: a parent that asks for the height gets the height of the rows', (tester) async {
+      await tester.pumpMono(
+        SingleChildScrollView(
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _table(rows: _orders.take(5).toList())),
+                const SizedBox(width: 100, height: 20),
+              ],
+            ),
+          ),
+        ),
+        around: _wide,
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(_box).height, greaterThan(200));
+    });
+
+    testWidgets('data-table/filter: a press on the chip that is on changes nothing', (tester) async {
+      final views = <MonoDataTableView>[];
+      await tester.pumpMono(
+        _inPage(_table(onViewChanged: views.add, initialView: const MonoDataTableView(page: 2))),
+        around: _wide,
+      );
+      await tester.tap(_chip('All 60'));
+      await tester.pumpAndSettle();
+      expect(views, isEmpty);
+    });
+
+    testWidgets('data-table/columns: two columns with the same id give an error', (tester) async {
+      await tester.pumpMono(_table(columns: [_columns()[0], _columns()[1], _columns()[1]]), around: _wide);
+      expect(
+        tester.takeException(),
+        isAssertionError.having((error) => '${error.message}', 'message', contains('same id')),
+      );
+    });
+
+    testWidgets('data-table/role: the controls of a row need a name when the identifier is content of the app', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        _table(
+          rows: [_order(1)],
+          selectable: true,
+          columns: [
+            MonoDataTableColumn.custom(id: 'id', header: 'Order', cell: (_, row) => Text(row.id)),
+            ..._columns().skip(1),
+          ],
+        ),
+        around: _wide,
+      );
+      expect(
+        tester.takeException(),
+        isAssertionError.having((error) => '${error.message}', 'message', contains('rowName')),
+      );
+    });
+
+    testWidgets('data-table/announce: a sort from the menu tells the sort and the range', (tester) async {
+      await tester.pumpMono(_inPage(_table()));
+      await tester.tap(_button('Sort'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Total').hitTestable().first);
+      final said = <String>{};
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        for (final node
+            in find.semantics.byPredicate((node) => node.getSemanticsData().flagsCollection.isLiveRegion).evaluate()) {
+          said.add(node.getSemanticsData().label);
+        }
+      }
+      said.remove('');
+      expect(said.single, matches(RegExp(r'^Sorted by Total, \w+, 1\u201325 of 60$')));
+      // The button tells the sort too.
+      expect(tester.nodeOf(_button('Sort')).getSemanticsData().label, startsWith('Sort, Sorted by Total, '));
+    });
+
+    testWidgets('data-table/selection: a press on one checkbox does not search and sort all the rows again', (
+      tester,
+    ) async {
+      var calls = 0;
+      final rows = [for (var i = 0; i < 10000; i++) _order(i, client: 'Client ${i * 7919 % 10007}')];
+      await tester.pumpMono(
+        _inPage(
+          _table(
+            rows: rows,
+            selectable: true,
+            initialView: const MonoDataTableView(search: 'client', sort: MonoDataTableSort('client')),
+            columns: [
+              _columns().first,
+              MonoDataTableColumn.text(
+                id: 'client',
+                header: 'Client',
+                sortable: true,
+                value: (row) {
+                  calls++;
+                  return row.client;
+                },
+              ),
+            ],
+          ),
+        ),
+        around: _wide,
+      );
+      calls = 0;
+      await tester.tap(find.byType(TableCheckbox).at(1));
+      await tester.pump();
+      expect(calls, lessThan(1000));
+    });
+  });
+
   final all = <String, WidgetBuilder>{
     'rows': (_) => samples(),
     'selection': (_) => samples(selected: {'N-1'}),

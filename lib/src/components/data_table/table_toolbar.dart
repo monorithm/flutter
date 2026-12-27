@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../base/focus_after.dart';
 import '../../base/field_frame.dart';
+import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
 import '../../base/text_style.dart';
 import '../../icons/icons.g.dart';
@@ -148,7 +149,10 @@ class StatusFilter extends StatelessWidget {
       label: text,
       count: count == null ? null : formats.number(count),
       pressed: isOn,
-      onChanged: (_) => onChanged(isOn ? null : next),
+      onChanged: (_) {
+        final status = isOn ? null : next;
+        if (status != value) onChanged(status);
+      },
     );
     return MonoChipGroup(
       label: label,
@@ -199,7 +203,15 @@ class SortMenu<T> extends StatelessWidget {
           ],
         ),
       ],
-      builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text(words.dataTableSort)),
+      builder: (context, controller) => MonoButton(
+        onPressed: controller.toggle,
+        semanticLabel: joinSpoken(context, [
+          words.dataTableSort,
+          if (columns.where((column) => column.id == sort?.column).firstOrNull case final column?)
+            words.dataTableSortedBy(column.header, sortWord(words, sort!.direction)),
+        ]),
+        child: Text(words.dataTableSort),
+      ),
     );
   }
 }

@@ -313,6 +313,12 @@ class RenderTableGrid extends RenderBox
   double computeMaxIntrinsicWidth(double height) => _widths(double.infinity).fold(0, (sum, width) => sum + width);
 
   @override
+  double computeMinIntrinsicHeight(double width) => computeDryLayout(BoxConstraints(maxWidth: width)).height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => computeMinIntrinsicHeight(width);
+
+  @override
   Size computeDryLayout(covariant BoxConstraints constraints) =>
       _layout(constraints, ChildLayoutHelper.dryLayoutChild).$1;
 
