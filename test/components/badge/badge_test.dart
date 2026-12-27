@@ -74,7 +74,8 @@ void main() {
         );
         await tester.pumpMono(build(tinted: false), around: Around(brightness: brightness));
         final soft = look(tester).color!;
-        await tester.pumpMono(build(tinted: true), around: Around(brightness: brightness));
+        // The surface color is there from the first frame, because the fill of an option comes at once.
+        await tester.pumpMono(build(tinted: true), around: Around(brightness: brightness), settle: false);
         final color = tester.monoAt(find.byType(MonoBadge)).color;
         final fill = look(tester).color!;
         expect(fill, Color.alphaBlend(soft, color.surface), reason: tone.name);

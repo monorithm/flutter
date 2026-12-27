@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -360,6 +361,31 @@ void main() {
       expect(fill(tester).color, color.hover);
       await expectTextContrast(tester, reason: 'hover, $brightness');
       await mouse.removePointer();
+    }
+  });
+
+  testWidgets('list-row/fill: a badge shows no flash when the fill of its row comes and goes', (tester) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    for (final brightness in Brightness.values) {
+      for (final variant in MonoListRowVariant.values) {
+        await tester.pumpMono(
+          order('Sam Rivera', variant: variant),
+          around: Around(brightness: brightness),
+        );
+        final reason = '$brightness $variant';
+        // A point of the fill of the badge at the side of its label.
+        final place = tester.getRect(find.byType(MonoBadge)).centerLeft + const Offset(3, 0);
+        final finger = await tester.startGesture(tester.getCenter(target()));
+        expect(await tester.lightsAt(place), goesOneWay, reason: reason);
+        await finger.up();
+        expect(await tester.lightsAt(place), goesOneWay, reason: reason);
+        await mouse.moveTo(tester.getCenter(target()));
+        expect(await tester.lightsAt(place), goesOneWay, reason: reason);
+        await mouse.moveTo(Offset.zero);
+        expect(await tester.lightsAt(place), goesOneWay, reason: reason);
+      }
     }
   });
 
