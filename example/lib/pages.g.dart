@@ -28,6 +28,7 @@ import 'pages/radio_group.dart' as radio_group_page;
 import 'pages/rich_text_editor.dart' as rich_text_editor_page;
 import 'pages/segmented_control.dart' as segmented_control_page;
 import 'pages/slider.dart' as slider_page;
+import 'pages/stepper.dart' as stepper_page;
 import 'pages/switch.dart' as switch_page;
 import 'pages/tab_bar.dart' as tab_bar_page;
 import 'pages/tabs.dart' as tabs_page;
@@ -67,6 +68,7 @@ final List<GalleryPage> pages = [
   rich_text_editor_page.page,
   segmented_control_page.page,
   slider_page.page,
+  stepper_page.page,
   switch_page.page,
   tab_bar_page.page,
   tabs_page.page,

@@ -7,6 +7,7 @@ import '../components/radio_group/field_case.dart' as radio_group_field;
 import '../components/rich_text_editor/field_case.dart' as rich_text_editor_field;
 import '../components/segmented_control/field_case.dart' as segmented_control_field;
 import '../components/slider/field_case.dart' as slider_field;
+import '../components/stepper/field_case.dart' as stepper_field;
 import '../components/switch/field_case.dart' as switch_field;
 import '../components/text_field/field_case.dart' as text_field_field;
 import 'field_tests.dart';
@@ -20,6 +21,7 @@ final List<FieldCase<Object>> fieldCases = [
   rich_text_editor_field.fieldCase,
   segmented_control_field.fieldCase,
   slider_field.fieldCase,
+  stepper_field.fieldCase,
   switch_field.fieldCase,
   text_field_field.fieldCase,
 ];

@@ -29,6 +29,7 @@ export 'src/components/progress/progress.dart';
 export 'src/components/radio_group/radio_group.dart';
 export 'src/components/segmented_control/segmented_control.dart';
 export 'src/components/slider/slider.dart';
+export 'src/components/stepper/stepper.dart';
 export 'src/components/switch/switch.dart';
 export 'src/components/tab_bar/tab_bar.dart';
 export 'src/components/tabs/tabs.dart';
