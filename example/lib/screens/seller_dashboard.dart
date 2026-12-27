@@ -36,6 +36,36 @@ class SellerDashboardScreen extends StatefulWidget {
 class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
   _Period _period = _Period.month;
 
+  /// The commands of the search: the orders, and the periods of the numbers.
+  List<MonoCommandGroup> get _commands => [
+    MonoCommandGroup(
+      label: 'Orders',
+      commands: [
+        for (final order in orders)
+          MonoCommand(
+            id: order.number,
+            label: order.customer,
+            icon: const MonoIcon(MonoIcons.receipt),
+            detail: order.number,
+            keywords: [order.state.label],
+            onSelected: () => _openOrder(context, order),
+          ),
+      ],
+    ),
+    MonoCommandGroup(
+      label: 'Actions',
+      commands: [
+        for (final period in _Period.values)
+          MonoCommand(
+            id: period.name,
+            label: 'Show the numbers of ${period.label}',
+            icon: const MonoIcon(MonoIcons.calendar),
+            onSelected: () => setState(() => _period = period),
+          ),
+      ],
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
@@ -47,11 +77,14 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
         MonoAppBar.header(
           brand: const Text(shopName),
           end: [
-            MonoIconButton(
-              variant: MonoIconButtonVariant.round,
-              label: 'Search',
-              icon: const MonoIcon(MonoIcons.search),
-              onPressed: () {},
+            MonoCommandMenu(
+              groups: _commands,
+              builder: (context, controller) => MonoIconButton(
+                variant: MonoIconButtonVariant.round,
+                label: 'Search',
+                icon: const MonoIcon(MonoIcons.search),
+                onPressed: controller.open,
+              ),
             ),
             MonoAvatarButton(name: 'Sam Rivera', onPressed: () => Navigator.maybePop(context)),
           ],
@@ -98,6 +131,9 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
     );
   }
 }
+
+void _openOrder(BuildContext context, Order order) =>
+    Navigator.push(context, MonoPageRoute<void>(builder: (_) => OrderScreen(order, backTo: 'Overview')));
 
 class _Head extends StatelessWidget {
   const _Head({required this.period, required this.onChanged});
@@ -249,8 +285,7 @@ class _OrdersCard extends StatelessWidget {
               code: true,
               value: price(context, order.total),
               badge: MonoBadge(order.state.label, tone: order.state.tone),
-              onPressed: () =>
-                  Navigator.push(context, MonoPageRoute<void>(builder: (_) => OrderScreen(order, backTo: 'Overview'))),
+              onPressed: () => _openOrder(context, order),
             ),
         ],
       ),

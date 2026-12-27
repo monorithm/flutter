@@ -1,0 +1,214 @@
+import 'dart:io';
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_gallery/screens/comments.dart';
+import 'package:monorithm_gallery/screens/dashboard.dart';
+import 'package:monorithm_gallery/screens/edit_product.dart';
+import 'package:monorithm_gallery/screens/product.dart';
+import 'package:monorithm_gallery/screens/seller_dashboard.dart';
+import 'package:monorithm_gallery/screens/shop.dart';
+import 'package:monorithm_gallery/screens/sign_in.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+
+const _phone = Size(390, 844);
+const _turned = Size(844, 390);
+const _desktop = Size(1280, 800);
+
+/// Changes the window. The app stays.
+Future<void> _resize(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  await tester.pumpAndSettle();
+}
+
+Future<void> _start(WidgetTester tester, Widget home, {Size size = _phone, double text = 1}) async {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = size;
+  tester.platformDispatcher.textScaleFactorTestValue = text;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  await tester.pumpWidget(
+    MonoApp(
+      key: UniqueKey(),
+      debugShowCheckedModeBanner: false,
+      density: size.width < 1024 ? MonoDensity.touch : MonoDensity.pointer,
+      home: home,
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _controlK(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pumpAndSettle();
+}
+
+/// The input that has the focus.
+EditableText? _focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>();
+
+/// The texts that show only a part, and the texts with a break in a word.
+({List<String> cut, List<String> broken}) _texts(WidgetTester tester) {
+  final cut = <String>[], broken = <String>[];
+  for (final paragraph in tester.allRenderObjects.whereType<RenderParagraph>().toSet()) {
+    if (!paragraph.hasSize || paragraph.size.isEmpty) continue;
+    final text = paragraph.text.toPlainText();
+    if (paragraph.didExceedMaxLines || paragraph.textSize.height > paragraph.size.height + 1) cut.add(text);
+    if (paragraph.softWrap && paragraph.getMinIntrinsicWidth(double.infinity) > paragraph.size.width + 1) {
+      broken.add(text);
+    }
+  }
+  return (cut: cut, broken: broken);
+}
+
+void main() {
+  setUpAll(() async {
+    for (final (family, file) in [('Inter', 'Inter.ttf'), ('JetBrains Mono', 'JetBrainsMono.ttf')]) {
+      final bytes = File('../lib/fonts/$file').readAsBytes();
+      await (FontLoader(family)..addFont(bytes.then(ByteData.sublistView))).load();
+    }
+  });
+
+  testWidgets('seller: the search finds an order, and Back closes one surface at a time', (tester) async {
+    await _start(tester, const SellerDashboardScreen(), size: _desktop);
+    await _controlK(tester);
+    await tester.enterText(find.byType(EditableText), 'alex');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('SK-1043'), findsOneWidget);
+    expect(find.text('Orders to send'), findsNothing);
+    // The search belongs to the page below.
+    await _controlK(tester);
+    expect(find.byType(EditableText), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Orders to send'), findsOneWidget);
+    await _controlK(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(EditableText), findsNothing);
+    expect(find.text('Orders to send'), findsOneWidget);
+  });
+
+  testWidgets('seller: a command changes the period', (tester) async {
+    await _start(tester, const SellerDashboardScreen(), size: _desktop);
+    await _controlK(tester);
+    await tester.enterText(find.byType(EditableText), '7d');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('\u20ac4,210.00'), findsOneWidget);
+  });
+
+  testWidgets('seller: a different width keeps the query, the period, and the scroll position', (tester) async {
+    await _start(tester, const SellerDashboardScreen(), size: _desktop);
+    await tester.tap(find.bySemanticsLabel('7d'));
+    await tester.pumpAndSettle();
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    scroll.jumpTo(200);
+    await _controlK(tester);
+    await tester.enterText(find.byType(EditableText), 'alex');
+    for (final size in [_phone, _desktop, const Size(820, 1180), _desktop]) {
+      await _resize(tester, size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(_focused()?.controller.text, 'alex', reason: '$size');
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('\u20ac4,210.00'), findsOneWidget);
+    expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, 200);
+  });
+
+  testWidgets('dashboard: a notification opens its order, and Back closes one surface at a time', (tester) async {
+    await _start(tester, const DashboardScreen());
+    final bell = find.bySemanticsLabel(RegExp('^Notifications'));
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    expect(find.text('New order of Sam Rivera'), findsOneWidget);
+    for (final size in [_turned, const Size(820, 1180), _phone]) {
+      await _resize(tester, size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(find.text('New order of Sam Rivera'), findsOneWidget, reason: '$size');
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('New order of Sam Rivera'), findsNothing);
+    expect(find.text('Overview'), findsWidgets);
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New order of Sam Rivera'));
+    await tester.pumpAndSettle();
+    expect(find.text('SK-1048'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Overview'), findsWidgets);
+  });
+
+  testWidgets('sign-in: a turn of the phone keeps the number and the focus', (tester) async {
+    await _start(tester, SignInScreen(product: Product.bag, onSignedIn: (_) {}));
+    await tester.tap(find.byType(EditableText).first);
+    await tester.pump();
+    await tester.enterText(find.byType(EditableText).first, '501');
+    await tester.pumpAndSettle();
+    final text = _focused()!.controller.text;
+    for (final size in [_turned, _phone]) {
+      await _resize(tester, size);
+      expect(tester.takeException(), isNull);
+      expect(_focused()?.controller.text, text);
+    }
+  });
+
+  testWidgets('comments: a turn of the phone keeps the sheet, the text, and the focus', (tester) async {
+    await _start(tester, const CommentsScreen());
+    await tester.tap(find.bySemanticsLabel('Comments'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Beautiful');
+    for (final size in [_turned, _phone, _desktop, _phone]) {
+      await _resize(tester, size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(find.textContaining('The colors are beautiful'), findsOneWidget, reason: '$size');
+      expect(_focused()?.controller.text, 'Beautiful', reason: '$size');
+    }
+  });
+
+  testWidgets('product: a turn keeps the options, and Back closes the top sheet first', (tester) async {
+    await _start(tester, ProductScreen(Product.bag, backTo: 'Discover', onBuy: () {}));
+    await tester.tap(find.text('Choose the options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Increase')));
+    await tester.pumpAndSettle();
+    for (final size in [_turned, _phone]) {
+      await _resize(tester, size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(find.textContaining('\u20ac480.00'), findsOneWidget, reason: '$size');
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('\u20ac480.00'), findsNothing);
+    expect(find.text('Choose the options'), findsOneWidget);
+  });
+
+  // The header of an app bar and the legend of a chart have open corrections.
+  const known = {'Sample shop', 'Overview', 'Fashion', 'Beauty', 'Home', 'Other (5)'};
+  for (final (name, screen) in <(String, Widget Function())>[
+    ('sign-in', () => SignInScreen(product: Product.bag, onSignedIn: (_) {})),
+    ('dashboard', DashboardScreen.new),
+    ('product', () => ProductScreen(Product.bag, backTo: 'Discover', onBuy: () {})),
+    ('comments', CommentsScreen.new),
+    ('edit', () => const EditProductScreen(Product.bag)),
+    ('seller', SellerDashboardScreen.new),
+  ]) {
+    testWidgets('$name: no text is cut at 320 px and 200 %', (tester) async {
+      await _start(tester, screen(), size: const Size(320, 640), text: 2);
+      expect(tester.takeException(), isNull);
+      final (:cut, :broken) = _texts(tester);
+      expect(cut.toSet().difference(known), isEmpty, reason: 'The user sees only a part');
+      expect(broken.toSet().difference(known), isEmpty, reason: 'A break in a word');
+    });
+  }
+}
