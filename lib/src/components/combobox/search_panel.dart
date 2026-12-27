@@ -63,7 +63,8 @@ class SearchPanel<T extends Object> extends StatefulWidget {
   /// A mark at the start side of an option, for example a checkbox. It replaces the check at the end side.
   final Widget Function(MonoComboboxOption<T> option)? markOf;
 
-  /// A different text above the options, for example "2 of 14 selected". A screen reader still gets the number of the results.
+  /// A different text above the options, for example "2 of 14 selected". It shows in each state of the list, also with no result.
+  /// A screen reader still gets the number of the results.
   final String? heading;
 
   /// The text with the number of results. The default is the text of the combobox.
@@ -241,10 +242,10 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
     );
     final hasList = _search.found.isNotEmpty;
     // Before the server gave its answer, the number of the results is not known.
-    final isKnown = hasList || !_search.isPending || widget.heading != null;
+    final isKnown = hasList || !_search.isPending;
     final hasCount = !_search.isSuggested && advice == null && !_search.hasFailed && isKnown;
     final rows = [
-      if (hasCount)
+      if (hasCount || widget.heading != null)
         Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
             geometry.listPadding + geometry.headerPaddingInline,
