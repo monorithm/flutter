@@ -127,7 +127,7 @@ class MonoMeter extends StatelessWidget {
                     gap: geometry.valueGap,
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textWraps: false,
-                    text: Text(label, style: textStyleOf(context, MonoTextSize.small)),
+                    text: signedText(label, style: textStyleOf(context, MonoTextSize.small)),
                     end: shown == null
                         ? null
                         : DirectedText(
