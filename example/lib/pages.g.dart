@@ -7,6 +7,7 @@ import 'pages/alert.dart' as alert_page;
 import 'pages/app_bar.dart' as app_bar_page;
 import 'pages/app_shell.dart' as app_shell_page;
 import 'pages/audio_player.dart' as audio_player_page;
+import 'pages/audio_recorder.dart' as audio_recorder_page;
 import 'pages/avatar.dart' as avatar_page;
 import 'pages/badge.dart' as badge_page;
 import 'pages/bottom_sheet.dart' as bottom_sheet_page;
@@ -21,6 +22,8 @@ import 'pages/colors.dart' as colors_page;
 import 'pages/combobox.dart' as combobox_page;
 import 'pages/command_menu.dart' as command_menu_page;
 import 'pages/comments.dart' as comments_page;
+import 'pages/composer.dart' as composer_page;
+import 'pages/date_picker.dart' as date_picker_page;
 import 'pages/deadline_notice.dart' as deadline_notice_page;
 import 'pages/dialog.dart' as dialog_page;
 import 'pages/document_row.dart' as document_row_page;
@@ -29,6 +32,7 @@ import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
 import 'pages/feed_video.dart' as feed_video_page;
 import 'pages/file_upload.dart' as file_upload_page;
+import 'pages/form.dart' as form_page;
 import 'pages/gallery.dart' as gallery_page;
 import 'pages/haptics_and_sound.dart' as haptics_and_sound_page;
 import 'pages/icon_button.dart' as icon_button_page;
@@ -80,6 +84,7 @@ final List<GalleryPage> pages = [
   app_bar_page.page,
   app_shell_page.page,
   audio_player_page.page,
+  audio_recorder_page.page,
   avatar_page.page,
   badge_page.page,
   bottom_sheet_page.page,
@@ -94,6 +99,8 @@ final List<GalleryPage> pages = [
   combobox_page.page,
   command_menu_page.page,
   comments_page.page,
+  composer_page.page,
+  date_picker_page.page,
   deadline_notice_page.page,
   dialog_page.page,
   document_row_page.page,
@@ -102,6 +109,7 @@ final List<GalleryPage> pages = [
   empty_state_page.page,
   feed_video_page.page,
   file_upload_page.page,
+  form_page.page,
   gallery_page.page,
   haptics_and_sound_page.page,
   icon_button_page.page,
