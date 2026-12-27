@@ -242,6 +242,7 @@ void main() {
         home: Column(
           children: [
             const MonoTextField(label: 'Name', isRequired: true),
+            const MonoTextField(label: 'Note', optional: true),
             const MonoMoneyField(label: 'Price', currency: 'EUR'),
             MonoIconButton(label: 'Close', icon: const MonoIcon(MonoIcons.close), onPressed: () => closed++),
             MonoCombobox<String>(
@@ -255,9 +256,10 @@ void main() {
         ),
       ),
     );
-    expect(find.bySemanticsLabel('Name'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('^Name')), findsOneWidget);
-    expect(find.bySemanticsLabel('Price'), findsNothing);
+    for (final (label, name) in [('Name', 'Name, Required'), ('Note', 'Note (optional)'), ('Price', 'Price, \u20AC')]) {
+      expect(find.bySemanticsLabel(label), findsNothing);
+      expect(tester.semantics.find(find.bySemanticsLabel(RegExp('^$label'))).label, name);
+    }
     await tester.enterText(find.bySemanticsLabel(RegExp('^Price')), '12');
     await tester.tap(find.bySemanticsLabel('Close'));
     expect(closed, 1);
