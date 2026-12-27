@@ -9,10 +9,10 @@ class _Page extends StatelessWidget {
   const _Page();
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      GallerySection(
+      const GallerySection(
         title: 'One order',
         children: [
           MonoKeyValueList(
@@ -23,6 +23,28 @@ class _Page extends StatelessWidget {
               MonoKeyValueItem('Note', null),
               MonoKeyValueItem('Address', '12 Long Street, the second floor, the door on the left side'),
               MonoKeyValueItem('Total', '120.00', numeric: true, strong: true),
+            ],
+          ),
+        ],
+      ),
+      GallerySection(
+        title: 'A person and a link as values',
+        children: [
+          MonoKeyValueList(
+            items: [
+              const MonoKeyValueItem.widget(
+                'Customer',
+                MonoIdentityLine(name: 'Alex Kim', variant: MonoIdentityLineVariant.inline),
+              ),
+              MonoKeyValueItem.widget('Parcel', MonoTextLink('PX 1048', size: MonoTextSize.small, onPressed: () {})),
+              MonoKeyValueItem.widget(
+                'Return',
+                MonoTextLink(
+                  'How to send an order back, and who pays for the delivery',
+                  size: MonoTextSize.small,
+                  onPressed: () {},
+                ),
+              ),
             ],
           ),
         ],
