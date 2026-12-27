@@ -135,8 +135,77 @@ void main() {
       alignment: Alignment.topCenter,
     );
     await open(tester);
-    final area = find.descendant(of: list, matching: find.byType(SingleChildScrollView));
+    final area = find.descendant(of: list, matching: find.byType(SingleChildScrollView)).last;
     expect(tester.getSize(area).height, 560);
+  });
+
+  // Phones in landscape, a small phone, and a low window. A phone has text of 300 % or less, and a desktop has 200 %.
+  for (final (size, padding) in const [
+    (Size(640, 320), EdgeInsets.fromLTRB(40, 0, 40, 20)),
+    (Size(844, 390), EdgeInsets.fromLTRB(47, 0, 47, 21)),
+    (Size(320, 480), EdgeInsets.only(top: 20)),
+    (Size(1024, 300), EdgeInsets.zero),
+  ]) {
+    for (final textSize in [1.0, 2.0, 3.0]) {
+      testWidgets('notification-list/scroll: with text of ${textSize * 100} %, all parts come into view in $size', (
+        tester,
+      ) async {
+        await tester.pumpMono(
+          Sample(bell: true, start: three, onSeeAll: () {}, title: 'Notifications of the project of the team'),
+          around: Around(size: size, padding: padding, textSize: textSize),
+          alignment: Alignment.topRight,
+        );
+        await open(tester);
+        expect(tester.takeException(), isNull);
+        final view = tester.getRect(list);
+        final close = find.descendant(of: list, matching: find.byType(MonoIconButton));
+        for (final control in [
+          find.text('Mark all as read'),
+          if (close.evaluate().isNotEmpty) close,
+          find.text('All').first,
+          find.text('The payment did not go through'),
+          find.text('A person shared a list with you'),
+          find.text('The report is ready'),
+          find.text('See all'),
+        ]) {
+          await tester.tab();
+          await tester.pumpAndSettle();
+          final focus = FocusManager.instance.primaryFocus!.rect;
+          expect(focus.contains(tester.getCenter(control)), isTrue, reason: '$control');
+          expect(focus.top, greaterThan(view.top - 1), reason: '$control');
+          expect(focus.bottom < view.bottom + 1 || focus.height > view.height, isTrue, reason: '$control');
+        }
+        // A finger on a notification also goes to the start and to the end.
+        for (final (way, text) in [(2000.0, 'Notifications of the project of the team'), (-3000.0, 'See all')]) {
+          await tester.dragFrom(view.center, Offset(0, way));
+          await tester.pumpAndSettle();
+          expect(find.descendant(of: list, matching: find.text(text)).hitTestable(), findsOneWidget);
+        }
+      });
+    }
+  }
+
+  testWidgets('notification-list/scroll: the popover is not more than 560 px high when all of it scrolls', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      Sample(bell: true, start: groups([for (var n = 9; n > 0; n--) item(n)]), title: 'Notifications of a team ' * 9),
+      around: const Around(size: Size(1280, 800), textSize: 3),
+      alignment: Alignment.topRight,
+    );
+    await open(tester);
+    expect(tester.getSize(list).height, 560);
+    await tester.dragFrom(tester.getCenter(list), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Notifications of a team').hitTestable(), findsNothing);
+    await tester.dragFrom(tester.getCenter(list), const Offset(0, -9000));
+    await tester.pumpAndSettle();
+    final end = tester.getRect(row('Notification 1'));
+    expect(end.bottom, moreOrLessEquals(tester.getRect(list).bottom - 8, epsilon: 1));
+    // The next frame keeps the place at the end.
+    app(tester).read((item) => true);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(row('Notification 1')), end);
   });
 
   testWidgets('notification-list/phone: fills the screen, and the content is in the safe area', (tester) async {

@@ -25,6 +25,7 @@ import 'notification_content.dart';
 /// phone.
 ///
 /// - The list keeps its container while it is open. Back, Escape, and the close button of a phone close it.
+/// - The notifications scroll between the filter and See all. In a low window or with large text, all parts scroll together.
 /// - At the open, the focus goes to the list and not to a control. At the close, it goes back to the bell. When [onOpen]
 ///   opens a dialog or a page, the focus stays there.
 /// - A screen reader also tells a notification that arrives while the list is closed.
