@@ -111,11 +111,56 @@ class MonoMenuChoiceGroup<T extends Object> extends MonoMenuSection {
   }
 }
 
+/// Items that the user turns on and off, for example the columns of a table. Each item has a checkbox, and the menu stays open
+/// after a press.
+///
+/// For a field of a form, use checkboxes.
+class MonoMenuOptionGroup<T extends Object> extends MonoMenuSection {
+  /// Makes a group.
+  const MonoMenuOptionGroup({super.label, required this.items, required this.values, required this.onChanged});
+
+  /// The options.
+  final List<MonoMenuChoice<T>> items;
+
+  /// The values that are on.
+  final Set<T> values;
+
+  /// Gets the option that the user turned on or off. The app gives the new [values].
+  final void Function(T value, bool isOn) onChanged;
+
+  @override
+  @protected
+  List<MenuEntry> get entries {
+    final all = {for (final item in items) item.value};
+    assert(all.length == items.length, 'Two items of a MonoMenuOptionGroup have the same value');
+    assert(all.containsAll(values), 'A value of the MonoMenuOptionGroup is not in its items');
+    return [
+      for (final item in items)
+        MenuEntry(
+          label: item.label,
+          icon: item.icon,
+          reason: item.enabled ? null : item.disabledReason,
+          checked: values.contains(item.value),
+          isOption: true,
+          onSelected: item.enabled ? () => onChanged(item.value, !values.contains(item.value)) : null,
+        ),
+    ];
+  }
+}
+
 /// One item in the list of a menu.
 @immutable
 final class MenuEntry {
   /// Makes an item.
-  const MenuEntry({required this.label, this.icon, this.shortcut, this.reason, this.checked, required this.onSelected});
+  const MenuEntry({
+    required this.label,
+    this.icon,
+    this.shortcut,
+    this.reason,
+    this.checked,
+    this.isOption = false,
+    required this.onSelected,
+  });
 
   /// The item of an action.
   MenuEntry.of(MonoMenuItem item)
@@ -141,6 +186,9 @@ final class MenuEntry {
 
   /// The state of a choice. Null for an action.
   final bool? checked;
+
+  /// True for a choice that goes on and off by itself. The menu stays open after a press.
+  final bool isOption;
 
   /// The action, or null for a disabled item.
   final VoidCallback? onSelected;

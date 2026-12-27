@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
+import 'package:monorithm_ui/src/base/check_mark.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/key_sign.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
@@ -797,6 +798,77 @@ void main() {
       expect(tester.getSemantics(item('Medium')), isSemantics(isButton: true, isSelected: true));
       expect(tester.getSemantics(item('Small')), isSemantics(isButton: true, isSelected: false));
       expect(check(), findsOne);
+    });
+  });
+
+  group('a group of options', () {
+    Widget columns(Set<String> values) => page(
+      StatefulBuilder(
+        builder: (context, setState) => MenuSource(
+          source: 'data-table',
+          child: MonoMenu(
+            label: 'Columns',
+            groups: [
+              MonoMenuOptionGroup<String>(
+                items: const [
+                  MonoMenuChoice(value: 'date', label: 'Date'),
+                  MonoMenuChoice(value: 'buyer', label: 'Buyer'),
+                  MonoMenuChoice(value: 'total', label: 'Total', enabled: false, disabledReason: 'Always shown'),
+                ],
+                values: values,
+                onChanged: (value, isOn) => setState(() => isOn ? values.add(value) : values.remove(value)),
+              ),
+            ],
+            builder: (context, menu) => MonoChip.menu(label: 'Columns', onPressed: menu.toggle),
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('the menu stays open, each option has a checkbox, and the moments are of the parent', (tester) async {
+      final values = {'date', 'total'};
+      final moments = await tester.pumpMono(columns(values), around: _desktop);
+      await tester.tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(moments, [moment(MonoMoment.open, 'data-table')]);
+      bool? mark(String label) =>
+          tester.widget<CheckMark>(find.descendant(of: item(label), matching: find.byType(CheckMark))).value;
+      expect((mark('Date'), mark('Buyer')), (true, false));
+      expect(
+        tester.getTopLeft(find.text('Buyer')).dx -
+            tester.getTopRight(find.descendant(of: item('Buyer'), matching: find.byType(CheckMark))).dx,
+        10,
+      );
+      final node = tester.getSemantics(item('Date'));
+      expect(node.role, SemanticsRole.menuItemCheckbox);
+      expect(node, isSemantics(label: 'Date', isChecked: true));
+      moments.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(menu(), findsOne);
+      expect(active(tester), 'Buyer');
+      expect(values, {'total', 'buyer'});
+      expect((mark('Date'), mark('Buyer')), (false, true));
+      expect(moments, [
+        moment(MonoMoment.toggle, 'data-table', variant: 'off'),
+        moment(MonoMoment.toggle, 'data-table', variant: 'on'),
+      ]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(menu(), findsNothing);
+    });
+
+    testWidgets('the sheet has the same options', (tester) async {
+      await tester.pumpMono(columns({'date'}));
+      await tester.tap(find.byType(MonoChip));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(item('Date')), isSemantics(isChecked: true));
+      await tester.tap(item('Buyer'));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(item('Buyer')), isSemantics(isChecked: true));
     });
   });
 

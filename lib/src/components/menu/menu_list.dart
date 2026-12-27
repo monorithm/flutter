@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/check_mark.dart';
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/key_sign.dart';
@@ -26,6 +27,21 @@ enum MenuStart {
 
   /// The last item, after the up arrow.
   last,
+}
+
+/// Gives the moments of the menu below it to a different component, for example to a data table that has a menu as its part.
+class MenuSource extends InheritedWidget {
+  /// Sets the component of the moments.
+  const MenuSource({super.key, required this.source, required super.child});
+
+  /// The id of the contract, for example `data-table`.
+  final String source;
+
+  /// The component at [context]. The default is `menu`.
+  static String of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<MenuSource>()?.source ?? 'menu';
+
+  @override
+  bool updateShouldNotify(MenuSource oldWidget) => source != oldWidget.source;
 }
 
 /// The items of a menu, for the menu and for its sheet.
@@ -276,15 +292,17 @@ class _MenuListState extends State<MenuList> {
       label: entry.label,
       value: shortcut,
       hint: entry.reason,
-      role: inSheet ? PressRole.button : PressRole.none,
+      role: inSheet && !entry.isOption ? PressRole.button : PressRole.none,
       semanticsRole: inSheet
           ? null
+          : entry.isOption
+          ? SemanticsRole.menuItemCheckbox
           : isChoice
           ? SemanticsRole.menuItemRadio
           : SemanticsRole.menuItem,
-      checked: inSheet ? null : entry.checked,
-      inGroup: inSheet || !isChoice ? null : true,
-      selected: inSheet ? entry.checked : null,
+      checked: inSheet && !entry.isOption ? null : entry.checked,
+      inGroup: inSheet || !isChoice || entry.isOption ? null : true,
+      selected: inSheet && !entry.isOption ? entry.checked : null,
       builder: (context, state) =>
           _MenuRow(entry: entry, state: state, shortcut: shortcut, isDestructive: isDestructive),
     );
@@ -304,7 +322,7 @@ class _MenuRow extends StatelessWidget {
     final mono = context.mono;
     final color = mono.color;
     final geometry = MenuGeometry(mono);
-    final isChecked = entry.checked ?? false;
+    final isChecked = !entry.isOption && (entry.checked ?? false);
     final active = isDestructive ? color.dangerSoft : color.selected;
     final fill = state.pressed && !isDestructive
         ? color.pressed
@@ -313,6 +331,11 @@ class _MenuRow extends StatelessWidget {
         : active.withValues(alpha: 0);
     Widget content = Row(
       children: [
+        if (entry.isOption)
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: CheckboxGeometry(mono).rowGap),
+            child: ExcludeSemantics(child: CheckMark(value: entry.checked)),
+          ),
         if (entry.icon case final icon?)
           ExcludeSemantics(
             child: Padding(
