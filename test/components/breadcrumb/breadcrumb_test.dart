@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -18,6 +20,19 @@ import '../../common/common_tests.dart';
 // n/a breadcrumb/xr: The package is for phones, tablets, and computers.
 
 const _computer = Around(size: Size(1200, 800), density: MonoDensity.pointer);
+
+/// The text size of 200 % on Android: a large text grows less than a small one.
+class _AndroidScaler extends TextScaler {
+  const _AndroidScaler();
+
+  @override
+  double scale(double fontSize) => fontSize < 20 ? 2 * fontSize : fontSize + 20;
+
+  @override
+  // The method is abstract in TextScaler.
+  // ignore: deprecated_member_use
+  double get textScaleFactor => 2;
+}
 
 void main() {
   const store = MonoIcon(MonoIcons.store);
@@ -126,8 +141,36 @@ void main() {
     }
   });
 
+  // The space for a name: its place without the padding and the icon.
+  double shown(WidgetTester tester, String name) {
+    final icon = find.descendant(of: box(name), matching: find.byType(MonoIcon));
+    final iconSpace = icon.evaluate().isEmpty ? 0 : tester.getSize(icon).width + 6;
+    return tester.getSize(box(name)).width - 2 * 8 - iconSpace;
+  }
+
+  // The number of the pixels of a name in its place. 0: the user sees nothing of it.
+  Future<int> ink(WidgetTester tester, String name) async {
+    final page = tester.renderObject<RenderRepaintBoundary>(find.byKey(pictureKey));
+    final place = tester
+        .getRect(find.text(name))
+        .intersect(tester.getRect(box(name)))
+        .shift(-page.localToGlobal(Offset.zero));
+    return (await tester.runAsync(() async {
+      final image = await page.toImage();
+      final pixels = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final ground = pixels.getUint32(0);
+      var count = 0;
+      for (var y = place.top.ceil(); y < place.bottom.floor(); y++) {
+        for (var x = place.left.ceil(); x < place.right.floor(); x++) {
+          if (pixels.getUint32((y * image.width + x) * 4) != ground) count++;
+        }
+      }
+      image.dispose();
+      return count;
+    }))!;
+  }
+
   group('breadcrumb/long:', () {
-    double shown(WidgetTester tester, String name) => tester.getSize(find.text(name)).width;
     bool isCut(WidgetTester tester, String name) => text(tester, name).didExceedMaxLines;
     void fits(WidgetTester tester, double width) {
       expect(tester.takeException(), isNull);
@@ -206,7 +249,144 @@ void main() {
     });
   });
 
+  group('breadcrumb/long:', () {
+    const long = ['An area with a very long name', 'The current page'];
+
+    testWidgets('the start of each name shows at each text size', (tester) async {
+      for (final size in [1.0, 1.3, 2.0, 3.0]) {
+        for (final direction in TextDirection.values) {
+          await tester.pumpMono(
+            path(long, width: 320),
+            around: Around(textSize: size, direction: direction),
+          );
+          for (final name in long) {
+            expect(await ink(tester, name), greaterThan(0), reason: '$name, text size $size, ${direction.name}');
+          }
+          expect(text(tester, long[0]).didExceedMaxLines, isTrue);
+          expect(tester.getSize(find.byType(MonoBreadcrumb)).width, lessThanOrEqualTo(320 + 0.01));
+        }
+      }
+      await tester.pumpMono(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const _AndroidScaler()),
+            child: path(['Wide areas with a long name', ...long], width: 320),
+          ),
+        ),
+      );
+      expect(await ink(tester, 'Wide areas with a long name'), greaterThan(0), reason: 'The scale of Android');
+    });
+
+    testWidgets('with no space for a letter and an ellipsis, the first letter of a name shows', (tester) async {
+      const arabic = '\u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0648\u0627\u0644\u062a\u0633\u0644\u064a\u0645';
+      const names = ['Wide areas with a name', arabic, 'A page in the list', 'The current page'];
+      for (final direction in TextDirection.values) {
+        await tester.pumpMono(path(names, width: 320), around: Around(textSize: 2, direction: direction));
+        expect(tester.getSize(find.byType(MonoBreadcrumb)).width, lessThanOrEqualTo(320 + 0.01));
+        for (final name in names) {
+          expect(await ink(tester, name), greaterThan(0), reason: '$name, ${direction.name}');
+          final place = tester.getRect(box(name)).deflate(8), letters = tester.getRect(find.text(name));
+          if (name == names.last) {
+            expect(shown(tester, name), closeTo(64, 0.01));
+            expect(letters.width, lessThan(64));
+          } else {
+            expect(shown(tester, name), closeTo(44, 0.01));
+            expect(letters.width, greaterThan(44));
+          }
+          // A name starts at the start side of the layout. The start of a name that is cut shows.
+          final isRight = name == arabic || name == names.last && direction == TextDirection.rtl;
+          final (at, start) = isRight ? (letters.right, place.right) : (letters.left, place.left);
+          expect(at, closeTo(start, 0.01), reason: '$name, ${direction.name}');
+        }
+      }
+    });
+
+    testWidgets('breadcrumb/target: six levels in 320 px keep the target, and the slashes get less space', (
+      tester,
+    ) async {
+      final names = [for (var level = 1; level <= 6; level++) 'Folder number $level'];
+      for (final (density, least) in [(MonoDensity.touch, 44.0), (MonoDensity.pointer, 24.0)]) {
+        await tester.pumpMono(path(names, width: 320), around: Around(density: density));
+        for (final name in names.take(5)) {
+          expect(tester.getSize(level(name)).width, greaterThanOrEqualTo(least - 0.01), reason: name);
+          expect(await ink(tester, name), greaterThan(0), reason: name);
+        }
+        expect(shown(tester, names.last), greaterThanOrEqualTo(32 - 0.01));
+        expect(tester.getSize(find.byType(MonoBreadcrumb)).width, closeTo(320, 0.01));
+      }
+      await tester.pumpMono(path(names, width: 320));
+      for (final name in names) {
+        expect(tester.getSize(find.text(name)).width, lessThanOrEqualTo(shown(tester, name)), reason: 'The ellipsis');
+      }
+      expect(tester.getSize(find.text('/').first).width, inExclusiveRange(4, 20));
+    });
+
+    testWidgets('a path of each length stays in the breadcrumb, and it shows the page', (tester) async {
+      for (final direction in TextDirection.values) {
+        for (final count in [7, 8, 12, 20, 40, 90]) {
+          final names = [for (var level = 1; level < count; level++) 'Folder $level', 'Order 1047'];
+          await tester.pumpMono(path(names, width: 320), around: Around(direction: direction));
+          expect(tester.takeException(), isNull);
+          final area = tester.getRect(find.byType(MonoBreadcrumb)).inflate(0.01);
+          expect(area.width, lessThanOrEqualTo(320 + 0.02));
+          final slashes = [
+            for (final slash in find.text('/').evaluate()) tester.getRect(find.byElementPredicate((e) => e == slash)),
+          ];
+          for (final slash in slashes) {
+            expect(area.expandToInclude(slash), area, reason: '$count levels');
+            expect(slash.width, closeTo(slashes.first.width, 0.01));
+          }
+          expect(await ink(tester, 'Order 1047'), greaterThan(0), reason: '$count levels');
+          expect(shown(tester, 'Order 1047'), greaterThanOrEqualTo(32 - 0.01));
+          final page = tester.getRect(box('Order 1047'));
+          expect(area.expandToInclude(page), area, reason: 'The page with $count levels');
+        }
+      }
+      // The names in full for a screen reader.
+      expect(tester.spoken(), containsAll(<String>['Folder 1', 'Folder 89', 'Order 1047, Current page']));
+    });
+  });
+
+  testWidgets('breadcrumb/focus breadcrumb/hover breadcrumb/style: a level that opens nothing is a text', (
+    tester,
+  ) async {
+    Widget show({required bool opens}) => MonoBreadcrumb(
+      items: [
+        MonoBreadcrumbItem('Sales', icon: store, onPressed: opens ? () {} : null),
+        MonoBreadcrumbItem('Orders', onPressed: () {}),
+        const MonoBreadcrumbItem('Order 1047'),
+      ],
+    );
+    await tester.pumpMono(show(opens: false), around: _computer);
+    final mono = tester.monoAt(find.byType(MonoBreadcrumb));
+    expect(level('Sales'), findsNothing);
+    expect(text(tester, 'Sales').text.style!.color, mono.color.fgMuted);
+    expect(tester.spoken(), ['Breadcrumb', 'Sales', 'Orders', 'Order 1047, Current page']);
+    final data = tester.semanticsOf(find.text('Sales'));
+    expect((data.flagsCollection.isLink, data.flagsCollection.isButton), (false, false));
+    expect(data.flagsCollection.isEnabled, ui.Tristate.none);
+    await tester.hover(find.text('Sales'));
+    await tester.pumpAndSettle();
+    expect(find.ancestor(of: find.text('Sales'), matching: find.byType(DecoratedBox)), findsNothing);
+    expect(text(tester, 'Sales').text.style!.color, mono.color.fgMuted);
+    await tester.tab();
+    expect(tester.widget<FocusRing>(ringOf('Orders').first).show, isTrue, reason: 'The text is no Tab stop');
+    // The level gets its action later, and it goes away while the level has the focus.
+    await tester.pumpMono(show(opens: true), around: _computer);
+    await tester.tab(back: true);
+    expect(tester.widget<FocusRing>(ringOf('Sales').first).show, isTrue);
+    await tester.pumpMono(show(opens: false), around: _computer);
+    expect(tester.widget<FocusRing>(ringOf('Order 1047').first).show, isTrue);
+  });
+
   group('breadcrumb/focus:', () {
+    testWidgets('a level with the focus gets its name later', (tester) async {
+      await tester.pumpMono(path(['Sales', 'Loading', 'Page']));
+      await tester.tab(times: 2);
+      await tester.pumpMono(path(['Sales', 'Orders', 'Page']));
+      expect(tester.widget<FocusRing>(ringOf('Orders').first).show, isTrue);
+    });
+
     testWidgets('Tab goes to each level, and Enter opens it', (tester) async {
       final opened = <String>[];
       await tester.pumpMono(path(three, opened: opened));

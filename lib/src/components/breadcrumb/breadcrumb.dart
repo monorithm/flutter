@@ -1,7 +1,6 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/focus_spot.dart';
 import '../../base/motion.dart';
@@ -13,6 +12,7 @@ import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
+import 'breadcrumb_label.dart';
 import 'breadcrumb_row.dart';
 
 /// One level of a [MonoBreadcrumb].
@@ -27,7 +27,8 @@ class MonoBreadcrumbItem {
   /// An icon before the label. A screen reader does not read it.
   final Widget? icon;
 
-  /// Opens the level. The moment press comes first.
+  /// Opens the level. The moment press comes first. A level with no action is a text: it is not a link, and it does not get the
+  /// focus.
   final VoidCallback? onPressed;
 
   /// True when [onPressed] starts an action and opens no page. A screen reader then calls the level a button, and not a link.
@@ -72,7 +73,7 @@ class _MonoBreadcrumbState extends State<MonoBreadcrumb> {
     super.didUpdateWidget(oldWidget);
     if (!_area.hasFocus) return;
     final focused = FocusManager.instance.primaryFocus;
-    // A level with the focus goes away when it becomes the page. The page then gets the focus.
+    // A level with the focus goes away when it becomes the page, or when it has no action now. The page then gets the focus.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !(focused?.context?.mounted ?? false)) _page.requestFocus();
     });
@@ -109,16 +110,22 @@ class _MonoBreadcrumbState extends State<MonoBreadcrumb> {
           includeSemantics: false,
           child: BreadcrumbRow(
             separatorWidth: geometry.separatorWidth,
-            minText: geometry.levelMinText,
+            minText: _minTextOf(context),
+            minTarget: mono.size.targetMin,
             frames: [for (final item in items) frame(item)],
             children: [
               for (final (index, item) in items.indexed)
                 Semantics(
-                  key: ValueKey((index, item.label)),
+                  // A level can get its name later, and it keeps the focus.
+                  key: ValueKey(index),
                   role: SemanticsRole.listItem,
                   container: true,
                   explicitChildNodes: true,
-                  child: index == items.length - 1 ? _Page(item: item, focusNode: _page) : _Level(item: item),
+                  child: index == items.length - 1
+                      ? _Page(item: item, focusNode: _page)
+                      : item.onPressed == null
+                      ? _Crumb(item: item, color: mono.color.fgMuted)
+                      : _Level(item: item),
                 ),
               for (var index = 1; index < items.length; index++)
                 ExcludeSemantics(
@@ -135,6 +142,9 @@ class _MonoBreadcrumbState extends State<MonoBreadcrumb> {
     );
   }
 }
+
+/// The width of the text that shows the start of a name: a letter and an ellipsis. It grows with the text size of the user.
+double _minTextOf(BuildContext context) => BreadcrumbGeometry(context.mono).levelMinText * textFactorOf(context);
 
 /// The icon and the name of a level.
 class _Crumb extends StatelessWidget {
@@ -164,10 +174,9 @@ class _Crumb extends StatelessWidget {
               ),
             ),
           Flexible(
-            child: DirectedText(
+            child: BreadcrumbLabel(
               item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              minWidth: _minTextOf(context),
               style: textStyleOf(context, MonoTextSize.body, color: color),
             ),
           ),

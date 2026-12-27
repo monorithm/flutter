@@ -5,14 +5,20 @@ import 'package:flutter/widgets.dart';
 
 /// Puts the levels of a breadcrumb on one line, with a separator between two of them.
 ///
-/// With too little space, first the levels become shorter, and after that the current page. Each one keeps the space of the
-/// start of its name. When there is no space for each start, all of them become shorter in the same way.
+/// With too little space, the parts become shorter in this sequence:
+///
+/// 1. The levels, but each one keeps the start of its name.
+/// 2. The current page, down to the start of its name. It keeps this start.
+/// 3. The levels, down to the minimum target.
+/// 4. The separators, down to the width of their sign.
+/// 5. The levels again, and then the separators. Thus nothing goes out of the line.
 class BreadcrumbRow extends MultiChildRenderObjectWidget {
   /// Makes the line. The [children] are the items and then the separators.
   const BreadcrumbRow({
     super.key,
     required this.separatorWidth,
     required this.minText,
+    required this.minTarget,
     required this.frames,
     required super.children,
   });
@@ -23,6 +29,9 @@ class BreadcrumbRow extends MultiChildRenderObjectWidget {
   /// The width of the text that shows the start of a name.
   final double minText;
 
+  /// The width of the minimum target.
+  final double minTarget;
+
   /// The space of each item for its padding and its icon.
   final List<double> frames;
 
@@ -30,6 +39,7 @@ class BreadcrumbRow extends MultiChildRenderObjectWidget {
   RenderBox createRenderObject(BuildContext context) => _RenderBreadcrumb(
     separatorWidth: separatorWidth,
     minText: minText,
+    minTarget: minTarget,
     frames: frames,
     direction: Directionality.of(context),
   );
@@ -38,6 +48,7 @@ class BreadcrumbRow extends MultiChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderObject renderObject) => (renderObject as _RenderBreadcrumb)
     ..separatorWidth = separatorWidth
     ..minText = minText
+    ..minTarget = minTarget
     ..frames = frames
     ..direction = Directionality.of(context)
     ..markNeedsLayout();
@@ -53,12 +64,14 @@ class _RenderBreadcrumb extends RenderBox
   _RenderBreadcrumb({
     required this.separatorWidth,
     required this.minText,
+    required this.minTarget,
     required this.frames,
     required this.direction,
   });
 
   double separatorWidth;
   double minText;
+  double minTarget;
   List<double> frames;
   TextDirection direction;
 
@@ -70,19 +83,43 @@ class _RenderBreadcrumb extends RenderBox
   List<RenderBox> get _items => getChildrenAsList().take(frames.length).toList();
   double get _separators => separatorWidth * math.max(0, frames.length - 1);
 
-  List<double> _widths(double maxWidth) {
-    final full = [for (final item in _items) item.getMaxIntrinsicWidth(double.infinity)];
-    final free = math.max(0.0, maxWidth - _separators);
-    double sum(Iterable<double> values) => values.fold(0, (total, value) => total + value);
-    if (sum(full) <= free || full.isEmpty) return full;
-    final start = [for (final (index, width) in full.indexed) math.min(width, frames[index] + minText)];
-    final short = free - sum(start);
-    if (short < 0) return [for (final width in start) width * free / sum(start)];
-    // The current page grows first.
-    final page = start.last + math.min(short, full.last - start.last);
-    final levels = _grow(start.take(start.length - 1).toList(), full, short - (page - start.last));
-    return [...levels, page];
+  /// The width of each item, and the width of a separator.
+  (List<double>, double) _widths(double maxWidth) {
+    final items = _items;
+    final full = [for (final item in items) item.getMaxIntrinsicWidth(double.infinity)];
+    if (_sum(full) + _separators <= maxWidth) return (full, separatorWidth);
+    if (full.length == 1) return ([maxWidth], separatorWidth);
+    final start = [
+      for (final (index, width) in full.indexed) math.min(width, math.max(frames[index] + minText, minTarget)),
+    ];
+    final short = maxWidth - _separators - _sum(start);
+    if (short >= 0) {
+      // The current page grows first.
+      final page = start.last + math.min(short, full.last - start.last);
+      final levels = _grow(start.take(start.length - 1).toList(), full, short - (page - start.last));
+      return ([...levels, page], separatorWidth);
+    }
+    final page = math.min(start.last, maxWidth);
+    final free = maxWidth - page;
+    final levels = start.take(start.length - 1);
+    final least = [for (final width in levels) math.min(width, minTarget)];
+    final more = free - _separators - _sum(least);
+    if (more >= 0) {
+      final part = more / (_sum(levels) - _sum(least));
+      return (
+        [for (final (index, width) in levels.indexed) least[index] + (width - least[index]) * part, page],
+        separatorWidth,
+      );
+    }
+    final gaps = least.length;
+    final sign = math.min(separatorWidth, getChildrenAsList().last.getMaxIntrinsicWidth(double.infinity));
+    final gap = (free - _sum(least)) / gaps;
+    if (gap >= sign) return ([...least, page], gap);
+    final part = math.max(0, free - gaps * sign) / _sum(least);
+    return ([for (final width in least) width * part, page], math.min(sign, free / gaps));
   }
+
+  static double _sum(Iterable<double> values) => values.fold(0, (total, value) => total + value);
 
   /// Each level gets the same additional width, but not more than its name needs.
   static List<double> _grow(List<double> start, List<double> full, double extra) {
@@ -105,23 +142,19 @@ class _RenderBreadcrumb extends RenderBox
   }
 
   Size _place(BoxConstraints constraints, {required bool isDry}) {
-    final widths = _widths(constraints.maxWidth);
+    final (widths, gap) = _widths(constraints.maxWidth);
     final children = getChildrenAsList();
     final sizes = <Size>[];
     var height = 0.0;
     for (final (index, child) in children.indexed) {
-      final width = index < widths.length ? math.max(widths[index], frames[index]) : separatorWidth;
+      final width = index < widths.length ? math.max(widths[index], frames[index]) : gap;
       final space = BoxConstraints(minWidth: width, maxWidth: width, maxHeight: constraints.maxHeight);
       if (!isDry) child.layout(space, parentUsesSize: true);
       final size = isDry ? child.getDryLayout(space) : child.size;
       sizes.add(size);
       height = math.max(height, size.height);
     }
-    var total = _separators;
-    for (final width in widths) {
-      total += width;
-    }
-    final size = constraints.constrain(Size(total, height));
+    final size = constraints.constrain(Size(_sum(widths) + math.max(0, widths.length - 1) * gap, height));
     if (isDry) return size;
     var along = 0.0;
     void put(int index, double width) {
@@ -136,7 +169,7 @@ class _RenderBreadcrumb extends RenderBox
 
     for (var index = 0; index < widths.length; index++) {
       put(index, widths[index]);
-      if (index < widths.length - 1) put(widths.length + index, separatorWidth);
+      if (index < widths.length - 1) put(widths.length + index, gap);
     }
     return size;
   }
