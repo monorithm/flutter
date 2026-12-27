@@ -347,18 +347,23 @@ void main() {
         expect(start.width, lessThan(end.width));
         final trigger = tester.getRect(find.byType(AnchoredSurface));
         if (side == SurfaceSide.end) {
-          expect(start.left, closeTo(end.left, 0.01));
+          expect(end.left - start.left, closeTo(4, 0.1), reason: 'It starts 4 px nearer to its trigger');
         } else if (direction == TextDirection.ltr) {
           expect(start.left, closeTo(end.left, 0.01));
         } else {
           expect(start.right, closeTo(end.right, 0.01));
         }
-        if (side == SurfaceSide.end || end.top > trigger.top) {
+        if (side == SurfaceSide.end) {
           expect(start.top, closeTo(end.top, 0.01));
+        } else if (end.top > trigger.top) {
+          expect(end.top - start.top, closeTo(4, 0.1));
         } else {
-          expect(start.bottom, closeTo(end.bottom, 0.01));
+          expect(start.bottom - end.bottom, closeTo(4, 0.1));
         }
         controller.close();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.getRect(surface()), end, reason: 'It only fades out');
         await tester.pumpAndSettle();
       }
     });
