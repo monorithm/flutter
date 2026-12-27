@@ -230,7 +230,7 @@ The shell and the page share the bars and the title. Thus the title shows one ti
 
 Do not give an `appBar` to the first page of an area: the shell has the bar. Only a detail page has a bar of its own.
 
-With a router, for example a `Navigator` with pages, use `MonoAppShell.router`. The router opens the detail page, and you tell the shell with `detail`. While `detail` is true, set `phoneHeader` to null, else a phone shows two bars. If the breadcrumb of the `header` also has a level for the detail page, give the page a `head`: from 768 px, the page then shows no second bar.
+With a router, for example a `Navigator` with pages, use `MonoAppShell.router`. The router opens the detail page, and you tell the shell with `detail`. While `detail` is true, set `phoneHeader` to null, else a phone shows two bars. If the breadcrumb of the `header` also has a level for the detail page, give the page a `head` with the same title as this last level: from 768 px, the page then shows no second bar. With a different last level, the bar with Back shows.
 
 ## The most used parts
 

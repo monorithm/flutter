@@ -14,7 +14,7 @@ import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
-import '../breadcrumb/breadcrumb.dart';
+import '../breadcrumb/path_end.dart';
 import '../icon_button/icon_button.dart';
 import 'bar_layout.dart';
 
@@ -213,7 +213,7 @@ class MonoAppBar extends StatelessWidget {
         ),
       ),
     );
-    return BarTeller(hasMainHeading: hasMainHeading, hasPath: child is MonoBreadcrumb, child: bar);
+    return BarTeller(hasMainHeading: hasMainHeading, pathEnd: pathEndOf(child), child: bar);
   }
 
   Widget? _start(BuildContext context, double gap) {

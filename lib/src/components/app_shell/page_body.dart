@@ -78,8 +78,12 @@ class MonoPageBody extends StatefulWidget {
   /// The app bar of the page, for example a [MonoAppBar.detail]. It stays above the content, and it has the space of the status
   /// bar. Do not put the bar and the body into a column: the space of the status bar is then there two times.
   ///
-  /// From 768 px, the bar does not show when the page has a [head] and the header of the [MonoAppShell] has a `MonoBreadcrumb`:
-  /// the breadcrumb is the way back, and the head has the title. Thus give the actions of the bar also to the head.
+  /// From 768 px, the bar does not show when the last level of the `MonoBreadcrumb` in the header of the [MonoAppShell] has the
+  /// same text as the title of the [head]: the breadcrumb is the way back, and the head has the title. Thus give the actions of
+  /// the bar also to the head. With no level for this page in the breadcrumb, the bar with Back shows.
+  ///
+  /// This is only for a detail page of [MonoAppShell.router]. A page of [MonoAppShell.openDetail] keeps its bar, because the
+  /// header does not know the page. Thus give it no head with the same title and actions.
   ///
   /// In a window of 768 px or more, the title, Back, and the actions of the bar are in line with the content.
   final Widget? appBar;
@@ -118,6 +122,9 @@ class _MonoPageBodyState extends State<MonoPageBody> {
   final GlobalKey _view = GlobalKey();
   final GlobalKey _content = GlobalKey();
 
+  /// True when the breadcrumb of the shell names this page.
+  bool? _isInPath;
+
   static bool _didTellTwoBars = false;
 
   /// Tells the developer one time that two bars show, one above the other.
@@ -141,8 +148,12 @@ class _MonoPageBodyState extends State<MonoPageBody> {
     final isPhone = window.layout == MonoLayout.phone;
     final scope = PageBarScope.maybeOf(context);
     assert(widget.appBar == null || !isPhone || _tellsTwoBars(scope));
-    // The breadcrumb of the shell is the way back, and the head has the title and the actions.
-    final appBar = !isPhone && widget.head != null && (scope?.hasPath ?? false) ? null : widget.appBar;
+    // The breadcrumb of the shell names this page: it is the way back, and the head has the title and the actions. While a page
+    // comes or goes, the breadcrumb names a different one, and the bar of the page that is not the current one does not change.
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final title = widget.head?.title;
+    final isInPath = _isInPath = isCurrent || _isInPath == null ? title != null && title == scope?.pathEnd : _isInPath!;
+    final appBar = !isPhone && isInPath ? null : widget.appBar;
     final all = MediaQuery.viewPaddingOf(context);
     final safe = appBar == null ? all : all.copyWith(top: 0);
     // A bar of a different package that covers the page gives its height only as padding, for example with `extendBody`.

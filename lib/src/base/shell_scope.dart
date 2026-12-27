@@ -36,7 +36,7 @@ class PageBarScope extends InheritedWidget {
     super.key,
     required this.hasPhoneBar,
     required this.hasTitle,
-    this.hasPath = false,
+    this.pathEnd,
     this.hasDetailBar = false,
     required super.child,
   });
@@ -47,8 +47,9 @@ class PageBarScope extends InheritedWidget {
   /// True when this bar has the main heading of the screen.
   final bool hasTitle;
 
-  /// True when the bar of a wide window has the breadcrumb: the title of the page and the way back.
-  final bool hasPath;
+  /// The last level of the breadcrumb in the bar of a wide window, or null. For the page with this title, the breadcrumb is the
+  /// way back.
+  final String? pathEnd;
 
   /// True when the shell of a phone shows a bar for a detail page.
   final bool hasDetailBar;
@@ -60,7 +61,7 @@ class PageBarScope extends InheritedWidget {
   bool updateShouldNotify(PageBarScope oldWidget) =>
       hasPhoneBar != oldWidget.hasPhoneBar ||
       hasTitle != oldWidget.hasTitle ||
-      hasPath != oldWidget.hasPath ||
+      pathEnd != oldWidget.pathEnd ||
       hasDetailBar != oldWidget.hasDetailBar;
 }
 

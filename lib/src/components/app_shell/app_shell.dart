@@ -27,6 +27,7 @@ import '../../tokens/geometry.g.dart';
 import '../app_bar/app_bar.dart';
 import '../bottom_sheet/sheet_focus.dart';
 import '../bottom_sheet/side_space.dart';
+import '../breadcrumb/path_end.dart';
 import '../icon_button/icon_button.dart';
 import '../navigation_rail/navigation_rail.dart';
 import '../sidebar/sidebar.dart';
@@ -174,8 +175,12 @@ class MonoAppShell extends StatefulWidget {
 
   /// The app bar. Put a [MonoAppShellToggle] at its start.
   ///
-  /// With a `MonoBreadcrumb` as the child of the [MonoAppBar], the breadcrumb is the way back from a detail page. From 768 px, a
-  /// [MonoPageBody] with a [MonoPageBody.head] then does not show its own [MonoPageBody.appBar].
+  /// With a `MonoBreadcrumb` as the child of the [MonoAppBar], the breadcrumb can be the way back from a detail page. Give it a
+  /// last level with the same text as the title of the [MonoPageBody.head]. From 768 px, the [MonoPageBody] then does not show its
+  /// own [MonoPageBody.appBar]. With a different last level, the bar with Back shows.
+  ///
+  /// This is only for a detail page of [MonoAppShell.router]. A page of [openDetail] keeps its bar, because the header does not
+  /// know the page. Thus give it no head with the same title and actions.
   final Widget? header;
 
   /// Builds the app bar of a destination below 768 px. The default is [header].
@@ -519,11 +524,11 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
     ];
     // The bar is in the tree when these are read. A bar with no widget of the app around it is known before.
     bool hasTitle() => isPhone && bar != null && (bar is MonoAppBar ? bar.hasMainHeading : _facts.hasMainHeading);
-    bool hasPath() => !isPhone && bar != null && _facts.hasPath;
+    String? pathEnd() => isPhone || bar == null ? null : (bar is MonoAppBar ? pathEndOf(bar.child) : _facts.pathEnd);
     Widget scope({
       required bool hasPhoneBar,
       required bool Function() hasTitle,
-      required bool Function() hasPath,
+      required String? Function() pathEnd,
       bool hasDetailBar = false,
       required Widget child,
     }) => ListenableBuilder(
@@ -531,7 +536,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
       builder: (context, child) => PageBarScope(
         hasPhoneBar: hasPhoneBar,
         hasTitle: hasTitle(),
-        hasPath: hasPath(),
+        pathEnd: pathEnd(),
         hasDetailBar: hasDetailBar,
         child: child!,
       ),
@@ -559,7 +564,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
               }
               return result;
             },
-            hasPath: hasPath,
+            pathEnd: pathEnd,
             child: child,
           ),
         ),
@@ -576,7 +581,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
         child: scope(
           hasPhoneBar: phoneHeader != null || widget.detail || isCovered,
           hasTitle: () => !isCovered && hasTitle(),
-          hasPath: hasPath,
+          pathEnd: pathEnd,
           hasDetailBar: widget.detail && phoneHeader != null,
           child: RouterPages(host: this, child: child),
         ),
@@ -595,7 +600,7 @@ class _MonoAppShellState extends State<MonoAppShell> implements PageHost, Router
           child: scope(
             hasPhoneBar: hasBars ? _firstBar.isPhoneBar : page.hasPhoneBar,
             hasTitle: () => hasBars ? hasTitle() : page.hasTitle,
-            hasPath: () => page.hasPath,
+            pathEnd: () => page.pathEnd,
             hasDetailBar: page.hasDetailBar,
             child: child,
           ),
