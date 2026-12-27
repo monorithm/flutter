@@ -128,7 +128,6 @@ class _PageState extends State<_Page> {
         title: 'In a form',
         children: [
           MonoForm(
-            scrolls: false,
             submitLabel: 'Save the draft',
             onSubmit: (data) {
               setState(() => _note = '${data['note']}');

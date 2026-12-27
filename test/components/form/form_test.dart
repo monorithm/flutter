@@ -67,7 +67,7 @@ void main() {
     MonoFormController? controller,
     bool Function()? onReset,
     List<Widget> secondary = const [],
-    bool scrolls = true,
+    bool? scrolls,
     String? semanticLabel,
   }) => MonoForm(
     controller: controller,
@@ -213,7 +213,7 @@ void main() {
     testWidgets('form/column: a form in a scroll view has its actions at the end', (tester) async {
       await show(
         tester,
-        SingleChildScrollView(child: form(scrolls: false, children: [name()])),
+        SingleChildScrollView(child: form(children: [name()])),
         around: const Around(),
       );
       expect(tester.getRect(save()).top, lessThan(300));
@@ -443,7 +443,6 @@ void main() {
             scrolls: !scrolls,
             initialSnap: MonoSheetSnap.full,
             builder: (_) => form(
-              scrolls: scrolls,
               children: [for (var i = 0; i < 12; i++) MonoTextField(label: 'Field $i', name: '$i', validator: need)],
             ),
           ),
@@ -1169,45 +1168,6 @@ void main() {
         expect(tester.getRect(summary()), place);
       });
     }
-  });
-
-  group('a form that scrolls, in a place with no limited height, tells what to do:', () {
-    void expectOneError(WidgetTester tester) {
-      final error = tester.takeException();
-      expect(error, isFlutterError);
-      expect(error.toString(), contains('MonoForm.scrolls'));
-      expect(entry('Name').hitTestable(), findsOneWidget);
-    }
-
-    testWidgets('in a scroll view', (tester) async {
-      await show(
-        tester,
-        SingleChildScrollView(child: Column(children: [form()])),
-        around: const Around(),
-      );
-      expectOneError(tester);
-      // It tells it one time.
-      await tester.enterText(entry('Name'), 'Sam');
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('in a sheet', (tester) async {
-      late BuildContext page;
-      await show(
-        tester,
-        Builder(
-          builder: (context) {
-            page = context;
-            return const SizedBox.expand();
-          },
-        ),
-        around: const Around(),
-      );
-      unawaited(showMonoSheet<void>(context: page, title: 'Address', builder: (_) => form()));
-      await tester.pumpAndSettle();
-      expectOneError(tester);
-    });
   });
 
   testWidgets('MonoForm.of gives the controller of the form', (tester) async {

@@ -38,7 +38,6 @@ class _PageState extends State<_Page> {
         title: 'Sections, different types of fields, and errors',
         children: [
           MonoForm(
-            scrolls: false,
             semanticLabel: 'Payout account',
             submitLabel: 'Save account',
             status: _status,
@@ -86,7 +85,6 @@ class _PageState extends State<_Page> {
         title: 'An error with no field',
         children: [
           MonoForm(
-            scrolls: false,
             submitLabel: 'Send request',
             loadingLabel: 'Sending',
             onSubmit: _refuse,
