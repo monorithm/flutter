@@ -586,6 +586,31 @@ void main() {
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
   });
 
+  testWidgets('on an iPhone, the dot at the start of a text is above it, in the two directions', (tester) async {
+    final handles = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && '${widget.painter.runtimeType}' == '_HandlePainter',
+    );
+    for (final (direction, value) in [(TextDirection.ltr, 'one'), (TextDirection.rtl, '\u0643\u062a\u0627\u0628')]) {
+      await tester.pumpMono(
+        MonoTextField(key: ValueKey(direction), label: 'Name', initialValue: value),
+        around: Around(direction: direction),
+      );
+      final field = tester.getRect(input);
+      final first = direction == TextDirection.ltr ? field.centerLeft : field.centerRight;
+      await tester.longPressAt(Offset.lerp(first, field.center, 0.08)!);
+      await tester.pumpAndSettle();
+      expect(handles, findsNWidgets(2), reason: '$direction');
+      final places = [for (var i = 0; i < 2; i++) tester.getRect(handles.at(i))]
+        ..sort((a, b) => a.top.compareTo(b.top));
+      final [start, end] = places;
+      expect(start.top, lessThan(end.top - 5));
+      final isLtr = direction == TextDirection.ltr;
+      expect(isLtr ? start.center.dx < end.center.dx : start.center.dx > end.center.dx, isTrue, reason: '$direction');
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpAndSettle();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   group('a screen reader', () {
     testWidgets('text-field/optional text-field/role: it reads the word optional after the label', (tester) async {
       for (final (field, name) in [
