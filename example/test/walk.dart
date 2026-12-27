@@ -27,7 +27,7 @@ const Map<String, int> longLists = {'List row': 60};
 const List<(String, String)> openDefects = [
   ('Text field', 'Show the password: no focus ring'),
   ('Feed video', '(post information): no name'),
-  ('Chart', 'a screen reader does not know'),
+  ('Chart', 'in the surface of About this chart'),
   ('Notification list', 'a screen reader does not know'),
   ('Phone dashboard', 'a screen reader does not know'),
   ('Popover', 'a screen reader does not know'),
