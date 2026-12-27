@@ -24,19 +24,18 @@ class CoverImage extends ImageProvider<Object> {
   /// True covers the box, and false fits in it.
   final bool cover;
 
-  /// The newest size of the images that showed, by the hash code of the image. The oldest one is the first.
+  /// The newest size of each image that showed, with the hash code of the image. The oldest one is the first.
   ///
-  /// It does not keep the images: an image of the app can hold its bytes. For two images with an equal hash code, the memory
-  /// has no image with the key of the wrong one.
+  /// It does not hold the image, because an image can hold all the bytes of its photo.
   static final Map<int, (int, int, bool)> _shown = {};
 
   static const int _limit = 100;
 
   /// Keeps that this size showed.
   void remember() {
-    final code = image.hashCode;
-    _shown.remove(code);
-    _shown[code] = (width, height, cover);
+    final hash = image.hashCode;
+    _shown.remove(hash);
+    _shown[hash] = (width, height, cover);
     if (_shown.length > _limit) _shown.remove(_shown.keys.first);
   }
 
@@ -45,6 +44,7 @@ class CoverImage extends ImageProvider<Object> {
     final size = _shown[image.hashCode];
     if (size == null) return null;
     final (width, height, cover) = size;
+    // For a different image with the same hash code, the memory has no such photo.
     final shown = CoverImage(image, width: width, height: height, cover: cover);
     var isThere = false;
     // This runs at once for an image that knows its key at once, thus for one from the network or from a file.

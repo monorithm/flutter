@@ -643,7 +643,7 @@ void main() {
   });
 
   testWidgets('gallery/load: the viewer shows the photo of the gallery until the larger one is loaded', (tester) async {
-    final (small, large, largest) = (Photo(370), Photo(800, waits: true), Photo(1600, fails: true));
+    final (small, large, largest) = (Photo(370), Photo(800, waits: true), Photo(1600, waits: true));
     final sizes = {370: small, 800: large, 1600: largest};
     await tester.pumpMono(
       gallery([MonoGalleryPhoto(sizes: sizes)]),
@@ -667,8 +667,12 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.equal);
     }
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(Photo.loads, contains(1600));
+    expect(spinner, findsNothing, reason: 'The photo shows, thus there is no sign of the load');
+    largest.ready.completeError(StateError('no photo'));
+    await tester.pumpAndSettle();
     expect(find.descendant(of: viewer, matching: find.byType(MonoButton)), findsNothing);
     expect(tester.widgetList<RawImage>(images).where((image) => image.image != null), isNotEmpty);
   });

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -23,8 +22,8 @@ enum ImageState {
 /// While it loads and after an error, [placeholder] shows. The image fades in above it, but not when it was already in the
 /// memory. While it loads, a smaller size of the same image that is still in the memory shows in place of [placeholder].
 ///
-/// A larger box loads a larger size, and the old size shows until then. If that load fails, the old size stays. The same is true
-/// for a size of a different place, for example of the card that opened this page.
+/// A larger box loads a larger size, and the old size shows until then. If that load fails, the old size stays. This is also
+/// true for a smaller size that a different place showed, for example the card that opened this page.
 class ImageStates extends StatefulWidget {
   /// Shows [image].
   const ImageStates({
@@ -37,6 +36,7 @@ class ImageStates extends StatefulWidget {
     this.fades = true,
     required this.placeholder,
     this.onStateChanged,
+    this.onError,
     this.retryCount = 0,
   });
 
@@ -65,6 +65,9 @@ class ImageStates extends StatefulWidget {
   /// Tells each change of the state, after the frame. A new image and a new [retryCount] change it to loading.
   final ValueChanged<ImageState>? onStateChanged;
 
+  /// Tells why the image did not load, after [onStateChanged].
+  final void Function(Object error, StackTrace? stackTrace)? onError;
+
   /// A new number loads the image again after an error.
   final int retryCount;
 
@@ -87,9 +90,6 @@ class _ImageStatesState extends State<ImageStates> with SingleTickerProviderStat
   /// A size of a different place, for example of the card that opened this page.
   CoverImage? _early;
 
-  /// True when the image that failed went out of the memory.
-  bool _isForgotten = false;
-
   @override
   void initState() {
     super.initState();
@@ -106,13 +106,12 @@ class _ImageStatesState extends State<ImageStates> with SingleTickerProviderStat
     super.didUpdateWidget(oldWidget);
     if (oldWidget.image == widget.image && oldWidget.retryCount == widget.retryCount) return;
     final before = _state;
-    _state = widget.image == null ? ImageState.failed : ImageState.loading;
+    final now = widget.image == null ? ImageState.failed : ImageState.loading;
+    _state = now;
     _next = null;
     _wanted = _good = _early = null;
-    _isForgotten = false;
     _fade.value = 0;
-    if (_state == before) return;
-    final now = _state;
+    if (now == before) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _state == now) widget.onStateChanged?.call(now);
     });
@@ -124,7 +123,7 @@ class _ImageStatesState extends State<ImageStates> with SingleTickerProviderStat
     super.dispose();
   }
 
-  void _set(ImageState state, {bool atOnce = false}) {
+  void _set(ImageState state, {bool atOnce = false, VoidCallback? then}) {
     if (_next == state) return;
     _next = state;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -140,7 +139,24 @@ class _ImageStatesState extends State<ImageStates> with SingleTickerProviderStat
         }
       }
       widget.onStateChanged?.call(state);
+      then?.call();
     });
+  }
+
+  void _fail(ImageProvider image, Object error, StackTrace? stackTrace) {
+    final configuration = createLocalImageConfiguration(context);
+    _set(
+      ImageState.failed,
+      then: () {
+        // An image that failed can stay in the memory. Then the next load fails at once, with no request.
+        if (image is! CoverImage) {
+          image
+              .obtainKey(configuration)
+              .then<void>((key) => PaintingBinding.instance.imageCache.evict(key), onError: (_) {});
+        }
+        widget.onError?.call(error, stackTrace);
+      },
+    );
   }
 
   ImageProvider _sized(BuildContext context, ImageProvider image, Size box) {
@@ -188,19 +204,14 @@ class _ImageStatesState extends State<ImageStates> with SingleTickerProviderStat
       if (_state != ImageState.loaded && frame != null && (wasSynchronous || !widget.fades)) return child;
       return FadeTransition(opacity: _fade, child: child);
     },
-    error: (context, error, stack) {
-      final good = _good ?? _early;
-      if (good != null && good != image) {
-        if (_good == null) _set(ImageState.loaded, atOnce: true);
-        return _picture(good);
+    error: (context, error, stackTrace) {
+      final small = _good ?? _early;
+      if (small == null || small == image) {
+        _fail(image, error, stackTrace);
+        return const SizedBox.shrink();
       }
-      // A provider of the app can stay in the memory after an error. A new load would then fail at once.
-      if (image is! CoverImage && !_isForgotten) {
-        _isForgotten = true;
-        unawaited(image.evict(configuration: createLocalImageConfiguration(context)));
-      }
-      _set(ImageState.failed);
-      return const SizedBox.shrink();
+      _set(ImageState.loaded, atOnce: true);
+      return _picture(small);
     },
   );
 

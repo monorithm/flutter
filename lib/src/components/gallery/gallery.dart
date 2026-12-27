@@ -207,7 +207,7 @@ class _MonoGalleryState extends State<MonoGallery> with FocusRingState {
         failedLabel: words.galleryFailed,
         retryLabel: words.galleryRetry,
         onLoad: _loaded,
-        onError: _loaded,
+        onError: (_, _) => _loaded(),
       ),
     );
   }
