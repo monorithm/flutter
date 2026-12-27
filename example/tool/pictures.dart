@@ -1,9 +1,9 @@
 // Makes a picture of each page of the gallery, without a device.
 //
 //   cd example
-//   flutter test tool/pictures.dart --dart-define=PAGES=button,badge
+//   PAGES=button,badge flutter test tool/pictures.dart
 //
-// The options: PAGES (the names of the files in lib/pages/, all when it is empty), THEMES (dark,light), WIDTH (390),
+// The options are variables of the environment, thus all runs use one compiled file: PAGES (the names of the files in lib/pages/, all when it is empty), THEMES (dark,light), WIDTH (390),
 // DENSITY (touch or pointer), DIRECTION (ltr or rtl), TEXT (1), and OUT (build/pictures).
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -17,13 +17,15 @@ import 'package:monorithm_gallery/gallery.dart';
 import 'package:monorithm_gallery/pages.g.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
-const _names = String.fromEnvironment('PAGES');
-const _themes = String.fromEnvironment('THEMES', defaultValue: 'dark,light');
-const _width = int.fromEnvironment('WIDTH', defaultValue: 390);
-const _density = String.fromEnvironment('DENSITY', defaultValue: 'touch');
-const _direction = String.fromEnvironment('DIRECTION', defaultValue: 'ltr');
-const _text = String.fromEnvironment('TEXT', defaultValue: '1');
-const _out = String.fromEnvironment('OUT', defaultValue: 'build/pictures');
+String _option(String name, String usual) => Platform.environment[name] ?? usual;
+
+final _names = _option('PAGES', '');
+final _themes = _option('THEMES', 'dark,light');
+final _width = double.parse(_option('WIDTH', '390'));
+final _density = _option('DENSITY', 'touch');
+final _direction = _option('DIRECTION', 'ltr');
+final _text = double.parse(_option('TEXT', '1'));
+final _out = _option('OUT', 'build/pictures');
 
 void main() {
   setUpAll(() async {
@@ -53,7 +55,7 @@ Future<void> _take(WidgetTester tester, GalleryPage page, String name, String th
   addTearDown(tester.view.reset);
   tester.view
     ..devicePixelRatio = 1
-    ..physicalSize = Size(_width.toDouble(), 844);
+    ..physicalSize = Size(_width, 844);
   final content = GlobalKey();
   final all = GlobalKey();
   Widget app() => RepaintBoundary(
@@ -66,7 +68,7 @@ Future<void> _take(WidgetTester tester, GalleryPage page, String name, String th
       locale: _direction == 'rtl' ? const Locale('ar') : const Locale('en'),
       supportedLocales: const [Locale('en'), Locale('ar')],
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(double.parse(_text))),
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_text)),
         child: child!,
       ),
       home: page.fillsScreen
@@ -84,7 +86,7 @@ Future<void> _take(WidgetTester tester, GalleryPage page, String name, String th
   await tester.pump(const Duration(seconds: 1));
   if (!page.fillsScreen) {
     final height = (content.currentContext!.size!.height).clamp(200, 16000).ceilToDouble();
-    tester.view.physicalSize = Size(_width.toDouble(), height);
+    tester.view.physicalSize = Size(_width, height);
     await tester.pumpWidget(app());
     await tester.pump(const Duration(seconds: 1));
   }

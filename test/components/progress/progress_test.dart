@@ -443,7 +443,7 @@ void main() {
         );
         await tester.pump(const Duration(seconds: 6));
         await tester.pump();
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectTextContrast(tester);
         final mono = tester.monoAt(find.text('Loading products'));
         final box = tester.widget<DecoratedBox>(
           find.ancestor(of: find.text('Loading products'), matching: find.byType(DecoratedBox)).first,
