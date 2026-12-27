@@ -136,7 +136,7 @@ void main() {
   testWidgets(
     'chart/table: the cells build one time, also when the table finds that it scrolls and when it gets the focus',
     (tester) async {
-      Iterable<Element> cellsIn(List<Element> built) => built.where((element) => element.widget is ValueText);
+      Iterable<Widget> cellsIn(List<Widget> built) => built.whereType<ValueText>();
       await tester.pumpChart(trips(series: letters(8, length: 10), initialView: MonoChartView.table), settle: false);
       for (var frame = 0; frame < 4; frame++) {
         expect(cellsIn(await tester.buildsAfter(() {})), isEmpty, reason: 'frame $frame');
