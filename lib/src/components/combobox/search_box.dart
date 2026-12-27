@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../base/field_frame.dart';
+import '../../base/focus_ring.dart';
 import '../../base/pressable.dart';
 import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
@@ -77,7 +80,19 @@ class SearchBox extends StatelessWidget {
 /// A button of a [SearchBox]. The focus stays in the text after a press.
 class SearchBoxButton extends StatelessWidget {
   /// Makes the button with its name.
-  const SearchBoxButton({super.key, required this.icon, required this.name, this.takesFocus = false, this.onPressed});
+  const SearchBoxButton({
+    super.key,
+    this.source = 'combobox',
+    required this.icon,
+    required this.name,
+    this.takesFocus = false,
+    this.focusNode,
+    this.expanded,
+    this.onPressed,
+  });
+
+  /// The id of the contract.
+  final String source;
 
   /// The icon.
   final MonoIconData icon;
@@ -88,6 +103,12 @@ class SearchBoxButton extends StatelessWidget {
   /// True: Tab goes to the button.
   final bool takesFocus;
 
+  /// The focus of a button with [takesFocus].
+  final FocusNode? focusNode;
+
+  /// Tells if the surface of the button is open. Null: it opens nothing.
+  final bool? expanded;
+
   /// The action. Null disables the button.
   final VoidCallback? onPressed;
 
@@ -96,21 +117,30 @@ class SearchBoxButton extends StatelessWidget {
     final mono = context.mono;
     final geometry = ComboboxGeometry(mono);
     return Pressable(
-      source: 'combobox',
+      source: source,
       label: name,
       tip: name,
       moment: null,
+      expanded: expanded,
+      focusNode: focusNode,
       canRequestFocus: takesFocus,
       focusOnPress: false,
       onPressed: onPressed,
-      builder: (context, state) => SizedBox.square(
-        dimension: mono.size.controlSm,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: state.hovered || state.pressed ? mono.color.hover : null,
-            borderRadius: BorderRadius.circular(geometry.buttonRadius),
+      builder: (context, state) => SizedBox(
+        width: math.max(mono.size.controlSm, mono.size.targetMin),
+        height: mono.size.controlSm,
+        child: FocusRing(
+          show: state.ring,
+          radius: geometry.buttonRadius,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: state.hovered || state.pressed ? mono.color.hover : null,
+              borderRadius: BorderRadius.circular(geometry.buttonRadius),
+            ),
+            child: Center(
+              child: MonoIcon(icon, color: state.hovered || state.pressed ? mono.color.fg : mono.color.fg2),
+            ),
           ),
-          child: Center(child: MonoIcon(icon, color: state.hovered || state.pressed ? mono.color.fg : mono.color.fg2)),
         ),
       ),
     );

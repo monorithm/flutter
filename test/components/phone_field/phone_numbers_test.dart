@@ -88,8 +88,8 @@ void main() {
   });
 
   test('phone-field: a number for a reader', () {
-    expect(formatPhone('+4930123456', home: 'DE'), '030 123456');
-    expect(formatPhone('+4930123456', home: 'FR'), '+49 30 123456');
+    expect(formatPhone('+4930123456', home: 'DE'), '030\u00a0123456');
+    expect(formatPhone('+4930123456', home: 'FR'), '+49\u00a030\u00a0123456');
     expect(formatPhone('no number', home: 'FR'), 'no number');
     expect(formatPhone('', home: 'FR'), '');
   });

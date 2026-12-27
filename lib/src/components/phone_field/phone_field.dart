@@ -152,7 +152,8 @@ class MonoPhoneField extends StatefulWidget {
   /// An E.164 number for a reader: "030 123456" in its own country, and "+49 30 123456" in a different one.
   ///
   /// The region of [locale] is the country of the reader. A text that is not a phone number comes back with no change. In a
-  /// text from right to left, put the number in a `Text` with a direction from left to right.
+  /// text from right to left, put the number in a `Text` with a direction from left to right. The spaces do not break, thus the
+  /// number stays on one line.
   static String format(String value, {Locale? locale}) => formatPhone(value, home: localeCountry(locale));
 
   @override

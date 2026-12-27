@@ -269,10 +269,12 @@ String localeCountry(Locale? locale) {
 }
 
 /// The text of an E.164 number for a reader: the national format in the country [home], and the international format in the
-/// other countries. A text that is not a phone number comes back with no change.
+/// other countries. The spaces do not break. A text that is not a phone number comes back with no change.
 String formatPhone(String value, {required String home}) {
   final number = parsePhone(value);
   if (number == null) return value;
-  if (number.region != home) return internationalGroups(number);
-  return PhoneNumberFormatter.format(number.national, _isoCodes[home]!, PhoneNumberFormat.national);
+  final text = number.region != home
+      ? internationalGroups(number)
+      : PhoneNumberFormatter.format(number.national, _isoCodes[home]!, PhoneNumberFormat.national);
+  return text.replaceAll(' ', '\u00a0');
 }

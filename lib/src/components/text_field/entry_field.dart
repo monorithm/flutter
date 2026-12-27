@@ -60,6 +60,7 @@ class EntryField<T> extends StatefulWidget {
     this.onSubmitted,
     this.placeholder,
     this.valueLocale,
+    this.staysAtStart = false,
     this.numbersLocale,
     this.isLeftToRight = false,
     this.isTabular = false,
@@ -73,6 +74,7 @@ class EntryField<T> extends StatefulWidget {
     this.focusSource,
     this.leading,
     this.boxBuilder,
+    this.insets,
     this.start,
     this.prefix,
     this.suffix,
@@ -166,6 +168,9 @@ class EntryField<T> extends StatefulWidget {
   /// The language of the value.
   final Locale? valueLocale;
 
+  /// True: the value is at the start side of the layout, also in a language with a different direction.
+  final bool staysAtStart;
+
   /// The locale of the counter.
   final Locale? numbersLocale;
 
@@ -205,6 +210,9 @@ class EntryField<T> extends StatefulWidget {
 
   /// Puts the box in a different widget, for example in one that opens a list next to it.
   final Widget Function(BuildContext context, Widget box)? boxBuilder;
+
+  /// The space at the start side, between the parts, and at the end side of the box, in the border. The default is of a text field.
+  final ({double start, double gap, double end})? insets;
 
   /// The part at the start, for example an icon.
   final Widget? start;
@@ -449,7 +457,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
 
   /// A disabled field does not get the focus, but a field that becomes disabled during the edit keeps it. Thus the user can
   /// continue at the same place when the app enables it again.
-  void _setFocusable() => _node.canRequestFocus = widget.enabled || _node.hasFocus;
+  void _setFocusable() => _node.canRequestFocus = widget.enabled || _node.hasFocus || _isFocused;
 
   // The text and the value.
 
@@ -490,8 +498,28 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     if (now != value) {
       _typed = (now,);
       change(now);
+      _afterFrame(_followApp);
     }
     setState(_recheck);
+  }
+
+  /// Examines the value again after a change of a rule. It can only remove a message.
+  void examineAgain() => setState(_recheck);
+
+  /// Takes a value that the user selected in a different place, for example in a calendar. It ends the edit.
+  void choose(T next) {
+    if (!isEnabled) return;
+    _isTyping = false;
+    _draft = null;
+    _typed = (next,);
+    _saves.change();
+    change(next);
+    _write(widget.format.write(next));
+    // The app gives its answer in this frame.
+    _afterFrame(() {
+      _followApp();
+      setState(_recheck);
+    });
   }
 
   /// Compares the field with the value of the app: the app can refuse or change the value of a key, also later.
@@ -857,7 +885,12 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
   Widget _textPart(BuildContext context) {
     final mono = context.mono;
     final geometry = TextFieldGeometry(mono);
-    var style = textStyleOf(context, MonoTextSize.body, locale: widget.valueLocale, tabular: widget.isLeftToRight);
+    var style = textStyleOf(
+      context,
+      MonoTextSize.body,
+      locale: widget.valueLocale,
+      tabular: widget.isTabular || widget.isLeftToRight,
+    );
     if (widget.isMultiline) {
       final size = style.fontSize!;
       style = style.copyWith(height: math.max(style.height!, geometry.multiLineLineHeight / size));
@@ -891,7 +924,9 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       copyText: widget.format.copyText,
       frame: (context, entry) => _box(context, entry, affix: affix, hint: hint),
     );
-    if (locale != null) text = Directionality(textDirection: localeDirection(locale), child: text);
+    if (locale != null && !widget.staysAtStart) {
+      text = Directionality(textDirection: localeDirection(locale), child: text);
+    }
     return MouseRegion(
       cursor: isEnabled ? SystemMouseCursors.text : SystemMouseCursors.forbidden,
       onEnter: (_) => setState(() => _isHovered = true),
@@ -905,7 +940,9 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     final geometry = TextFieldGeometry(mono);
     final multiline = widget.isMultiline;
     final hasAffix = widget.prefix != null || widget.suffix != null;
-    final inset = geometry.inputPaddingInline + (hasAffix ? 0 : geometry.inputBorder);
+    final border = hasAffix ? 0.0 : geometry.inputBorder;
+    final inset = geometry.inputPaddingInline + border;
+    final insets = widget.insets;
     final box = Directionality(
       textDirection: Directionality.of(this.context),
       child: FieldBox(
@@ -918,14 +955,17 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
         padding: multiline
             ? EdgeInsets.symmetric(horizontal: inset, vertical: geometry.multiLinePaddingBlock + geometry.inputBorder)
             : EdgeInsetsDirectional.only(
-                start: inset,
+                start: insets == null ? inset : insets.start + border,
                 // The icon of a button has the same inset as the text. The target around it is larger.
-                end: widget.end != null
+                end: insets != null
+                    ? insets.end + border
+                    : widget.end != null
                     ? math.max(0, inset - (mono.size.targetMin - mono.size.icon) / 2)
                     : hint != null
                     ? geometry.addOnGap
                     : inset,
               ),
+        gap: insets?.gap,
         leading: widget.leading,
         start: widget.start == null
             ? null
