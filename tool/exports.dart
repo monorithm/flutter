@@ -90,7 +90,8 @@ Exports exportsOf(String root, {List<String> baseFiles = base, Set<String> exclu
   final separate = {for (final library in _libraries.values) ...?library.components};
 
   final texts = <String, String?>{};
-  for (final MapEntry(key: path, value: library) in _libraries.entries) {
+  // The main library is the last one, because its documentation names the other ones.
+  for (final MapEntry(key: path, value: library) in _libraries.entries.toList().reversed) {
     final exports = <String>[
       for (final name in components)
         if (library.components?.contains(name) ?? !separate.contains(name)) "export 'src/components/$name/$name.dart';",
@@ -104,11 +105,17 @@ Exports exportsOf(String root, {List<String> baseFiles = base, Set<String> exclu
       }
     }
     exports.sort();
+    final others = [
+      if (library.components == null)
+        for (final MapEntry(key: other, value: (:description, files: _, components: _)) in _libraries.entries)
+          if (texts[other] != null)
+            '/// - `package:monorithm_ui/${other.substring(4)}`: ${RegExp('^[^.]*').stringMatch(description)}.',
+    ];
     texts[path] = exports.isEmpty
         ? null
         : '''
 /// ${library.description}
-library;
+${others.isEmpty ? '' : '///\n/// These parts have their own import:\n///\n${others.join('\n')}\n'}library;
 
 ${exports.join('\n')}
 ''';

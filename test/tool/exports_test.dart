@@ -66,6 +66,14 @@ void main() {
     }
   });
 
+  test('exports/names: the main library names each other library that is there', () {
+    component('chart');
+    final text = exportsOf(root.path, baseFiles: [], excluded: {}).texts['lib/monorithm_ui.dart'];
+    expect(text, contains('/// - `package:monorithm_ui/icons.dart`: The icons of the design.\n'));
+    expect(text, contains('/// - `package:monorithm_ui/charts.dart`: The chart of the design.\nlibrary;'));
+    expect(text, isNot(contains('media.dart')));
+  });
+
   test('exports/not-ready: a component with only a simple body stays '
       'private', () {
     component('button');
@@ -115,6 +123,6 @@ void main() {
 
     write('lib/monorithm_ui.dart', 'library;');
     write('lib/charts.dart');
-    expect(differencesOf(exports, root.path), ['lib/monorithm_ui.dart', 'lib/charts.dart']);
+    expect(differencesOf(exports, root.path), unorderedEquals(['lib/monorithm_ui.dart', 'lib/charts.dart']));
   });
 }
