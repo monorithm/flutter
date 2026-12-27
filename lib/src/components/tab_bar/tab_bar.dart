@@ -17,6 +17,9 @@ import 'tab_bar_item.dart';
 /// Show it only on the primary screens, in a window less than 768 px wide. It adds the bottom safe area to its height. For
 /// the views of one page, use `MonoTabs`.
 ///
+/// A label grows with the text size of the user to 130 %, and then it stops. A word that is too long for its place stops the
+/// labels before that. Thus use short labels.
+///
 /// ```dart
 /// MonoTabBar(
 ///   label: 'Main',
