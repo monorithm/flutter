@@ -174,7 +174,8 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
-  }) : assert(step > 0, 'A step is more than 0'),
+  }) : assert(label != '', 'The label is not empty: it is the name of the control for a screen reader'),
+       assert(step > 0, 'A step is more than 0'),
        assert(min <= max, 'The minimum is not more than the maximum');
 
   /// The name of the value, above the track, for example "Maximum price".
@@ -374,7 +375,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
   }
 
   /// Moves [thumb] to the value [to], and tells the app. True: the value changed.
-  bool _move(int thumb, double to, _Cause cause, {double? other, bool isFelt = true}) {
+  bool _move(int thumb, double to, _Cause cause, {double? other}) {
     final now = _values;
     var next = [to];
     if (now.length == 2) {
@@ -386,7 +387,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
     }
     _top = thumb;
     if (listEquals(next, now)) return false;
-    if (widget.stepped && isFelt) emitMoment(context, MonoMoment.snap, source: 'slider');
+    if (widget.stepped) emitMoment(context, MonoMoment.snap, source: 'slider');
     setState(() {
       _cause = cause;
       _byUser = next;
@@ -521,7 +522,7 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   void _adjust(int thumb, {required bool up}) {
     final to = _stopAtOther(thumb, _nextStep(_valueOf(thumb), up: up));
-    if (_move(thumb, to, _Cause.key, isFelt: false)) _end();
+    if (_move(thumb, to, _Cause.key)) _end();
   }
 
   // The look.
