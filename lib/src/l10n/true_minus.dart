@@ -39,13 +39,18 @@ String withTrueMinus(String text) {
   return first.contains('\u2212') ? first.replaceAll(_signLater, '\u2212') : first;
 }
 
-/// The sign of a negative number with the signs next to it, for example a currency: "\u2212$5", "$\u22125".
-final RegExp _signs = RegExp(r'\p{Sc}?\u2212(?=[^\p{Nd}\u2212]{0,10}\p{Nd})\p{Sc}?', unicode: true);
+/// The sign of a negative number with a currency before it, and the text from the sign to the number: "$\u22125",
+/// "\u2212\u20ac 5", "\u2212F CFA 5".
+final RegExp _signs = RegExp(r'\p{Sc}?\u2212[^\p{Nd}\u2212]{0,10}(?=\p{Nd})', unicode: true);
 
-/// The same text with no line break in the sign of a negative number. Without it, a line can end after the minus sign, and the
-/// next line then shows a positive number.
-String keptTogether(String text) =>
-    text.contains('\u2212') ? text.replaceAllMapped(_signs, (match) => match[0]!.split('').join('\u2060')) : text;
+/// The places next to the sign where a line can end with no space.
+final RegExp _besideSign = RegExp(r'(?<=\p{Sc})(?=\u2212)|(?<=\u2212)(?=[^\p{L}\p{Nd}\s])', unicode: true);
+
+/// The same text with no line break between the sign of a negative number and the number. Without it, a line can end after the
+/// minus sign, and the next line then shows a positive number. An app can write a normal space after the currency.
+String keptTogether(String text) => text.contains('\u2212')
+    ? text.replaceAllMapped(_signs, (match) => match[0]!.replaceAll(' ', '\u00a0').replaceAll(_besideSign, '\u2060'))
+    : text;
 
 /// The marks for the direction and for the line break, which a copy does not have.
 final RegExp _marks = RegExp(

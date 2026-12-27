@@ -49,6 +49,25 @@ void main() {
     );
   });
 
+  test('no line ends between the sign and its number', () {
+    const spaces = [
+      ('\u2212\u20ac 300', '\u2212\u2060\u20ac\u00a0300'),
+      ('\u2212CHF 300 (\u2212CHF 20)', '\u2212CHF\u00a0300 (\u2212CHF\u00a020)'),
+      ('\u2212F CFA 5', '\u2212F\u00a0CFA\u00a05'),
+      ('\u2212 5', '\u2212\u00a05'),
+      // With no space, and with the fixed space of the formats.
+      ('\u2212\$5', '\u2212\u2060\$5'),
+      ('\u2212\u20ac\u00a05', '\u2212\u2060\u20ac\u00a05'),
+      // A line can end between two numbers, and before the sign.
+      ('5 \u20ac to 7 \u20ac', '5 \u20ac to 7 \u20ac'),
+      ('Total \u22125 of 20', 'Total \u22125 of 20'),
+    ];
+    for (final (text, kept) in spaces) {
+      expect(keptTogether(text), kept);
+      expect(withPlainMinus(keptTogether(text)), text.replaceAll('\u2212', '-').replaceAll('\u00a0', ' '));
+    }
+  });
+
   test('a copy has the hyphen, which other programs can read', () {
     expect(withPlainMinus('\u22125.50 (\u22123%)'), '-5.50 (-3%)');
     expect(withPlainMinus('\u2212\u20ac5'), '-\u20ac5');
