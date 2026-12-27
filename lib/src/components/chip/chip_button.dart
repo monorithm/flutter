@@ -23,6 +23,7 @@ class ChipButton extends StatelessWidget {
     super.key,
     required this.text,
     required this.name,
+    this.count,
     required this.isOn,
     this.expanded,
     this.startIcon,
@@ -41,6 +42,9 @@ class ChipButton extends StatelessWidget {
 
   /// The name for a screen reader.
   final String name;
+
+  /// The number of results after the text.
+  final String? count;
 
   /// True for the look of a filter that applies.
   final bool isOn;
@@ -165,6 +169,12 @@ class ChipButton extends StatelessWidget {
             ),
           ),
         ),
+        if (count case final count?)
+          Text(
+            count,
+            maxLines: 1,
+            style: textStyleOf(context, MonoTextSize.caption, color: isOn ? color : mono.color.fgMuted, tabular: true),
+          ),
         if (endIcon case final data?) icon(data),
       ],
     );

@@ -35,6 +35,7 @@ class MonoChip extends StatefulWidget {
   const MonoChip({
     super.key,
     required this.label,
+    this.count,
     this.pressed,
     this.initialPressed = false,
     this.onChanged,
@@ -60,6 +61,7 @@ class MonoChip extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
   }) : _kind = _Kind.menu,
+       count = null,
        pressed = null,
        initialPressed = false,
        onChanged = null,
@@ -78,6 +80,7 @@ class MonoChip extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
   }) : _kind = _Kind.input,
+       count = null,
        pressed = null,
        initialPressed = false,
        onChanged = null,
@@ -89,6 +92,9 @@ class MonoChip extends StatefulWidget {
 
   /// The name of the filter, for example "On sale", or the value of an input chip.
   final String label;
+
+  /// The number of results of a filter, for example "26". It is after the label.
+  final String? count;
 
   /// True for a filter that is on. Null: the chip keeps its own state.
   final bool? pressed;
@@ -163,7 +169,8 @@ class _MonoChipState extends State<MonoChip> {
           accepts: inSet ? (_) => false : null,
           child: ChipButton(
             text: widget.label,
-            name: widget.label,
+            name: joinSpoken(context, [widget.label, widget.count])!,
+            count: widget.count,
             isOn: isOn,
             startIcon: isOn ? MonoIcons.check : null,
             state: isOn ? words.commonOn : words.commonOff,
