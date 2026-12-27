@@ -82,29 +82,66 @@ final class MonoPlaybackState {
 /// One sound item or one video that can play. This package does not decode media: the app connects its media library here.
 ///
 /// Make a class for the library of the app. It sends the actions to the library, and it sets [state] at each change that the
-/// library tells, also for a pause of the system, for example for a call.
+/// library tells, also for a pause of the system, for example for a call. A library can tell the change some time after the
+/// action.
 ///
 /// ```dart
 /// class VoiceNote extends MonoPlayback {
 ///   VoiceNote(this._player) {
-///     _changes = _player.changes.listen((_) => state = MonoPlaybackState(
-///       isPlaying: _player.playing,
-///       position: _player.position,
-///       duration: _player.duration,
-///     ));
+///     _changes = _player.changes.listen((_) => _read());
+///     _read();
+///   }
+///
+///   final Player _player;
+///   late final StreamSubscription<void> _changes;
+///
+///   void _read() => state = MonoPlaybackState(
+///     // Some libraries tell that they play also at the end and after a failure.
+///     isPlaying: _player.playing && !_player.completed && _player.error == null,
+///     isWaiting: _player.buffering,
+///     isEnded: _player.completed,
+///     isFailed: _player.error != null,
+///     position: _player.position,
+///     duration: _player.duration,
+///   );
+///
+///   @override
+///   Future<void> load() => _player.open();
+///
+///   @override
+///   void play() => unawaited(_player.play());
+///
+///   @override
+///   void pause() => unawaited(_player.pause());
+///
+///   @override
+///   Future<void> seek(Duration position) async {
+///     await _player.seek(position);
+///     // The state has the new time, and it is no longer at the end.
+///     _read();
 ///   }
 ///
 ///   @override
-///   void play() => _player.play();
-///   // ...
+///   void setSpeed(double speed) => unawaited(_player.setSpeed(speed));
+///
+///   @override
+///   void dispose() {
+///     unawaited(_changes.cancel());
+///     unawaited(_player.close());
+///     super.dispose();
+///   }
 /// }
 /// ```
 ///
 /// The app makes the object, and it calls [dispose] when no widget shows the item. A widget pauses its item when it goes away.
+/// Two widgets can show the same object at the same time, for example a list and the page of one voice note: the item then
+/// plays in the two, and it stops when the last one goes away.
+///
 /// The app also makes the settings of the system: the sound in the background, the controls on the lock screen, the silent
 /// switch, and a pause when the headphones go out.
 abstract class MonoPlayback with ChangeNotifier {
   MonoPlaybackState _state = const MonoPlaybackState();
+  double _speed = 1;
   bool _isDisposed = false;
   bool _waits = false;
 
@@ -116,6 +153,23 @@ abstract class MonoPlayback with ChangeNotifier {
   set state(MonoPlaybackState next) {
     if (_isDisposed || next == _state) return;
     _state = next;
+    _tell();
+  }
+
+  /// The speed: 1 is the usual one.
+  ///
+  /// The object keeps it. Thus it stays when the user scrolls the player away and comes back, and an app can read the speed that
+  /// the user selected and set it for the next item.
+  double get speed => _speed;
+  set speed(double speed) {
+    if (_isDisposed) return;
+    final isNew = speed != _speed;
+    _speed = speed;
+    setSpeed(speed);
+    if (isNew) _tell();
+  }
+
+  void _tell() {
     // A widget also pauses its item while the tree changes. A listener in the tree cannot build at that time.
     if (SchedulerBinding.instance.schedulerPhase != SchedulerPhase.persistentCallbacks) return notifyListeners();
     if (_waits) return;
@@ -140,10 +194,14 @@ abstract class MonoPlayback with ChangeNotifier {
   /// Stops the item at its current time.
   void pause();
 
-  /// Goes to a time. It completes when [state] has the new time.
+  /// Goes to a time. When it completes, [state] has the new time, and it is no longer at the end.
+  ///
+  /// It can complete with an error, for example when the library has a time limit for a move. The widget then shows the time of
+  /// [state] again. It does not give the error to the app.
   Future<void> seek(Duration position);
 
-  /// Sets the speed: 1 is the usual one. A new load keeps it.
+  /// Sends the speed to the library. Only [speed] calls it. A new load keeps the speed.
+  @protected
   void setSpeed(double speed) {}
 
   @override
@@ -156,7 +214,8 @@ abstract class MonoPlayback with ChangeNotifier {
 
 /// One video that can play, see [MonoPlayback].
 abstract class MonoVideoPlayback extends MonoPlayback {
-  /// The width of the picture divided by its height. Null: it is not known.
+  /// The width of the picture divided by its height. Null, 0, or a value that is not a number: it is not known. When only the
+  /// ratio changes, call `notifyListeners()`: the player then shows the picture with the new ratio.
   double? get aspectRatio;
 
   /// The picture of the video, for example a `Texture`. It fills the space that it gets, and it has no controls.

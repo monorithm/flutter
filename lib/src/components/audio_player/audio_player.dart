@@ -57,7 +57,8 @@ class MonoAudioPlayer extends StatefulWidget {
   final String label;
 
   /// The sound of the app. Null: the app does not have it now, for example because it asks for the address. A press on Play then
-  /// waits for it. A new object is a new item: it starts at its beginning, and it does not play.
+  /// waits for it. A new object is a new item: it starts at its beginning, and it does not play. Two players with the same object
+  /// play and stop together, for example the one of a list and the one of a page.
   final MonoPlayback? playback;
 
   /// The length of the item. Give it when the app knows it: the time then shows before the item loads.
