@@ -133,14 +133,19 @@ class _RenderDescription extends RenderProxyBox {
 
   @override
   void assembleSemanticsNode(SemanticsNode node, SemanticsConfiguration config, Iterable<SemanticsNode> children) {
+    // A text and a control with no node of its own are in the values of this node.
     final texts = {
+      config.label,
+      config.hint,
+      config.value,
       for (final child in children)
         if (child.getSemanticsData() case final data) ...[data.label, data.hint, data.value],
     };
     final description = texts.contains(_values.label) ? _values.keys : _values.both;
+    final hasControl = children.isNotEmpty || texts.any((text) => text.isNotEmpty);
     super.assembleSemanticsNode(
       node,
-      description == null || children.isEmpty ? config : (config.copy()..tooltip = description),
+      description == null || !hasControl ? config : (config.copy()..tooltip = description),
       children,
     );
   }

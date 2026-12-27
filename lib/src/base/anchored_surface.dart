@@ -11,6 +11,7 @@ import '../components/bottom_sheet/side_space.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
 import '../theme/mono_theme.dart';
+import '../theme/theme_defaults.dart';
 import '../tokens/geometry.g.dart';
 import 'bar_text.dart';
 import 'dismiss.dart';
@@ -43,6 +44,28 @@ class MonoOverlayController extends ChangeNotifier {
     _isOpen = open;
     notifyListeners();
   }
+
+  /// The part of the page that shows the surface.
+  Object? _host;
+  bool _isDisposed = false;
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}
+
+/// Tells that [host] shows the surface of [controller].
+void hostSurface(MonoOverlayController controller, Object host) => controller._host = host;
+
+/// Closes [controller] after the frame, because [host] went away together with the surface. Else the surface opens again by
+/// itself when its trigger comes back. A different host that shows the surface now keeps it open.
+void leaveSurface(MonoOverlayController controller, Object host) {
+  if (!controller.isOpen) return;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (controller._host == host && !controller._isDisposed) controller.close();
+  });
 }
 
 /// The side of the trigger that a surface opens at.
@@ -78,10 +101,12 @@ enum SurfaceAlign {
 ///   only fades.
 /// - Escape, Back, and a press outside close it. One press closes one surface: in a dialog, the next press on the scrim closes
 ///   the dialog. A press on the trigger goes to the trigger.
-/// - It closes when a new page covers its trigger, when the page of its trigger goes away, and when a parent hides its trigger.
+/// - It closes when a new page covers its trigger, when the page of its trigger goes away, and when a parent hides its trigger,
+///   but not with [staysWhenHidden]. When a row scrolls out of a lazy list, the surface stays at the last place of the trigger.
 /// - The focus goes to [initialFocusNode], or to the first control. At the close, it goes back to the trigger, if it is
 ///   still in the surface.
-/// - The theme, the direction, and the language are those of the trigger, because the surface is below it in the tree.
+/// - The theme, the direction, and the language are those of the trigger, because the surface is below it in the tree. The text
+///   and the icons have the look of a page, and not that of the text around the trigger.
 class AnchoredSurface extends StatefulWidget {
   /// Opens [surface] next to [child].
   const AnchoredSurface({
@@ -104,6 +129,7 @@ class AnchoredSurface extends StatefulWidget {
     this.closesOnPressOutside = true,
     this.consumesPressOutside = false,
     this.emitsMoments = true,
+    this.staysWhenHidden = false,
     this.onOpenChanged,
     required this.child,
   });
@@ -163,7 +189,12 @@ class AnchoredSurface extends StatefulWidget {
   /// False emits no moment, because the component emits its own moments.
   final bool emitsMoments;
 
-  /// Called at the open and at the start of the close.
+  /// True: the surface stays at the last place of its trigger when the page hides the trigger, for example a popover with a
+  /// text that the user typed.
+  final bool staysWhenHidden;
+
+  /// Called at the open and at the start of the close. There is no call when the app removes the trigger: the [controller] then
+  /// closes after the frame.
   final ValueChanged<bool>? onOpenChanged;
 
   /// The trigger.
@@ -187,7 +218,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   CurvedAnimation get _fade => _fades ??= CurvedAnimation(
     parent: _show,
     curve: context.mono.easing.easeOut,
-    reverseCurve: context.mono.easing.easeIn,
+    // The animation goes back from 1 to 0, thus the start of the curve is at its end.
+    reverseCurve: context.mono.easing.easeIn.flipped,
   );
   late final BackGuard _back = BackGuard(_close);
   ModalRoute<Object?>? _route;
@@ -198,6 +230,9 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
 
   /// The last place of the trigger that the page showed.
   Rect? _anchor;
+
+  /// True when a parent hides the trigger. Its animations do not move then.
+  bool _isHidden = false;
 
   /// A lazy list keeps the row of the trigger until the end of the exit, thus the surface does not go away with the row.
   @override
@@ -210,6 +245,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
       ..addStatusListener(_onStatus);
     // A surface can open at the start of a press.
     PressWatch.hold();
+    hostSurface(widget.controller, this);
     widget.controller.addListener(_onController);
     if (widget.controller.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _onController());
   }
@@ -225,6 +261,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
     oldWidget.controller.removeListener(_onController);
+    hostSurface(widget.controller, this);
     widget.controller.addListener(_onController);
     _onController();
   }
@@ -249,6 +286,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
     PressWatch.release();
     _endTip?.call();
     widget.controller.removeListener(_onController);
+    leaveSurface(widget.controller, this);
     _fades?.dispose();
     _show.dispose();
     _scope.dispose();
@@ -328,9 +366,14 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
       _endTip = null;
       // A press on a different control keeps its own focus.
       if (_scope.hasFocus) _giveFocusBack();
-      _show
-        ..reverseDuration = mono.duration.press
-        ..reverse();
+      if (_isHidden) {
+        // No fade: the time does not run below a hidden parent.
+        _show.value = 0;
+      } else {
+        _show
+          ..reverseDuration = mono.duration.press
+          ..reverse();
+      }
     }
   }
 
@@ -362,11 +405,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (_open && !(Visibility.of(context) && TickerMode.valuesOf(context).enabled)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _close();
-      });
-    }
+    _isHidden = !(Visibility.of(context) && TickerMode.valuesOf(context).enabled);
+    if (_open && _isHidden) widget.staysWhenHidden ? _keepFocus() : _closeAfterFrame();
     return Actions(
       // Only while it is open. Else Escape goes to the surface around it, for example a dialog. The surface is below its
       // trigger in the widget tree, thus Escape in the surface comes here.
@@ -395,6 +435,19 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
     );
   }
 
+  /// A hidden part of the page cannot have the focus. The surface shows, thus its scope moves to the scope of the page.
+  void _keepFocus() {
+    final focused = FocusManager.instance.primaryFocus;
+    if (!_scope.hasFocus || focused == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_open && focused.context != null) focused.requestFocus();
+    });
+  }
+
+  void _closeAfterFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _close();
+  });
+
   /// The values of the full window. A parent of the trigger can remove its own bars from the values of [context].
   static MediaQueryData _window(BuildContext context) {
     final overlay = Overlay.of(context, rootOverlay: true).context;
@@ -412,7 +465,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   Rect _anchorOf(OverlayChildLayoutInfo info) {
     final transform = info.childPaintTransform;
     final place = MatrixUtils.transformRect(transform, Offset.zero & info.childSize);
-    if (transform.determinant() != 0 && place.isFinite) return _anchor = place;
+    final shows = transform.determinant() != 0 && place.isFinite && !(_isHidden && _anchor != null);
+    if (shows) return _anchor = place;
     // The app can open the surface of a row that the user never saw.
     return _anchor ?? info.overlaySize.center(Offset.zero) & Size.zero;
   }
@@ -453,24 +507,30 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
           group: this,
           onOutside: _onOutside,
           consumes: _open && widget.closesOnPressOutside && widget.consumesPressOutside,
-          child: IgnorePointer(
-            ignoring: !_open,
-            child: FocusScope(
-              node: _scope,
-              canRequestFocus: _open,
-              // Else Flutter keeps the value of the close, and the next open cannot take the focus.
-              descendantsAreFocusable: true,
-              child: FadeTransition(
-                opacity: _fade,
-                child: _GrowFrom(
-                  place: _place,
-                  animation: _fade,
-                  scale: reducedMotionOf(context) ? 1 : mono.scale.menuIn,
-                  offset: reducedMotionOf(context) ? 0 : PopoverGeometry(mono).openOffset,
-                  beside: widget.side == SurfaceSide.end,
-                  child: PopupTrigger.content(
-                    // A trigger in a bar has a limit of the text size, and its surface does not.
-                    BarText.none(child: Builder(builder: widget.surface)),
+          child: Listener(
+            onPointerUp: (_) => BackGuard.lift(),
+            child: IgnorePointer(
+              ignoring: !_open,
+              child: FocusScope(
+                node: _scope,
+                parentNode: _isHidden && widget.staysWhenHidden ? FocusScope.of(this.context) : null,
+                canRequestFocus: _open,
+                // Else Flutter keeps the value of the close, and the next open cannot take the focus.
+                descendantsAreFocusable: true,
+                child: FadeTransition(
+                  opacity: _fade,
+                  child: _GrowFrom(
+                    place: _place,
+                    animation: _fade,
+                    scale: reducedMotionOf(context) ? 1 : mono.scale.menuIn,
+                    offset: reducedMotionOf(context) ? 0 : PopoverGeometry(mono).openOffset,
+                    beside: widget.side == SurfaceSide.end,
+                    child: PopupTrigger.content(
+                      // A trigger in a bar has a limit of the text size, and its surface does not.
+                      ThemeDefaults(
+                        child: BarText.none(child: Builder(builder: widget.surface)),
+                      ),
+                    ),
                   ),
                 ),
               ),

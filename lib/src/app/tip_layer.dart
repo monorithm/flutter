@@ -162,12 +162,13 @@ class TipLayerState extends State<TipLayer> {
   void leave(TipOwner owner) => _visited.remove(owner);
 
   /// Shows the tip of [owner]. The tip of a different owner goes away.
-  void show(TipOwner owner, TipContent content) => _change(() {
-    for (final tip in _tips) {
-      tip.leaves = true;
+  void show(TipOwner owner, TipContent content) {
+    // The other owner must know it. Else it does not show its tip again.
+    for (final tip in _tips.toList()) {
+      if (!tip.leaves) tip.owner.dismissTip();
     }
-    _tips.add(_Tip(owner, content));
-  });
+    _change(() => _tips.add(_Tip(owner, content)));
+  }
 
   /// Gives a new text or a new text size to the tip of [owner].
   void update(TipOwner owner, TipContent content) {
