@@ -236,6 +236,7 @@ class _ItemState<T> extends State<_Item<T>> {
           if (column.isSpoken) spokenValue(context, column, row, now),
     ];
     final onLongPress = selectable && !isChoosing ? () => list.onLongPress(id) : null;
+    final longPressHint = onLongPress == null ? null : words.dataTableSelectRow(name);
 
     Widget look({bool ring = false}) => FocusRing(
       show: ring,
@@ -281,6 +282,7 @@ class _ItemState<T> extends State<_Item<T>> {
         label: joinSpoken(context, spoken),
         onPressed: () => onRowOpen(row),
         onLongPress: onLongPress,
+        longPressHint: longPressHint,
         builder: (context, state) => look(ring: state.ring),
       );
     } else {
@@ -288,6 +290,7 @@ class _ItemState<T> extends State<_Item<T>> {
         container: true,
         label: joinSpoken(context, spoken),
         onLongPress: onLongPress,
+        onLongPressHint: longPressHint,
         excludeSemantics: true,
         child: GestureDetector(behavior: HitTestBehavior.opaque, onLongPress: onLongPress, child: look()),
       );

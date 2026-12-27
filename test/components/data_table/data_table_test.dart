@@ -828,6 +828,18 @@ void main() {
       expect(find.byType(MonoDataTable<_Order>), findsNothing);
     });
 
+    testWidgets('data-table/long-press TalkBack tells what a long press does', (tester) async {
+      for (final onRowOpen in [null, (_Order _) {}]) {
+        await tester.pumpMono(_inPage(_table(selectable: true, onRowOpen: onRowOpen)));
+        final ids = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .firstWhere((node) => node.label.contains('N-101'))
+            .getSemanticsData()
+            .customSemanticsActionIds!;
+        expect([for (final id in ids) CustomSemanticsAction.getAction(id)!.hint], ['Select N-101']);
+      }
+    });
+
     testWidgets('data-table/long-press a long press starts the selection, and so does the Select button', (
       tester,
     ) async {
@@ -1512,6 +1524,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(_ids(tester), ['N-2', 'N-3']);
     });
+  });
+
+  testWidgets('data-table/role the title is a heading with the level of the app', (tester) async {
+    for (final (table, level) in [
+      (_table(title: 'Orders of the year'), 2),
+      (
+        MonoDataTable<int>(
+          label: 'Orders',
+          title: 'Orders of the year',
+          headingLevel: 3,
+          rows: const [],
+          rowId: (row) => '$row',
+          columns: [MonoDataTableColumn.number(id: 'id', header: 'Id', value: (row) => row)],
+          empty: _empty,
+        ),
+        3,
+      ),
+    ]) {
+      await tester.pumpMono(table, around: _wide);
+      expect(tester.semanticsOf(find.text('Orders of the year')).headingLevel, level);
+    }
   });
 
   const long = 'A very long text that a translation can have in a different language';

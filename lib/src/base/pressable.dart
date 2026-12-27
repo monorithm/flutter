@@ -85,6 +85,7 @@ class Pressable extends StatefulWidget {
     this.moment = MonoMoment.press,
     this.momentVariant,
     this.onLongPress,
+    this.longPressHint,
     this.focusNode,
     this.autofocus = false,
     this.canRequestFocus = true,
@@ -135,6 +136,9 @@ class Pressable extends StatefulWidget {
 
   /// A long press. It is never the only way to an action.
   final VoidCallback? onLongPress;
+
+  /// What the long press does, for TalkBack.
+  final String? longPressHint;
 
   /// The focus node of the app or of a group.
   final FocusNode? focusNode;
@@ -402,6 +406,7 @@ class _PressableState extends State<Pressable> with FocusRingState<Pressable> {
       focused: isFocused,
       onTap: _acts ? _press : null,
       onLongPress: _acts ? widget.onLongPress : null,
+      onLongPressHint: _acts && widget.onLongPress != null ? widget.longPressHint : null,
       // The same rule as the Focus widget of Flutter: iOS sends this action also for the focus of VoiceOver.
       onFocus: widget.canRequestFocus && defaultTargetPlatform != TargetPlatform.iOS ? _node.requestFocus : null,
       child: MouseRegion(
