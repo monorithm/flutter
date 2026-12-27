@@ -130,7 +130,10 @@ class _TableListState<T> extends State<TableList<T>> with FocusRingState {
                   key: ValueKey(content.rowId(row)),
                   home: content.home,
                   accepts: (_) => false,
-                  child: _Item(list: widget, row: row, places: places, isLast: index == rows.length - 1),
+                  // An item has its own layer, as in a list of Flutter. Thus a scroll of the page does not draw the items again.
+                  child: RepaintBoundary(
+                    child: _Item(list: widget, row: row, places: places, isLast: index == rows.length - 1),
+                  ),
                 ),
               if (skeletons > 0)
                 SkeletonRegion(
