@@ -84,6 +84,29 @@ void main() {
       }
     });
   }
+
+  testWidgets('a destination has the same icon on each page', (tester) async {
+    final icons = <String, Set<String>>{};
+    for (final page in pages) {
+      await _open(tester, page.title, width: 1280);
+      for (final element in find.byWidgetPredicate((_) => true, skipOffstage: false).evaluate()) {
+        final destinations = switch (element.widget) {
+          MonoSidebar(:final groups) => groups.expand((group) => group.destinations),
+          MonoNavigationRail(:final destinations) => destinations,
+          MonoTabBar(:final destinations) => destinations,
+          _ => const <MonoDestination>[],
+        };
+        for (final MonoDestination(:label, :icon) in destinations) {
+          icons.putIfAbsent(label, () => {}).add((icon as MonoIcon).icon.name);
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    }
+    expect(icons, contains('Orders'));
+    icons.removeWhere((label, names) => names.length == 1);
+    expect(icons, isEmpty);
+  });
 }
 
 const _fields = [

@@ -36,8 +36,8 @@ class _RailState extends State<_Rail> {
     destinations: const [
       MonoDestination(label: 'Home', icon: MonoIcon(MonoIcons.home)),
       MonoDestination(label: 'Explore', icon: MonoIcon(MonoIcons.explore)),
-      MonoDestination(label: 'Create', icon: MonoIcon(MonoIcons.plus), isPrimary: true),
-      MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.box), count: 12),
+      MonoDestination(label: 'Create', icon: MonoIcon(MonoIcons.create), isPrimary: true),
+      MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.receipt), count: 12),
       MonoDestination(label: 'News', icon: MonoIcon(MonoIcons.bell), hasDot: true),
       MonoDestination(label: 'Me', icon: MonoIcon(MonoIcons.user), enabled: false, disabledReason: 'Sign in first'),
     ],

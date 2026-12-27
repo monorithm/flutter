@@ -17,7 +17,7 @@ class _Page extends StatelessWidget {
         title: 'With an icon and an action',
         children: [
           MonoEmptyState(
-            icon: const MonoIcon(MonoIcons.box),
+            icon: const MonoIcon(MonoIcons.receipt),
             title: 'No orders at this time',
             text: 'When a customer orders an item, the order shows here.',
             action: MonoEmptyStateAction(

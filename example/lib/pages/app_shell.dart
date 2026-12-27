@@ -36,7 +36,7 @@ const _groups = [
     label: 'Sell',
     destinations: [
       MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.chart)),
-      MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.box), count: 12),
+      MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.receipt), count: 12),
       MonoDestination(label: 'Products', icon: MonoIcon(MonoIcons.tag)),
       MonoDestination(label: 'Payouts', icon: MonoIcon(MonoIcons.wallet), inTabBar: false),
     ],
