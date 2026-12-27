@@ -109,9 +109,10 @@ class _LongList extends StatelessWidget {
           context.mono.space.x4 + MediaQuery.paddingOf(context).bottom,
         ),
         itemCount: 1000,
-        itemExtent: 44,
-        itemBuilder: (context, index) =>
-            Align(alignment: AlignmentDirectional.centerStart, child: Text('Order ${index + 1}')),
+        itemBuilder: (context, index) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Align(alignment: AlignmentDirectional.centerStart, heightFactor: 1, child: Text('Order ${index + 1}')),
+        ),
       ),
     ),
     child: const Text('Long list'),

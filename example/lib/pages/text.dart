@@ -68,11 +68,17 @@ final page = GalleryPage(
       GallerySection(
         title: 'Headings and links',
         children: [
-          Row(
-            children: [
-              const Expanded(child: MonoHeading('Orders to send', level: 3)),
-              MonoTextLink('View all', onPressed: () {}),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: context.mono.space.x3,
+              children: [
+                const MonoHeading('Orders to send', level: 3),
+                MonoTextLink('View all', onPressed: () {}),
+              ],
+            ),
           ),
           MonoTextLink('Help', color: MonoTextLinkColor.secondary, onPressed: () {}),
           MonoText.rich([
