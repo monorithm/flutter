@@ -320,11 +320,22 @@ class _NotificationContentState extends State<NotificationContent> {
   /// The shapes of three notifications.
   Widget _shapes(BuildContext context, MonoLocalizations words) {
     final geometry = NotificationListGeometry(context.mono);
-    Widget line(double part, MonoTextSize size) => FractionallySizedBox(
-      alignment: AlignmentDirectional.centerStart,
-      widthFactor: part,
-      child: SkeletonShape(height: _lineHeight(context, size)),
-    );
+    // The shape has the height of the letters and not of the line: the space between two lines is only 2 px. The place of the
+    // line keeps its height.
+    Widget line(double part, MonoTextSize size) {
+      final height = _lineHeight(context, size);
+      final letters = MediaQuery.textScalerOf(context).scale(textStyleOf(context, size).fontSize!);
+      return SizedBox(
+        height: height,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FractionallySizedBox(
+            widthFactor: part,
+            child: SkeletonShape(height: math.min(letters, height)),
+          ),
+        ),
+      );
+    }
 
     return SkeletonRegion(
       label: words.notificationListLoading,

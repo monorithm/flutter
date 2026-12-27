@@ -425,6 +425,37 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('notification-list/loading: the shapes of a notification look like two lines of text', (tester) async {
+    for (final density in MonoDensity.values) {
+      for (final textSize in [1.0, 2.0]) {
+        await tester.pumpMono(
+          const Sample(start: null),
+          around: Around(density: density, textSize: textSize),
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        final frame = find.byType(NotificationFrame).first;
+        final mono = tester.monoAt(frame);
+        // The paint of a shape is what the user sees.
+        final shapes = find.descendant(of: frame, matching: find.byType(CustomPaint));
+        final (title, text) = (tester.getRect(shapes.at(1)), tester.getRect(shapes.at(2)));
+        final reason = '${density.name}, text $textSize';
+        expect(title.height, mono.fontSize.body * textSize, reason: reason);
+        expect(text.height, mono.fontSize.small * textSize, reason: reason);
+        expect(text.top - title.bottom, greaterThanOrEqualTo(6), reason: reason);
+        // Each shape is at the center of its line, and the row keeps the height of the two lines.
+        final (first, second) = (
+          mono.metrics(MonoTextSize.body).lineHeight * textSize,
+          mono.metrics(MonoTextSize.small).lineHeight * textSize,
+        );
+        final box = tester.getRect(frame);
+        expect(title.center.dy - box.top, closeTo(10 + first / 2, 0.01), reason: reason);
+        expect(text.center.dy - box.top, closeTo(10 + first + 2 + second / 2, 0.01), reason: reason);
+        expect(box.height, closeTo(20 + first + 2 + second, 0.01), reason: reason);
+      }
+    }
+  });
+
   testWidgets('notification-list/wrap: a long title and a long text go to more lines', (tester) async {
     await tester.pumpMono(
       Builder(builder: samples['long texts']!),
