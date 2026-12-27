@@ -93,6 +93,7 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
     this.enabled = true,
     this.disabledReason,
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
   });
 
@@ -130,6 +131,9 @@ class MonoSegmentedControl<T extends Object> extends StatefulWidget {
   /// The focus of the control. A request gives the focus to the selected segment.
   final FocusNode? focusNode;
 
+  /// True gives the focus to the selected segment at the start.
+  final bool autofocus;
+
   /// Tells that the focus comes into the control or goes out of it.
   final ValueChanged<bool>? onFocusChange;
 
@@ -150,7 +154,9 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
   FieldConfig<T> configOf(MonoSegmentedControl<T> widget) => FieldConfig(
     source: 'segmented-control',
     label: widget.label,
-    empty: (widget.segments.where((segment) => segment.enabled).firstOrNull ?? widget.segments.first).value,
+    empty:
+        (widget.segments.where((segment) => segment.enabled).firstOrNull ?? widget.segments.firstOrNull)?.value ??
+        _start,
     value: widget.value,
     initialValue: widget.initialValue,
     onChanged: widget.onChanged,
@@ -161,9 +167,44 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
   @override
   FocusNode get fieldFocusNode => _group;
 
+  /// A value for an empty list of segments, until the build tells the error.
+  late final T _start;
+
+  bool _isThere(T value) => widget.segments.any((segment) => segment.value == value);
+
+  /// The value after a reset can be that of a segment that went away.
+  @override
+  T get firstValue {
+    final first = super.firstValue;
+    return _isThere(first) ? first : configOf(widget).empty;
+  }
+
+  /// Tells the developer about segments and values that do not fit. It is always true.
+  bool _check({T? initialValue}) {
+    final segments = widget.segments;
+    assert(segments.length >= 2 && segments.length <= 5, 'A segmented control has two to five segments');
+    assert(
+      {for (final segment in segments) segment.value}.length == segments.length,
+      'Two segments of a MonoSegmentedControl have the same value',
+    );
+    for (final value in [widget.value, initialValue].nonNulls) {
+      assert(_isThere(value), 'The value $value is not in the segments of the MonoSegmentedControl');
+    }
+    return true;
+  }
+
+  @override
+  void initState() {
+    assert(_check(initialValue: widget.initialValue));
+    _start = widget.segments.first.value;
+    super.initState();
+  }
+
   @override
   void didUpdateWidget(MonoSegmentedControl<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // The app took the selected segment away, and the control keeps its own value.
+    if (!_isThere(value)) correctValue(configOf(widget).empty);
     final values = {for (final segment in widget.segments) segment.value};
     for (final gone in _nodes.keys.where((value) => !values.contains(value)).toList()) {
       final node = _nodes.remove(gone)!;
@@ -198,19 +239,12 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
 
   @override
   Widget build(BuildContext context) {
+    // An error in didUpdateWidget would break the tree, thus the build tells it.
+    assert(_check());
     final segments = widget.segments;
-    assert(segments.length >= 2 && segments.length <= 5, 'A segmented control has two to five segments');
-    assert(
-      {for (final segment in segments) segment.value}.length == segments.length,
-      'Two segments of a MonoSegmentedControl have the same value',
-    );
     final mono = context.mono;
     final geometry = SegmentedControlGeometry(mono);
     final index = segments.indexWhere((segment) => segment.value == value);
-    assert(
-      widget.value == null || segments.any((segment) => segment.value == widget.value),
-      'The value ${widget.value} is not in the segments of the MonoSegmentedControl',
-    );
     final block = widget.block ?? MonoWindow.of(context).layout == MonoLayout.phone;
     final track = IntrinsicWidth(
       child: IntrinsicHeight(
@@ -262,6 +296,7 @@ class _MonoSegmentedControlState<T extends Object> extends State<MonoSegmentedCo
       label: widget.label,
       child: Focus(
         focusNode: _group,
+        autofocus: widget.autofocus,
         skipTraversal: true,
         includeSemantics: false,
         onFocusChange: (focused) {
