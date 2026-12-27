@@ -174,7 +174,8 @@ abstract class _Slider<T extends Object> extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
-  }) : assert(step > 0, 'A step is more than 0');
+  }) : assert(step > 0, 'A step is more than 0'),
+       assert(min <= max, 'The minimum is not more than the maximum');
 
   /// The name of the value, above the track, for example "Maximum price".
   final String label;
@@ -330,8 +331,17 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   double _placeOf(double value) => widget.max > widget.min ? (value - widget.min) / (widget.max - widget.min) : 0;
 
-  /// 0.1 + 0.2 is 0.3.
-  static double _exact(double value) => double.parse(value.toStringAsPrecision(12));
+  /// The number of decimals of the minimum and of the step, for example 1 for 0.1.
+  int get _decimals => math.max(_decimalsOf(widget.min), _decimalsOf(widget.step));
+
+  static int _decimalsOf(double value) {
+    final [digits, ...power] = value.toString().split('e');
+    final decimals = digits.endsWith('.0') || !digits.contains('.') ? 0 : digits.length - digits.indexOf('.') - 1;
+    return (decimals - (power.isEmpty ? 0 : int.parse(power.single))).clamp(0, 20);
+  }
+
+  /// 0.1 + 0.2 is 0.3, and -0.3 + 3 * 0.1 is 0.
+  double _exact(double value) => double.parse(value.toStringAsFixed(_decimals)) + 0;
 
   double _count(double value) => double.parse(((value - widget.min) / widget.step).toStringAsFixed(9));
 
@@ -381,12 +391,8 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
       _cause = cause;
       _byUser = next;
     });
-    final before = value;
-    final given = widget._join(next);
     _latest = next;
-    change(given);
-    // A value of the app is the old one until the next build. A finger that goes back in the same frame is also a change.
-    if (given == before) widget.onChanged?.call(given);
+    change(widget._join(next));
     return true;
   }
 
@@ -520,7 +526,12 @@ class _SliderState<T extends Object> extends State<_Slider<T>> with FieldValue<T
 
   // The look.
 
-  String _text(double value) => widget.format?.call(value) ?? MonoFormats.of(context).number(value);
+  String _text(double value) {
+    if (widget.format case final format?) return format(value);
+    final decimals = _decimals;
+    // A step such as 1 / 3 has no last decimal.
+    return MonoFormats.of(context).number(value, maxDecimals: decimals > 3 && decimals < 10 ? decimals : null);
+  }
 
   Widget _thumb(
     int thumb, {
@@ -811,15 +822,20 @@ class _Limits extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final style = textStyleOf(context, MonoTextSize.caption, color: mono.color.fgMuted, tabular: true);
+    final layout = Directionality.of(context);
+    Widget text(String text, TextAlign align) => Expanded(
+      child: Text(
+        text,
+        style: style,
+        // A text with no letter, for example 100 %, keeps its sequence.
+        textDirection: directionOf(text, TextDirection.ltr),
+        textAlign: sideOf(align, layout),
+      ),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SliderGeometry(mono).rowGap,
-      children: [
-        Expanded(child: DirectedText(start, style: style)),
-        Expanded(
-          child: DirectedText(end, style: style, align: TextAlign.end),
-        ),
-      ],
+      children: [text(start, TextAlign.start), text(end, TextAlign.end)],
     );
   }
 }
