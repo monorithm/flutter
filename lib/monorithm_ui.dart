@@ -74,7 +74,7 @@ export 'src/components/timeline/timeline.dart';
 export 'src/components/toast/toast.dart';
 export 'src/components/tooltip/tooltip.dart';
 export 'src/feedback/feedback.g.dart' show MonoMoment;
-export 'src/feedback/moments.dart' hide emitMoment;
+export 'src/feedback/moments.dart' hide emitMoment, momentsAt;
 export 'src/icons/mono_icon.dart' show MonoIcon;
 export 'src/l10n/formats.dart';
 export 'src/l10n/localizations.dart';
