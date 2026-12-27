@@ -53,6 +53,8 @@ class _FieldState extends State<_Field> with FieldValue<String, _Field> {
 class _Registry extends FormRegistry {
   final List<FormEntry> fields = [];
   final Map<String, String> errors = {};
+  @override
+  bool isQuiet = false;
 
   @override
   void add(FormEntry field) => fields.add(field);
@@ -264,5 +266,32 @@ void main() {
     await finger.up();
     await tester.pump();
     expect(log, ['at once', 'later']);
+  });
+
+  testWidgets('a change during a press removes the error of the check at the end of the press', (tester) async {
+    await tester.pumpMono(_Field(validator: (value) => value.length < 2 ? 'Too short' : null));
+    final state = tester.state<_FieldState>(find.byType(_Field));
+    expect(state.check(), isFalse);
+    final finger = await tester.startGesture(const Offset(100, 100));
+    state.change('ab');
+    await tester.pump();
+    expect(state.shownError, 'Too short');
+    await finger.up();
+    await tester.pump();
+    expect(state.shownError, isNull);
+  });
+
+  testWidgets('while the form examines its fields, a field emits no moment', (tester) async {
+    final form = _Registry()..isQuiet = true;
+    addTearDown(form.dispose);
+    final moments = await tester.pumpMono(
+      FormScope(
+        registry: form,
+        child: _Field(validator: (value) => 'Not correct'),
+      ),
+    );
+    expect(form.fields.single.check(), isFalse);
+    await tester.pump();
+    expect(moments, isEmpty);
   });
 }

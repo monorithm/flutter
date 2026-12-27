@@ -15,6 +15,7 @@ class Reveal extends StatefulWidget {
     this.keepsContent = false,
     this.duration,
     this.onMove,
+    this.onOpen,
     required this.child,
   });
 
@@ -31,8 +32,24 @@ class Reveal extends StatefulWidget {
   /// page in the same frame. With [Duration.zero] it comes during a build.
   final ValueChanged<double>? onMove;
 
+  /// Opens the part. [openAround] calls it, for example when a form goes to a field in the closed content.
+  final VoidCallback? onOpen;
+
   /// The content.
   final Widget child;
+
+  /// Opens each closed part around [context]. True when there was one: its content can get the focus after the next frame.
+  static bool openAround(BuildContext context) {
+    var wasClosed = false;
+    context.visitAncestorElements((element) {
+      if (element.widget case Reveal(open: false, :final onOpen?)) {
+        wasClosed = true;
+        onOpen();
+      }
+      return true;
+    });
+    return wasClosed;
+  }
 
   @override
   State<Reveal> createState() => _RevealState();

@@ -207,4 +207,30 @@ void main() {
     await tester.tap(find.byKey(_end));
     expect(presses, ['one', 'two']);
   });
+
+  testWidgets('fit-row/below: the end part can always be below the text, and keeps its state', (tester) async {
+    Widget build({required bool endBelow}) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: IntrinsicWidth(
+          child: FitRow(
+            gap: 10,
+            runGap: 4,
+            endBelow: endBelow,
+            text: _words('aaaa aaaa', _text),
+            end: const SizedBox(key: _end, width: 40, height: 30),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(build(endBelow: false));
+    expect(row(tester).isBelow, isFalse);
+    final element = tester.element(find.byKey(_end));
+    await tester.pumpWidget(build(endBelow: true));
+    expect(row(tester).isBelow, isTrue);
+    expect(tester.getSize(find.byType(FitRow)).width, 90);
+    expect(tester.getRect(find.byKey(_end)), const Rect.fromLTWH(50, 14, 40, 30));
+    expect(tester.element(find.byKey(_end)), element);
+  });
 }
