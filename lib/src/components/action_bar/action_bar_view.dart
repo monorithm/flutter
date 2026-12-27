@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
+import '../../app/toast_layer.dart';
 import '../../base/bottom_edge.dart';
 import '../../base/in_view.dart';
 import '../../base/side_clip.dart';
@@ -224,7 +225,8 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     final mono = context.mono;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final below = _below + (_followsKeyboard ? keyboard - _belowKeyboard : 0);
-    final covered = math.max<double>(0, BottomEdge.of(context) - math.max(0, below));
+    final edge = BottomEdge.of(context);
+    final covered = math.max<double>(0, edge - math.max(0, below));
     final free = MediaQuery.sizeOf(context).height - keyboard;
     final isLow = free < ActionBarGeometry(mono).barMinWindowHeight;
     // In a low window, the keyboard makes the view smaller, and the safe area is at the end of the content.
@@ -237,48 +239,55 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
       covered: _covered,
       child: _Limited(maxWidth: widget.maxWidth, child: widget.bar),
     );
-    return Listener(
-      onPointerDown: (_) => _pointers++,
-      onPointerUp: _onPointerEnd,
-      onPointerCancel: _onPointerEnd,
-      child: NotificationListener<SizeChangedLayoutNotification>(
-        onNotification: (_) {
-          _measure();
-          return false;
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: BottomEdge(
-                barsAboveKeyboard: isLow ? 0 : _barHeight,
-                child: NotificationListener<ScrollMetricsNotification>(
-                  onNotification: _onMetrics,
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeBottom: true,
-                    // Else Tab would go to the bar between two controls, when the second one is behind the bar.
-                    child: FocusTraversalGroup(
-                      child: SideClip(
-                        enabled: widget.flush,
-                        child: CustomScrollView(
-                          key: _content,
-                          controller: widget.controller,
-                          clipBehavior: widget.flush ? Clip.none : Clip.hardEdge,
-                          slivers: [
-                            ...widget.slivers,
-                            if (isLow) SliverToBoxAdapter(child: bar),
-                          ],
+    // The distance from the bottom edge of the window to the top edge of the bar. A bar in the middle of the window, for example
+    // in a dialog, needs no space.
+    final isAtEdge = !isLow && _barHeight > 0 && below <= edge + 1;
+    final top = math.max<double>(0, below) + _covered + _barHeight;
+    return ToastSpace(
+      bottom: isAtEdge ? math.max(0, top - MediaQuery.viewPaddingOf(context).bottom) : 0,
+      child: Listener(
+        onPointerDown: (_) => _pointers++,
+        onPointerUp: _onPointerEnd,
+        onPointerCancel: _onPointerEnd,
+        child: NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            _measure();
+            return false;
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: BottomEdge(
+                  barsAboveKeyboard: isLow ? 0 : _barHeight,
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: _onMetrics,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeBottom: true,
+                      // Else Tab would go to the bar between two controls, when the second one is behind the bar.
+                      child: FocusTraversalGroup(
+                        child: SideClip(
+                          enabled: widget.flush,
+                          child: CustomScrollView(
+                            key: _content,
+                            controller: widget.controller,
+                            clipBehavior: widget.flush ? Clip.none : Clip.hardEdge,
+                            slivers: [
+                              ...widget.slivers,
+                              if (isLow) SliverToBoxAdapter(child: bar),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (!isLow) bar,
-            if (isLow && keyboard > 0) SizedBox(height: covered),
-          ],
+              if (!isLow) bar,
+              if (isLow && keyboard > 0) SizedBox(height: covered),
+            ],
+          ),
         ),
       ),
     );
