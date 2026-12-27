@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/media.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/focus_ring.dart';
+import 'package:monorithm_ui/src/base/motion.dart';
 import 'package:monorithm_ui/src/base/press_scale.dart';
 import 'package:monorithm_ui/src/base/spinner.dart';
 import 'package:monorithm_ui/src/components/feed_video/feed_areas.dart';
@@ -976,6 +978,170 @@ void main() {
     expect(back.left, lessThan(40));
     expect(information.top, greaterThan(400));
     expect(tester.takeException(), isNull);
+  });
+
+  /// The color of the lines of the icon [glyph] on the screen.
+  Color colorOf(WidgetTester tester, Finder glyph) {
+    late Color color;
+    expect(
+      find.descendant(of: glyph, matching: find.byType(CustomPaint)),
+      paints..something((method, arguments) {
+        if (method != #drawPath) return false;
+        color = (arguments.last as Paint).color;
+        return true;
+      }),
+    );
+    return color;
+  }
+
+  testWidgets('feed-video/scrim: an icon button in the heading has the color of the sound button', (tester) async {
+    for (final variant in [MonoIconButtonVariant.ghost, MonoIconButtonVariant.outline]) {
+      for (final brightness in Brightness.values) {
+        final posts = _Posts();
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(
+          posts(
+            'One',
+            heading: MonoIconButton(
+              label: 'Back',
+              icon: const MonoIcon(MonoIcons.back),
+              variant: variant,
+              onPressed: () {},
+            ),
+          ),
+          around: wide.copyWith(brightness: brightness),
+        );
+        await tester.look();
+        final media = tester.monoAt(find.byType(MonoIconButton)).color;
+        final reason = '$variant, $brightness';
+        expect(colorOf(tester, byGlyph(MonoIcons.back)), media.mediaFg, reason: reason);
+        expect(colorOf(tester, byGlyph(MonoIcons.mute)), media.mediaFg, reason: reason);
+        // The fill of the hover and the focus ring are those of a control on a picture.
+        Color? fill() =>
+            (tester
+                    .widget<SmoothBox>(
+                      find.descendant(of: find.byType(MonoIconButton), matching: find.byType(SmoothBox)),
+                    )
+                    .decoration)
+                .color;
+        final mouse = await tester.hover(find.byType(MonoIconButton));
+        await tester.pumpAndSettle();
+        expect(fill(), media.mediaHover, reason: reason);
+        expect(
+          tester
+              .widget<FocusRing>(find.descendant(of: find.byType(MonoIconButton), matching: find.byType(FocusRing)))
+              .form,
+          FocusRingForm.media,
+          reason: reason,
+        );
+        await mouse.moveTo(Offset.zero);
+        await mouse.removePointer();
+      }
+    }
+  });
+
+  testWidgets('feed-video/scrim: a menu that opens from the heading is not on the picture', (tester) async {
+    final posts = _Posts();
+    await tester.pumpMono(
+      posts(
+        'One',
+        heading: MonoPopover(
+          title: 'Feeds',
+          contentBuilder: (context, close) =>
+              MonoIconButton(label: 'Search', icon: const MonoIcon(MonoIcons.search), onPressed: () {}),
+          builder: (context, controller) => MonoIconButton(
+            label: 'Feeds',
+            icon: const MonoIcon(MonoIcons.back),
+            tooltip: false,
+            onPressed: controller.toggle,
+          ),
+        ),
+      ),
+      around: wide,
+    );
+    await tester.look();
+    await tester.tap(find.bySemanticsLabel('Feeds'));
+    await tester.pumpAndSettle();
+    final color = tester.monoAt(byGlyph(MonoIcons.search)).color;
+    expect(colorOf(tester, byGlyph(MonoIcons.back)), color.mediaFg);
+    expect(colorOf(tester, byGlyph(MonoIcons.search)).toARGB32(), color.fg.toARGB32());
+  });
+
+  testWidgets('feed-video/layout: an icon button in the heading is as far from its edge as the sound button', (
+    tester,
+  ) async {
+    for (final density in MonoDensity.values) {
+      for (final direction in TextDirection.values) {
+        for (final size in MonoButtonSize.values) {
+          for (final textSize in [1.0, 2.0]) {
+            final posts = _Posts();
+            await tester.pumpMono(const SizedBox());
+            await tester.pumpMono(
+              posts(
+                'One',
+                heading: MonoIconButton(
+                  label: 'Back',
+                  icon: const MonoIcon(MonoIcons.back),
+                  size: size,
+                  onPressed: () {},
+                ),
+              ),
+              around: Around(density: density, direction: direction, textSize: textSize),
+            );
+            await tester.look();
+            final picture = tester.getRect(pictureOf('One'));
+            // The icons themselves, not their buttons.
+            final back = tester.getRect(byGlyph(MonoIcons.back)), sound = tester.getRect(byGlyph(MonoIcons.mute));
+            final (first, last) = direction == TextDirection.ltr ? (back, sound) : (sound, back);
+            final reason = '$density, $direction, $size, $textSize: $back $sound in $picture';
+            if (density == MonoDensity.touch && size == MonoButtonSize.lg) {
+              // The button is larger than the sound button. The picture does not cut its focus ring.
+              final button = tester.getRect(find.byType(MonoIconButton));
+              final space = direction == TextDirection.ltr ? button.left - picture.left : picture.right - button.right;
+              expect(space, 4, reason: reason);
+              continue;
+            }
+            expect(
+              first.center.dx - picture.left,
+              moreOrLessEquals(picture.right - last.center.dx, epsilon: 0.01),
+              reason: reason,
+            );
+            expect(back.center.dy, moreOrLessEquals(sound.center.dy, epsilon: 0.51), reason: reason);
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('feed-video/layout: a text, a control with two names, and a button with a fill keep the start space', (
+    tester,
+  ) async {
+    for (final heading in <Widget>[
+      const Text('For you'),
+      MonoIconButton(
+        label: 'Back',
+        icon: const MonoIcon(MonoIcons.back),
+        variant: MonoIconButtonVariant.round,
+        onPressed: () {},
+      ),
+      MonoSegmentedControl<int>(
+        label: 'Feed',
+        block: false,
+        segments: const [
+          MonoSegment(value: 0, label: 'A'),
+          MonoSegment(value: 1, label: 'B'),
+        ],
+        value: 0,
+        onChanged: (_) {},
+      ),
+    ]) {
+      final posts = _Posts();
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(posts('One', heading: heading));
+      await tester.look();
+      final start = tester.getRect(find.byWidget(heading)).left - tester.getRect(pictureOf('One')).left;
+      expect(start, 14, reason: '$heading');
+    }
   });
 
   for (final ratio in [0 / 0, 0.0, double.infinity]) {

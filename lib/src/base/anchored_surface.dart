@@ -19,6 +19,7 @@ import 'bar_text.dart';
 import 'dismiss.dart';
 import 'field_value.dart';
 import 'kept_focus.dart';
+import 'media_area.dart';
 import 'motion.dart';
 import 'name_tip.dart';
 import 'reader_focus.dart';
@@ -664,9 +665,12 @@ class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAli
                     beside: widget.side == SurfaceSide.end,
                     child: PopupTrigger.content(
                       SurfaceContent(
-                        // A trigger in a bar has a limit of the text size, and its surface does not.
+                        // A trigger in a bar has a limit of the text size, and a trigger on a picture has the colors on media.
+                        // Its surface has neither.
                         child: ThemeDefaults(
-                          child: BarText.none(child: Builder(builder: widget.surface)),
+                          child: MediaArea.none(
+                            child: BarText.none(child: Builder(builder: widget.surface)),
+                          ),
                         ),
                       ),
                     ),

@@ -8,6 +8,7 @@ import '../../base/announcer.dart';
 import '../../base/cross_fade.dart';
 import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
+import '../../base/media_area.dart';
 import '../../base/media_button.dart';
 import '../../base/motion.dart';
 import '../../base/playback.dart';
@@ -24,6 +25,8 @@ import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 import '../../tokens/tokens.g.dart';
 import '../button/button.dart';
+import '../button/button_look.dart';
+import '../icon_button/icon_button.dart';
 import '../image_frame/image_frame.dart';
 import '../video_player/video_center.dart';
 import 'feed_action.dart';
@@ -636,6 +639,15 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
     final isBelow = isPill && isLargeText(context);
     final geometry = FeedVideoGeometry(mono);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
+    // The start space is for a text. A button with no fill has its own space, thus its icon is as far from the edge as the
+    // icon of the sound. The focus ring of a large button keeps its space.
+    final start = switch (widget.heading) {
+      MonoIconButton(variant: MonoIconButtonVariant.ghost, :final size) => math.max(
+        geometry.topPaddingEnd + (geometry.controlSize - math.max(buttonHeight(mono, size), mono.size.targetMin)) / 2,
+        mono.focus.ringOffset + mono.focus.ringWidth,
+      ),
+      _ => geometry.topPaddingStart,
+    };
     final heading = ConstrainedBox(
       constraints: BoxConstraints(minHeight: geometry.controlSize),
       child: Align(
@@ -648,7 +660,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
             constrainedAxis: Axis.horizontal,
             alignment: AlignmentDirectional.topStart,
             clipBehavior: Clip.hardEdge,
-            child: widget.heading ?? const SizedBox.shrink(),
+            child: MediaArea(child: widget.heading ?? const SizedBox.shrink()),
           ),
         ),
       ),
@@ -665,7 +677,7 @@ class _MonoFeedVideoState extends State<MonoFeedVideo> with WidgetsBindingObserv
         ),
         child: Padding(
           padding: EdgeInsetsDirectional.only(
-            start: geometry.topPaddingStart + (isRtl ? insets.right : insets.left),
+            start: start + (isRtl ? insets.right : insets.left),
             end: geometry.topPaddingEnd + (isRtl ? insets.left : insets.right),
             top: geometry.topOffset + insets.top,
           ),

@@ -34,14 +34,10 @@ class CommentsScreen extends StatelessWidget {
       poster: PhotoImage(product.photo, isPortrait: true),
       duration: const Duration(seconds: 12),
       createPlayback: () => ProductVideo(product.photo),
-      heading: Align(
-        alignment: AlignmentDirectional.centerStart,
-        heightFactor: 1,
-        child: MonoIconButton(
-          label: 'Back',
-          icon: const MonoIcon(MonoIcons.back),
-          onPressed: () => Navigator.maybePop(context),
-        ),
+      heading: MonoIconButton(
+        label: 'Back',
+        icon: MonoIcon(MonoIcons.back, size: context.mono.size.iconNav),
+        onPressed: () => Navigator.maybePop(context),
       ),
       information: [
         MonoIdentityLine(name: shop.name, kind: MonoAvatarKind.organization, verified: true),
