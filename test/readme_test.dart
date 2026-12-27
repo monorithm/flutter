@@ -59,7 +59,14 @@ class _ShopPageState extends State<ShopPage> {
           Navigator.pop(context, form['name']);
           return null;
         },
-        children: const [MonoTextField(label: 'Name', name: 'name')],
+        children: [
+          MonoTextField(
+            label: 'Name',
+            name: 'name',
+            isRequired: true,
+            validator: MonoValidators.notEmpty('Enter a name'),
+          ),
+        ],
       ),
     );
     if (name == null || !mounted) return;
@@ -150,7 +157,14 @@ class _NamePageState extends State<NamePage> {
           setState(() => _name = data['name']! as String);
           return null;
         },
-        children: const [MonoTextField(label: 'Name', name: 'name', isRequired: true)],
+        children: [
+          MonoTextField(
+            label: 'Name',
+            name: 'name',
+            isRequired: true,
+            validator: MonoValidators.notEmpty('Enter your name'),
+          ),
+        ],
       ),
       if (_name case final name?) Text('Hello, $name'),
     ],
@@ -403,7 +417,7 @@ void main() {
   });
 
   for (final (name, size) in const [('a phone', Size(390, 844)), ('a wide window', Size(1280, 800))]) {
-    testWidgets('on $name, the page opens an item, and adds one with a form', (tester) async {
+    testWidgets('on $name, the page opens an item, and a form adds one, but not with an empty name', (tester) async {
       tester.view
         ..devicePixelRatio = 1
         ..physicalSize = size;
@@ -416,6 +430,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(MonoIconButton));
       await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MonoButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(MonoTextField), matching: find.text('Enter a name')), findsOneWidget);
       await tester.enterText(find.byType(EditableText), 'Water bottle');
       await tester.tap(find.widgetWithText(MonoButton, 'Add'));
       await tester.pumpAndSettle();

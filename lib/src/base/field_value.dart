@@ -113,6 +113,7 @@ final class FieldConfig<T> {
     this.readOnly = false,
     this.error,
     this.validator,
+    this.isUnchecked = false,
     this.form,
   });
 
@@ -149,6 +150,9 @@ final class FieldConfig<T> {
 
   /// Examines the value when the form sends its data. A text is the error.
   final String? Function(T value)? validator;
+
+  /// True: a screen reader tells that the field is necessary, but the app gave no check for it. See [FieldValue.tellUnchecked].
+  final bool isUnchecked;
 
   /// The form of a field that is not below its form.
   final FormRegistry? form;
@@ -439,6 +443,26 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
 
   /// The error of a value, from the validator of the app. A field can add its own check.
   String? errorOf(T value) => _config.validator?.call(value);
+
+  bool _toldUnchecked = false;
+
+  /// Tells the developer one time that nobody examines this necessary field. The form calls it in a debug build, when a user
+  /// sends the field with no value.
+  void tellUnchecked() {
+    if (_toldUnchecked || !_config.isUnchecked) return;
+    _toldUnchecked = true;
+    var component = '${widget.runtimeType}';
+    context.visitAncestorElements((element) {
+      if (component.startsWith('Mono')) return false;
+      component = '${element.widget.runtimeType}';
+      return true;
+    });
+    debugPrint(
+      '$component ${name == null ? 'with the label "$label"' : 'with the name "$name"'}: the user sent the form with no value for '
+      'this field. isRequired adds no check, it only tells a screen reader that the field is necessary. To stop the form, give '
+      "the field a validator, for example MonoValidators.notEmpty('Enter a value').",
+    );
+  }
 
   @override
   bool check() {

@@ -195,7 +195,8 @@ class MonoRichTextEditor extends StatefulWidget {
   /// True: the user can only read, select, and copy the text.
   final bool readOnly;
 
-  /// True: a screen reader tells that the field is necessary.
+  /// True: a screen reader tells that the field is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The Markdown of the app. Null: the field keeps its own text. A change from a text to null empties the field.
@@ -298,6 +299,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     readOnly: widget.readOnly,
     error: widget.error,
     validator: widget.validator,
+    isUnchecked: widget.isRequired && widget.validator == null,
   );
 
   @override

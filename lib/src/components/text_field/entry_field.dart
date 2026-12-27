@@ -59,6 +59,7 @@ class EntryField<T> extends StatefulWidget {
     this.name,
     this.form,
     this.validator,
+    this.isUnchecked,
     this.warningValidator,
     this.onSave,
     this.onSubmitted,
@@ -161,6 +162,9 @@ class EntryField<T> extends StatefulWidget {
 
   /// Examines the value at the end of the edit. A text is the error.
   final String? Function(T value)? validator;
+
+  /// True: the app gave no check for this necessary field. Null: [validator] tells it.
+  final bool? isUnchecked;
 
   /// Examines a correct value at the same time as [validator]. A text is the warning.
   final String? Function(T value)? warningValidator;
@@ -378,6 +382,7 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
     readOnly: widget.readOnly,
     error: widget.error,
     validator: widget.validator,
+    isUnchecked: widget.isUnchecked ?? (widget.isRequired && widget.validator == null),
   );
 
   @override

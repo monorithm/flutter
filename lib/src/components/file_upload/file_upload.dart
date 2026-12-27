@@ -153,7 +153,8 @@ class MonoFileUpload extends StatefulWidget {
   /// The word for optional.
   final String? optionalLabel;
 
-  /// Tells a screen reader that the form needs a file. A [validator] examines it.
+  /// True: a screen reader tells that a file is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The files from the app. Null: the field keeps its own files. A change from files to null empties the field.
@@ -169,10 +170,10 @@ class MonoFileUpload extends StatefulWidget {
   final bool enabled;
 
   /// Examines the files when the form sends its data. The list also has the files that failed and the refused ones, thus a list
-  /// with items does not tell that a file is ready.
+  /// with items does not tell that a file is ready. `MonoValidators.notEmpty` counts only the files that are ready:
   ///
   /// ```dart
-  /// validator: (items) => items.any((item) => item.state == MonoUploadState.ready) ? null : 'Add a photo.',
+  /// validator: MonoValidators.notEmpty('Add a photo'),
   /// ```
   final String? Function(List<MonoUploadItem> items)? validator;
 
@@ -298,6 +299,7 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,
+    isUnchecked: widget.isRequired && widget.validator == null,
   );
 
   @override

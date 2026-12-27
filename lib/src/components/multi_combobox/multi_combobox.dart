@@ -114,7 +114,8 @@ class MonoMultiCombobox<T extends Object> extends StatefulWidget {
   /// A different text of the mark.
   final String? optionalLabel;
 
-  /// True tells a screen reader that the field is necessary. The form does not examine it: use [validator].
+  /// True: a screen reader tells that the field is necessary. It adds no check. Use it together with a [validator], for example
+  /// `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// The values of the app, in the sequence of the selection. Null: the field keeps its own values. A change from values to
@@ -228,6 +229,7 @@ class _MonoMultiComboboxState<T extends Object> extends State<MonoMultiCombobox<
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator == null ? null : (values) => widget.validator!([...values]),
+    isUnchecked: widget.isRequired && widget.validator == null,
     form: engineOf(widget.form),
   );
 

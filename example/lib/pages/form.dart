@@ -52,7 +52,8 @@ class _PageState extends State<_Page> {
                     label: 'Name on the account',
                     name: 'name',
                     help: 'Alex Kim gets an error from the server',
-                    validator: (value) => value.isEmpty ? 'Enter the name as it is on the documents.' : null,
+                    isRequired: true,
+                    validator: MonoValidators.notEmpty('Enter the name as it is on the documents.'),
                   ),
                   const MonoTextField(label: 'Email', name: 'email', type: MonoTextFieldType.email, validator: _email),
                 ],
@@ -64,7 +65,8 @@ class _PageState extends State<_Page> {
                   MonoRadioGroup<String>(
                     label: 'Plan',
                     name: 'plan',
-                    validator: (value) => value == null ? 'Select a plan.' : null,
+                    isRequired: true,
+                    validator: MonoValidators.notEmpty('Select a plan.'),
                     options: const [
                       MonoRadioGroupOption(value: 'week', label: 'Each week'),
                       MonoRadioGroupOption(value: 'month', label: 'Each month'),
@@ -73,7 +75,8 @@ class _PageState extends State<_Page> {
                   MonoCheckbox(
                     label: 'The account is in my name',
                     name: 'owner',
-                    validator: (value) => value ? null : 'Confirm that the account is in your name.',
+                    isRequired: true,
+                    validator: MonoValidators.notEmpty('Confirm that the account is in your name.'),
                   ),
                 ],
               ),

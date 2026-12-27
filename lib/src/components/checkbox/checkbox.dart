@@ -92,7 +92,8 @@ class MonoCheckbox extends StatefulWidget {
   /// False disables the checkbox. It stays in the focus order.
   final bool enabled;
 
-  /// True for a checkbox that the user must select. Only a screen reader tells it, and [validator] examines it.
+  /// True for a checkbox that the user must select. Only a screen reader tells it, and it adds no check. Use it together with a
+  /// [validator], for example `MonoValidators.notEmpty`.
   final bool isRequired;
 
   /// Examines the state when the form sends its data. A text is the error.
@@ -141,6 +142,7 @@ class _MonoCheckboxState extends State<MonoCheckbox> with FieldValue<bool, MonoC
     enabled: widget.enabled,
     error: widget.error,
     validator: widget.validator,
+    isUnchecked: widget.isRequired && widget.validator == null,
   );
 
   @override
