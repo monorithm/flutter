@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
+import '../../base/bar_facts.dart';
 import '../../base/over_margin.dart';
 import '../../base/shell_scope.dart';
 import '../../theme/mono_theme.dart';
@@ -76,7 +77,8 @@ class MonoPageBody extends StatelessWidget {
   /// The app bar of the page, for example a [MonoAppBar.detail]. It stays above the content, and it has the space of the status
   /// bar. Do not put the bar and the body into a column: the space of the status bar is then there two times.
   ///
-  /// Give the [MonoAppBar] itself, not a widget that builds it. Else a [MonoPageHead] does not know that the bar has the title.
+  /// From 768 px, the bar does not show when the page has a [head] and the header of the [MonoAppShell] has a `MonoBreadcrumb`:
+  /// the breadcrumb is the way back, and the head has the title. Thus give the actions of the bar also to the head.
   ///
   /// In a window of 768 px or more, the title, Back, and the actions of the bar are in line with the content.
   final Widget? appBar;
@@ -100,17 +102,34 @@ class MonoPageBody extends StatelessWidget {
   /// top.
   final ScrollController? controller;
 
+  static bool _didTellTwoBars = false;
+
+  /// Tells the developer one time that two bars show, one above the other.
+  static bool _tellsTwoBars(PageBarScope? scope) {
+    if (_didTellTwoBars || !(scope?.hasDetailBar ?? false)) return true;
+    _didTellTwoBars = true;
+    debugPrint(
+      'On a phone, a detail page shows two bars: the phoneHeader of the MonoAppShell, and the appBar of its MonoPageBody. '
+      'Give the shell no phoneHeader while the detail page is open, for example: '
+      "phoneHeader: order == null ? const MonoAppBar.primary(title: 'Orders') : null",
+    );
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
     final geometry = AppShellGeometry(mono);
     final window = MonoWindow.of(context);
-    final appBar = this.appBar;
+    final isPhone = window.layout == MonoLayout.phone;
+    final scope = PageBarScope.maybeOf(context);
+    assert(this.appBar == null || !isPhone || _tellsTwoBars(scope));
+    // The breadcrumb of the shell is the way back, and the head has the title and the actions.
+    final appBar = !isPhone && this.head != null && (scope?.hasPath ?? false) ? null : this.appBar;
     final all = MediaQuery.viewPaddingOf(context);
     final safe = appBar == null ? all : all.copyWith(top: 0);
     final bottom = math.max(safe.bottom, MediaQuery.viewInsetsOf(context).bottom);
-    final isPhone = window.layout == MonoLayout.phone;
-    final isBelowPhoneBar = isPhone && (appBar != null || (PageBarScope.maybeOf(context)?.hasPhoneBar ?? true));
+    final isBelowPhoneBar = isPhone && (appBar != null || (scope?.hasPhoneBar ?? true));
     final head = switch (this.head) {
       null => null,
       final head => _HeadWithSpace(head: head, space: isPhone ? mono.space.x4 : mono.space.x6),
@@ -180,26 +199,54 @@ class MonoPageBody extends StatelessWidget {
         };
         final page = PageMargin(side: side, width: free - 2 * side, child: body(side));
         if (appBar == null) return page;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            isPhone ? appBar : BarMargin(side: side, child: appBar),
-            Expanded(
-              child: MediaQuery.removeViewPadding(
-                context: context,
-                removeTop: true,
-                child: PageBarScope(
-                  hasPhoneBar: true,
-                  hasTitle: appBar is MonoAppBar && appBar.hasMainHeading,
-                  child: page,
-                ),
-              ),
-            ),
-          ],
+        return _BelowBar(
+          bar: isPhone ? appBar : BarMargin(side: side, child: appBar),
+          child: page,
         );
       },
     );
   }
+}
+
+/// A page below its own app bar. The bar can be in a widget of the app, thus it tells itself if it has the title of the page.
+class _BelowBar extends StatefulWidget {
+  const _BelowBar({required this.bar, required this.child});
+
+  final Widget bar;
+  final Widget child;
+
+  @override
+  State<_BelowBar> createState() => _BelowBarState();
+}
+
+class _BelowBarState extends State<_BelowBar> {
+  final BarFacts _facts = BarFacts();
+
+  @override
+  void dispose() {
+    _facts.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      BarPlace(facts: _facts, child: widget.bar),
+      Expanded(
+        child: MediaQuery.removeViewPadding(
+          context: context,
+          removeTop: true,
+          child: ListenableBuilder(
+            listenable: _facts,
+            builder: (context, child) =>
+                PageBarScope(hasPhoneBar: true, hasTitle: _facts.hasMainHeading, child: child!),
+            child: widget.child,
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The head of a page and the space below it. With no head on the screen, there is no space.
