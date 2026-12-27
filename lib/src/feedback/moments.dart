@@ -2,6 +2,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'feedback.g.dart';
+import 'feedback_output.dart';
 
 export 'feedback_output.dart' show MonoFeedbackOutput;
 export 'sound_output.dart' show MonoPlayingSound, MonoSoundLevel, MonoSoundPlayer;
@@ -64,6 +65,21 @@ class MonoFeedback extends StatelessWidget {
       'MonoApp, for example the context of the first page.',
     );
     emitMoment(context, moment, variant: variant, source: source);
+  }
+
+  /// The names of the haptic and of the sound that [moment] plays at [context], for example for a page with the options of the
+  /// user. A name is null when the design has none, when the device has none, and when an option stops it. The widget of [context]
+  /// builds again after a change of an option.
+  ///
+  /// It does not know a short silence: two moments one directly after the other, a video with its sound, and an app that is not in
+  /// front. The sound of [MonoMoment.launch] plays one time after each start of the app.
+  static ({String? haptic, String? sound}) outputOf(BuildContext context, MonoMoment moment, {String? variant}) {
+    final output = OutputScope.maybeOf(context);
+    var scope = context.dependOnInheritedWidgetOfExactType<_FeedbackScope>();
+    while (scope != null && scope.onMoment != output?.play) {
+      scope = scope.silent ? null : scope.above;
+    }
+    return output == null || scope == null ? (haptic: null, sound: null) : output.namesOf(moment, variant);
   }
 
   @override

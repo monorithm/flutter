@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -364,5 +365,94 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(count, 1);
+  });
+
+  group('outputOf', () {
+    const phones = {TargetPlatform.iOS, TargetPlatform.android};
+    const nothing = (haptic: null, sound: null);
+    ({String? haptic, String? sound}) of(MonoMoment moment, [String? variant]) =>
+        MonoFeedback.outputOf(page, moment, variant: variant);
+
+    testWidgets('it tells what this device plays', variant: TargetPlatformVariant.all(), (tester) async {
+      final player = _Player();
+      await tester.pumpWidget(MonoApp(soundPlayer: player, sound: MonoSoundLevel.all, home: home));
+      final isPhone = phones.contains(defaultTargetPlatform);
+      expect(of(MonoMoment.success), (haptic: isPhone ? 'success' : null, sound: 'success'));
+      expect(of(MonoMoment.toggle, 'on').haptic, isPhone ? 'toggleOn' : null);
+      expect(of(MonoMoment.toggle, 'off').haptic, isPhone ? 'toggleOff' : null);
+      expect(of(MonoMoment.success, 'off').haptic, isPhone ? 'success' : null, reason: 'This moment has no state');
+      expect(of(MonoMoment.open), nothing);
+    });
+
+    testWidgets('its answer is what the moment really plays', variant: const TargetPlatformVariant(phones), (
+      tester,
+    ) async {
+      useTestClock(tester);
+      final player = _Player();
+      await tester.pumpWidget(MonoApp(soundPlayer: player, sound: MonoSoundLevel.all, home: home));
+      await tester.pump(const Duration(seconds: 1));
+      for (final moment in MonoMoment.values) {
+        haptics.clear();
+        player.log.clear();
+        final (:haptic, :sound) = of(moment);
+        MonoFeedback.emit(page, moment);
+        await tester.pump(const Duration(seconds: 1));
+        expect(haptics.isNotEmpty, haptic != null, reason: moment.name);
+        expect(player.log.firstOrNull, sound, reason: moment.name);
+        MonoFeedback.emit(page, MonoMoment.ring, variant: 'off');
+        await tester.pump(const Duration(seconds: 5));
+      }
+    });
+
+    testWidgets('an option that stops the output gives no name', variant: _iOS, (tester) async {
+      final player = _Player();
+      Future<({String? haptic, String? sound})> success(Widget app) async {
+        await tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: app));
+        return of(MonoMoment.success);
+      }
+
+      expect(await success(MonoApp(home: home)), (haptic: 'success', sound: null), reason: 'No player');
+      expect(await success(MonoApp(soundPlayer: player, haptics: false, home: home)), (haptic: null, sound: 'success'));
+      expect(await success(MonoApp(soundPlayer: player, sound: MonoSoundLevel.off, home: home)), (
+        haptic: 'success',
+        sound: null,
+      ));
+      expect(await success(MonoApp(soundPlayer: player, isRecording: true, home: home)), nothing);
+      expect(await success(MonoApp(haptics: false, home: MonoRoot(child: home))), nothing);
+      expect(
+        await success(
+          MonoApp(
+            soundPlayer: player,
+            home: MonoFeedback(silent: true, child: home),
+          ),
+        ),
+        nothing,
+        reason: 'The moments do not come to the output',
+      );
+      expect(
+        await success(
+          MonoFeedback(
+            silent: true,
+            child: MonoApp(soundPlayer: player, home: home),
+          ),
+        ),
+        (haptic: 'success', sound: 'success'),
+        reason: 'The output is below this widget',
+      );
+      expect(await success(home), nothing);
+      await tester.pumpWidget(MonoApp(soundPlayer: player, home: home));
+      expect(of(MonoMoment.select).sound, isNull, reason: 'A sound of a control needs the level with all sounds');
+    });
+
+    testWidgets('the widget builds again after a change of an option', variant: _iOS, (tester) async {
+      final app = Builder(
+        builder: (context) =>
+            Text('${MonoFeedback.outputOf(context, MonoMoment.success).haptic}', textDirection: TextDirection.ltr),
+      );
+      await tester.pumpWidget(MonoApp(home: app));
+      expect(find.text('success'), findsOneWidget);
+      await tester.pumpWidget(MonoApp(haptics: false, home: app));
+      expect(find.text('null'), findsOneWidget);
+    });
   });
 }

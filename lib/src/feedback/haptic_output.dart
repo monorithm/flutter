@@ -108,6 +108,9 @@ enum _Call {
   final AsyncCallback start;
 }
 
+/// True when this device has a haptic for [pattern].
+bool hasHaptic(HapticPattern pattern) => _callOf(pattern) != null;
+
 /// The call for [pattern]: the first haptic of the design that Flutter has. It is null for no haptic.
 _Call? _callOf(HapticPattern pattern) => kIsWeb
     ? null

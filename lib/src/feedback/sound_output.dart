@@ -16,12 +16,16 @@ enum MonoSoundLevel {
   alerts,
 
   /// Also the short sounds of the controls.
-  all;
+  all,
+}
 
-  bool _plays(FeedbackSound sound) => switch (this) {
-    off => false,
-    alerts => sound.level == SoundLevel.alerts,
-    all => true,
+/// The sounds of each level. It is not for the app, which does not have [FeedbackSound].
+extension SoundsOfLevel on MonoSoundLevel {
+  /// True when this level has [sound].
+  bool plays(FeedbackSound sound) => switch (this) {
+    MonoSoundLevel.off => false,
+    MonoSoundLevel.alerts => sound.level == SoundLevel.alerts,
+    MonoSoundLevel.all => true,
   };
 }
 
@@ -164,8 +168,8 @@ class SoundOutput {
     _player = player;
     _level = level;
     _isQuiet = isQuiet;
-    if (_current case final current? when isQuiet || !level._plays(current.sound)) _stop();
-    if (_waits case final waits? when isQuiet || !level._plays(waits.sound)) _waits = null;
+    if (_current case final current? when isQuiet || !level.plays(current.sound)) _stop();
+    if (_waits case final waits? when isQuiet || !level.plays(waits.sound)) _waits = null;
     unawaited(_make());
   }
 
@@ -174,7 +178,7 @@ class SoundOutput {
   void play(FeedbackSound sound) {
     if (sound.once && _used.contains(sound)) return;
     final player = _player;
-    if (player == null || _isQuiet || !_level._plays(sound) || _failed.contains(sound)) return;
+    if (player == null || _isQuiet || !_level.plays(sound) || _failed.contains(sound)) return;
     final time = now();
     final loops = sound.cycle != null;
     if (!_ready.contains(sound) && !loops) {
@@ -278,7 +282,7 @@ class SoundOutput {
         : _first.length;
     final wanted = [
       for (final sound in FeedbackSound.values)
-        if (_level._plays(sound) && !_ready.contains(sound) && !_failed.contains(sound) && !_used.contains(sound))
+        if (_level.plays(sound) && !_ready.contains(sound) && !_failed.contains(sound) && !_used.contains(sound))
           if (_needsRing || sound.cycle == null) sound,
     ]..sort((a, b) => place(a) != place(b) ? place(a) - place(b) : a.dry.compareTo(b.dry));
     return wanted.firstOrNull;
