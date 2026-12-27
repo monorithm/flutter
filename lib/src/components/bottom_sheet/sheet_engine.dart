@@ -108,6 +108,7 @@ class SheetEngine extends ChangeNotifier {
   bool _fades = false;
   double _time = 0;
   SheetGesture? _gesture;
+  bool _isEntering = false;
   bool _closing = false;
   bool _left = false;
 
@@ -208,6 +209,7 @@ class SheetEngine extends ChangeNotifier {
     } else {
       _x = 0;
       _run(SheetMotion.curve(mono.easing.easeOut, mono.duration.sheet, from: 0, to: rest));
+      _isEntering = true;
     }
   }
 
@@ -311,12 +313,13 @@ class SheetEngine extends ChangeNotifier {
   SheetGesture? pointerDown(Offset place, SheetGrab grab) {
     if (!_canDrag || _gesture != null) return null;
     // An exit that only fades continues until the drag starts.
-    final isCaught = _motion != null && !_fades;
+    final isCaught = _motion != null && !_fades, isEntering = _isEntering;
     if (isCaught) {
       _stop();
       _closing = false;
     }
-    return _gesture = SheetGesture._(place, grab, snap: _point.snap, raw: _raw, isCaught: isCaught);
+    final snap = _point.snap;
+    return _gesture = SheetGesture._(place, grab, snap: snap, raw: _raw, isCaught: isCaught, isEntering: isEntering);
   }
 
   /// The movement is past the slop.
@@ -355,8 +358,8 @@ class SheetEngine extends ChangeNotifier {
       // The sheet went to Full, then the content scrolled.
       _select(_points.last.snap);
       _spring(_points.last, 0);
-    } else if (gesture._isCaught) {
-      _release(gesture, 0);
+    } else {
+      _continue(gesture);
     }
     if (gesture._scrolled) content?.letGo(velocity);
   }
@@ -365,7 +368,17 @@ class SheetEngine extends ChangeNotifier {
   void pointerUp(SheetGesture gesture) {
     if (gesture != _gesture) return;
     _gesture = null;
-    if (gesture._isCaught) _release(gesture, 0);
+    _continue(gesture);
+  }
+
+  /// A press with no drag stopped a motion. The entrance continues: the press can be the second one on the control that opened
+  /// the sheet. A different motion ends as after a drag.
+  void _continue(SheetGesture gesture) {
+    if (gesture._isEntering) {
+      _spring(_point, 0, tells: false);
+    } else if (gesture._isCaught) {
+      _release(gesture, 0);
+    }
   }
 
   /// The system took the pointer away: the sheet goes back to its snap point from the start of the drag, with no moment.
@@ -497,6 +510,7 @@ class SheetEngine extends ChangeNotifier {
 
   void _run(SheetMotion motion, [void Function()? onContact, void Function()? onEnd]) {
     _ticker.stop();
+    _isEntering = false;
     _motion = motion;
     _onContact = onContact;
     _onEnd = onEnd;
@@ -527,6 +541,7 @@ class SheetEngine extends ChangeNotifier {
 
   void _stop() {
     _ticker.stop();
+    _isEntering = false;
     _motion = null;
     _onContact = _onEnd = null;
     _fades = false;
@@ -567,7 +582,14 @@ class SheetEngine extends ChangeNotifier {
 
 /// The movement of one finger on a sheet.
 final class SheetGesture {
-  SheetGesture._(this._place, this._grab, {required this._snap, required this._raw, required this._isCaught});
+  SheetGesture._(
+    this._place,
+    this._grab, {
+    required this._snap,
+    required this._raw,
+    required this._isCaught,
+    required this._isEntering,
+  });
 
   /// The place of the pointer at the start.
   final Offset _place;
@@ -578,6 +600,9 @@ final class SheetGesture {
 
   /// The touch stopped a motion.
   final bool _isCaught;
+
+  /// The touch stopped the entrance.
+  final bool _isEntering;
 
   /// The place of the sheet with no rubber band.
   double _raw;

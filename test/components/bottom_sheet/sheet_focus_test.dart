@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/icons.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
-import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_route.dart';
-import 'package:monorithm_ui/src/components/button/button.dart';
 
 import '../../common/common_tests.dart';
 import 'sheet_tester.dart';
@@ -32,41 +32,12 @@ Future<bool?> askSmall(BuildContext context, {String title = 'Delete the file', 
 
 typedef Ask = Future<bool?> Function(BuildContext context, {String title, String confirm});
 
-/// A button. [act] gets a context that has only this button.
-Widget button(String name, [FutureOr<void> Function(BuildContext context)? act, Key? key]) => Builder(
-  key: key,
-  builder: (context) => MonoButton(onPressed: () => act?.call(context), child: Text(name)),
-);
-
-/// The text of the button that has the focus, or "field", or the name of a different node.
-String focus() {
-  final node = FocusManager.instance.primaryFocus;
-  final place = node?.context;
-  if (place == null || !place.mounted || node is FocusScopeNode) return 'lost: $node';
-  String? name;
-  place.visitAncestorElements((element) {
-    if (element.widget case MonoButton(child: Text(:final data?))) name = data;
-    if (element.widget is EditableText) name = 'field';
-    return name == null;
-  });
-  return name ?? node!.debugLabel ?? '$node';
-}
-
 void main() {
   for (final (kind, Ask ask) in [('bottom sheet', ask), ('one snap point', askSmall)]) {
     for (final byKey in [false, true]) {
       final way = '$kind, ${byKey ? 'key' : 'finger'}';
 
-      Future<void> press(WidgetTester tester, String name) async {
-        final finder = find.widgetWithText(MonoButton, name);
-        if (byKey) {
-          focusIn(tester, finder);
-          await tester.pump();
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        } else {
-          await tester.tap(finder);
-        }
-      }
+      Future<void> press(WidgetTester tester, String name) => tester.pressButton(name, byKey: byKey);
 
       group(way, () {
         for (final (time, act) in [
@@ -329,5 +300,169 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Yes'), findsOneWidget, reason: 'The side sheet stays');
     expect(focus(), 'Open');
+  });
+
+  for (final (name, around) in [('a phone', const Around()), ('a computer', pointer)]) {
+    testWidgets(
+      'bottom-sheet/focus-open: a sheet that a new value of a select opens gives the focus to its field ($name)',
+      (tester) async {
+        final field = find.byType(MonoSelect<String>);
+        await tester.pumpMono(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                button('Before'),
+                MonoSelect<String>(
+                  label: 'Category',
+                  options: const [
+                    MonoSelectOption(value: 'a', label: 'Alpha'),
+                    MonoSelectOption(value: 'b', label: 'Beta'),
+                  ],
+                  onChanged: (_) => ask(context),
+                ),
+                button('After'),
+              ],
+            ),
+          ),
+          around: around,
+        );
+        await tester.tab(times: 2);
+        final focused = FocusManager.instance.primaryFocus;
+        expect(find.descendant(of: field, matching: find.byWidget(focused!.context!.widget)), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.text('Yes'), findsOneWidget);
+        expect(FocusManager.instance.primaryFocus, isNot(focused), reason: 'The focus is in the sheet');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Yes'), findsNothing);
+        expect(FocusManager.instance.primaryFocus, focused);
+      },
+    );
+  }
+
+  group('the keys next to a side sheet', () {
+    /// Presses Tab until the focus comes to a control again. The result is the names of the controls.
+    Future<List<String>> around(WidgetTester tester, {bool back = false}) async {
+      final names = <FocusNode, String>{};
+      for (var i = 0; i < 30; i++) {
+        await tester.tab(back: back);
+        final node = FocusManager.instance.primaryFocus!;
+        if (names.containsKey(node)) break;
+        names[node] = focus();
+      }
+      return [...names.values];
+    }
+
+    testWidgets(
+      'bottom-sheet/desktop: in an app shell, Tab goes to the navigation, the content, the sheet, and a toast',
+      (tester) async {
+        final page = GlobalKey();
+        await tester.pumpMono(
+          MonoAppShell(
+            label: 'Shop',
+            currentIndex: 0,
+            onSelected: (_) {},
+            groups: const [
+              MonoDestinationGroup(
+                label: 'Sell',
+                destinations: [MonoDestination(label: 'Overview', icon: MonoIcon(MonoIcons.chart))],
+              ),
+            ],
+            builder: (context, index) =>
+                Column(key: page, children: [button('Top'), button('Open', ask), button('Bottom')]),
+          ),
+          around: pointer,
+          alignment: null,
+        );
+        const content = ['Top', 'Open', 'Bottom'];
+        final shell = await around(tester);
+        expect(shell, containsAllInOrder(content));
+        expect(shell.length, greaterThan(3));
+        await tester.click(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(focus(), 'sheet title');
+        // From the last control of the page, Tab comes into the sheet.
+        focusIn(tester, find.widgetWithText(MonoButton, 'Bottom'));
+        await tester.pump();
+        final full = await around(tester);
+        expect(full.take(2), ['icon-button', 'Yes']);
+        expect(full.skip(2), shell, reason: 'No control is left out');
+        expect((await around(tester, back: true)).reversed, full);
+
+        MonoToasts.of(page.currentContext!).show(
+          tone: MonoToastTone.success,
+          title: 'Saved',
+          action: MonoToastAction(label: 'Undo', onPressed: () {}),
+        );
+        await tester.pumpAndSettle();
+        focusIn(tester, find.widgetWithText(MonoButton, 'Bottom'));
+        await tester.pump();
+        final withToast = await around(tester);
+        expect(withToast, containsAllInOrder(full));
+        expect(withToast.length, greaterThan(full.length));
+      },
+    );
+
+    testWidgets('bottom-sheet/desktop: a control of the page that uses Tab keeps it', (tester) async {
+      final editor = FocusNode(debugLabel: 'editor');
+      addTearDown(editor.dispose);
+      var tabs = 0;
+      await tester.pumpMono(
+        Column(
+          children: [
+            button('Open', ask),
+            Focus(
+              focusNode: editor,
+              onKeyEvent: (_, event) {
+                if (event.logicalKey != LogicalKeyboardKey.tab || tabs == 2) return KeyEventResult.ignored;
+                if (event is KeyDownEvent) tabs++;
+                return KeyEventResult.handled;
+              },
+              child: const SizedBox(width: 100, height: 40),
+            ),
+          ],
+        ),
+        around: pointer,
+      );
+      await tester.click(find.text('Open'));
+      await tester.pumpAndSettle();
+      editor.requestFocus();
+      await tester.pump();
+      await tester.tab(times: 2);
+      expect((tabs, focus()), (2, 'editor'));
+      await tester.tab();
+      expect(focus(), 'icon-button');
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(await around(tester), unorderedEquals(['editor', 'Open']), reason: 'The page has its own loop again');
+    });
+
+    testWidgets('bottom-sheet/desktop: a page with no control, and a side sheet from a side sheet', (tester) async {
+      late BuildContext page;
+      final isThere = ValueNotifier(true);
+      addTearDown(isThere.dispose);
+      await tester.pumpMono(
+        ValueListenableBuilder(
+          valueListenable: isThere,
+          builder: (context, value, _) {
+            page = context;
+            return value ? button('Page') : const SizedBox();
+          },
+        ),
+        around: pointer,
+      );
+      unawaited(ask(page));
+      await tester.pumpAndSettle();
+      unawaited(ask(tester.element(find.text('Yes')), title: 'Also the copies', confirm: 'All'));
+      await tester.pumpAndSettle();
+      expect(await around(tester), ['icon-button', 'All', 'Page']);
+      isThere.value = false;
+      await tester.pumpAndSettle();
+      expect(await around(tester), unorderedEquals(['icon-button', 'All']));
+    });
   });
 }

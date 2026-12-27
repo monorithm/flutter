@@ -852,18 +852,25 @@ void main() {
       }
     });
 
-    testWidgets('bottom-sheet/close-ways: a quick second press comes on the sheet and does not close it', (
+    testWidgets('bottom-sheet/close-ways: a double press on the button opens the sheet and does not close it', (
       tester,
     ) async {
-      await tester.pumpMono(const SheetOpener(), alignment: const Alignment(0, 0.95));
-      final place = tester.getCenter(find.text('Open'));
-      await tester.tapAt(place);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.sheetX, greaterThan(844 - place.dy));
-      await tester.tapAt(place);
-      await tester.pumpAndSettle();
-      expect(sheet, findsOneWidget);
+      for (final reducedMotion in [false, true]) {
+        for (final (y, gap) in [(0.95, 60), (0.95, 100), (0.5, 60), (0.0, 60), (0.0, 160), (-0.9, 280)]) {
+          final around = Around(reducedMotion: reducedMotion);
+          await tester.pumpMono(const SheetOpener(), around: around, alignment: Alignment(0, y));
+          final place = tester.getCenter(find.text('Open'));
+          await tester.tapAt(place);
+          await tester.pump();
+          await tester.pump(Duration(milliseconds: gap));
+          await tester.tapAt(place);
+          await tester.pumpAndSettle();
+          expect(sheet, findsOneWidget, reason: 'At $y after $gap ms, reduced motion: $reducedMotion');
+          await tester.tapAt(const Offset(20, 8));
+          await tester.pumpAndSettle();
+          expect(sheet, findsNothing, reason: 'A later press on the scrim');
+        }
+      }
     });
 
     testWidgets('bottom-sheet/close-ways: each way first goes back one own step of the content, then it closes', (
