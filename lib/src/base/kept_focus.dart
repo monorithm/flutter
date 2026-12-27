@@ -1,3 +1,5 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'last_input.dart';
@@ -25,8 +27,7 @@ void keepFocusNear(BuildContext leaving) {
     final order = readingOrder({...?scope?.traversalDescendants, focused});
     bool stays(FocusNode node) =>
         node.canRequestFocus && !isInside(area, node.context?.findRenderObject()) && !_isAround(node, focused);
-    final from = order.indexOf(focused);
-    final next = order.skip(from + 1).where(stays).firstOrNull ?? order.take(from).where(stays).lastOrNull;
+    final next = nearestNode(order, focused, stays);
     if (next != null) return showFocused(next);
   }
   final home = FocusHome.maybeOf(leaving);
@@ -34,6 +35,43 @@ void keepFocusNear(BuildContext leaving) {
 }
 
 bool _isAround(FocusNode node, FocusNode focused) => focused.ancestors.contains(node);
+
+/// True when [node] can have the focus, and no parent hides its widget. An `Offstage` with no `Visibility` hides the widget, but
+/// it does not keep the focus out.
+bool isFocusable(FocusNode node) {
+  final context = node.context;
+  if (context == null || !context.mounted || !node.canRequestFocus) return false;
+  return !isOffstage(context);
+}
+
+/// True when an `Offstage` hides the widget of [context].
+bool isOffstage(BuildContext context) {
+  for (var box = context.findRenderObject(); box != null; box = box.parent) {
+    if (box is RenderOffstage && box.offstage) return true;
+  }
+  return false;
+}
+
+/// Each key that is down does nothing more until the user releases it. Call it when the focus goes to a control that the user did
+/// not select: the key then does not operate this control.
+void ignoreHeldKeys() {
+  final held = HardwareKeyboard.instance.logicalKeysPressed;
+  late final OnKeyEventCallback handler;
+  handler = (event) {
+    if (!held.contains(event.logicalKey)) return KeyEventResult.ignored;
+    if (event is KeyRepeatEvent) return KeyEventResult.handled;
+    FocusManager.instance.removeEarlyKeyEventHandler(handler);
+    return KeyEventResult.ignored;
+  };
+  if (held.isNotEmpty) FocusManager.instance.addEarlyKeyEventHandler(handler);
+}
+
+/// The first node of [order] after [from] that [accepts] permits, else the last one before it, or null.
+FocusNode? nearestNode(List<FocusNode> order, FocusNode from, bool Function(FocusNode node) accepts) {
+  final index = order.indexOf(from);
+  if (index < 0) return null;
+  return order.skip(index + 1).where(accepts).firstOrNull ?? order.take(index).where(accepts).lastOrNull;
+}
 
 /// The nodes in the reading order: from the top to the bottom, and from the start side to the end side.
 List<FocusNode> readingOrder(Iterable<FocusNode> nodes) {
@@ -63,6 +101,16 @@ class FocusHome extends StatefulWidget {
 
   /// The focus node of the nearest home, or null.
   static FocusNode? maybeOf(BuildContext context) => context.findAncestorStateOfType<_FocusHomeState>()?._focus;
+
+  /// The focus nodes of the homes around [context], from the nearest one to the page.
+  static List<FocusNode> allOf(BuildContext context) {
+    final homes = <FocusNode>[];
+    context.visitAncestorElements((element) {
+      if (element case StatefulElement(state: final _FocusHomeState home)) homes.add(home._focus);
+      return true;
+    });
+    return homes;
+  }
 
   @override
   State<FocusHome> createState() => _FocusHomeState();

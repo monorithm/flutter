@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/mono_window.dart';
 import '../app/open_surfaces.dart';
+import '../app/page_shown.dart';
 import '../components/bottom_sheet/side_space.dart';
 import '../feedback/feedback.g.dart';
 import '../feedback/moments.dart';
@@ -17,8 +19,10 @@ import 'bar_text.dart';
 import 'dismiss.dart';
 import 'field_value.dart';
 import 'kept_focus.dart';
+import 'last_input.dart';
 import 'motion.dart';
 import 'name_tip.dart';
+import 'tab_order.dart';
 
 /// Opens and closes a surface next to its trigger, for example a popover, a menu, or a list.
 class MonoOverlayController extends ChangeNotifier {
@@ -106,7 +110,7 @@ enum SurfaceAlign {
 /// - It closes when a new page covers its trigger, when the page of its trigger goes away, and when a parent hides its trigger,
 ///   but not with [staysWhenHidden]. When a row scrolls out of a lazy list, the surface stays at the last place of the trigger.
 /// - The focus goes to [initialFocusNode], or to the first control. At the close, it goes back to the trigger, if it is
-///   still in the surface.
+///   still in the surface. When the trigger is hidden or gone, it goes to a place near the trigger.
 /// - The theme, the direction, and the language are those of the trigger, because the surface is below it in the tree. The text
 ///   and the icons have the look of a page, and not that of the text around the trigger.
 class AnchoredSurface extends StatefulWidget {
@@ -206,8 +210,7 @@ class AnchoredSurface extends StatefulWidget {
   State<AnchoredSurface> createState() => _AnchoredSurfaceState();
 }
 
-class _AnchoredSurfaceState extends State<AnchoredSurface>
-    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+class _AnchoredSurfaceState extends State<AnchoredSurface> with AutomaticKeepAliveClientMixin {
   final OverlayPortalController _portal = OverlayPortalController();
   final FocusScopeNode _scope = FocusScopeNode(
     debugLabel: 'anchored surface',
@@ -215,7 +218,13 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   );
   final FocusNode _trigger = FocusNode(debugLabel: 'trigger', canRequestFocus: false, skipTraversal: true);
   final _Place _place = _Place();
-  late final AnimationController _show;
+  AnimationController? _shows;
+
+  /// The surface shows in the overlay, thus its time also runs when a parent hides the trigger.
+  AnimationController get _show => _shows ??= AnimationController(
+    vsync: Overlay.of(context, rootOverlay: true),
+    animationBehavior: AnimationBehavior.preserve,
+  )..addStatusListener(_onStatus);
   CurvedAnimation? _fades;
   CurvedAnimation get _fade => _fades ??= CurvedAnimation(
     parent: _show,
@@ -226,7 +235,13 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   late final BackGuard _back = BackGuard(_close);
   ModalRoute<Object?>? _route;
   FocusNode? _opener;
-  FocusNode? _home;
+
+  /// The controls of the page in the reading order, and the parts of the page around the trigger, from the time of the open.
+  List<FocusNode> _order = const [];
+  List<FocusNode> _homes = const [];
+
+  /// The size of the window at the open.
+  Size? _openSize;
   VoidCallback? _endTip;
   MonoMomentHandler? _moments;
   bool _open = false;
@@ -234,7 +249,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   /// The last place of the trigger that the page showed.
   Rect? _anchor;
 
-  /// True when a parent hides the trigger. Its animations do not move then.
+  /// True when a parent hides the trigger.
   bool _isHidden = false;
 
   /// A lazy list keeps the row of the trigger until the end of the exit, thus the surface does not go away with the row.
@@ -244,8 +259,6 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   @override
   void initState() {
     super.initState();
-    _show = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve)
-      ..addStatusListener(_onStatus);
     // A surface can open at the start of a press.
     PressWatch.hold();
     hostSurface(widget.controller, this);
@@ -273,14 +286,28 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   void deactivate() {
     // After this, the state finds nothing in the tree.
     if (_open && widget.emitsMoments) _moments = momentsAt(context);
-    // The trigger goes away together with the focus in its surface. The part of the page around it gets the focus.
-    if (_scope.hasFocus) {
-      final home = _home;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted && home?.context != null) home?.requestFocus();
-      });
-    }
+    if (_scope.hasFocus) _leaveFocus();
     super.deactivate();
+  }
+
+  /// The trigger goes away together with the focus in its surface. A place near the trigger gets the focus.
+  void _leaveFocus() {
+    final focused = FocusManager.instance.primaryFocus;
+    final page = _scope.enclosingScope;
+    // A page that removes the trigger at a change of the window has a new layout. It then has no control near the trigger.
+    final byKey = LastInput.isKey && _windowSize == _openSize;
+    if (LastInput.isKey) ignoreHeldKeys();
+    // Else Flutter gives the focus to the control that had it before, for example to a text field.
+    _scope.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The manager of the focus gives the focus to an `autofocus` in a microtask, thus this one comes after it.
+      scheduleMicrotask(() {
+        // The app can give the focus to a different control.
+        if (page == null || !page.hasPrimaryFocus) return;
+        // A global key can move the trigger to a different place.
+        mounted ? focused?.requestFocus() : _focusNear(byKey: byKey);
+      });
+    });
   }
 
   @override
@@ -295,7 +322,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
     widget.controller.removeListener(_onController);
     leaveSurface(widget.controller, this);
     _fades?.dispose();
-    _show.dispose();
+    _shows?.dispose();
     _scope.dispose();
     _trigger.dispose();
     super.dispose();
@@ -330,8 +357,9 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
     if (status == AnimationStatus.reverse) _close();
   }
 
+  /// A page with no transition is there at once.
   void _onPageCovered(AnimationStatus status) {
-    if (status == AnimationStatus.forward) _close();
+    if (status.isForwardOrCompleted) _close();
   }
 
   void _onStatus(AnimationStatus status) {
@@ -348,6 +376,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
       return SchedulerBinding.instance.addPostFrameCallback((_) => _onController());
     }
     setState(() => _open = widget.controller.isOpen);
+    // Tab does not go into a surface that closes.
+    _scope.skipTraversal = !_open;
     final mono = context.mono;
     if (widget.emitsMoments) {
       emitMoment(context, _open ? MonoMoment.open : MonoMoment.close, source: widget.source);
@@ -359,7 +389,11 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
       _watchPage();
       _endTip = PopupTrigger.open(context, this);
       _opener = _findOpener();
-      _home = FocusHome.maybeOf(context);
+      if (widget.movesFocus) {
+        _order = readingOrder({...?_trigger.enclosingScope?.traversalDescendants, _trigger});
+        _homes = FocusHome.allOf(context);
+        _openSize = _windowSize;
+      }
       _portal.show();
       updateKeepAlive();
       _show
@@ -373,14 +407,9 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
       _endTip = null;
       // A press on a different control keeps its own focus.
       if (_scope.hasFocus) _giveFocusBack();
-      if (_isHidden) {
-        // No fade: the time does not run below a hidden parent.
-        _show.value = 0;
-      } else {
-        _show
-          ..reverseDuration = mono.duration.press
-          ..reverse();
-      }
+      _show
+        ..reverseDuration = mono.duration.press
+        ..reverse();
     }
   }
 
@@ -393,9 +422,21 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
 
   void _giveFocusBack() {
     final node = widget.returnFocusNode ?? _opener;
-    if (node != null && node.context != null && node.canRequestFocus) return node.requestFocus();
-    final home = _home;
-    home?.context != null ? home?.requestFocus() : _scope.unfocus();
+    if (node != null && isFocusable(node)) return node.requestFocus();
+    _focusNear(byKey: LastInput.isKey);
+  }
+
+  Size? get _windowSize => context.getInheritedWidgetOfExactType<MediaQuery>()?.data.size;
+
+  /// Gives the focus to a place near the trigger, because the trigger cannot have it: after a key to the next control of the page,
+  /// else to the previous one, and after a press to the part of the page around the trigger.
+  void _focusNear({required bool byKey}) {
+    final next = byKey
+        ? nearestNode(_order, _trigger, (node) => isFocusable(node) && !node.ancestors.contains(_scope))
+        : null;
+    if (next != null) return showFocused(next);
+    final home = _homes.where(isFocusable).firstOrNull;
+    home == null ? _scope.unfocus() : home.requestFocus();
   }
 
   void _onOutside(PointerDownEvent event) {
@@ -412,8 +453,18 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    _isHidden = !(Visibility.of(context) && TickerMode.valuesOf(context).enabled);
-    if (_open && _isHidden) widget.staysWhenHidden ? _keepFocus() : _closeAfterFrame();
+    final wasHidden = _isHidden;
+    _isHidden = !Visibility.of(context);
+    final hasTime = TickerMode.valuesOf(context).enabled;
+    if (_open) {
+      // The time does not run in a page below a new page.
+      final closes = _isHidden ? !widget.staysWhenHidden || isPageLeft(context) : !hasTime;
+      if (closes) {
+        _closeAfterFrame();
+      } else if (_isHidden && !wasHidden) {
+        _keepFocus();
+      }
+    }
     return Actions(
       // Only while it is open. Else Escape goes to the surface around it, for example a dialog. The surface is below its
       // trigger in the widget tree, thus Escape in the surface comes here.
@@ -442,7 +493,8 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
     );
   }
 
-  /// A hidden part of the page cannot have the focus. The surface shows, thus its scope moves to the scope of the page.
+  /// A hidden part of the page cannot have the focus. The surface shows, thus its scope moves out of this part and gets the focus
+  /// again.
   void _keepFocus() {
     final focused = FocusManager.instance.primaryFocus;
     if (!_scope.hasFocus || focused == null) return;
@@ -450,6 +502,10 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
       if (_open && focused.context != null) focused.requestFocus();
     });
   }
+
+  /// The part of the page around each part that hides the trigger. Null: the usual place in the page.
+  FocusNode? get _shownParent =>
+      _isHidden ? _trigger.ancestors.where((node) => !node.descendantsAreFocusable).lastOrNull?.parent : null;
 
   void _closeAfterFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted) _close();
@@ -467,15 +523,15 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
     builder: (context, sideSheet, _) => _placed(context, info, sideSheet),
   );
 
-  /// The place of the trigger in the window. A lazy list gives a transform of zero to a row that it keeps out of view: the
-  /// surface then stays at the last place.
+  /// The place of the trigger in the window. When the trigger does not show, the surface stays at its last place.
   Rect _anchorOf(OverlayChildLayoutInfo info) {
     final transform = info.childPaintTransform;
     final place = MatrixUtils.transformRect(transform, Offset.zero & info.childSize);
-    final shows = transform.determinant() != 0 && place.isFinite && !(_isHidden && _anchor != null);
-    if (shows) return _anchor = place;
-    // The app can open the surface of a row that the user never saw.
-    return _anchor ?? info.overlaySize.center(Offset.zero) & Size.zero;
+    // A lazy list gives a transform of zero to a row that it keeps out of view.
+    final isPlaced = transform.determinant() != 0 && place.isFinite;
+    if (isPlaced && !place.isEmpty && !_isHidden && !isOffstage(context)) return _anchor = place;
+    // The app can open the surface of a trigger that the user never saw.
+    return _anchor ?? (isPlaced ? place : info.overlaySize.center(Offset.zero) & Size.zero);
   }
 
   Widget _placed(BuildContext context, OverlayChildLayoutInfo info, double sideSheet) {
@@ -520,7 +576,7 @@ class _AnchoredSurfaceState extends State<AnchoredSurface>
               ignoring: !_open,
               child: FocusScope(
                 node: _scope,
-                parentNode: _isHidden && widget.staysWhenHidden ? FocusScope.of(this.context) : null,
+                parentNode: _shownParent,
                 canRequestFocus: _open,
                 // Else Flutter keeps the value of the close, and the next open cannot take the focus.
                 descendantsAreFocusable: true,

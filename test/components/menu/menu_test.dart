@@ -9,6 +9,7 @@ import 'package:monorithm_ui/src/base/check_mark.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/base/key_sign.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
 import 'package:monorithm_ui/src/components/avatar/avatar.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_route.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
@@ -226,7 +227,10 @@ void main() {
       expect(moments.where((event) => event.source == 'chip' || event.moment == MonoMoment.press), isEmpty);
       await tester.click(find.byType(MonoChip));
       await tester.pumpAndSettle();
-      expect(tester.getSemantics(find.byType(MonoChip)), isSemantics(label: 'Size', isExpanded: true));
+      expect(
+        tester.getSemantics(find.descendant(of: find.byType(MonoChip), matching: find.byType(Pressable))),
+        isSemantics(label: 'Size', isExpanded: true),
+      );
       expect(tester.getRect(surface()).top - tester.getRect(find.byType(MonoChip)).bottom, 4);
     });
 
@@ -627,6 +631,27 @@ void main() {
       expect(menu(), findsNothing);
       expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<MonoButton>(), isNotNull);
       expect(actions, isEmpty);
+    });
+
+    testWidgets('menu/escape: Tab goes to the next control also when the menu is above it', (tester) async {
+      await tester.pumpMono(
+        page(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              itemMenu(),
+              SizedBox(height: Windows.desktop.height / 2),
+              MonoButton(onPressed: () {}, child: const Text('Next')),
+            ],
+          ),
+        ),
+        around: _desktop,
+      );
+      await openByKey(tester);
+      await tester.tab();
+      await tester.pumpAndSettle();
+      expect(menu(), findsNothing);
+      expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<MonoButton>(), isNotNull);
     });
 
     testWidgets('menu/focus: the item with the focus has the selected fill and the ring of the keyboard', (
@@ -1293,6 +1318,26 @@ void main() {
       expect(moments, hasLength(2));
     });
   }
+
+  testWidgets('a page that hides the part with the trigger closes the menu, and the focus stays near', (tester) async {
+    Widget build({required bool shows}) => page(
+      keeps: true,
+      Column(
+        children: [
+          Visibility(visible: shows, maintainState: true, child: itemMenu()),
+          MonoButton(onPressed: () {}, child: const Text('Next')),
+        ],
+      ),
+    );
+    final moments = await tester.pumpMono(build(shows: true), around: _desktop);
+    await openByKey(tester);
+    await tester.pumpMono(build(shows: false), around: _desktop, moments: moments);
+    expect(moments, [moment(MonoMoment.open, 'menu'), moment(MonoMoment.close, 'menu')]);
+    // Nothing of the menu stays in the tree.
+    expect(find.byType(MenuList, skipOffstage: false), findsNothing);
+    final focused = FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<MonoButton>();
+    expect((focused!.child as Text).data, 'Next');
+  });
 
   testWidgets('menu/no-direct-feedback: the menu calls no service of the platform', (tester) async {
     final calls = <String>[];

@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/src/app/destination_stack.dart';
 import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/kept_focus.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
@@ -253,6 +254,23 @@ void main() {
       expect(surface(), findsNothing);
     });
 
+    testWidgets('popover/tab: the popover is between the trigger and the next control of the page', (tester) async {
+      final share = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          popover(),
+          SizedBox(height: Windows.tablet.height / 2),
+        ],
+      );
+      await tester.pumpMono(page(share), around: _tablet);
+      await openByKey(tester);
+      expect(tester.getRect(box()).bottom, lessThan(tester.getRect(find.widgetWithText(MonoButton, 'Next')).top));
+      await tester.tab(times: 2);
+      await tester.pumpAndSettle();
+      expect(surface(), findsNothing);
+      expect(focused(), 'Next');
+    });
+
     testWidgets('popover/tab: a popover with no control has the focus itself, and Tab leaves it', (tester) async {
       await tester.pumpMono(page(popover(content: (_, _) => const Text('Only a text'))), around: _tablet);
       await openByKey(tester);
@@ -381,6 +399,97 @@ void main() {
         await tester.pumpMono(const SizedBox());
       }
     });
+
+    for (final byKey in [true, false]) {
+      testWidgets('popover/close-action: an action removes the full row and does not close: '
+          '${byKey ? 'after a key, the nearest control' : 'after a press, the part around it'} gets the focus', (
+        tester,
+      ) async {
+        final rows = ['One', 'Two', 'Three'];
+        final typed = FocusNode();
+        addTearDown(typed.dispose);
+        await tester.pumpMono(
+          FocusHome(
+            label: 'Lists',
+            child: StatefulBuilder(
+              builder: (context, setState) => Column(
+                children: [
+                  MonoTextField(label: 'Search', focusNode: typed),
+                  for (final row in rows)
+                    MonoPopover(
+                      key: ValueKey(row),
+                      title: 'Task',
+                      content: (context, close) =>
+                          MonoButton(onPressed: () => setState(() => rows.remove(row)), child: const Text('Remove')),
+                      builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: Text(row)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          around: _tablet,
+        );
+        typed.requestFocus();
+        await tester.pump();
+        for (final (row, next) in [('Two', 'Three'), ('Three', 'One')]) {
+          if (byKey) {
+            while (focused() != row) {
+              await tester.tab();
+            }
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+            await tester.pumpAndSettle();
+            expect(focused(), 'Remove');
+            // The user holds the key.
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+            await tester.pumpAndSettle();
+            await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+          } else {
+            await tester.tap(find.text(row));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Remove'));
+          }
+          await tester.pumpAndSettle();
+          expect(find.text(row), findsNothing);
+          expect(find.text('Remove'), findsNothing);
+          expect(byKey ? focused() : FocusManager.instance.primaryFocus!.debugLabel, byKey ? next : 'focus home');
+        }
+      });
+    }
+
+    testWidgets('popover/close-action: the app gives the focus to a control of its own when the row goes away', (
+      tester,
+    ) async {
+      final undo = FocusNode();
+      addTearDown(undo.dispose);
+      var isThere = true;
+      await tester.pumpMono(
+        StatefulBuilder(
+          builder: (context, setState) => Column(
+            children: [
+              if (isThere)
+                popover(
+                  content: (context, close) => MonoButton(
+                    onPressed: () {
+                      setState(() => isThere = false);
+                      undo.requestFocus();
+                    },
+                    child: const Text('Remove'),
+                  ),
+                ),
+              MonoButton(onPressed: () {}, child: const Text('Next')),
+              MonoButton(focusNode: undo, onPressed: () {}, child: const Text('Undo')),
+            ],
+          ),
+        ),
+        around: _tablet,
+      );
+      await openByKey(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(trigger(), findsNothing);
+      expect(focused(), 'Undo');
+    });
   });
 
   group('the place:', () {
@@ -461,14 +570,197 @@ void main() {
       final place = tester.getRect(trigger());
       await tester.pumpMono(build(shows: false), around: _tablet);
       expect(surface(), findsOne);
-      expect((tester.getRect(box()).topLeft - place.topLeft).distance, lessThan(60));
+      expect(tester.getRect(box()).topLeft, place.bottomLeft + const Offset(0, 4));
       expect(focused(), 'First');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(surface(), findsNothing);
-      final focus = FocusManager.instance.primaryFocus!;
-      expect(focus, isNot(isA<FocusScopeNode>()));
+      expect(focused(), 'Next');
       expect(tester.takeException(), isNull);
+    });
+
+    // The ways of a page to hide a part that stays in the tree.
+    final ways = <String, Widget Function(Widget part, {required bool shows})>{
+      'a Visibility': (part, {required shows}) => Visibility(visible: shows, maintainState: true, child: part),
+      'an IndexedStack': (part, {required shows}) =>
+          IndexedStack(index: shows ? 0 : 1, children: [part, const SizedBox()]),
+      'an Offstage': (part, {required shows}) => Offstage(offstage: !shows, child: part),
+    };
+    for (final MapEntry(key: name, value: hide) in ways.entries) {
+      // The finders do not search in a hidden part, although its popover shows above the page.
+      Finder shown(String text) => find.text(text, skipOffstage: false).hitTestable();
+      Finder panel() => find
+          .ancestor(
+            of: find.text(_title, skipOffstage: false),
+            matching: find.byType(DecoratedBox, skipOffstage: false),
+          )
+          .first;
+      Widget build(Widget popover, {required bool shows}) => FocusHome(
+        label: 'Lists',
+        child: page(
+          keeps: true,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              hide(popover, shows: shows),
+              MonoButton(onPressed: () {}, child: const Text('After')),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets('popover/trigger-hidden: $name that hides the trigger keeps the popover and its text', (
+        tester,
+      ) async {
+        final opens = <bool>[];
+        Widget share({required bool shows}) => build(
+          popover(
+            onOpenChanged: opens.add,
+            content: (_, _) => const MonoTextField(label: 'Note'),
+          ),
+          shows: shows,
+        );
+        final moments = await tester.pumpMono(share(shows: true), around: _tablet);
+        await openByKey(tester);
+        await tester.enterText(find.byType(MonoTextField), 'typed');
+        final place = tester.getRect(panel());
+        await tester.pumpMono(share(shows: false), around: _tablet, moments: moments);
+        expect(tester.getRect(panel()), place);
+        expect(shown('typed'), findsOne);
+        tester.testTextInput.enterText('typed on');
+        await tester.pump();
+        expect(shown('typed on'), findsOne, reason: 'The field keeps the focus');
+        // The turn of the window.
+        final turned = _tablet.copyWith(size: _tablet.size.flipped);
+        await tester.pumpMono(share(shows: false), around: turned, moments: moments);
+        final window = (Offset.zero & turned.size).deflate(8);
+        expect(window.expandToInclude(tester.getRect(panel())), window);
+        await tester.pumpMono(share(shows: true), around: _tablet, moments: moments);
+        expect(tester.getRect(panel()), place);
+        tester.testTextInput.enterText('typed more');
+        await tester.pump();
+        expect(shown('typed more'), findsOne);
+
+        await tester.pumpMono(share(shows: false), around: turned, moments: moments);
+        expect(moments, [moment(MonoMoment.open, 'popover')]);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(shown('typed more'), findsNothing);
+        expect(find.text(_title, skipOffstage: false), findsOne, reason: 'It has its exit');
+        await tester.pumpAndSettle();
+        expect(find.text(_title, skipOffstage: false), findsNothing);
+        expect(moments, [moment(MonoMoment.open, 'popover'), moment(MonoMoment.close, 'popover')]);
+        expect(opens, [true, false]);
+        expect(focused(), 'After', reason: 'The next control of the page');
+      });
+
+      testWidgets('popover/trigger-hidden popover/tab: $name, and Tab goes to the next control of the page', (
+        tester,
+      ) async {
+        final share = popover(content: (_, _) => const MonoTextField(label: 'Note'));
+        // Tab also stops at a control below an `Offstage`.
+        for (final back in [false, if (name != 'an Offstage') true]) {
+          await tester.pumpMono(build(share, shows: true), around: _tablet);
+          await openByKey(tester);
+          await tester.pumpMono(build(share, shows: false), around: _tablet);
+          await tester.tab(back: back);
+          await tester.pumpAndSettle();
+          expect(find.text(_title, skipOffstage: false), findsNothing);
+          expect(focused(), back ? 'Before' : 'After');
+        }
+      });
+
+      testWidgets('popover/trigger-hidden: $name, and after a press the part around the trigger gets the focus', (
+        tester,
+      ) async {
+        final share = popover();
+        await tester.pumpMono(build(share, shows: true), around: _tablet);
+        await openByPress(tester);
+        await tester.pumpMono(build(share, shows: false), around: _tablet);
+        await tester.tap(shown('Done'));
+        await tester.pumpAndSettle();
+        expect(find.text(_title, skipOffstage: false), findsNothing);
+        expect(FocusManager.instance.primaryFocus!.debugLabel, 'focus home');
+      });
+    }
+
+    testWidgets('popover/trigger-hidden: the app can open and close the popover of a hidden trigger', (tester) async {
+      final controller = MonoOverlayController();
+      addTearDown(controller.dispose);
+      await tester.pumpMono(
+        page(
+          Visibility(
+            visible: false,
+            maintainState: true,
+            child: MonoPopover(
+              title: _title,
+              controller: controller,
+              content: twoButtons,
+              builder: (context, controller) => MonoButton(onPressed: controller.toggle, child: const Text('Share')),
+            ),
+          ),
+        ),
+        around: _tablet,
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+      final title = find.text(_title, skipOffstage: false);
+      expect(title.hitTestable(), findsOne);
+      final fades = find.ancestor(of: title, matching: find.byType(FadeTransition, skipOffstage: false));
+      for (final fade in tester.widgetList<FadeTransition>(fades)) {
+        expect(fade.opacity.value, 1);
+      }
+      controller.close();
+      await tester.pumpAndSettle();
+      expect(title, findsNothing);
+    });
+
+    testWidgets('popover/trigger-hidden: it closes when the user leaves the page of the trigger', (tester) async {
+      final leaves = <String, Widget Function({required bool isThere})>{
+        'a different destination': ({required isThere}) => DestinationStack(
+          index: isThere ? 0 : 1,
+          names: const ['Lists', 'Settings'],
+          builder: (context, index) => index == 0 ? page(keeps: true, popover()) : const Text('Settings'),
+        ),
+        'a hidden navigator': ({required isThere}) => IndexedStack(
+          index: isThere ? 0 : 1,
+          children: [
+            Navigator(
+              onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => page(keeps: true, popover())),
+            ),
+            const Text('Settings'),
+          ],
+        ),
+      };
+      for (final MapEntry(key: name, value: build) in leaves.entries) {
+        await tester.pumpMono(const SizedBox(), around: _tablet);
+        await tester.pumpMono(build(isThere: true), around: _tablet);
+        await openByPress(tester);
+        expect(surface(), findsOne, reason: name);
+        await tester.pumpMono(build(isThere: false), around: _tablet);
+        expect(find.text(_title, skipOffstage: false), findsNothing, reason: name);
+      }
+    });
+
+    testWidgets('popover/trigger-hidden: it closes when a page with no transition covers its page', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpMono(
+        Navigator(
+          key: navigator,
+          onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => page(keeps: true, popover())),
+        ),
+        around: _tablet,
+      );
+      await openByPress(tester);
+      unawaited(
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(transitionDuration: Duration.zero, pageBuilder: (_, _, _) => const Text('Settings')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOne);
+      expect(find.text(_title, skipOffstage: false), findsNothing);
     });
 
     // The finders do not search in a row that the list keeps out of view, although its popover shows above the page. Thus the
