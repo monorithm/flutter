@@ -72,7 +72,7 @@ void main() {
     return error;
   }
 
-  const sent = {'from': '2026-10-05', 'to': '2026-10-20'};
+  const sent = {'from': MonoDate(2026, 10, 5), 'to': MonoDate(2026, 10, 20)};
 
   testWidgets('date-range-picker/calendar: a range of the app that is not permitted stays, and the form sends it', (
     tester,
@@ -187,7 +187,7 @@ void main() {
       [await check(tester), form.values],
       [
         null,
-        {'from': '2026-10-01', 'to': '2026-10-02'},
+        const {'from': MonoDate(2026, 10, 1), 'to': MonoDate(2026, 10, 2)},
       ],
     );
 

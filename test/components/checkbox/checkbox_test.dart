@@ -351,7 +351,9 @@ void main() {
     expect(find.text('Accept the terms to continue'), findsNothing, reason: 'The check of the field goes away');
   });
 
-  testWidgets('checkbox/form: the form gets the value only while the checkbox is on', (tester) async {
+  testWidgets('checkbox/form: the form gets the state, or the value of the app only while the checkbox is on', (
+    tester,
+  ) async {
     final form = ChoiceForm();
     addTearDown(form.dispose);
     await tester.pumpMono(
@@ -366,10 +368,13 @@ void main() {
         ),
       ),
     );
-    expect(form.data, {'mail': 'daily'});
+    expect(form.data, {'copy': false, 'mail': 'daily'});
     await tester.tap(row.first);
     await tester.pumpAndSettle();
     expect(form.data, {'copy': true, 'mail': 'daily'});
+    await tester.tap(row.at(1));
+    await tester.pumpAndSettle();
+    expect(form.data, {'copy': true});
   });
 
   testWidgets('checkbox/reset: the first state comes back with no moment, and a parent follows its options', (
@@ -392,7 +397,7 @@ void main() {
     );
     await tester.tap(row.last);
     await tester.pumpAndSettle();
-    expect(form.data, isEmpty);
+    expect(form.data, {'copy': false});
     moments.clear();
     form.reset();
     await tester.pumpAndSettle();

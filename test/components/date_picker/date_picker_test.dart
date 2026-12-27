@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -187,7 +188,8 @@ void main() {
       );
       expect(form.values, {'delivery': null});
       await _write(tester, '27/10/2026');
-      expect(form.values, {'delivery': '2026-10-27'});
+      expect(form.values, {'delivery': const MonoDate(2026, 10, 27)});
+      expect(jsonEncode(form.values), '{"delivery":"2026-10-27"}');
       await _write(tester, '27/10/202');
       expect(form.values, {'delivery': null});
       await _write(tester, '');
@@ -264,7 +266,7 @@ void main() {
           [form.check(), form.values],
           [
             true,
-            {'delivery': '$day'},
+            {'delivery': day},
           ],
         );
       }
@@ -340,7 +342,10 @@ void main() {
       await _leave(tester);
       expect([first, form.check()], [const MonoDate(2026, 10, 25), false]);
       await tester.pumpAndSettle();
-      expect([find.text(message), form.values], [findsOneWidget, containsPair('departure', '2026-10-22')]);
+      expect(
+        [find.text(message), form.values],
+        [findsOneWidget, containsPair('departure', const MonoDate(2026, 10, 22))],
+      );
     });
 
     testWidgets('date-picker/value: each new limit stops the form for a date that the user selected', (tester) async {
@@ -1551,7 +1556,7 @@ void main() {
         [_text(tester), form.values, moments],
         [
           '14 Oct 2026',
-          {'delivery': '2026-10-14'},
+          {'delivery': _saved},
           isEmpty,
         ],
       );

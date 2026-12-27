@@ -6,6 +6,30 @@ import 'form.dart';
 import 'form_engine.dart';
 
 /// The data of a form: the name and the value of each field, and the action that sent the form.
+///
+/// Each value has the type of its field:
+///
+/// | Field | Value |
+/// | --- | --- |
+/// | `MonoTextField`, `MonoComposer`, `MonoRichTextEditor` | `String`. The rich text editor gives Markdown. |
+/// | `MonoCodeEntry` | `String`, empty for a code that is not complete |
+/// | `MonoPhoneField` | `String?`: the number in E.164, for example "+233241234567" |
+/// | `MonoMoneyField` | `int?`: the amount in the minor unit, for example 1250 for 12.50 |
+/// | `MonoStepper<T>` | `T`: an `int` or a `double` |
+/// | `MonoSlider` | `double` |
+/// | `MonoSliderRange` | `List<double>`: the start value and the end value |
+/// | `MonoSwitch`, `MonoCheckbox` | `bool`. With a `formValue` of the app: this value, or null while it is off. |
+/// | `MonoRadioGroup<T>`, `MonoOptionGroup<T>`, `MonoSelect<T>`, `MonoCombobox<T>` | `T?`: the value of the option |
+/// | `MonoSegmentedControl<T>` | `T`: the value of the segment |
+/// | `MonoMultiCombobox<T>` | `List<T>?`, null with no value |
+/// | `MonoDatePicker` | `MonoDate?` |
+/// | `MonoDateRangePicker` | `MonoDate?` for the first day, and `MonoDate?` for the last day with its own name |
+/// | `MonoLocalePicker` | `String`: the language tag, for example "en-DE" |
+/// | `MonoFileUpload` | `List`: the `value` of each file that is ready |
+/// | `MonoAddressField` | `String` for each part, for example `delivery.city`. `delivery.location` is a `Map` or null. |
+///
+/// `jsonEncode(data.values)` operates when each value of the app has a form in JSON. An option with a value of an enum has none:
+/// use its name as the value.
 @immutable
 final class MonoFormData {
   /// Makes the data.

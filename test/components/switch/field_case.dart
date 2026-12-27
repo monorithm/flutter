@@ -8,7 +8,6 @@ final fieldCase = FieldCase<bool>(
   'switch',
   first: false,
   second: true,
-  formValue: (value) => value ? true : null,
   hasValidator: false,
   enter: (tester, field) => tester.tap(field),
   other: (tester, field) async {

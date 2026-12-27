@@ -17,7 +17,7 @@ final fieldCase = FieldCase<MonoDateRange>(
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
   },
-  formValue: (value) => value.start.toString(),
+  formValue: (value) => value.start,
   build: (props) => MonoDateRangePicker(
     label: props.label,
     locale: const Locale('en', 'GB'),

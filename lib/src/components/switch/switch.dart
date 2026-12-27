@@ -34,7 +34,7 @@ class MonoSwitch extends StatefulWidget {
     this.enabled = true,
     this.name,
     this.form,
-    this.formValue = true,
+    this.formValue,
     this.focusNode,
     this.autofocus = false,
     this.onFocusChange,
@@ -70,8 +70,9 @@ class MonoSwitch extends StatefulWidget {
   /// The form of a field that is not below its form.
   final MonoFormController? form;
 
-  /// The value that the form sends while the switch is on. While it is off, the form sends no value.
-  final Object formValue;
+  /// The value that the form gets while the switch is on, for example "daily". While it is off, the form then gets null. With no
+  /// [formValue], the form gets true or false.
+  final Object? formValue;
 
   /// The focus node of the app.
   final FocusNode? focusNode;
@@ -107,7 +108,10 @@ class _MonoSwitchState extends State<MonoSwitch> with FieldValue<bool, MonoSwitc
   );
 
   @override
-  Object? get formValue => value ? widget.formValue : null;
+  Object? get formValue => switch (widget.formValue) {
+    null => value,
+    final own => value ? own : null,
+  };
 
   @override
   void dispose() {

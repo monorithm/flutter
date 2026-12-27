@@ -17,7 +17,6 @@ final fieldCase = FieldCase<MonoDate>(
     await tester.enterText(find.descendant(of: field, matching: find.byType(EditableText)), '2026-11-03');
     await tester.pump();
   },
-  formValue: (value) => value.toString(),
   build: (props) => MonoDatePicker(
     label: props.label,
     locale: const Locale('en', 'GB'),
