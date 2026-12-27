@@ -50,6 +50,7 @@ Future<T?> showModalSurface<T>({
   required Widget Function(BuildContext context, Animation<double> animation) builder,
   bool dismissible = true,
   String? barrierLabel,
+  bool Function(BuildContext context)? fills,
   FocusNode? initialFocusNode,
   bool useRootNavigator = true,
   RouteSettings? settings,
@@ -64,6 +65,7 @@ Future<T?> showModalSurface<T>({
       builder: builder,
       dismissible: dismissible,
       barrierLabel: barrierLabel,
+      fills: fills,
       initialFocusNode: initialFocusNode,
       settings: settings,
     ),
@@ -82,6 +84,7 @@ ModalSurfaceRoute<T> modalSurfaceRoute<T>({
   bool dismissible = true,
   bool hasScrim = true,
   String? barrierLabel,
+  bool Function(BuildContext context)? fills,
   FocusNode? initialFocusNode,
   RouteSettings? settings,
 }) => ModalSurfaceRoute<T>(
@@ -100,6 +103,7 @@ ModalSurfaceRoute<T> modalSurfaceRoute<T>({
   dismissible: dismissible,
   hasScrim: hasScrim,
   label: barrierLabel ?? MonoLocalizations.of(context).commonClose,
+  fills: fills,
   initialFocusNode: initialFocusNode,
   settings: settings,
 );
@@ -116,6 +120,7 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> with HoldsBack<T> {
     required this.dismissible,
     this.hasScrim = true,
     required this.label,
+    this.fills,
     this.initialFocusNode,
     super.settings,
   }) : _origin = FocusOrigin.of(opener),
@@ -148,6 +153,10 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> with HoldsBack<T> {
 
   /// The name of the scrim for a screen reader.
   final String label;
+
+  /// True: the surface fills the window at this time. There is no area next to it, thus VoiceOver does not get the action that
+  /// closes the surface from there. The surface has its own control for it. Without a scrim, it always fills the window.
+  final bool Function(BuildContext context)? fills;
 
   /// The control that gets the focus at the open.
   final FocusNode? initialFocusNode;
@@ -191,7 +200,7 @@ class ModalSurfaceRoute<T> extends PopupRoute<T> with HoldsBack<T> {
               _takesPress = true;
             },
             semanticsLabel: label,
-            barrierSemanticsDismissible: dismissible,
+            barrierSemanticsDismissible: dismissible && hasScrim && !(fills?.call(context) ?? false),
           ),
         );
       },
