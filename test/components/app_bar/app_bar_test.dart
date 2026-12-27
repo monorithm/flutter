@@ -326,4 +326,61 @@ void main() {
   sizeTests('app-bar', samples);
   targetTests('app-bar', samples);
   contrastTests('app-bar', samples);
+
+  testWidgets('app-bar/long-title app-bar/text-size: a text next to the mark stays on one line', (tester) async {
+    await tester.pumpMono(
+      const MonoAppBar.header(
+        brand: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(dimension: 24),
+            Flexible(child: Text('A sample shop with a very long name')),
+          ],
+        ),
+        child: Text('Overview of all the orders of the last month'),
+      ),
+      around: const Around(size: Windows.narrow, textSize: 2),
+    );
+    expect(tester.takeException(), isNull);
+    for (final text in ['A sample shop with a very long name', 'Overview of all the orders of the last month']) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+      expect(paragraph.maxLines, 1);
+      expect(paragraph.overflow, TextOverflow.ellipsis);
+    }
+  });
+
+  testWidgets('app-bar/safe-area: a screen that covers the page has Close at the start and one action at the end', (
+    tester,
+  ) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpMono(const Text('page'), navigatorKey: navigator);
+    for (final direction in TextDirection.values) {
+      navigator.currentState!.push(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => Directionality(
+            textDirection: direction,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: MonoAppBar.cover(end: [action('Help')]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byType(MonoAppBar));
+      final close = tester.getCenter(find.byType(MonoIconButton).first),
+          help = tester.getCenter(find.byType(MonoIconButton).last);
+      expect(bar.height, 52);
+      expect(close.dx < help.dx, direction == TextDirection.ltr);
+      expect(tester.semanticsOf(find.byType(MonoIconButton).first).label, 'Close');
+      await tester.tap(find.byType(MonoIconButton).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(MonoAppBar), findsNothing);
+    }
+    var closed = 0;
+    await tester.pumpMono(MonoAppBar.cover(title: 'Sign in', onClose: () => closed++));
+    expect(tester.getCenter(find.text('Sign in')).dx, moreOrLessEquals(195, epsilon: 1));
+    await tester.tap(find.byType(MonoIconButton));
+    expect(closed, 1);
+  });
 }

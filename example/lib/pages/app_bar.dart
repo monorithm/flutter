@@ -66,6 +66,14 @@ final page = GalleryPage(
           ),
         ],
       ),
+      GallerySection(
+        title: 'A screen that covers the page',
+        children: [
+          MonoAppBar.cover(
+            end: [MonoTextLink('Help', color: MonoTextLinkColor.secondary, onPressed: () {})],
+          ),
+        ],
+      ),
     ],
   ),
 );
