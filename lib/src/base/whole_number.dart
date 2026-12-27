@@ -8,15 +8,32 @@ import 'package:flutter/widgets.dart';
 /// Flutter breaks a word that is too long at any character, and "18,420." on one line is a different amount.
 class WholeNumber extends SingleChildRenderObjectWidget {
   /// Keeps the numbers of [child] in one piece.
-  const WholeNumber({super.key, required Widget super.child});
+  const WholeNumber({super.key, this.caretSpace = 0, required Widget super.child});
+
+  /// The space that an editable text keeps next to its longest word. A text with no caret has none.
+  final double caretSpace;
 
   @override
-  RenderWholeNumber createRenderObject(BuildContext context) => RenderWholeNumber();
+  RenderWholeNumber createRenderObject(BuildContext context) => RenderWholeNumber(caretSpace);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderWholeNumber renderObject) => renderObject.caretSpace = caretSpace;
 }
 
 /// The render object of a [WholeNumber].
 class RenderWholeNumber extends RenderProxyBox {
+  /// Makes the render object.
+  RenderWholeNumber([this._caretSpace = 0]);
+
+  double _caretSpace;
   double _scale = 1;
+
+  /// The space that an editable text keeps next to its longest word.
+  set caretSpace(double space) {
+    if (space == _caretSpace) return;
+    _caretSpace = space;
+    markNeedsLayout();
+  }
 
   /// True when the text has its full size. A grid of cards reads it after the layout.
   bool get fits => _scale == 1;
@@ -24,7 +41,7 @@ class RenderWholeNumber extends RenderProxyBox {
   BoxConstraints _inner(BoxConstraints constraints) {
     if (!constraints.hasBoundedWidth || child == null) return constraints;
     // One pixel is for the part of a pixel in the width of a word.
-    final word = child!.getMinIntrinsicWidth(double.infinity).ceilToDouble();
+    final word = (child!.getMinIntrinsicWidth(double.infinity) + _caretSpace).ceilToDouble();
     return word <= constraints.maxWidth
         ? constraints
         : BoxConstraints(maxWidth: word, maxHeight: constraints.maxHeight);

@@ -14,6 +14,7 @@ import '../../base/keyboard_bar.dart';
 import '../../base/spoken.dart';
 import '../../base/text_entry.dart';
 import '../../base/text_style.dart';
+import '../../base/whole_number.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../icons/mono_icon.dart';
@@ -67,6 +68,7 @@ class EntryField<T> extends StatefulWidget {
     this.numbersLocale,
     this.isLeftToRight = false,
     this.isTabular = false,
+    this.wraps = false,
     this.keyboardType,
     this.textInputAction,
     this.textCapitalization = TextCapitalization.none,
@@ -186,6 +188,10 @@ class EntryField<T> extends StatefulWidget {
 
   /// True: each digit has the same width.
   final bool isTabular;
+
+  /// True: a value that is wider than the field goes on the next line, and a word that is wider becomes smaller. The value has one
+  /// line for the user. Use it for a short value that is a different value when it is cut, for example a date.
+  final bool wraps;
 
   /// The keyboard.
   final TextInputType? keyboardType;
@@ -1067,20 +1073,34 @@ class EntryFieldState<T> extends State<EntryField<T>> with FieldValue<T, EntryFi
       placeholder: widget.placeholder,
       style: style,
       minLines: widget.minLines,
-      maxLines: widget.isMultiline ? _maxLinesFor(context, style) : 1,
+      maxLines: widget.isMultiline
+          ? _maxLinesFor(context, style)
+          : widget.wraps
+          ? null
+          : 1,
       keyboardType: _keyboardType,
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
       autocorrect: widget.autocorrect,
       enableSuggestions: widget.autocorrect,
       autofillHints: widget.autofillHints,
-      inputFormatters: [...?widget.inputFormatters, _watch],
+      inputFormatters: [
+        if (widget.wraps) FilteringTextInputFormatter.singleLineFormatter,
+        ...?widget.inputFormatters,
+        _watch,
+      ],
       textDirection: widget.isLeftToRight ? TextDirection.ltr : null,
       locale: locale,
       onChanged: _onText,
       onEditingComplete: widget.isMultiline ? null : _onAction,
       copyText: widget.format.copyText,
-      frame: (context, entry) => _box(context, entry, affix: affix, hint: hint, lead: lead),
+      frame: (context, entry) => _box(
+        context,
+        widget.wraps ? WholeNumber(caretSpace: TextEntry.caretSpace, child: entry) : entry,
+        affix: affix,
+        hint: hint,
+        lead: lead,
+      ),
     );
     if (locale != null && !widget.staysAtStart) {
       text = Directionality(textDirection: localeDirection(locale), child: text);
