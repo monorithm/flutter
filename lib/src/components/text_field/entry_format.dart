@@ -31,6 +31,18 @@ abstract class EntryFormat<T> {
 
   /// True when a text that was not a value can be one now: [old] was the rule before.
   bool readsAgain(EntryFormat<T> old) => false;
+
+  /// Changes the text of the user at once, for example takes a country code out of it. [before] is the last text.
+  TextEditingValue edit(String before, TextEditingValue now) => now;
+
+  /// Changes the text at the end of the edit, before the field writes the value.
+  String leave(String text) => text;
+
+  /// Called at a reset of the form, before the field writes the first value.
+  void reset() {}
+
+  /// The value that the form sends.
+  Object? formValue(T value) => value;
 }
 
 /// The text is the value.

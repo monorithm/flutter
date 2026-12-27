@@ -37,6 +37,8 @@ class SearchPanel<T extends Object> extends StatefulWidget {
     required this.isSelected,
     required this.onChosen,
     this.markOf,
+    this.countText,
+    this.emptyText,
     this.fills = false,
   });
 
@@ -57,6 +59,12 @@ class SearchPanel<T extends Object> extends StatefulWidget {
 
   /// A mark at the start side of an option, for example a checkbox. It replaces the check at the end side.
   final Widget Function(MonoComboboxOption<T> option)? markOf;
+
+  /// The text with the number of results. The default is the text of the combobox.
+  final String Function(String count, int amount)? countText;
+
+  /// The text when no option matches the query. The default is the text of the combobox.
+  final String Function(String query)? emptyText;
 
   /// True: the list takes the full height, as in the full-screen search.
   final bool fills;
@@ -129,12 +137,12 @@ class _SearchPanelState<T extends Object> extends State<SearchPanel<T>> {
   String? _advice(MonoLocalizations words) => _search.needsQuery
       ? words.comboboxStart
       : _search.isEmpty
-      ? words.comboboxEmpty(_search.query)
+      ? (widget.emptyText ?? words.comboboxEmpty)(_search.query)
       : null;
 
   String _count(MonoLocalizations words) {
     final count = _search.found.length;
-    return words.comboboxCount(MonoFormats.of(context).number(count), count);
+    return (widget.countText ?? words.comboboxCount)(MonoFormats.of(context).number(count), count);
   }
 
   /// Tells the number of results after the user stops typing.

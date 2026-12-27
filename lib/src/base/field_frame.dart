@@ -119,6 +119,7 @@ class FieldBox extends StatelessWidget {
     this.minHeight,
     this.alignment = CrossAxisAlignment.center,
     this.padding,
+    this.leading,
     this.start,
     this.prefix,
     this.suffix,
@@ -146,6 +147,9 @@ class FieldBox extends StatelessWidget {
 
   /// The padding in the box. The default is the horizontal padding of a text field.
   final EdgeInsetsGeometry? padding;
+
+  /// A control at the start edge, with the full height of the box and with no padding. A line is after it.
+  final Widget? leading;
 
   /// The part at the start side, for example an icon.
   final Widget? start;
@@ -178,7 +182,7 @@ class FieldBox extends StatelessWidget {
     final hasAffix = prefix != null || suffix != null;
     // With a prefix, the border is around the prefix and the content.
     final inset = EdgeInsetsDirectional.symmetric(
-      horizontal: geometry.inputPaddingInline + (hasAffix ? 0 : geometry.inputBorder),
+      horizontal: geometry.inputPaddingInline + (hasAffix || leading != null ? 0 : geometry.inputBorder),
     );
     Widget affix(Widget child, {required bool atStart}) {
       final line = BorderSide(color: mono.color.line, width: geometry.prefixSeparator);
@@ -206,19 +210,39 @@ class FieldBox extends StatelessWidget {
       ],
     );
     content = Padding(padding: padding ?? inset, child: content);
-    if (hasAffix) {
+    if (hasAffix || leading != null) {
+      final border = geometry.inputBorder;
+      final hasStart = leading == null;
       // The line has the height of the box, also when the text of the box is large.
-      content = Padding(
-        padding: EdgeInsets.all(geometry.inputBorder),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (prefix case final prefix?) affix(prefix, atStart: true),
-              Expanded(child: content),
-              if (suffix case final suffix?) affix(suffix, atStart: false),
+      content = IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The control has the full height of the box, thus a finger has its full target. It keeps out of the border.
+            if (leading case final leading?) ...[
+              leading,
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: border),
+                child: ColoredBox(
+                  color: mono.color.line,
+                  child: SizedBox(width: geometry.prefixSeparator),
+                ),
+              ),
             ],
-          ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(hasStart ? border : 0, border, border, border),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (prefix case final prefix?) affix(prefix, atStart: true),
+                    Expanded(child: content),
+                    if (suffix case final suffix?) affix(suffix, atStart: false),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }

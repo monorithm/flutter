@@ -386,14 +386,12 @@ class _MonoComboboxState<T extends Object> extends State<MonoCombobox<T>> with F
   KeyEventResult _onButtonKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !isEnabled) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    final keyboard = HardwareKeyboard.instance;
-    if (keyboard.isControlPressed || keyboard.isMetaPressed) return KeyEventResult.ignored;
     if (!_surface.isOpen && (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp)) {
       _open();
       return KeyEventResult.handled;
     }
-    final character = event.character;
-    if (character == null || character.trim().isEmpty || character.codeUnitAt(0) < 0x20) return KeyEventResult.ignored;
+    final character = typedCharacter(event);
+    if (character == null) return KeyEventResult.ignored;
     if (!_surface.isOpen) {
       _open(character);
     } else {

@@ -1,0 +1,732 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../app/mono_window.dart';
+import '../../base/anchored_surface.dart';
+import '../../base/field_surface.dart';
+import '../../base/focus_ring.dart';
+import '../../base/last_input.dart';
+import '../../base/pressable.dart';
+import '../../base/text_style.dart';
+import '../../feedback/feedback.g.dart';
+import '../../feedback/moments.dart';
+import '../../icons/icons.g.dart';
+import '../../icons/mono_icon.dart';
+import '../../l10n/direction.dart';
+import '../../l10n/formats.dart';
+import '../../l10n/localizations.dart';
+import '../../l10n/text_match.dart';
+import '../../theme/mono_theme.dart';
+import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
+import '../combobox/combobox_option.dart';
+import '../combobox/option_search.dart';
+import '../combobox/search_box.dart';
+import '../combobox/search_panel.dart';
+import '../text_field/entry_field.dart';
+import '../text_field/entry_format.dart';
+import 'phone_numbers.dart';
+
+/// A field for a phone number: a button for the country, and the number in the format of that country.
+///
+/// The value is a text in E.164, for example `+4930123456`. An empty field and a number that is not complete have no value.
+/// The user can type a number with spaces, hyphens, and brackets, in the format of the country or with a plus sign.
+///
+/// ```dart
+/// MonoPhoneField(
+///   label: 'Phone number',
+///   onChanged: (number) => save(number),
+/// )
+/// ```
+class MonoPhoneField extends StatefulWidget {
+  /// Makes a field.
+  const MonoPhoneField({
+    super.key,
+    required this.label,
+    this.value,
+    this.initialValue,
+    this.onChanged,
+    this.defaultCountry,
+    this.onCountryChanged,
+    this.onIncompleteChanged,
+    this.countries,
+    this.locale,
+    this.placeholder,
+    this.help,
+    this.error,
+    this.disabledReason,
+    this.optional = false,
+    this.optionalLabel,
+    this.isRequired = false,
+    this.enabled = true,
+    this.validator,
+    this.name,
+    this.autofillHints,
+    this.textInputAction,
+    this.onSubmitted,
+    this.focusNode,
+    this.onFocusChange,
+    this.onOpenChanged,
+  });
+
+  /// The label above the field.
+  final String label;
+
+  /// The value of the app, in E.164. An empty text is no number. Null: the field keeps its own value.
+  final String? value;
+
+  /// The value at the start and after a reset of the form.
+  final String? initialValue;
+
+  /// Called one time for each change of the value. A number that is not complete gives null.
+  final ValueChanged<String?>? onChanged;
+
+  /// The region code of the country at the start, for example "DE". The default is the region of the locale. The field never
+  /// reads the location of the user.
+  final String? defaultCountry;
+
+  /// Called with the region code when the country changes: the user selects one, or types a number of a different country.
+  final ValueChanged<String>? onCountryChanged;
+
+  /// Called when the field gets a number that is not complete, and when it has no such number again. It comes before
+  /// [onChanged]. Thus the app knows the difference to an empty field.
+  final ValueChanged<bool>? onIncompleteChanged;
+
+  /// The region codes that the field accepts. The default is each country with a country code.
+  final List<String>? countries;
+
+  /// The locale that gives the country at the start. The default is the locale of the app.
+  final Locale? locale;
+
+  /// The text of the empty field. The default is a sample number of the country.
+  final String? placeholder;
+
+  /// One line below the field. The default is an example for the country. An empty text shows no line.
+  final String? help;
+
+  /// The problem and its correction. It replaces [help]. It does not show with a number that is not complete, because it is
+  /// about the last value.
+  final String? error;
+
+  /// The cause of the disabled state. It replaces [help].
+  final String? disabledReason;
+
+  /// The mark for a field that is not necessary.
+  final bool optional;
+
+  /// A different text of the mark.
+  final String? optionalLabel;
+
+  /// True tells a screen reader that the field is necessary. The form does not examine it: use [validator].
+  final bool isRequired;
+
+  /// False disables the field. It keeps the focus that it has.
+  final bool enabled;
+
+  /// Examines the value at the end of the edit and when the form sends its data. A text is the error. The field examines the
+  /// number of digits by itself.
+  final String? Function(String? value)? validator;
+
+  /// The name in the data of the form.
+  final String? name;
+
+  /// The data for the autofill of the system. The default is a phone number.
+  final Iterable<String>? autofillHints;
+
+  /// The action key of the keyboard.
+  final TextInputAction? textInputAction;
+
+  /// Called for Enter and for the action key of the keyboard.
+  final ValueChanged<String?>? onSubmitted;
+
+  /// The focus of the number.
+  final FocusNode? focusNode;
+
+  /// Called when the focus comes into the field or its list, and when it goes out of the two.
+  final ValueChanged<bool>? onFocusChange;
+
+  /// Called when the list of the countries opens and when it closes.
+  final ValueChanged<bool>? onOpenChanged;
+
+  /// An E.164 number for a reader: "030 123456" in its own country, and "+49 30 123456" in a different one.
+  ///
+  /// The region of [locale] is the country of the reader. A text that is not a phone number comes back with no change. In a
+  /// text from right to left, put the number in a `Text` with a direction from left to right.
+  static String format(String value, {Locale? locale}) => formatPhone(value, home: localeCountry(locale));
+
+  @override
+  State<MonoPhoneField> createState() => _MonoPhoneFieldState();
+}
+
+/// The text of the number and its country.
+typedef _Content = ({String country, String text});
+
+class _MonoPhoneFieldState extends State<MonoPhoneField> {
+  final GlobalKey<EntryFieldState<String>> _entry = GlobalKey<EntryFieldState<String>>();
+  final MonoOverlayController _surface = MonoOverlayController();
+  final OptionSearch<String> _search = OptionSearch<String>();
+  final TextEditingController _query = TextEditingController();
+  final FocusNode _searchNode = FocusNode(debugLabel: 'search of the countries');
+  final FocusNode _buttonNode = FocusNode(debugLabel: 'country');
+  final ValueNotifier<bool> _focus = ValueNotifier(false);
+  late final _PhoneFormat _format = _PhoneFormat(this);
+  FocusNode? _ownNode;
+
+  /// The options, and the countries and the language that they come from.
+  List<MonoComboboxOption<String>> _options = const [];
+  (MonoLocalizations, List<String>?)? _source;
+
+  String _country = '';
+  String _firstCountry = '';
+  bool _hasCountry = false;
+
+  /// The text of a value of the app that is not a complete number.
+  String _appText = '';
+
+  /// The text of the user, and the last answer to the app.
+  String _text = '';
+  bool _isPartial = false;
+
+  /// The characters that open the list.
+  String _start = '';
+
+  FocusNode get _numberNode => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'phone number'));
+
+  @override
+  void initState() {
+    super.initState();
+    LastInput.instance.hold();
+    _surface.addListener(_onSurface);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _setOptions();
+    if (_hasCountry) return;
+    _hasCountry = true;
+    final region =
+        widget.defaultCountry?.toUpperCase() ?? localeCountry(widget.locale ?? Localizations.maybeLocaleOf(context));
+    _firstCountry = _accepts(region) ? region : _options.firstOrNull?.value ?? region;
+    _country = _firstCountry;
+    _take(widget.value ?? widget.initialValue);
+    if (_isPartial) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _isPartial) widget.onIncompleteChanged?.call(true);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(MonoPhoneField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _setOptions();
+    if (widget.value case final next? when next != oldWidget.value && next != _valueOf(_country, _text)) {
+      final wasPartial = _isPartial;
+      _take(next);
+      if (_isPartial != wasPartial) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onIncompleteChanged?.call(_isPartial);
+        });
+      }
+    }
+    if (!widget.enabled && _surface.isOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _surface.close());
+  }
+
+  @override
+  void dispose() {
+    LastInput.instance.release();
+    _surface.dispose();
+    _search.dispose();
+    _query.dispose();
+    _searchNode.dispose();
+    _buttonNode.dispose();
+    _focus.dispose();
+    _ownNode?.dispose();
+    super.dispose();
+  }
+
+  // The countries.
+
+  void _setOptions() {
+    final words = MonoLocalizations.of(context);
+    final countries = widget.countries;
+    if (_source?.$1 != words || !listEquals(_source?.$2, countries)) {
+      _source = (words, countries == null ? null : [...countries]);
+      final options = [
+        for (final region in countries?.map((region) => region.toUpperCase()).toSet() ?? allPhoneCountries.toSet())
+          if (isPhoneCountry(region))
+            MonoComboboxOption(
+              value: region,
+              label: words.phoneFieldCountryName(region),
+              detail: '+${callingCodeOf(region)}',
+              keywords: [region, ?words.phoneFieldCountryShortName(region)],
+            ),
+      ];
+      final keys = {for (final option in options) option.value: foldText(option.label)};
+      _options = options..sort((a, b) => keys[a.value]!.compareTo(keys[b.value]!));
+    }
+    _search.setSource(options: _options, find: _findCountries, times: context.mono.duration);
+  }
+
+  static List<FoundOption<String>> _findCountries(List<MonoComboboxOption<String>> options, String query) {
+    final digits = RegExp(r'^\+?\s*(\d+)$').firstMatch(latinPhone(query))?[1];
+    if (digits == null) return findOptions(options, query);
+    // The full code comes first, and the main country of the code comes before the other countries: +1 gives the US first.
+    int rank(MonoComboboxOption<String> option) => option.detail != '+$digits'
+        ? 2
+        : mainCountryOf(digits) == option.value
+        ? 0
+        : 1;
+    return [
+      for (var step = 0; step < 3; step++)
+        for (final option in options)
+          if (option.detail!.startsWith('+$digits') && rank(option) == step) (option: option, marks: const []),
+    ];
+  }
+
+  bool _accepts(String? region) => _options.any((option) => option.value == region);
+
+  /// The country for a country code. Some countries have the same code: the selected one comes first, then the main one.
+  String? _countryOf(String code, String selected) {
+    final main = mainCountryOf(code);
+    return [
+          selected,
+          ?main,
+          for (final option in _options) option.value,
+        ].where((region) => _accepts(region) && callingCodeOf(region) == code).firstOrNull ??
+        main;
+  }
+
+  // The number.
+
+  /// The value of a text, or an empty text. A number of a country that is not in the list has no value. A number of no country
+  /// has a value if the field accepts each country.
+  String _valueOf(String country, String text) {
+    final number = parsePhone(text, country);
+    if (number == null) return '';
+    final region = number.region ?? _countryOf(number.code, country);
+    return _accepts(region) || (region == null && widget.countries == null) ? e164Of(number) : '';
+  }
+
+  /// The country and the text of a value of the app. If the two do not give the same value, the text has the country code.
+  _Content _contentOf(String number, String country) {
+    final parsed = parsePhone(number, country);
+    if (parsed == null) return (country: country, text: number);
+    final region = parsed.region ?? _countryOf(parsed.code, country) ?? country;
+    final text = nationalGroups(parsed);
+    return _accepts(region) && _valueOf(region, text) == e164Of(parsed)
+        ? (country: region, text: text)
+        : (country: country, text: internationalGroups(parsed));
+  }
+
+  /// A text with a plus sign selects its country, and the field keeps the national number.
+  _Content _split(String text, String country) => switch (readInternational(text, country)) {
+    (:final region?, :final national) when _accepts(region) => (country: region, text: national),
+    _ => (country: country, text: text),
+  };
+
+  /// Takes a value of the app, or no value.
+  void _take(String? number) {
+    final content = _contentOf(number ?? '', _country);
+    _country = content.country;
+    _text = content.text;
+    _isPartial = _text.trim().isNotEmpty && _valueOf(_country, _text).isEmpty;
+    _appText = _isPartial ? _text : '';
+  }
+
+  /// The value of the app without a number that is not complete.
+  String? _complete(String? number) {
+    if (number == null || number.isEmpty) return number;
+    final parsed = parsePhone(number, _country);
+    return parsed == null ? '' : _valueOf(_country, number);
+  }
+
+  /// Takes a new content, and tells the app the country and if the number is complete. The value comes after that.
+  void _update(_Content next) {
+    final (:country, :text) = next;
+    final isPartial = text.trim().isNotEmpty && _valueOf(country, text).isEmpty;
+    final isNewCountry = country != _country;
+    final isNewAnswer = isPartial != _isPartial;
+    _appText = '';
+    if (isNewCountry || isNewAnswer) {
+      setState(() {
+        _country = country;
+        _isPartial = isPartial;
+      });
+    }
+    _text = text;
+    if (isNewCountry) widget.onCountryChanged?.call(country);
+    if (isNewAnswer) widget.onIncompleteChanged?.call(isPartial);
+  }
+
+  TextEditingValue _edit(String before, TextEditingValue now) {
+    if (now.composing.isValid && !now.composing.isCollapsed) {
+      _update((country: _country, text: now.text));
+      return now;
+    }
+    // A full number that comes in one step, from the clipboard or from the system, replaces the text.
+    final added = _addedPart(before, now.text);
+    final isFull = added.length > 1 && (readInternational(added, _country)?.national.isNotEmpty ?? false);
+    // In front of a number, the first digits look like a part of the country code. The code then stays in the text until the
+    // focus goes away.
+    final isAtEnd = now.selection.isCollapsed && now.selection.end == now.text.length;
+    if (!isFull && !isAtEnd) {
+      _update((country: _country, text: now.text));
+      return now;
+    }
+    final text = isFull ? added : now.text;
+    final next = _split(text, _country);
+    _update(next);
+    if (next.text == now.text) return now;
+    return TextEditingValue(
+      text: next.text,
+      selection: TextSelection.collapsed(offset: next.text.length),
+    );
+  }
+
+  static String _addedPart(String before, String now) {
+    var start = 0;
+    while (start < before.length && start < now.length && before[start] == now[start]) {
+      start++;
+    }
+    var end = 0;
+    while (end < before.length - start &&
+        end < now.length - start &&
+        before[before.length - 1 - end] == now[now.length - 1 - end]) {
+      end++;
+    }
+    return now.substring(start, now.length - end);
+  }
+
+  /// The end of the edit: a complete number has its country on the button, and the groups of the country.
+  String _leave(String text) {
+    // The text of the app stays.
+    if (text == _appText && text.isNotEmpty) return text;
+    final value = _valueOf(_country, text);
+    final next = value.isEmpty ? _split(text, _country) : _contentOf(value, _country);
+    _update(next);
+    return next.text;
+  }
+
+  void _reset() {
+    final before = (_country, _isPartial);
+    _country = _firstCountry;
+    _take(widget.initialValue ?? widget.value);
+    if (before.$1 != _country) widget.onCountryChanged?.call(_country);
+    if (before.$2 != _isPartial) widget.onIncompleteChanged?.call(_isPartial);
+    setState(() {});
+  }
+
+  // The list of the countries.
+
+  void _open([String start = '']) {
+    if (!widget.enabled) return;
+    _buttonNode.requestFocus();
+    _start = start;
+    _surface.open();
+  }
+
+  void _onSurface() {
+    if (_surface.isOpen) {
+      _write(_start);
+      final needsActive = LastInput.isKey || MediaQuery.accessibleNavigationOf(context);
+      _search.open(query: _start, selected: _country, firstIsActive: needsActive);
+      _start = '';
+    } else {
+      _search.close();
+    }
+    setState(() {});
+  }
+
+  void _write(String text) => _query.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+
+  void _onFocus(bool focused) {
+    // A press on a different control takes the focus out of an open list.
+    if (!focused) _surface.close();
+    _focus.value = focused;
+    widget.onFocusChange?.call(focused);
+  }
+
+  void _choose(MonoComboboxOption<String> option) {
+    if (!widget.enabled || !_surface.isOpen) return;
+    final isNew = option.value != _country;
+    if (isNew) emitMoment(context, MonoMoment.select, source: 'phone-field');
+    _surface.close();
+    // The user types the number after that.
+    _numberNode.requestFocus();
+    if (isNew) {
+      _update((country: option.value, text: _text));
+      _entry.currentState?.readAgain();
+    }
+    afterFocusMoves(() {
+      if (mounted) _numberNode.requestFocus();
+    });
+  }
+
+  void _enter() {
+    final active = _search.active;
+    if (_surface.isOpen && active != null) _choose(active);
+  }
+
+  KeyEventResult _onSearchKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      if (event is KeyDownEvent) _enter();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      _surface.close();
+      return KeyEventResult.handled;
+    }
+    // The list is next to the button, thus Tab goes to the number.
+    if (key == LogicalKeyboardKey.tab && !MonoWindow.of(context).opensSheets) {
+      if (keyboard.isShiftPressed) {
+        _surface.close();
+        _buttonNode.requestFocus();
+      } else {
+        leaveByTab(_surface, _buttonNode, forward: true);
+      }
+      return KeyEventResult.handled;
+    }
+    final isArrow = key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp;
+    if (keyboard.isShiftPressed || !_surface.isOpen) return KeyEventResult.ignored;
+    final result = _search.onKey(event);
+    return isArrow ? KeyEventResult.handled : result;
+  }
+
+  /// A key that types opens the list with its character in the search.
+  KeyEventResult _onButtonKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || !widget.enabled) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (!_surface.isOpen && (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp)) {
+      _open();
+      return KeyEventResult.handled;
+    }
+    final character = typedCharacter(event);
+    if (character == null) return KeyEventResult.ignored;
+    if (!_surface.isOpen) {
+      _open(character);
+    } else {
+      // The next key comes before the search has the focus.
+      _write(_query.text + character);
+      _search.type(_query.text);
+    }
+    return KeyEventResult.handled;
+  }
+
+  // The look.
+
+  @override
+  Widget build(BuildContext context) {
+    final words = MonoLocalizations.of(context);
+    final example = exampleNumber(_country);
+    return EntryField<String>(
+      key: _entry,
+      source: 'phone-field',
+      label: widget.label,
+      format: _format,
+      empty: '',
+      value: _complete(widget.value),
+      initialValue: _complete(widget.initialValue),
+      onChanged: (value) => widget.onChanged?.call(value.isEmpty ? null : value),
+      focusNode: _numberNode,
+      focusSource: _focus,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
+      help: widget.help == null
+          ? _withNumber((number) => words.phoneFieldExample(words.phoneFieldCountryName(_country), number(example)))
+          : widget.help!.isEmpty
+          ? null
+          : widget.help,
+      error: _isPartial ? null : widget.error,
+      disabledReason: widget.disabledReason,
+      enabled: widget.enabled,
+      isRequired: widget.isRequired,
+      name: widget.name,
+      validator: widget.validator == null ? null : (value) => widget.validator!(value.isEmpty ? null : value),
+      onSubmitted: widget.onSubmitted == null ? null : (value) => widget.onSubmitted!(value.isEmpty ? null : value),
+      placeholder: widget.placeholder ?? example,
+      isLeftToRight: true,
+      isTabular: true,
+      keyboardType: TextInputType.phone,
+      textInputAction: widget.textInputAction,
+      autocorrect: false,
+      autofillHints: widget.autofillHints ?? _phoneHints,
+      leading: _button(context),
+      boxBuilder: (context, box) => FieldSurface(
+        controller: _surface,
+        source: 'phone-field',
+        label: words.phoneFieldCountries,
+        fieldNode: _buttonNode,
+        initialFocusNode: _searchNode,
+        maxWidth: PhoneFieldGeometry(context.mono).listWidth,
+        maxHeight: ComboboxGeometry(context.mono).listMaxHeight,
+        gap: ComboboxGeometry(context.mono).listGap,
+        onOpenChanged: widget.onOpenChanged,
+        onFocusChange: _onFocus,
+        surface: _list,
+        screen: (context) => _list(context, isScreen: true),
+        builder: (context, _) => box,
+      ),
+    );
+  }
+
+  /// The system fills the national number when it can. The iOS keyboard reads only the first item, and it knows only the full
+  /// number.
+  static List<String> get _phoneHints => defaultTargetPlatform == TargetPlatform.iOS
+      ? const [AutofillHints.telephoneNumber]
+      : const [AutofillHints.telephoneNumberNational, AutofillHints.telephoneNumber];
+
+  Widget _button(BuildContext context) {
+    final mono = context.mono;
+    final geometry = PhoneFieldGeometry(mono);
+    final code = '+${callingCodeOf(_country)}';
+    final corners = BorderRadiusDirectional.horizontal(start: Radius.circular(mono.radius.md - geometry.fieldBorder))
+        .resolve(Directionality.of(context));
+    final style = textStyleOf(context, MonoTextSize.body, tabular: true);
+    return Pressable(
+      source: 'phone-field',
+      focusNode: _buttonNode,
+      enabled: widget.enabled,
+      moment: null,
+      label: MonoLocalizations.of(context)
+          .phoneFieldCountry(MonoLocalizations.of(context).phoneFieldCountryName(_country), code),
+      expanded: _surface.isOpen,
+      onPressed: _surface.isOpen ? _surface.close : _open,
+      onKeyEvent: _onButtonKey,
+      // The button has the height of the box.
+      target: false,
+      builder: (context, state) => Padding(
+        // The fill and the ring are inside the border of the box.
+        padding: EdgeInsetsDirectional.fromSTEB(geometry.fieldBorder, geometry.fieldBorder, 0, geometry.fieldBorder),
+        child: FocusRing(
+          show: state.ring,
+          form: FocusRingForm.inside,
+          corners: corners,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: widget.enabled && (state.hovered || state.pressed || _surface.isOpen) ? mono.color.hover : null,
+              borderRadius: corners,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: mono.size.targetMin),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: geometry.countryPadding),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: geometry.countryGap,
+                  children: [
+                    Text('$_country $code', style: style, textDirection: TextDirection.ltr, softWrap: false),
+                    MonoIcon(MonoIcons.chevron, size: geometry.countryChevron, color: mono.color.fgMuted),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context, {bool isScreen = false}) {
+    final words = MonoLocalizations.of(context);
+    return SizedBox(
+      width: isScreen ? null : PhoneFieldGeometry(context.mono).listWidth,
+      child: Column(
+        mainAxisSize: isScreen ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SearchBar(
+            label: words.phoneFieldSearch,
+            placeholder: words.phoneFieldSearch,
+            controller: _query,
+            focusNode: _searchNode,
+            onChanged: _search.type,
+            onKeyEvent: _onSearchKey,
+            onAction: _enter,
+            closeLabel: words.comboboxClose,
+            onClose: isScreen ? _surface.close : null,
+          ),
+          Flexible(
+            fit: isScreen ? FlexFit.tight : FlexFit.loose,
+            child: SearchPanel<String>(
+              search: _search,
+              source: 'phone-field',
+              label: words.phoneFieldCountries,
+              isSelected: (region) => region == _country,
+              onChosen: _choose,
+              countText: words.phoneFieldCount,
+              emptyText: (_) => words.phoneFieldEmpty,
+              fills: isScreen,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A text with a code or a number. In a text from right to left, the number gets the signs that keep its own sequence.
+  static String _withNumber(String Function(String Function(String number) number) write) {
+    final text = write((number) => number);
+    if (directionOf(text, TextDirection.ltr) == TextDirection.ltr) return text;
+    return write((number) => '\u2066$number\u2069');
+  }
+
+  String _wrongText(BuildContext context) {
+    final words = MonoLocalizations.of(context);
+    // The code can be in the text, and not on the button. A number with the correct number of digits has no value only if its
+    // country is not in the list.
+    final read = _split(_text, _country);
+    if (parsePhone(_text, _country) != null || readInternational(read.text, read.country) != null) {
+      return words.phoneFieldOtherCountry;
+    }
+    final formats = MonoFormats.of(context);
+    final (:min, :max) = digitCounts(read.country);
+    return _withNumber((number) {
+      final code = number('+${callingCodeOf(read.country)}');
+      final example = number(exampleNumber(read.country));
+      return min == max
+          ? words.phoneFieldIncomplete(formats.number(min), min, code: code, example: example)
+          : words.phoneFieldIncompleteRange(formats.number(min), formats.number(max), code: code, example: example);
+    });
+  }
+}
+
+/// The rule between the text and the value. The country is in the state of the field.
+class _PhoneFormat extends EntryFormat<String> {
+  const _PhoneFormat(this._field);
+
+  final _MonoPhoneFieldState _field;
+
+  @override
+  String write(String value) => value.isEmpty ? _field._appText : _field._contentOf(value, _field._country).text;
+
+  @override
+  String read(String text, String from) => _field._valueOf(_field._country, text);
+
+  @override
+  bool isWrong(String text, String value) => text.trim().isNotEmpty && _field._valueOf(_field._country, text).isEmpty;
+
+  @override
+  String wrongText(BuildContext context) => _field._wrongText(context);
+
+  @override
+  TextEditingValue edit(String before, TextEditingValue now) => _field._edit(before, now);
+
+  @override
+  String leave(String text) => _field._leave(text);
+
+  @override
+  void reset() => _field._reset();
+
+  @override
+  Object? formValue(String value) => value.isEmpty ? null : value;
+}

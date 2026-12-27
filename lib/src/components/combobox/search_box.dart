@@ -12,6 +12,14 @@ import '../../l10n/scripts.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
 
+/// The character of a key that types, or null. A space is not one of them: it presses a button.
+String? typedCharacter(KeyEvent event) {
+  final character = event.character;
+  final keyboard = HardwareKeyboard.instance;
+  if (keyboard.isControlPressed || keyboard.isMetaPressed || character == null) return null;
+  return character.trim().isEmpty || character.codeUnitAt(0) < 0x20 || character == '\u007f' ? null : character;
+}
+
 /// The box of a search: the search icon, the text, and the buttons at the end side.
 class SearchBox extends StatelessWidget {
   /// Makes the box around [child].
@@ -231,7 +239,7 @@ class SearchBar extends StatelessWidget {
     required this.onKeyEvent,
     required this.onAction,
     required this.closeLabel,
-    required this.onClose,
+    this.onClose,
     this.end,
   });
 
@@ -259,8 +267,8 @@ class SearchBar extends StatelessWidget {
   /// The name of the button that closes the search.
   final String closeLabel;
 
-  /// Closes the search.
-  final VoidCallback onClose;
+  /// Closes the search. Null: the bar has no button for it.
+  final VoidCallback? onClose;
 
   /// The content after the box, for example a button "Done".
   final Widget? end;
@@ -280,7 +288,8 @@ class SearchBar extends StatelessWidget {
         child: Row(
           spacing: geometry.screenPadding,
           children: [
-            SearchBoxButton(icon: MonoIcons.back, name: closeLabel, takesFocus: true, onPressed: onClose),
+            if (onClose != null)
+              SearchBoxButton(icon: MonoIcons.back, name: closeLabel, takesFocus: true, onPressed: onClose),
             Expanded(
               child: ListenableBuilder(
                 listenable: focusNode,

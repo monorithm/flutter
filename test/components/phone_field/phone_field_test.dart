@@ -1,0 +1,995 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+import 'package:monorithm_ui/src/base/field_surface.dart';
+import 'package:monorithm_ui/src/base/field_value.dart';
+import 'package:monorithm_ui/src/base/motion.dart';
+import 'package:monorithm_ui/src/base/option_row.dart';
+import 'package:monorithm_ui/src/base/pressable.dart';
+import 'package:monorithm_ui/src/components/combobox/search_box.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+
+import '../../common/common_tests.dart';
+
+// n/a phone-field/forced-colors: Flutter has no forced colors on Android and iOS.
+// n/a phone-field/early-text: only for the web. The program runs before the user can type.
+// n/a phone-field/tv: only for a TV.
+// n/a phone-field/car: only for a car display.
+// n/a phone-field/watch: only for a watch.
+
+const _long = 'A text that is much longer than the space, as a translation can have it';
+const _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
+
+MonoPhoneField _phone({
+  Key? key,
+  String label = 'Phone number',
+  String? value,
+  String? initialValue,
+  ValueChanged<String?>? onChanged,
+  String? defaultCountry = 'GH',
+  ValueChanged<String>? onCountryChanged,
+  ValueChanged<bool>? onIncompleteChanged,
+  List<String>? countries,
+  Locale? locale,
+  String? help,
+  String? error,
+  String? disabledReason,
+  bool enabled = true,
+  bool isRequired = false,
+  String? name,
+  ValueChanged<bool>? onFocusChange,
+  ValueChanged<bool>? onOpenChanged,
+  String? Function(String?)? validator,
+}) => MonoPhoneField(
+  key: key,
+  label: label,
+  value: value,
+  initialValue: initialValue,
+  onChanged: onChanged,
+  defaultCountry: defaultCountry,
+  onCountryChanged: onCountryChanged,
+  onIncompleteChanged: onIncompleteChanged,
+  countries: countries,
+  locale: locale,
+  help: help,
+  error: error,
+  disabledReason: disabledReason,
+  enabled: enabled,
+  isRequired: isRequired,
+  name: name,
+  onFocusChange: onFocusChange,
+  onOpenChanged: onOpenChanged,
+  validator: validator,
+);
+
+/// The number comes first in the page, and the search of an open list comes after it.
+final Finder _number = find.byType(EditableText).first;
+final Finder _search = find.descendant(of: find.byType(SearchBar), matching: find.byType(EditableText));
+final Finder _rows = find.byType(OptionRow);
+final Finder _button = find.byWidgetPredicate((widget) => widget is Pressable && widget.source == 'phone-field').first;
+
+const _down = LogicalKeyboardKey.arrowDown;
+const _enter = LogicalKeyboardKey.enter;
+const _escape = LogicalKeyboardKey.escape;
+const _tab = LogicalKeyboardKey.tab;
+
+/// Words from right to left.
+class _Arabic extends MonoLocalizations {
+  const _Arabic();
+
+  @override
+  String phoneFieldIncompleteRange(String min, String max, {required String code, required String example}) =>
+      '\u0623\u062f\u062e\u0644 $min $max $code $example';
+}
+
+void main() {
+  final samples = <String, WidgetBuilder>{
+    'plain': (_) => _phone(label: _long, help: _long),
+    'value': (_) => _phone(initialValue: '+4930123456'),
+    'error': (_) => _phone(initialValue: '+12025550143', error: _long),
+    'disabled': (_) => _phone(initialValue: '+447400123456', enabled: false, disabledReason: _long),
+  };
+  sizeTests('phone-field', samples);
+  targetTests('phone-field', samples);
+  contrastTests('phone-field', {...samples}..remove('disabled'));
+
+  String text(WidgetTester tester) => tester.widget<EditableText>(_number).controller.text;
+  String query(WidgetTester tester) => tester.widget<EditableText>(_search).controller.text;
+  String code(WidgetTester tester) =>
+      tester.widget<Text>(find.descendant(of: _button, matching: find.byType(Text)).first).data!;
+  String nameOf(OptionRow row) => row.label.string.split(', ').first;
+  List<OptionRow> rows(WidgetTester tester) => tester.widgetList<OptionRow>(_rows).toList();
+  List<String> names(WidgetTester tester) => [for (final row in rows(tester)) nameOf(row)];
+  String? active(WidgetTester tester) => rows(tester).where((row) => row.isActive).map(nameOf).firstOrNull;
+  bool numberHasFocus(WidgetTester tester) => tester.widget<EditableText>(_number).focusNode.hasPrimaryFocus;
+  bool searchHasFocus(WidgetTester tester) => tester.widget<EditableText>(_search).focusNode.hasPrimaryFocus;
+  bool buttonHasFocus(WidgetTester tester) => tester.widget<Pressable>(_button).focusNode!.hasPrimaryFocus;
+  BoxDecoration box(WidgetTester tester) => tester.widget<SmoothBox>(find.byType(SmoothBox).first).decoration;
+  Color line(WidgetTester tester) => (box(tester).border! as Border).top.color;
+
+  Finder option(String name) => find.byWidgetPredicate((widget) => widget is OptionRow && nameOf(widget) == name);
+
+  Future<void> open(WidgetTester tester) async {
+    await tester.tap(_button);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> find_(WidgetTester tester, String query) async {
+    await tester.enterText(_search, query);
+    await tester.pump();
+  }
+
+  Future<void> write(WidgetTester tester, String text) async {
+    await tester.enterText(_number, text);
+    await tester.pump();
+  }
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  /// Types each character at the caret, as a user does it.
+  Future<void> type(WidgetTester tester, String characters, {int? at}) async {
+    var caret = at;
+    for (final character in characters.split('')) {
+      final now = tester.widget<EditableText>(_number).controller.value;
+      final place = caret ?? now.text.length;
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: now.text.replaceRange(place, place, character),
+          selection: TextSelection.collapsed(offset: place + 1),
+        ),
+      );
+      if (caret != null) caret++;
+      await tester.pump();
+    }
+  }
+
+  /// Moves the focus out of the field.
+  Future<void> leave(WidgetTester tester) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+  }
+
+  backTests('phone-field', page: (_) => _phone(), open: open, surface: () => option('Ghana'));
+  endTests('phone-field', build: (_) => _phone(), act: (tester) => tester.tap(_button), around: _desktop);
+
+  group('phone-field: the value', () {
+    testWidgets('phone-field/value: E.164 for a complete number, and else no value', (tester) async {
+      final form = TestForm();
+      final changes = <String?>[];
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _phone(name: 'phone', onChanged: changes.add),
+        ),
+      );
+      expect(form.values, {'phone': null});
+      await write(tester, '024 123 4567');
+      expect(form.values, {'phone': '+233241234567'});
+      await write(tester, '024 123 45');
+      expect(form.values, {'phone': null});
+      await write(tester, '');
+      expect(changes, ['+233241234567', null]);
+    });
+
+    testWidgets('phone-field/value: the value of the app shows', (tester) async {
+      await tester.pumpMono(_phone(value: '+4930123456'));
+      expect([code(tester), text(tester)], ['DE +49', '30 123456']);
+      await tester.pumpMono(_phone(value: '+33612345678'));
+      expect([code(tester), text(tester)], ['FR +33', '6 12 34 56 78']);
+      await tester.pumpMono(_phone(value: ''));
+      expect([code(tester), text(tester)], ['FR +33', '']);
+    });
+
+    testWidgets('phone-field/value: an app that does not take a number keeps its own', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_phone(value: '+4930123456', onChanged: changes.add));
+      await tester.showKeyboard(_number);
+      await write(tester, '30 1234567');
+      expect(changes, ['+49301234567']);
+      // The text of the user stays until the end of the edit.
+      expect(text(tester), '30 1234567');
+      await leave(tester);
+      expect(text(tester), '30 123456');
+    });
+
+    testWidgets('phone-field/default-country: the value, the country of the app, then the locale', (tester) async {
+      await tester.pumpMono(_phone(defaultCountry: null, locale: const Locale('de', 'AT')));
+      expect(code(tester), 'AT +43');
+      await tester.pumpMono(_phone(key: UniqueKey(), defaultCountry: null));
+      expect(code(tester), 'US +1');
+      await tester.pumpMono(_phone(key: UniqueKey(), defaultCountry: 'ch'));
+      expect(code(tester), 'CH +41');
+      await tester.pumpMono(_phone(key: UniqueKey(), initialValue: '+4930123456'));
+      expect(code(tester), 'DE +49');
+      await tester.pumpMono(_phone(key: UniqueKey(), countries: ['DE', 'AT']));
+      expect(code(tester), 'AT +43');
+    });
+
+    testWidgets('phone-field/international: a code at the start goes to the button at once', (tester) async {
+      final told = <Object?>[];
+      await tester.pumpMono(_phone(onCountryChanged: told.add, onChanged: told.add));
+      await tester.showKeyboard(_number);
+      await type(tester, '+49');
+      expect([code(tester), text(tester)], ['DE +49', '']);
+      await type(tester, '30 123456');
+      expect([code(tester), text(tester)], ['DE +49', '30 123456']);
+      // Each change of the value comes one time, and the country comes before the value.
+      expect([told.first, told.last], ['DE', '+4930123456']);
+    });
+
+    testWidgets('phone-field/international: a pasted number replaces the text and selects its country', (tester) async {
+      await tester.pumpMono(_phone(initialValue: '+233241234567'));
+      await tester.showKeyboard(_number);
+      final now = text(tester);
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: '$now+44 7400 123456',
+          selection: TextSelection.collapsed(offset: now.length + 15),
+        ),
+      );
+      await tester.pump();
+      expect([code(tester), text(tester)], ['GB +44', '7400 123456']);
+      expect(tester.widget<EditableText>(_number).controller.selection, const TextSelection.collapsed(offset: 11));
+    });
+
+    testWidgets('phone-field/international: a code in front of a number waits until the user moves away', (
+      tester,
+    ) async {
+      await tester.pumpMono(_phone(defaultCountry: 'DE'));
+      await tester.showKeyboard(_number);
+      await type(tester, '24 123 4567');
+      await type(tester, '+233', at: 0);
+      expect([code(tester), text(tester)], ['DE +49', '+23324 123 4567']);
+      await leave(tester);
+      expect([code(tester), text(tester)], ['GH +233', '24 123 4567']);
+    });
+
+    testWidgets('phone-field/international: a number with no country keeps its code', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_phone(onChanged: changes.add));
+      await tester.showKeyboard(_number);
+      await write(tester, '+800 1234 5678');
+      await leave(tester);
+      expect(changes, ['+80012345678']);
+      expect([code(tester), text(tester)], ['GH +233', '+800 123 456 78']);
+      expect(find.textContaining('digits after'), findsNothing);
+    });
+
+    testWidgets('phone-field/international: a shared code gets the country of its digits', (tester) async {
+      await tester.pumpMono(_phone());
+      await tester.showKeyboard(_number);
+      await type(tester, '+1');
+      expect(code(tester), 'US +1');
+      await type(tester, '4165550143');
+      await leave(tester);
+      expect([code(tester), text(tester)], ['CA +1', '416 555 0143']);
+    });
+
+    testWidgets('phone-field/international: a country that the app does not accept', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_phone(countries: ['DE', 'AT'], onChanged: changes.add));
+      await tester.showKeyboard(_number);
+      await write(tester, '+33 6 12 34 56 78');
+      await leave(tester);
+      expect(changes, isEmpty);
+      expect([code(tester), text(tester)], ['AT +43', '+33 6 12 34 56 78']);
+      expect(find.text(const MonoLocalizations().phoneFieldOtherCountry), findsOneWidget);
+    });
+
+    testWidgets('phone-field/signs: spaces, brackets, the national prefix, and hidden signs', (tester) async {
+      final changes = <String?>[];
+      await tester.pumpMono(_phone(defaultCountry: 'DE', onChanged: changes.add));
+      for (final typed in [
+        '(030) 123-456',
+        '\u202d030\u00a0123456\u202c',
+        '\u0660\u0663\u0660 \u0661\u0662\u0663\u0664\u0665\u0666',
+      ]) {
+        await write(tester, typed);
+        expect(changes, ['+4930123456'], reason: typed);
+        changes.clear();
+        await write(tester, '');
+        changes.clear();
+      }
+    });
+
+    testWidgets('phone-field/format: only when the focus goes away', (tester) async {
+      await tester.pumpMono(_phone(defaultCountry: 'DE'));
+      await tester.showKeyboard(_number);
+      await type(tester, '030123456');
+      expect(text(tester), '030123456');
+      await leave(tester);
+      expect(text(tester), '30 123456');
+      await tester.showKeyboard(_number);
+      await write(tester, '03(0');
+      await leave(tester);
+      expect(text(tester), '03(0');
+    });
+  });
+
+  group('phone-field: the country', () {
+    testWidgets('phone-field/country-button: the region, the code, and the height of the box', (tester) async {
+      await tester.pumpMono(_phone(), around: _desktop);
+      expect(code(tester), 'GH +233');
+      final outer = tester.getRect(find.byType(SmoothBox).first);
+      final inner = tester.getRect(_button);
+      expect(inner.height, outer.height);
+      // The line is inside the border of the box.
+      final mono = tester.element(_button).mono;
+      final rule = find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color == mono.color.line);
+      expect(tester.getRect(rule), Rect.fromLTRB(inner.right, outer.top + 1, inner.right + 1, outer.bottom - 1));
+      final semantics = tester.getSemantics(_button);
+      expect(semantics.label, 'Country of the phone number: Ghana, +233. Change the country.');
+      expect(semantics.flagsCollection.isButton, isTrue);
+    });
+
+    testWidgets('phone-field/country-button: a key opens the list with its character', (tester) async {
+      final moments = await tester.pumpMono(_phone(), around: _desktop);
+      tester.widget<Pressable>(_button).focusNode!.requestFocus();
+      await tester.pump();
+      // The second key comes before the search has the focus.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.pumpAndSettle();
+      expect([query(tester), active(tester)], ['uk', 'United Kingdom']);
+      expect(moments.map((event) => event.moment), [MonoMoment.open]);
+      await press(tester, _enter);
+      expect([code(tester), numberHasFocus(tester)], ['GB +44', true]);
+    });
+
+    testWidgets('phone-field/list: names, codes, and a check for the selected country', (tester) async {
+      await tester.pumpMono(_phone(countries: ['CH', 'SE', 'GH', 'AX', 'DE']), around: _desktop);
+      await open(tester);
+      expect(names(tester), ['\u00c5land Islands', 'Germany', 'Ghana', 'Sweden', 'Switzerland']);
+      expect(find.text('+233'), findsOneWidget);
+      expect(find.text('5 countries'), findsOneWidget);
+      final check = find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.check);
+      expect(find.ancestor(of: check, matching: option('Ghana')), findsOneWidget);
+      expect(check, findsOneWidget);
+    });
+
+    testWidgets('phone-field/list: the selected country is in view when the list opens', (tester) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(_phone(defaultCountry: 'ZW'), around: around);
+        await open(tester);
+        expect(option('Zimbabwe').hitTestable(), findsOneWidget, reason: '$around');
+      }
+    });
+
+    testWidgets('phone-field/search: the name, the code, the region, and the short name', (tester) async {
+      await tester.pumpMono(_phone(), around: _desktop);
+      await open(tester);
+      expect(searchHasFocus(tester), isTrue);
+      final look = tester.widget<SmoothBox>(
+        find.descendant(of: find.byType(SearchBar), matching: find.byType(SmoothBox)).first,
+      );
+      expect((look.decoration.border! as Border).top.color, tester.element(_number).mono.color.ring);
+      for (final (query, first) in [
+        ('united k', 'United Kingdom'),
+        ('GB', 'United Kingdom'),
+        ('UK', 'United Kingdom'),
+        ('usa', 'United States'),
+        ('UAE', 'United Arab Emirates'),
+        ('india', 'India'),
+        ('+49', 'Germany'),
+        ('49', 'Germany'),
+        ('+1', 'United States'),
+        ('+ 233', 'Ghana'),
+        ('\u0662\u0663\u0663', 'Ghana'),
+        ('cote', 'C\u00f4te d\u2019Ivoire'),
+      ]) {
+        await find_(tester, query);
+        expect(names(tester).first, first, reason: query);
+      }
+      await find_(tester, '+4');
+      expect([find.text('+49'), find.text('+233')], [findsWidgets, findsNothing]);
+      await find_(tester, 'qqq');
+      await tester.pumpAndSettle();
+      expect(_rows, findsNothing);
+      expect(find.text(const MonoLocalizations().phoneFieldEmpty), findsOneWidget);
+    });
+
+    testWidgets('phone-field/select: the focus goes to the number, and the typed number stays', (tester) async {
+      final countries = <String>[];
+      final changes = <String?>[];
+      await tester.pumpMono(
+        _phone(onCountryChanged: countries.add, onChanged: changes.add),
+        around: _desktop,
+      );
+      await tester.showKeyboard(_number);
+      await write(tester, '30 123456');
+      changes.clear();
+      await open(tester);
+      await find_(tester, 'germ');
+      await tester.click(option('Germany'));
+      // The next key is for the number, also while the list fades out.
+      await tester.pump();
+      expect(numberHasFocus(tester), isTrue);
+      await type(tester, '7');
+      await tester.pumpAndSettle();
+      expect(
+        [code(tester), text(tester), countries, changes.last],
+        [
+          'DE +49',
+          '30 1234567',
+          ['DE'],
+          '+49301234567',
+        ],
+      );
+    });
+
+    testWidgets('phone-field/select: after Escape, the button has the focus', (tester) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        final countries = <String>[];
+        await tester.pumpMono(_phone(onCountryChanged: countries.add), around: around);
+        await open(tester);
+        await find_(tester, 'germ');
+        await press(tester, _escape);
+        expect([_rows, buttonHasFocus(tester), countries], [findsNothing, true, isEmpty], reason: '$around');
+      }
+    });
+
+    testWidgets('phone-field/layer: above a dialog, a press outside closes only the list', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpMono(const SizedBox(), around: _desktop, navigatorKey: key);
+      final sheet = showMonoSheet<void>(
+        context: key.currentContext!,
+        title: 'Contact',
+        // The line of the error is below the box.
+        builder: (_) => _phone(initialValue: '+4930123456', error: 'An account with this number exists.'),
+      );
+      await tester.pumpAndSettle();
+      await open(tester);
+      expect(_rows.hitTestable(), findsWidgets);
+      await tester.click(_number);
+      await tester.pumpAndSettle();
+      expect(find.text('Contact'), findsOneWidget);
+      if (_rows.evaluate().isEmpty) await open(tester);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect([_rows, find.text('Contact')], [findsNothing, findsOneWidget]);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+      await sheet;
+    });
+
+    testWidgets('phone-field/screen: a search of the full window, or a list of 320 px', (tester) async {
+      const phone = Around(padding: EdgeInsets.only(top: 40, bottom: 20));
+      await tester.pumpMono(_phone(), around: phone);
+      await open(tester);
+      expect(tester.getRect(find.byType(SearchBar)).top, 40);
+      expect(tester.getRect(_rows.first).width, greaterThan(300));
+      await tester.pumpMono(const SizedBox());
+      await tester.pumpMono(SizedBox(width: 400, child: _phone()), around: _desktop);
+      await open(tester);
+      final surface = tester.getRect(find.byType(RaisedBox));
+      final field = tester.getRect(find.byType(SmoothBox).first);
+      expect([surface.width, surface.top, surface.left], [320, field.bottom + 4, field.left]);
+    });
+  });
+
+  group('phone-field: the errors', () {
+    final incomplete = find.textContaining('digits after +49');
+
+    testWidgets('phone-field/error-timing: at the end of the edit, and never while the user types', (tester) async {
+      await tester.pumpMono(_phone(defaultCountry: 'FR'));
+      await tester.showKeyboard(_number);
+      await type(tester, '6 12');
+      expect(find.textContaining('9 digits'), findsNothing);
+      await leave(tester);
+      expect(find.textContaining('9 digits'), findsOneWidget);
+      await tester.showKeyboard(_number);
+      await type(tester, '34 56 7');
+      expect(find.textContaining('9 digits'), findsOneWidget);
+      await type(tester, '8');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('9 digits'), findsNothing);
+      // The next key does not bring the error back.
+      await write(tester, '6 12');
+      expect(find.textContaining('9 digits'), findsNothing);
+    });
+
+    testWidgets('phone-field/error-timing: a press on the button of the field gives no error', (tester) async {
+      await tester.pumpMono(_phone(defaultCountry: 'FR'), around: _desktop);
+      await tester.showKeyboard(_number);
+      await type(tester, '6 12');
+      await open(tester);
+      await press(tester, _escape);
+      expect(find.textContaining('9 digits'), findsNothing);
+      await leave(tester);
+      expect(find.textContaining('9 digits'), findsOneWidget);
+    });
+
+    testWidgets('phone-field/error-timing: the error waits for the end of the press', (tester) async {
+      await tester.pumpMono(
+        Column(
+          children: [
+            _phone(),
+            const MonoTextField(label: 'Name'),
+          ],
+        ),
+      );
+      await tester.showKeyboard(_number);
+      await type(tester, '6 12');
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(EditableText).last));
+      tester.widget<EditableText>(find.byType(EditableText).last).focusNode.requestFocus();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.textContaining('9 digits'), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('9 digits'), findsOneWidget);
+    });
+
+    testWidgets('phone-field/error-timing: an error of the app is not for a part of a number', (tester) async {
+      const error = 'An account with this number exists.';
+      await tester.pumpMono(_phone(initialValue: '+33612345678', error: error));
+      expect(find.text(error), findsOneWidget);
+      await tester.showKeyboard(_number);
+      await type(tester, '\u0020');
+      await write(tester, '6 12');
+      await tester.pumpAndSettle();
+      expect(find.text(error), findsNothing);
+      // The next key does not bring it back.
+      await write(tester, '6 123');
+      await tester.pumpAndSettle();
+      expect(find.text(error), findsNothing);
+    });
+
+    testWidgets('phone-field/incomplete: the app knows it one time, and before the value', (tester) async {
+      final told = <Object?>[];
+      await tester.pumpMono(_phone(defaultCountry: 'FR', onIncompleteChanged: told.add, onChanged: told.add));
+      await tester.showKeyboard(_number);
+      await type(tester, '61234567');
+      expect(told, [true]);
+      await type(tester, '8');
+      expect(told, [true, false, '+33612345678']);
+      told.clear();
+      await write(tester, '24');
+      expect(told, [true, null]);
+      told.clear();
+      await write(tester, '');
+      expect(told, [false]);
+    });
+
+    testWidgets('phone-field/incomplete: a value of the app that is not complete', (tester) async {
+      final told = <bool>[];
+      await tester.pumpMono(_phone(value: '+4930', onIncompleteChanged: told.add));
+      expect(
+        [text(tester), told],
+        [
+          '+4930',
+          [true],
+        ],
+      );
+      await tester.pumpMono(_phone(value: '+4930123456', onIncompleteChanged: told.add));
+      expect(
+        [text(tester), told],
+        [
+          '30 123456',
+          [true, false],
+        ],
+      );
+    });
+
+    testWidgets('phone-field/incomplete: the form does not send', (tester) async {
+      final form = TestForm();
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _phone(defaultCountry: 'DE', name: 'phone', initialValue: '30'),
+        ),
+      );
+      expect(incomplete, findsNothing);
+      expect(form.check(), isFalse);
+      await tester.pumpAndSettle();
+      expect(incomplete, findsOneWidget);
+      form.fields.single.takeFocus();
+      await tester.pump();
+      expect(numberHasFocus(tester), isTrue);
+      await write(tester, '');
+      expect(form.check(), isTrue);
+    });
+
+    testWidgets('phone-field/error-text: the digits, an example, the icon, and the colors', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpMono(_phone(defaultCountry: 'FR'));
+      await tester.showKeyboard(_number);
+      await write(tester, '6');
+      await leave(tester);
+      const message = 'Enter 9 digits after +33. For example, 6 12 34 56 78.';
+      expect(find.text(message), findsOneWidget);
+      final mono = tester.element(_number).mono;
+      expect(line(tester), mono.color.danger);
+      expect(find.byWidgetPredicate((widget) => widget is MonoIcon && widget.icon == MonoIcons.error), findsOneWidget);
+      final node = tester.getSemantics(_number);
+      expect('${node.label} ${node.hint}', contains(message));
+      await tester.pumpMono(_phone(key: UniqueKey(), defaultCountry: 'DE', initialValue: '3'));
+      await tester.showKeyboard(_number);
+      await leave(tester);
+      expect(find.textContaining(RegExp(r'^Enter \d+ to 13 digits after \+49')), findsOneWidget);
+      semantics.dispose();
+    });
+  });
+
+  group('phone-field: the platform', () {
+    testWidgets('phone-field/input: the phone keys, the autofill, and a paste', (tester) async {
+      await tester.pumpMono(_phone());
+      final entry = tester.widget<EditableText>(_number);
+      expect([entry.keyboardType, entry.autocorrect], [TextInputType.phone, false]);
+      expect(entry.autofillHints!.first, AutofillHints.telephoneNumberNational);
+      await tester.showKeyboard(_number);
+      // The autofill of a full number selects its country.
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(text: '+4930123456', selection: TextSelection.collapsed(offset: 11)),
+      );
+      await tester.pump();
+      expect([code(tester), text(tester)], ['DE +49', '30123456'.replaceFirst('30', '30 ')]);
+    });
+
+    testWidgets('phone-field/input: iOS reads only the first hint', (tester) async {
+      await tester.pumpMono(_phone());
+      expect(tester.widget<EditableText>(_number).autofillHints!.first, AutofillHints.telephoneNumber);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('phone-field/role: a text field and a button', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpMono(_phone(help: 'The courier calls this number'), around: _desktop);
+      final field = tester.getSemantics(_number);
+      expect(field.flagsCollection.isTextField, isTrue);
+      expect(field.label, contains('Phone number'));
+      expect('${field.label} ${field.hint}', contains('The courier calls this number'));
+      final data = tester.getSemantics(_button).getSemanticsData();
+      expect(data.flagsCollection.isExpanded.toString(), contains('False'));
+      tester.semantics.tap(find.semantics.byLabel('Country of the phone number: Ghana, +233. Change the country.'));
+      await tester.pumpAndSettle();
+      expect(_rows, findsWidgets);
+      semantics.dispose();
+    });
+
+    testWidgets('phone-field/required: a screen reader tells it, and the form examines nothing', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final form = TestForm();
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _phone(isRequired: true, name: 'phone'),
+        ),
+      );
+      final node = tester.getSemantics(_number);
+      expect('${node.label} ${node.value} ${node.hint} ${node.flagsCollection.isRequired}', contains('True'));
+      expect(form.check(), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('phone-field/density: 32 px and 44 px, with a text of 14 px and 16 px', (tester) async {
+      for (final (density, height, size) in [(MonoDensity.pointer, 32.0, 14.0), (MonoDensity.touch, 44.0, 16.0)]) {
+        await tester.pumpMono(_phone(), around: Around(density: density));
+        expect(tester.getSize(find.byType(SmoothBox).first).height, height);
+        expect(tester.widget<EditableText>(_number).style.fontSize, size);
+      }
+    });
+
+    testWidgets('phone-field/direction: the button is at the right, and the number goes from left to right', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        _phone(initialValue: '+4930123456'),
+        around: const Around(direction: TextDirection.rtl),
+      );
+      expect(tester.getCenter(_button).dx, greaterThan(tester.getCenter(_number).dx));
+      expect(tester.widget<EditableText>(_number).textDirection, TextDirection.ltr);
+      final codeText = tester.widget<Text>(find.descendant(of: _button, matching: find.byType(Text)).first);
+      expect(codeText.textDirection, TextDirection.ltr);
+      await tester.pumpMono(
+        _phone(key: UniqueKey()),
+        around: const Around(direction: TextDirection.rtl),
+      );
+      expect(tester.widget<Text>(find.text('23 123 4567')).textDirection, TextDirection.ltr);
+    });
+
+    testWidgets('phone-field/direction: the number in a text from right to left has its own marks', (tester) async {
+      await tester.pumpMono(
+        MonoWords(
+          words: const _Arabic(),
+          child: _phone(initialValue: '+23324'),
+        ),
+        around: const Around(direction: TextDirection.rtl),
+      );
+      await tester.showKeyboard(_number);
+      await leave(tester);
+      expect(find.textContaining('\u2066+233\u2069'), findsOneWidget);
+    });
+
+    testWidgets('phone-field/motion: the list grows and fades in 150 ms, or it only fades', (tester) async {
+      for (final reduced in [false, true]) {
+        await tester.pumpMono(const SizedBox());
+        await tester.pumpMono(_phone(), around: _desktop.copyWith(reducedMotion: reduced));
+        await tester.tap(_button);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        final fade = tester.widget<FadeTransition>(
+          find.ancestor(of: find.byType(RaisedBox), matching: find.byType(FadeTransition)).first,
+        );
+        expect(fade.opacity.value, inExclusiveRange(0, 1));
+        final early = tester.getRect(find.byType(RaisedBox)).width;
+        await tester.pump(const Duration(milliseconds: 140));
+        final late = tester.getRect(find.byType(RaisedBox)).width;
+        expect([fade.opacity.value, early], [1, reduced ? late : lessThan(late)]);
+        await tester.sendKeyEvent(_escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+        await tester.pump();
+        expect(find.byType(RaisedBox), findsNothing);
+      }
+    });
+
+    testWidgets('phone-field/moment: open, select, close, and error', (tester) async {
+      final moments = await tester.pumpMono(_phone(), around: _desktop);
+      Iterable<MonoMoment> told() => moments.map((event) => event.moment);
+      await open(tester);
+      await find_(tester, 'germ');
+      await press(tester, _enter);
+      expect(told(), [MonoMoment.open, MonoMoment.select, MonoMoment.close]);
+      moments.clear();
+      // The same country is no selection.
+      await open(tester);
+      await press(tester, _enter);
+      expect(told(), [MonoMoment.open, MonoMoment.close]);
+      moments.clear();
+      await type(tester, '3');
+      expect(told(), isEmpty);
+      await leave(tester);
+      expect(told(), [MonoMoment.error]);
+      expect(moments.single.source, 'phone-field');
+    });
+
+    testWidgets('phone-field/no-direct-feedback: with no listener for the moments, the platform gets no haptic', (
+      tester,
+    ) async {
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method.startsWith('Haptic') || call.method.startsWith('SystemSound')) calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await tester.pumpMono(_phone(), around: _desktop);
+      await open(tester);
+      await tester.click(option('Greece'));
+      await tester.pumpAndSettle();
+      expect([code(tester), calls], ['GR +30', isEmpty]);
+    });
+  });
+
+  group('phone-field: the states', () {
+    testWidgets('phone-field/disabled: no list, no value, no error, and the cause', (tester) async {
+      final form = TestForm();
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _phone(
+            initialValue: '+4930123456',
+            name: 'phone',
+            enabled: false,
+            error: 'Wrong',
+            disabledReason: 'Finish the open orders first',
+          ),
+        ),
+      );
+      final mono = tester.element(_number).mono;
+      expect(box(tester).color, mono.color.bg);
+      expect(
+        tester
+            .widget<Opacity>(find.ancestor(of: find.byType(SmoothBox).first, matching: find.byType(Opacity)).first)
+            .opacity,
+        mono.opacity.disabled,
+      );
+      await tester.tap(_button, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect([_rows, form.values, form.check()], [findsNothing, isEmpty, true]);
+      expect([find.text('Finish the open orders first'), find.text('Wrong')], [findsOneWidget, findsNothing]);
+    });
+
+    testWidgets('phone-field/disabled-focus: the field keeps the focus, and its list closes', (tester) async {
+      final form = TestForm();
+      final told = <bool>[];
+      final changes = <String?>[];
+      Widget page({required bool enabled}) => FormScope(
+        registry: form,
+        child: _phone(
+          initialValue: '+4930123456',
+          name: 'phone',
+          enabled: enabled,
+          onFocusChange: told.add,
+          onChanged: changes.add,
+        ),
+      );
+      await tester.pumpMono(page(enabled: true), around: _desktop);
+      await open(tester);
+      await tester.pumpMono(page(enabled: false), around: _desktop);
+      expect(
+        [_rows, buttonHasFocus(tester), told],
+        [
+          findsNothing,
+          true,
+          [true],
+        ],
+      );
+      await press(tester, _enter);
+      await press(tester, _down);
+      expect([_rows, form.submits, form.values, changes], [findsNothing, 0, isEmpty, isEmpty]);
+      await tester.pumpMono(page(enabled: true), around: _desktop);
+      await tester.showKeyboard(_number);
+      await tester.pumpMono(page(enabled: false), around: _desktop);
+      expect(numberHasFocus(tester), isTrue);
+      await press(tester, _enter);
+      expect(form.submits, 0);
+      await tester.pumpMono(page(enabled: true), around: _desktop);
+      await tester.showKeyboard(_number);
+      await type(tester, '7');
+      expect(
+        [changes, told],
+        [
+          ['+49301234567'],
+          [true],
+        ],
+      );
+    });
+
+    testWidgets('phone-field/field-focus: the button, the number, and the list are one field', (tester) async {
+      for (final around in [_desktop, const Around()]) {
+        await tester.pumpMono(const SizedBox());
+        final told = <String>[];
+        await tester.pumpMono(
+          Column(
+            children: [
+              _phone(onFocusChange: (focused) => told.add(focused ? 'A in' : 'A out')),
+              MonoTextField(label: 'B', onFocusChange: (focused) => told.add(focused ? 'B in' : 'B out')),
+            ],
+          ),
+          around: around,
+        );
+        final other = find.descendant(of: find.byType(MonoTextField), matching: find.byType(EditableText));
+        await open(tester);
+        await find_(tester, 'germ');
+        await tester.tap(option('Germany'));
+        await tester.pumpAndSettle();
+        expect(
+          [told, numberHasFocus(tester)],
+          [
+            ['A in'],
+            true,
+          ],
+          reason: '$around',
+        );
+        await tester.tap(other);
+        await tester.pumpAndSettle();
+        expect(told, ['A in', 'A out', 'B in'], reason: '$around');
+        await open(tester);
+        expect(told, ['A in', 'A out', 'B in', 'B out', 'A in'], reason: '$around');
+      }
+    });
+
+    testWidgets('phone-field/field-focus: a press on a different control while the list is open', (tester) async {
+      final told = <String>[];
+      await tester.pumpMono(
+        Column(
+          children: [
+            MonoTextField(label: 'B', onFocusChange: (focused) => told.add(focused ? 'B in' : 'B out')),
+            _phone(onFocusChange: (focused) => told.add(focused ? 'A in' : 'A out')),
+          ],
+        ),
+        around: _desktop,
+      );
+      final button = find.byWidgetPredicate((widget) => widget is Pressable && widget.source == 'phone-field').first;
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.click(find.byType(EditableText).first);
+      await tester.pumpAndSettle();
+      expect(
+        [told, _rows],
+        [
+          ['A in', 'A out', 'B in'],
+          findsNothing,
+        ],
+      );
+      expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('phone-field/field-focus: Tab goes from the button to the number, and out of the list', (tester) async {
+      await tester.pumpMono(
+        Column(
+          children: [
+            _phone(),
+            const MonoTextField(label: 'B'),
+          ],
+        ),
+        around: _desktop,
+      );
+      await press(tester, _tab);
+      expect(buttonHasFocus(tester), isTrue);
+      await press(tester, _tab);
+      expect(numberHasFocus(tester), isTrue);
+      await open(tester);
+      await press(tester, _tab);
+      expect([_rows, numberHasFocus(tester)], [findsNothing, true]);
+      await open(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+      await press(tester, _tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      expect([_rows, buttonHasFocus(tester)], [findsNothing, true]);
+    });
+
+    testWidgets('phone-field/reset: the first country and the first number come back, with no moment', (tester) async {
+      final form = TestForm();
+      final told = <Object?>[];
+      final moments = await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _phone(
+            initialValue: '+4930123456',
+            name: 'phone',
+            onCountryChanged: told.add,
+            onIncompleteChanged: told.add,
+          ),
+        ),
+        around: _desktop,
+      );
+      await tester.showKeyboard(_number);
+      await write(tester, '+44 7400');
+      await leave(tester);
+      expect(code(tester), 'GB +44');
+      moments.clear();
+      told.clear();
+      form.reset();
+      await tester.pumpAndSettle();
+      expect(
+        [code(tester), text(tester), form.values],
+        [
+          'DE +49',
+          '30 123456',
+          {'phone': '+4930123456'},
+        ],
+      );
+      expect(
+        [told, moments, find.textContaining('digits after')],
+        [
+          ['DE', false],
+          isEmpty,
+          findsNothing,
+        ],
+      );
+    });
+  });
+
+  testWidgets('phone-field: a text of the app with no digits stays', (tester) async {
+    await tester.pumpMono(_phone(initialValue: 'call the office'));
+    await tester.showKeyboard(_number);
+    await leave(tester);
+    expect(text(tester), 'call the office');
+  });
+
+  testWidgets('phone-field: a text in composition does not change', (tester) async {
+    await tester.pumpMono(_phone());
+    await tester.showKeyboard(_number);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '+49',
+        selection: TextSelection.collapsed(offset: 3),
+        composing: TextRange(start: 0, end: 3),
+      ),
+    );
+    await tester.pump();
+    expect([code(tester), text(tester)], ['GH +233', '+49']);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '+49', selection: TextSelection.collapsed(offset: 3)),
+    );
+    await tester.pump();
+    await leave(tester);
+    expect([code(tester), text(tester)], ['DE +49', '']);
+  });
+}
