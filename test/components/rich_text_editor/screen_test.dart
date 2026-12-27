@@ -173,6 +173,25 @@ void main() {
     }
   });
 
+  testWidgets('rich-text-editor/screen: the full-screen editor is a part of the field for the focus', (tester) async {
+    final focus = <bool>[], node = FocusNode();
+    addTearDown(node.dispose);
+    final child = Column(
+      children: [
+        MonoRichTextEditor(label: 'Description', initialValue: 'one', onFocusChange: focus.add),
+        Focus(focusNode: node, child: const SizedBox(height: 10)),
+      ],
+    );
+    await open(tester, child: child);
+    expect(focus, [true]);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect((screen.evaluate().length, focus.join(' ')), (0, 'true'));
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    expect(focus, [true, false]);
+  });
+
   testWidgets('rich-text-editor/draft: Done gives the draft to the field, and Cancel keeps the text of before', (
     tester,
   ) async {

@@ -22,6 +22,9 @@ final fieldCase = FieldCase<String>(
     onChanged: props.onChanged,
     name: props.name,
     form: props.form,
+    focusNode: props.focusNode,
+    autofocus: props.autofocus,
+    onFocusChange: props.onFocusChange,
     enabled: props.enabled,
     segments: const [
       MonoSegment(value: 'list', label: 'List'),

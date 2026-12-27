@@ -29,6 +29,7 @@ class ChoiceGroup extends StatefulWidget {
     required this.labelGap,
     required this.messageGap,
     required this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
     required this.child,
   });
@@ -65,6 +66,9 @@ class ChoiceGroup extends StatefulWidget {
 
   /// The node of the group. When it gets the focus, the focus goes to the Tab stop, see [focusTabStop].
   final FocusNode focusNode;
+
+  /// True takes the focus at the start.
+  final bool autofocus;
 
   /// Tells when the focus goes into the group and out of it.
   final ValueChanged<bool>? onFocusChange;
@@ -153,6 +157,7 @@ class _ChoiceGroupState extends State<ChoiceGroup> {
       hint: spoken.hint,
       child: Focus(
         focusNode: focusNode,
+        autofocus: widget.autofocus,
         skipTraversal: true,
         includeSemantics: false,
         onFocusChange: _onFocusChange,

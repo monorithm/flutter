@@ -60,6 +60,9 @@ class MonoStepper<T extends num> extends StatefulWidget {
     this.disabledReason,
     this.name,
     this.form,
+    this.focusNode,
+    this.autofocus = false,
+    this.onFocusChange,
   }) : assert(step == null || step > 0, 'A step is more than 0');
 
   /// The label at the start side.
@@ -117,6 +120,15 @@ class MonoStepper<T extends num> extends StatefulWidget {
   /// The form of a field that is not below its form.
   final MonoFormController? form;
 
+  /// The focus of the stepper. A request gives the focus to the first button that operates.
+  final FocusNode? focusNode;
+
+  /// True gives the focus to the first button that operates at the start.
+  final bool autofocus;
+
+  /// Tells when the focus goes into the stepper and out of it.
+  final ValueChanged<bool>? onFocusChange;
+
   T get _min => min ?? _typed(0);
   T get _step => step ?? _typed(1);
 
@@ -160,6 +172,8 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
 
   final FocusNode _decrease = FocusNode(debugLabel: 'MonoStepper decrease');
   final FocusNode _increase = FocusNode(debugLabel: 'MonoStepper increase');
+  FocusNode? _ownNode;
+  bool _hasFocus = false;
 
   @override
   FieldConfig<T> configOf(MonoStepper<T> widget) => FieldConfig(
@@ -197,7 +211,17 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
   void dispose() {
     _decrease.dispose();
     _increase.dispose();
+    _ownNode?.dispose();
     super.dispose();
+  }
+
+  void _onFocusChange(bool hasFocus) {
+    // The app gave the focus to the stepper, and not to a button.
+    if (hasFocus && !_decrease.hasFocus && !_increase.hasFocus) takeFocus();
+    // Flutter also calls it when the focus moves in the stepper.
+    if (hasFocus == _hasFocus) return;
+    _hasFocus = hasFocus;
+    widget.onFocusChange?.call(hasFocus);
   }
 
   void _press(int direction) {
@@ -253,29 +277,36 @@ class _MonoStepperState<T extends num> extends State<MonoStepper<T>> with FieldV
       label: spoken.label,
       hint: spoken.hint,
       validationResult: error == null ? SemanticsValidationResult.none : SemanticsValidationResult.invalid,
-      child: _OwnWidth(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: geometry.helpGap,
-          children: [
-            FitRow(
-              gap: geometry.labelGap,
-              runGap: geometry.helpGap,
-              endBelow: isLargeText(context),
-              text: label,
-              end: control,
-            ),
-            if (hasMessage)
-              _NoWidth(
-                child: MessageLine(
-                  error: error,
-                  help: widget.help,
-                  disabledReason: widget.disabledReason,
-                  enabled: isEnabled,
-                ),
+      child: Focus(
+        focusNode: widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'stepper')),
+        autofocus: widget.autofocus,
+        skipTraversal: true,
+        includeSemantics: false,
+        onFocusChange: _onFocusChange,
+        child: _OwnWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            spacing: geometry.helpGap,
+            children: [
+              FitRow(
+                gap: geometry.labelGap,
+                runGap: geometry.helpGap,
+                endBelow: isLargeText(context),
+                text: label,
+                end: control,
               ),
-          ],
+              if (hasMessage)
+                _NoWidth(
+                  child: MessageLine(
+                    error: error,
+                    help: widget.help,
+                    disabledReason: widget.disabledReason,
+                    enabled: isEnabled,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

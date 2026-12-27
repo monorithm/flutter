@@ -21,6 +21,9 @@ final class FieldProps<T extends Object> {
     this.error,
     this.validator,
     this.label = 'Field',
+    this.focusNode,
+    this.autofocus = false,
+    this.onFocusChange,
   });
 
   /// Not null: the app controls the value.
@@ -49,6 +52,15 @@ final class FieldProps<T extends Object> {
 
   /// The label.
   final String label;
+
+  /// The focus node of the app.
+  final FocusNode? focusNode;
+
+  /// True takes the focus at the start.
+  final bool autofocus;
+
+  /// Gets each change of the focus.
+  final ValueChanged<bool>? onFocusChange;
 }
 
 /// A field for [fieldTests] and for the page with all fields.
@@ -289,6 +301,52 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
   });
 
   if (_noForm.contains(id)) return;
+  testWidgets('$id field: the focus goes into the field with the node of the app, and each change comes one time', (
+    tester,
+  ) async {
+    final node = FocusNode(), other = FocusNode();
+    addTearDown(node.dispose);
+    addTearDown(other.dispose);
+    final changes = <bool>[];
+    await tester.pumpMono(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          KeyedSubtree(
+            key: key,
+            child: field.build(FieldProps(initialValue: field.first, focusNode: node, onFocusChange: changes.add)),
+          ),
+          Focus(focusNode: other, child: const SizedBox(height: 10)),
+        ],
+      ),
+      around: field.around,
+    );
+    expect(changes, isEmpty);
+    for (var i = 0; i < 2; i++) {
+      node.requestFocus();
+      await tester.pumpAndSettle();
+      expect(isInField(finder), isTrue);
+      expect(changes, [true]);
+      other.requestFocus();
+      await tester.pumpAndSettle();
+      expect(changes, [true, false]);
+      changes.clear();
+    }
+  });
+
+  testWidgets('$id field: with autofocus, the field has the focus at the start', (tester) async {
+    final changes = <bool>[];
+    await tester.pumpMono(
+      KeyedSubtree(
+        key: key,
+        child: field.build(FieldProps(initialValue: field.first, autofocus: true, onFocusChange: changes.add)),
+      ),
+      around: field.around,
+    );
+    expect(isInField(finder), isTrue);
+    expect(changes, [true]);
+  });
+
   testWidgets('$id field form/outside: a field in a different place belongs to its form', (tester) async {
     final form = MonoFormController();
     addTearDown(form.dispose);
@@ -330,7 +388,8 @@ void fieldTests<T extends Object>(FieldCase<T> field) {
   });
 }
 
-/// The fields that do not have the property `form` yet. Remove a field from this list together with its new property.
+/// The fields that do not have the properties `form` and `autofocus` yet. Remove a field from this list together with its new
+/// properties.
 const _noForm = {'date-picker', 'date-range-picker', 'multi-combobox'};
 
 /// The state of the field in [finder].

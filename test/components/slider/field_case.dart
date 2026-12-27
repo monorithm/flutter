@@ -31,6 +31,9 @@ final fieldCase = FieldCase<double>(
     onChanged: props.onChanged,
     name: props.name,
     form: props.form,
+    focusNode: props.focusNode,
+    autofocus: props.autofocus,
+    onFocusChange: props.onFocusChange,
     enabled: props.enabled,
   ),
 );
@@ -55,6 +58,9 @@ final rangeCase = FieldCase<MonoSliderValues>(
     onChanged: props.onChanged,
     name: props.name,
     form: props.form,
+    focusNode: props.focusNode,
+    autofocus: props.autofocus,
+    onFocusChange: props.onFocusChange,
     enabled: props.enabled,
   ),
 );

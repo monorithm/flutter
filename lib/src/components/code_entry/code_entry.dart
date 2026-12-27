@@ -67,6 +67,7 @@ class MonoCodeEntry extends StatefulWidget {
     this.form,
     this.focusNode,
     this.autofocus = false,
+    this.onFocusChange,
   }) : assert(length > 1, 'A code has two digits or more');
 
   /// The name of the group. The default is the text One-time code in the language of the app.
@@ -136,6 +137,9 @@ class MonoCodeEntry extends StatefulWidget {
 
   /// True takes the focus at the start.
   final bool autofocus;
+
+  /// Tells when the focus goes into the group and out of it.
+  final ValueChanged<bool>? onFocusChange;
 
   @override
   State<MonoCodeEntry> createState() => _MonoCodeEntryState();
@@ -249,6 +253,7 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _node.removeListener(_onFocus);
+    FieldFocus.forget(_onFocus);
     _ownNode?.dispose();
     _controller.dispose();
     super.dispose();
@@ -356,14 +361,15 @@ class _MonoCodeEntryState extends State<MonoCodeEntry> with WidgetsBindingObserv
 
   void _onFocus() {
     if (_node.hasFocus == _isFocused) return;
+    if (_node.hasFocus) FieldFocus.comes(_onFocus);
     final isPressed = _isPressed;
     _isPressed = false;
     setState(() {
       _isFocused = _node.hasFocus;
       if (_isFocused && !isPressed) _show(_boxes.at(CodeBoxes.firstEmpty(_boxes.digits)));
     });
-    if (!_isFocused) return _setFocusable();
-    _bringIntoView();
+    _isFocused ? _bringIntoView() : _setFocusable();
+    widget.onFocusChange?.call(_isFocused);
   }
 
   void _bringIntoView({bool animate = true}) => WidgetsBinding.instance.addPostFrameCallback((_) {
