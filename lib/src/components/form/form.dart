@@ -130,8 +130,13 @@ class MonoForm extends StatefulWidget {
   /// Controls the scroll of the form.
   final ScrollController? scrollController;
 
-  /// The space around the fields, for example 20 px below an app bar. It scrolls with the fields. The actions at the bottom edge
-  /// of a phone do not get it.
+  /// The space around the fields and the actions. The actions at the bottom edge of a phone get only its sides.
+  ///
+  /// A `MonoPageBody` and a sheet give the margin at the sides. In a different page, for example in a `Scaffold`, give it here:
+  ///
+  /// ```dart
+  /// padding: EdgeInsets.all(MonoWindow.of(context).pageMargin),
+  /// ```
   final EdgeInsetsGeometry padding;
 
   /// The fields and the sections.
@@ -314,6 +319,7 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
       ),
     );
     final label = widget.semanticLabel;
+    final padding = widget.padding.resolve(Directionality.of(context));
     // Only the layout knows the height of the place. A scroll view around the form is nearly always the correct answer before.
     final isFixed = widget.scrolls == false;
     final scrolls =
@@ -323,17 +329,21 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
       child: FormScope(
         registry: _engine,
         child: scrolls && MonoWindow.of(context).opensSheets
-            ? MonoActionBarView(
-                bar: bar,
-                flush: true,
-                maxWidth: mono.size.formMaxWidth,
-                controller: widget.scrollController,
-                child: Padding(
-                  padding: widget.padding.add(EdgeInsets.only(bottom: gap)),
-                  child: fields,
+            ? Padding(
+                // The actions have the width of the fields.
+                padding: padding.copyWith(top: 0, bottom: 0),
+                child: MonoActionBarView(
+                  bar: bar,
+                  flush: true,
+                  maxWidth: mono.size.formMaxWidth,
+                  controller: widget.scrollController,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: padding.top, bottom: padding.bottom + gap),
+                    child: fields,
+                  ),
                 ),
               )
-            : _column(context, fields, bar, scrolls: scrolls),
+            : _column(context, fields, bar, padding: padding, scrolls: scrolls),
       ),
     );
     if (!isFixed) form = _Place(scrolls: scrolls, onWrong: _onPlace, child: form);
@@ -352,7 +362,13 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
   }
 
   /// The actions at the end of the fields, below a line.
-  Widget _column(BuildContext context, Widget fields, Widget bar, {required bool scrolls}) {
+  Widget _column(
+    BuildContext context,
+    Widget fields,
+    Widget bar, {
+    required EdgeInsets padding,
+    required bool scrolls,
+  }) {
     final mono = context.mono;
     final geometry = FormGeometry(mono);
     final column = Align(
@@ -376,14 +392,14 @@ class _MonoFormState extends State<MonoForm> implements FormHost {
         ),
       ),
     );
-    if (!scrolls) return Padding(padding: widget.padding, child: column);
+    if (!scrolls) return Padding(padding: padding, child: column);
     // A sheet ends above the keyboard, and it gives the safe area as the padding.
     final covered = _isInSheet(context) ? MediaQuery.paddingOf(context).bottom : BottomEdge.of(context);
     return SideClip(
       child: SingleChildScrollView(
         controller: widget.scrollController,
         clipBehavior: Clip.none,
-        padding: widget.padding.add(EdgeInsets.only(bottom: covered)),
+        padding: padding.copyWith(bottom: padding.bottom + covered),
         child: column,
       ),
     );
