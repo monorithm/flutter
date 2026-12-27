@@ -212,7 +212,8 @@ class OptionSearch<T extends Object> extends ChangeNotifier {
         for (final one in group.options) (index, one.option.value),
     ];
     list.setItems(all.length, idOf: (index) => ids[index]);
-    if (_wantsFirst && all.isNotEmpty) {
+    // A query with no word, for example an apostrophe, finds all options. None of them is an answer.
+    if (_wantsFirst && all.isNotEmpty && (_isRemote || queryWords(_query).isNotEmpty)) {
       list.first();
       // The answer of the server gets its own first option.
       if (!isStale) _wantsFirst = false;

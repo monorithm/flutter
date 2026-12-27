@@ -27,6 +27,9 @@ const _tlh = Locale('tlh');
 const _languages = [Locale('en'), Locale('de'), Locale('fr'), Locale('ar'), _hans, Locale('ak')];
 const _regions = ['US', 'DE', 'GH', 'EG'];
 
+/// More languages than the list can show at one time.
+final _many = [for (final code in 'en de fr es pt it nl pl cs da fi sv hu ro tr id vi'.split(' ')) Locale(code)];
+
 const _enter = LogicalKeyboardKey.enter;
 const _escape = LogicalKeyboardKey.escape;
 const _down = LogicalKeyboardKey.arrowDown;
@@ -44,6 +47,7 @@ MonoLocalePicker _picker({
   List<Locale>? systemLocales = const [Locale('fr', 'CA'), Locale('de', 'DE')],
   String? currency,
   bool preview = true,
+  MonoLocalePickerMessages messages = const MonoLocalePickerMessages(),
   bool enabled = true,
   String? disabledReason,
   ValueChanged<bool>? onFocusChange,
@@ -58,6 +62,7 @@ MonoLocalePicker _picker({
   systemLocales: systemLocales,
   currency: currency,
   preview: preview,
+  messages: messages,
   enabled: enabled,
   disabledReason: disabledReason,
   name: 'locale',
@@ -78,6 +83,14 @@ List<String> _active(WidgetTester tester) => [
   for (final row in tester.widgetList<OptionRow>(_rows))
     if (row.isActive) _name(row),
 ];
+bool _isInView(WidgetTester tester, String name) {
+  final row = find.ancestor(of: find.text(name, findRichText: true), matching: _rows);
+  if (row.evaluate().isEmpty) return false;
+  final list = tester.getRect(find.ancestor(of: _rows.first, matching: find.byType(ClipRRect)).first);
+  final Rect(:top, :bottom) = tester.getRect(row.first);
+  return top >= list.top && bottom <= list.bottom;
+}
+
 String _query(WidgetTester tester) => tester.widget<EditableText>(_input).controller.text;
 bool _hasFocus(WidgetTester tester) => tester.widget<EditableText>(_input).focusNode.hasPrimaryFocus;
 String _regionText(WidgetTester tester) => tester
@@ -308,8 +321,8 @@ void main() {
 
       expect(await sent(const [Locale('fr', 'CA'), Locale('de', 'DE')]), 'fr-DE');
       expect(await sent(const [Locale('zh', 'CN'), Locale('en', 'US')]), 'zh-Hans-US');
-      // zh-TW has a different script.
-      expect(await sent(const [Locale('zh', 'TW'), Locale('ja')]), 'en-US');
+      // zh-TW has a different script. The app has no region of the device, but the first one is still the region of the user.
+      expect(await sent(const [Locale('zh', 'TW'), Locale('ja')]), 'en-TW');
       expect(await sent(const [Locale('und'), Locale('c')]), 'en-US');
       expect(await sent(const []), 'en-US');
       tester.platformDispatcher.localesTestValue = const [Locale('ar', 'EG')];
@@ -318,6 +331,65 @@ void main() {
       tester.platformDispatcher.localesTestValue = const [Locale('de', 'GH')];
       await tester.pumpAndSettle();
       expect(form.values, {'locale': 'de-GH'});
+    });
+
+    testWidgets('locale-picker/system: the region of the device also counts when the app does not have it', (
+      tester,
+    ) async {
+      for (final (regions, value, system, name) in [
+        // Klingon and Esperanto have no usual region.
+        (const ['US', 'DE'], _tlh, const [Locale('en', 'KE')], 'Kenya'),
+        (const ['US', 'DE'], const Locale('eo'), const [Locale('en', 'KE'), Locale('de', 'DE')], 'Germany'),
+        (const ['GH'], null, const [Locale('eo')], 'Ghana'),
+        (const <String>[], null, const [Locale('de', 'DE')], 'Germany'),
+        (const <String>[], null, const <Locale>[], 'United States'),
+      ]) {
+        await tester.pumpMono(
+          _picker(
+            key: UniqueKey(),
+            languages: const [Locale('en'), Locale('eo'), _tlh],
+            regions: regions,
+            value: value,
+            systemLocales: system,
+          ),
+        );
+        expect(_regionText(tester), name, reason: '$value with $regions on $system');
+      }
+    });
+
+    testWidgets('locale-picker/value: an area with a number has a name', (tester) async {
+      for (final (value, name) in [
+        (const Locale('es', '419'), 'Latin America'),
+        (const Locale('en', '001'), 'World'),
+        (const Locale('en', '150'), 'Europe'),
+      ]) {
+        await tester.pumpMono(_picker(value: value));
+        expect(_regionText(tester), name);
+      }
+    });
+
+    testWidgets('locale-picker/value: a language that the app does not have stays, and the list shows no selection', (
+      tester,
+    ) async {
+      final form = TestForm();
+      final changes = <String>[];
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _picker(initialValue: const Locale('it'), onChanged: (locale) => changes.add(locale.toLanguageTag())),
+        ),
+      );
+      expect((_selected(tester).length, form.values['locale']), (0, 'it-IT'));
+      await _region(tester, 'Ghana');
+      await _tap(tester, _option('Deutsch'));
+      expect((changes.join(' '), _selected(tester).join()), ('it-GH de-GH', 'Deutsch'));
+    });
+
+    testWidgets('locale-picker/value: a region code in small letters is an error of the app', (tester) async {
+      await tester.pumpMono(_picker(regions: const ['de', 'US']));
+      expect('${tester.takeException()}', contains('A region has two capital letters or three digits'));
+      await tester.pumpMono(_picker(key: UniqueKey(), regions: const ['DE', '419']));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('locale-picker/system: a language with two codes, for example Norwegian', (tester) async {
@@ -368,6 +440,39 @@ void main() {
       await tester.pumpMono(_picker(preview: false));
       expect(find.byType(MonoKeyValueList), findsNothing);
     });
+
+    testWidgets('locale-picker/two-choices, locale-picker/preview: an app can change each text of one picker', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final messages = MonoLocalePickerMessages(
+        count: (count, amount) => 'Count $count of $amount',
+        empty: 'Empty',
+        search: 'Search',
+        system: 'System',
+        region: 'Region',
+        regionHelp: 'Region help',
+        preview: 'Preview',
+        tag: 'Tag',
+        date: 'Date of the app',
+        time: 'Time of the app',
+        number: 'Number of the app',
+        amount: (currency) => 'Price in $currency',
+        week: 'Week',
+      );
+      await tester.pumpMono(_picker(messages: messages, currency: 'EUR'));
+      expect(find.bySemanticsLabel('Preview'), findsOneWidget);
+      for (final text in ['Count 6 of 6', 'Search', 'System', 'Region', 'Region help']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      expect(
+        [for (final item in tester.widget<MonoKeyValueList>(find.byType(MonoKeyValueList)).items) item.label],
+        ['Tag', 'Date of the app', 'Time of the app', 'Number of the app', 'Price in EUR', 'Week'],
+      );
+      await _type(tester, 'zzz');
+      expect(find.text('Empty'), findsOneWidget);
+      semantics.dispose();
+    });
   });
 
   group('locale-picker: the list', () {
@@ -390,6 +495,19 @@ void main() {
         find.text('\u0627\u0644\u0639\u0631\u0628\u064a\u0629', findRichText: true),
       );
       expect([arabic.locale, arabic.textDirection], [const Locale('ar'), TextDirection.rtl]);
+    });
+
+    testWidgets('locale-picker/own-name: the names of the app also have the tag of its language with a region', (
+      tester,
+    ) async {
+      await tester.pumpMono(
+        _picker(
+          languages: const [Locale('tlh', 'US'), Locale('zh'), _hans, _hant, Locale('de')],
+          languageNames: const {'tlh-US': 'Sample', 'zh': 'Plain', 'zh-TW': 'Traditional', 'x': 'No tag'},
+          systemLocales: const [],
+        ),
+      );
+      expect(_names(tester), ['Sample', 'Plain', 'Traditional', 'Deutsch']);
     });
 
     testWidgets(
@@ -447,6 +565,45 @@ void main() {
       expect(codes(), ['ku', 'ckb']);
       await _type(tester, 's');
       expect(codes().take(3), ['sma', 'se', 'sv']);
+    });
+
+    testWidgets('locale-picker/search: a full code comes before a longer code', (tester) async {
+      final changes = <String>[];
+      await tester.pumpMono(
+        _picker(
+          languages: const [Locale('fil'), Locale('fi'), _hant, _hans, Locale('zu')],
+          systemLocales: const [],
+          onChanged: (locale) => changes.add(locale.languageCode),
+        ),
+        around: _desktop,
+      );
+      for (final (query, names) in [
+        ('fi', ['Suomi', 'Filipino']),
+        ('FIL', ['Filipino']),
+        ('zh', ['\u7e41\u9ad4\u4e2d\u6587', '\u7b80\u4f53\u4e2d\u6587']),
+        ('zh-hans', ['\u7b80\u4f53\u4e2d\u6587']),
+      ]) {
+        await _type(tester, query);
+        // "Simplified Chinese" also has the letters "fi".
+        expect(_names(tester).take(names.length), names, reason: query);
+      }
+      await _type(tester, 'fi');
+      await _press(tester, _enter);
+      expect(changes, ['fi']);
+    });
+
+    testWidgets('locale-picker/search: a query with no letter and no digit finds no language', (tester) async {
+      final changes = <Locale>[];
+      await tester.pumpMono(_picker(onChanged: changes.add), around: _desktop);
+      for (final query in ["'", '\u2019', "''"]) {
+        await _type(tester, query);
+        expect(_rows, findsNothing, reason: query);
+        await _press(tester, _enter);
+      }
+      expect(changes, isEmpty);
+      // Spaces are no query.
+      await _type(tester, '  ');
+      expect((_names(tester).length, _active(tester).length), (_languages.length, 0));
     });
 
     testWidgets('locale-picker/keyboard: the arrows and Enter select, and Escape removes the query only', (
@@ -541,10 +698,9 @@ void main() {
     });
 
     testWidgets('locale-picker/keyboard: the list does not move when the mouse goes out of it', (tester) async {
-      const many = ['de', 'fr', 'es', 'pt', 'it', 'nl', 'pl', 'cs', 'da', 'fi', 'sv', 'hu', 'ro', 'tr', 'id', 'vi'];
       final changes = <Locale>[];
       await tester.pumpMono(
-        _picker(languages: [for (final code in many) Locale(code)], onChanged: changes.add),
+        _picker(languages: _many, onChanged: changes.add),
         around: _desktop,
       );
       await _type(tester, 'an');
@@ -584,6 +740,30 @@ void main() {
         [('\u0627\u0644\u0639\u0631\u0628\u064a\u0629, Arabic, ar', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629 ar')],
       );
       await tester.pumpAndSettle(const Duration(seconds: 2));
+    });
+
+    testWidgets('locale-picker/keyboard: a screen reader hears that Enter selected the language', (tester) async {
+      await tester.pumpMono(
+        _picker(initialValue: const Locale('en', 'US'), systemLocales: const []),
+        around: _desktop,
+      );
+      await tester.click(_input);
+      await _press(tester, _down);
+      await _press(tester, _down);
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      await tester.sendKeyEvent(_enter);
+      await tester.pump();
+      expect(
+        [for (final message in messagesNow(tester)) (message.string, voicesOf(message).join())],
+        [('Deutsch, German, de, Selected', 'Deutsch de')],
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      // A press tells nothing, because the screen reader is on the option. Enter with no active option also tells nothing.
+      final said = listen(tester);
+      await _tap(tester, _option('Fran\u00e7ais'));
+      await _press(tester, _escape);
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      expect(said, isEmpty);
     });
 
     testWidgets('locale-picker/keyboard: Escape with no query goes to the container', (tester) async {
@@ -694,6 +874,23 @@ void main() {
       expect(page.offset, 0);
       await tester.pumpMono(_picker(languages: const [Locale('en'), Locale('fr')]));
       expect(list().height, lessThan(330));
+    });
+
+    testWidgets('locale-picker/list: the selected language stays in view when the app gives more languages', (
+      tester,
+    ) async {
+      Widget page(List<Locale> languages) =>
+          _picker(languages: languages, value: const Locale('sv', 'DE'), systemLocales: const []);
+      await tester.pumpMono(page(const [Locale('sv')]));
+      expect(_isInView(tester, 'Svenska'), isTrue);
+      await tester.pumpMono(page(_many));
+      await tester.pumpAndSettle();
+      expect((_isInView(tester, 'Svenska'), _isInView(tester, 'English')), (true, false));
+      // With a query, the list shows the first results.
+      await _type(tester, 'n');
+      await tester.pumpMono(page([..._many.reversed]));
+      await tester.pumpAndSettle();
+      expect(_isInView(tester, _names(tester).first), isTrue);
     });
 
     testWidgets('locale-picker/layout: two columns from 592 px, else one column with the languages first', (
@@ -862,6 +1059,35 @@ void main() {
         expect(find.text('Select a different language'), findsNothing);
       },
     );
+
+    testWidgets('locale-picker/reset: the selected language is in view, and no language is active', (tester) async {
+      final form = TestForm();
+      await tester.pumpMono(
+        FormScope(
+          registry: form,
+          child: _picker(languages: _many, systemLocales: const [], initialValue: const Locale('en', 'US')),
+        ),
+        around: _desktop,
+      );
+      // The user only scrolled the list.
+      await tester.drag(_rows.first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(_isInView(tester, 'English'), isFalse);
+      form.reset();
+      await tester.pumpAndSettle();
+      expect(_isInView(tester, 'English'), isTrue);
+      // An option from the time before the reset is not active: Enter does not select it again.
+      await tester.click(_input);
+      for (final key in [_down, _down, _down, _enter]) {
+        await _press(tester, key);
+      }
+      expect((_active(tester).join(), form.values['locale']), ('Fran\u00e7ais', 'fr-US'));
+      form.reset();
+      await tester.pumpAndSettle();
+      expect((_active(tester).length, form.values['locale']), (0, 'en-US'));
+      await _press(tester, _enter);
+      expect(form.values['locale'], 'en-US');
+    });
 
     testWidgets('locale-picker/reset: the first choices come back, the query goes away, and there is no moment', (
       tester,

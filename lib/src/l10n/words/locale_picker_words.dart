@@ -20,7 +20,7 @@ mixin LocalePickerWords on CommonWords {
   /// The label of the languages.
   String get localePickerLanguage => 'Language';
 
-  /// The name of the search field.
+  /// The placeholder of the search. The name of the search is [localePickerLanguage].
   String get localePickerSearch => 'Search for a language';
 
   /// The note of the language of the system.

@@ -22,6 +22,9 @@ void main() {
       ('en US\nsecond line', 'en'),
       ('12-DE', null),
       ('a', null),
+      // A language has two or three letters. A word is no tag.
+      ('hello', null),
+      ('hello-US', null),
     ]) {
       expect(MonoLocalePicker.localeOf(text)?.toLanguageTag(), tag, reason: '"$text"');
     }
@@ -56,9 +59,10 @@ void main() {
     );
     expect(
       [
-        for (final tag in ['de', 'zh-Hant', 'en', 'tlh', 'pa-Arab']) usualRegionOf(read(tag)),
+        // Esperanto belongs to no region.
+        for (final tag in ['de', 'zh-Hant', 'en', 'tlh', 'pa-Arab', 'eo']) usualRegionOf(read(tag)),
       ],
-      ['DE', 'TW', 'US', null, 'PK'],
+      ['DE', 'TW', 'US', null, 'PK', null],
     );
   });
 

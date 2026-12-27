@@ -23,7 +23,10 @@ import '../combobox/search_panel.dart';
 import '../form/form_controller.dart';
 import '../key_value_list/key_value_list.dart';
 import '../select/select.dart';
+import 'locale_picker_messages.dart';
 import 'locale_tags.dart';
+
+export 'locale_picker_messages.dart';
 
 /// The language of the texts and the region of the formats, as two choices, with a preview of the formats.
 ///
@@ -57,6 +60,7 @@ class MonoLocalePicker extends StatefulWidget {
     this.systemLocales,
     this.currency,
     this.preview = true,
+    this.messages = const MonoLocalePickerMessages(),
     this.error,
     this.enabled = true,
     this.disabledReason,
@@ -72,10 +76,10 @@ class MonoLocalePicker extends StatefulWidget {
   /// language in the same script are one language, for example en-US and en-GB, or zh and zh-Hans.
   final List<Locale> languages;
 
-  /// The region codes that the user can select, for example "DE".
+  /// The region codes that the user can select, for example "DE" or "419". They have capital letters.
   final List<String> regions;
 
-  /// The own names of the languages that the package does not know, by their tag: `{'tlh': 'tlhIngan Hol'}`.
+  /// The own names of the languages that the package does not know, by the tag of the language: `{'tlh': 'tlhIngan Hol'}`.
   final Map<String, String> languageNames;
 
   /// The label above the languages. The default is "Language".
@@ -84,7 +88,10 @@ class MonoLocalePicker extends StatefulWidget {
   /// The locale of the app. Null: the field keeps its own value. A change from a locale to null gives the languages of the device.
   ///
   /// A locale with no script selects the language with the same script: zh-TW selects zh-Hant. A region that is not in [regions]
-  /// stays, and the picker shows it.
+  /// stays, and the picker shows it. With no region, the picker takes the usual one of the language, or else the one of the device.
+  ///
+  /// A language that is not in [languages] also stays in the value, but the list then shows no selected language. Examine a saved
+  /// locale before you give it, for example after you removed a language from the app.
   final Locale? value;
 
   /// The locale at the start and after a reset of the form.
@@ -101,6 +108,9 @@ class MonoLocalePicker extends StatefulWidget {
 
   /// False shows no preview.
   final bool preview;
+
+  /// Different texts for this picker.
+  final MonoLocalePickerMessages messages;
 
   /// The problem and its correction, below the languages.
   final String? error;
@@ -129,7 +139,7 @@ class MonoLocalePicker extends StatefulWidget {
   /// Called when the focus comes into the picker and when it goes out. A move between the languages and the region is no change.
   final ValueChanged<bool>? onFocusChange;
 
-  /// The locale of a saved tag in BCP 47, for example "zh-Hant-TW". Null: the text is not a tag.
+  /// The locale of a saved tag in BCP 47, for example "zh-Hant-TW". Null: the text is not a tag, for example "hello".
   ///
   /// It also reads a locale of a system, for example "en_US.UTF-8". It never throws.
   static Locale? localeOf(String tag) => parseLocale(tag);
@@ -143,6 +153,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   final TextEditingController _text = TextEditingController();
   final OptionSearch<Locale> _search = OptionSearch();
   final GlobalKey<TextEntryState> _entry = GlobalKey();
+  final GlobalKey<SearchPanelState<Locale>> _panel = GlobalKey();
   FocusNode? _ownNode;
   bool _isHovered = false;
   String _word = '';
@@ -185,6 +196,8 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   @override
   void initState() {
     super.initState();
+    // A state that cannot start is never disposed. Thus this comes before the observer.
+    _examineLists();
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -198,6 +211,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
 
   @override
   void didUpdateWidget(MonoLocalePicker oldWidget) {
+    _examineLists();
     _readLanguages();
     super.didUpdateWidget(oldWidget);
     _setSource();
@@ -228,11 +242,11 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
     return null;
   }
 
-  /// The first region of the device that the app has.
-  String? get _systemRegion => _system
-      .map((locale) => regionOf(locale) ?? usualRegionOf(locale))
-      .where((region) => region != null && widget.regions.contains(region))
-      .firstOrNull;
+  /// The first region of the device that the app has, or else the first region of the device.
+  String? get _systemRegion {
+    final regions = _system.map((locale) => regionOf(locale) ?? usualRegionOf(locale)).nonNulls;
+    return regions.where(widget.regions.contains).firstOrNull ?? regions.firstOrNull;
+  }
 
   Locale _choiceOf(Locale? value) {
     final own = value == null ? null : regionOf(value) ?? usualRegionOf(value);
@@ -262,20 +276,35 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   void reset() {
     super.reset();
     _clear();
+    // Also with no change of the language: the user can have scrolled the list.
+    _panel.currentState?.showSelected();
   }
 
   // The languages.
 
-  /// The form reads the value when the field goes into it. Thus the languages are ready before this.
-  void _readLanguages() {
+  /// Tells the developer about a list that the picker cannot use.
+  void _examineLists() {
     assert(widget.languages.isNotEmpty, 'A locale picker has one language or more.');
-    _languages = languagesOf(widget.languages);
+    assert(
+      widget.regions.every(isRegionCode),
+      'A region has two capital letters or three digits, for example DE or 419: ${widget.regions}',
+    );
   }
 
+  /// The form reads the value when the field goes into it. Thus the languages are ready before this.
+  void _readLanguages() => _languages = languagesOf(widget.languages);
+
   void _setSource() {
-    final words = MonoLocalizations.of(context);
     final system = _systemLanguage;
-    final options = [for (final language in _languages) _optionOf(language, words, isSystem: language == system)];
+    // The app can write the tag of a name as the one of its language, with the region: tlh-US.
+    final names = {
+      for (final MapEntry(:key, :value) in widget.languageNames.entries)
+        switch (parseLocale(key)) {
+          final locale? => languageOf(locale).toLanguageTag(),
+          null => key,
+        }: value,
+    };
+    final options = [for (final language in _languages) _optionOf(language, names, isSystem: language == system)];
     final isFirst = _search.found.isEmpty && _search.query.isEmpty;
     _search.setSource(
       options: [
@@ -289,15 +318,20 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
     _told = _choiceOf(value);
   }
 
-  MonoComboboxOption<Locale> _optionOf(Locale language, MonoLocalizations words, {required bool isSystem}) {
+  /// [names] are the names of the app, by the tag of a language with no region.
+  MonoComboboxOption<Locale> _optionOf(Locale language, Map<String, String> names, {required bool isSystem}) {
+    final words = MonoLocalizations.of(context);
     final tag = language.toLanguageTag();
-    final own = widget.languageNames[tag] ?? languageNameOf(language, (tag) => languageData[tag]?.own) ?? tag;
+    final own =
+        languageNameOf(language, (tag) => names[tag]) ??
+        languageNameOf(language, (tag) => languageData[tag]?.own) ??
+        tag;
     return MonoComboboxOption(
       value: language,
       label: own,
       locale: language,
       path: languageNameOf(language, words.localePickerLanguageName) ?? own,
-      detail: isSystem ? words.localePickerSystem : tag,
+      detail: isSystem ? widget.messages.system ?? words.localePickerSystem : tag,
     );
   }
 
@@ -317,12 +351,16 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
 
   void _clear() {
     _text.clear();
-    _search.type('');
+    _search
+      ..type('')
+      ..list.active = null;
   }
 
   void _enter() {
     final active = _search.active;
-    if (active != null) _choose(active);
+    if (active == null || !isEnabled) return;
+    _choose(active);
+    _panel.currentState?.tellSelected(active);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -367,7 +405,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
           spacing: geometry.sectionGap,
           children: [
             _regionField(context, regionOf(choice)!, (focused) => tell('region', focused)),
-            if (widget.preview) _Preview(choice: choice, currency: widget.currency),
+            if (widget.preview) _Preview(choice: choice, currency: widget.currency, messages: widget.messages),
           ],
         );
         return LayoutBuilder(
@@ -392,8 +430,8 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
   Widget _regionField(BuildContext context, String region, ValueChanged<bool> onFocusChange) {
     final words = MonoLocalizations.of(context);
     return MonoSelect<String>(
-      label: words.localePickerRegion,
-      help: words.localePickerRegionHelp,
+      label: widget.messages.region ?? words.localePickerRegion,
+      help: widget.messages.regionHelp ?? words.localePickerRegionHelp,
       options: _regionOptions(context, region),
       value: region,
       onChanged: (next) => _chooseRegion(next!),
@@ -441,7 +479,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
                   controller: _text,
                   focusNode: fieldFocusNode,
                   autofocus: widget.autofocus,
-                  placeholder: words.localePickerSearch,
+                  placeholder: widget.messages.search ?? words.localePickerSearch,
                   enabled: isEnabled,
                   onChanged: _search.type,
                   onKeyEvent: _onKey,
@@ -474,13 +512,14 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
                     child: Padding(
                       padding: EdgeInsets.all(geometry.listLine),
                       child: SearchPanel<Locale>(
+                        key: _panel,
                         search: _search,
                         source: 'locale-picker',
                         label: label,
                         isSelected: (language) => language == selected,
                         onChosen: _choose,
-                        countText: words.localePickerCount,
-                        emptyText: (_) => words.localePickerEmpty,
+                        countText: widget.messages.count ?? words.localePickerCount,
+                        emptyText: (_) => widget.messages.empty ?? words.localePickerEmpty,
                         isInPage: true,
                         enabled: isEnabled,
                       ),
@@ -498,10 +537,11 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
 
 /// The formats of the two choices. The values are in the selected language.
 class _Preview extends StatelessWidget {
-  const _Preview({required this.choice, required this.currency});
+  const _Preview({required this.choice, required this.currency, required this.messages});
 
   final Locale choice;
   final String? currency;
+  final MonoLocalePickerMessages messages;
 
   static final DateTime _date = DateTime(2026, 11, 15, 18, 30);
   static const double _number = 1234567.5;
@@ -525,15 +565,16 @@ class _Preview extends StatelessWidget {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: words.localePickerPreview,
+      label: messages.preview ?? words.localePickerPreview,
       child: MonoKeyValueList(
         items: [
-          MonoKeyValueItem(words.localePickerTag, choice.toLanguageTag(), strong: true),
-          sample(words.localePickerDate, formats.date(_date, style: MonoDateStyle.long)),
-          sample(words.localePickerTime, formats.time(_date)),
-          sample(words.localePickerNumber, formats.number(_number)),
-          if (currency != null) sample(words.localePickerAmount(currency), formats.money(_amount, currency)),
-          sample(words.localePickerWeek, day.name),
+          MonoKeyValueItem(messages.tag ?? words.localePickerTag, choice.toLanguageTag(), strong: true),
+          sample(messages.date ?? words.localePickerDate, formats.date(_date, style: MonoDateStyle.long)),
+          sample(messages.time ?? words.localePickerTime, formats.time(_date)),
+          sample(messages.number ?? words.localePickerNumber, formats.number(_number)),
+          if (currency != null)
+            sample((messages.amount ?? words.localePickerAmount)(currency), formats.money(_amount, currency)),
+          sample(messages.week ?? words.localePickerWeek, day.name),
         ],
       ),
     );

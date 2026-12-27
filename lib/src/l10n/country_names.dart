@@ -1,8 +1,12 @@
 // The data comes from Unicode CLDR.
 // See Unicode-LICENSE.txt in this directory.
 
-/// The English names of the countries and the areas, by their region code (ISO 3166-1).
+/// The English names of the countries and the areas, by their region code (ISO 3166-1). The three areas with a number (UN M49) are
+/// the ones that a locale of a device can have, for example es-419.
 const Map<String, String> countryNames = {
+  '001': 'World',
+  '150': 'Europe',
+  '419': 'Latin America',
   'AC': 'Ascension Island',
   'AD': 'Andorra',
   'AE': 'United Arab Emirates',
