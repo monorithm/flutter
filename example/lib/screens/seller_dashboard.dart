@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/charts.dart';
 import 'package:monorithm_ui/icons.dart';
@@ -132,26 +133,33 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
       end: [_searchButton(context)],
     ),
     builder: (context, index) => index == 0
-        ? _Overview(period: _period, onPeriod: (value) => setState(() => _period = value))
+        ? _Overview(
+            period: _period,
+            onPeriod: (value) => setState(() => _period = value),
+            onAllOrders: () => setState(() => _index = 1),
+          )
+        : index == 1
+        ? const _OrdersPage()
         : const MonoPageBody(
             child: MonoEmptyState(
               icon: MonoIcon(MonoIcons.bag),
               title: 'Not in this demo',
-              text: 'Only the overview has content.',
+              text: 'Only the overview and the orders have content.',
             ),
           ),
   );
 }
 
 /// Opens an order.
-void _openOrder(BuildContext context, Order order) =>
-    MonoAppShell.openDetail<void>(context, (_) => OrderScreen(order, backTo: 'Overview'));
+void _openOrder(BuildContext context, Order order, {String backTo = 'Overview'}) =>
+    MonoAppShell.openDetail<void>(context, (_) => OrderScreen(order, backTo: backTo));
 
 class _Overview extends StatefulWidget {
-  const _Overview({required this.period, required this.onPeriod});
+  const _Overview({required this.period, required this.onPeriod, required this.onAllOrders});
 
   final _Period period;
   final ValueChanged<_Period> onPeriod;
+  final VoidCallback onAllOrders;
 
   @override
   State<_Overview> createState() => _OverviewState();
@@ -211,7 +219,25 @@ class _OverviewState extends State<_Overview> {
           _Sales(key: _sales),
           _Categories(key: _categories),
         ],
-        const _OrdersCard(),
+        MonoDataTable<Order>(
+          label: 'Orders to send',
+          title: 'Orders to send',
+          rows: orders.take(4).toList(),
+          rowId: _numberOf,
+          columns: _orderColumns(),
+          searchable: false,
+          filterable: false,
+          empty: _noOrders,
+          onRowOpen: (order) => _openOrder(context, order),
+          toolbar: [
+            MonoButton(
+              variant: MonoButtonVariant.ghost,
+              size: MonoButtonSize.sm,
+              onPressed: widget.onAllOrders,
+              child: const Text('View all'),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -248,20 +274,28 @@ class _Stats extends StatelessWidget {
   }
 }
 
-/// A chart has its own title and its own frame, thus it is not in a card.
+/// In a card, the title and the controls of the chart are in the header of the card.
 class _Sales extends StatelessWidget {
   const _Sales({super.key});
 
   @override
-  Widget build(BuildContext context) => MonoChart(
-    title: 'Cumulative sales, December',
-    categories: MonoChartCategories.dates([for (var day = 1; day <= 31; day += 3) DateTime(2026, 12, day)]),
-    categoryLabel: 'Day',
-    valueLabel: 'Sales (EUR)',
-    format: const MonoChartFormat.money(currency, decimals: 0),
-    projectedFrom: 9,
-    series: const [
-      MonoChartSeries(label: 'Sales', values: [320, 1450, 3100, 4900, 6800, 8900, 11200, 14100, 16900, 18420, 20600]),
+  Widget build(BuildContext context) => MonoCard(
+    children: [
+      MonoChart(
+        title: 'Cumulative sales, December',
+        headingLevel: 2,
+        categories: MonoChartCategories.dates([for (var day = 1; day <= 31; day += 3) DateTime(2026, 12, day)]),
+        categoryLabel: 'Day',
+        valueLabel: 'Sales (EUR)',
+        format: const MonoChartFormat.money(currency, decimals: 0),
+        projectedFrom: 9,
+        series: const [
+          MonoChartSeries(
+            label: 'Sales',
+            values: [320, 1450, 3100, 4900, 6800, 8900, 11200, 14100, 16900, 18420, 20600],
+          ),
+        ],
+      ),
     ],
   );
 }
@@ -289,42 +323,103 @@ class _Categories extends StatelessWidget {
   );
 }
 
-/// The orders to send. The data table takes the place of the list in a wide window when it is there.
-class _OrdersCard extends StatelessWidget {
-  const _OrdersCard();
+String _numberOf(Order order) => order.number;
+
+const _noOrders = MonoDataTableMessage(title: 'No orders', text: 'A new order shows here.');
+
+/// The columns of the two tables. In the full table, the user can sort the rows.
+List<MonoDataTableColumn<Order>> _orderColumns({bool isSortable = false, OrderState Function(Order order)? state}) => [
+  const MonoDataTableColumn.text(id: 'number', header: 'Order', value: _numberOf, code: true),
+  MonoDataTableColumn.text(id: 'customer', header: 'Client', value: (order) => order.customer, sortable: isSortable),
+  MonoDataTableColumn.date(id: 'date', header: 'Date', value: (order) => order.date, sortable: isSortable),
+  MonoDataTableColumn.number(
+    id: 'items',
+    header: 'Items',
+    value: (order) => order.count,
+    optional: isSortable,
+    place: MonoDataTablePlace.none,
+  ),
+  MonoDataTableColumn.status(
+    id: 'state',
+    header: 'State',
+    value: (order) => (state?.call(order) ?? order.state).name,
+    statuses: [
+      for (final state in OrderState.values)
+        MonoDataTableStatus(value: state.name, label: state.label, tone: state.tone),
+    ],
+  ),
+  MonoDataTableColumn.amount(
+    id: 'total',
+    header: 'Total',
+    value: (order) => MonoDataTableAmount(order.total, currency),
+    sortable: isSortable,
+  ),
+];
+
+/// All the orders, with the search, the filter, the sort, the pages, and the actions on the selected rows.
+class _OrdersPage extends StatefulWidget {
+  const _OrdersPage();
 
   @override
-  Widget build(BuildContext context) => MonoCard(
-    children: [
-      MonoCardHeader(
-        title: 'Orders to send',
-        headingLevel: 2,
-        info: const MonoBadgeCount(12, max: 99, variant: MonoBadgeCountVariant.quiet, semanticLabel: '12 orders'),
-        actions: [
-          MonoButton(
-            variant: MonoButtonVariant.ghost,
-            size: MonoButtonSize.sm,
-            onPressed: () {},
-            child: const Text('View all'),
+  State<_OrdersPage> createState() => _OrdersPageState();
+}
+
+class _OrdersPageState extends State<_OrdersPage> {
+  final Set<String> _ready = {};
+  Set<String> _selected = {};
+
+  void _makeReady(Set<String> numbers) {
+    setState(() {
+      _ready.addAll(numbers);
+      _selected = {};
+    });
+    MonoToasts.of(context).show(
+      tone: MonoToastTone.success,
+      title: numbers.length == 1 ? '${numbers.single} is ready for pickup' : '${numbers.length} orders are ready',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => MonoPageBody(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.mono.space.x4,
+      children: [
+        const MonoPageHead(title: 'Orders', text: 'All the orders of December.'),
+        MonoDataTable<Order>(
+          label: 'Orders',
+          rows: allOrders,
+          rowId: _numberOf,
+          columns: _orderColumns(
+            isSortable: true,
+            state: (order) => _ready.contains(order.number) ? OrderState.ready : order.state,
           ),
-        ],
-      ),
-      MonoList(
-        label: 'Orders to send',
-        flush: true,
-        children: [
-          for (final order in orders.take(4))
-            MonoListRow.link(
-              start: MonoAvatar(name: order.customer, decorative: true),
-              title: order.customer,
-              text: '${order.number} \u00b7 ${order.items}',
-              code: true,
-              value: price(context, order.total),
-              badge: MonoBadge(order.state.label, tone: order.state.tone),
-              onPressed: () => _openOrder(context, order),
+          searchLabel: 'Search the orders',
+          searchPlaceholder: 'Client or number',
+          empty: _noOrders,
+          onRowOpen: (order) => _openOrder(context, order, backTo: 'Orders'),
+          selected: _selected,
+          onSelectedChanged: (selected) => setState(() => _selected = selected),
+          bulkActions: [
+            MonoDataTableBulkAction(
+              label: 'Ready for pickup',
+              icon: const MonoIcon(MonoIcons.box),
+              onSelected: _makeReady,
             ),
-        ],
-      ),
-    ],
+          ],
+          rowActions: (order) => MonoDataTableRowActions(
+            items: [
+              MonoMenuItem(label: 'Ready for pickup', onSelected: () => _makeReady({order.number})),
+              MonoMenuItem(
+                label: 'Copy the number',
+                onSelected: () => Clipboard.setData(ClipboardData(text: order.number)),
+              ),
+            ],
+          ),
+          pageSizes: const [10, 25, 50],
+          maxHeight: double.infinity,
+        ),
+      ],
+    ),
   );
 }
