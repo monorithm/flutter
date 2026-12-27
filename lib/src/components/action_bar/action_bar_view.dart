@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/mono_window.dart';
@@ -7,9 +8,11 @@ import '../../app/toast_layer.dart';
 import '../../base/bottom_edge.dart';
 import '../../base/in_view.dart';
 import '../../base/side_clip.dart';
+import '../../base/text_style.dart';
 import '../../base/written_text.dart';
 import '../../theme/mono_theme.dart';
 import '../../tokens/geometry.g.dart';
+import '../../tokens/tokens.g.dart';
 import 'action_bar.dart';
 
 /// Content that scrolls, with a [MonoActionBar] that stays at the bottom edge.
@@ -24,8 +27,11 @@ import 'action_bar.dart';
 /// - The bar stays above the on-screen keyboard, the bottom safe area, and the tab bar. In a panel that does not go to the
 ///   bottom edge of the window, it moves up only by the part of the panel that they cover.
 /// - When less than 320 px of the window are free, for example on a phone in landscape with an open keyboard, the bar is at
-///   the end of the content.
-/// - The control with the focus, and the line that the user writes, never go below the bar.
+///   the end of the content. It is also there when it leaves no space for a text field above it, for example on a small phone
+///   with large text and an open keyboard.
+/// - The control with the focus, and the line that the user writes, never go below the bar. A toast shows above the bar.
+/// - On a phone in landscape, the actions stay out of the camera area at the side, and the fill goes below it. The content
+///   keeps out of this area itself, for example in a [SafeArea].
 class MonoActionBarView extends StatefulWidget {
   /// Shows [child] above [bar].
   MonoActionBarView({
@@ -77,15 +83,33 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
   /// The height of the bar with no part for the safe area or the keyboard.
   double _barHeight = 0;
 
-  /// The distance from the bottom edge of this view to the bottom edge of the window, at a height of the keyboard.
+  /// The distance from the bottom edge of this view to the bottom edge of the window, at a height of the keyboard. It is
+  /// negative for a view that goes out of the window.
   double _below = 0;
   double _belowKeyboard = 0;
 
-  /// True in a sheet, which moves up together with the keyboard.
+  /// True in a sheet, which always ends above the keyboard.
+  bool _isInSheet = false;
+
+  /// True in each surface that moves up together with the keyboard.
   bool _followsKeyboard = false;
 
-  /// The space at each side of a column in the middle of a wide page. Null: this view has the width of the page.
-  double? _side;
+  /// The space between this view and the sides of the page.
+  EdgeInsets _sides = EdgeInsets.zero;
+
+  /// The part of this space that has the fill of a [MonoActionBarView.flush] bar. Null before the first layout.
+  EdgeInsets? _margins;
+
+  /// The height of this view, and the height of the content without the bar.
+  double _height = 0;
+  double _length = 0;
+
+  /// True when the bar leaves no space for a text field above it.
+  bool _isCrowded = false;
+
+  /// True when the bar is at the end of the content. [_wasLow] is the value of the last frame.
+  bool _isLow = false;
+  bool? _wasLow;
 
   double _covered = 0;
   double? _viewport;
@@ -139,29 +163,34 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
   }
 
   void _read() {
+    // An action or a field with the focus stays in view when the bar goes to a different place.
+    if (_isLow != (_wasLow ?? _isLow)) _reveal(animate: false);
+    _wasLow = _isLow;
     final view = context.findRenderObject()! as RenderBox;
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
-    final below = math.max<double>(0, media.size.height - view.localToGlobal(Offset(0, view.size.height)).dy);
     final bar = _bar.currentContext?.findRenderObject() as RenderBox?;
     final barHeight = bar == null ? 0.0 : math.max<double>(0, bar.size.height - _covered);
-    final page = Navigator.maybeOf(context)?.context.findRenderObject();
-    final margin = MonoWindow.of(context).pageMargin;
-    double? side;
-    if (widget.flush && page is RenderBox && page.hasSize) {
-      final left = view.localToGlobal(Offset.zero, ancestor: page).dx;
-      final right = page.size.width - left - view.size.width;
-      // A column with something next to it is not in the middle, and its bar keeps the normal margin.
-      if (left > margin + 1 && (left - right).abs() <= 1) side = left;
+    // The distance of a bar that is out of the window has no effect. Thus a scroll of the page around it builds nothing.
+    final below = math.max(-barHeight, media.size.height - BottomEdge.bottomOf(view));
+    _height = view.size.height;
+    _isInSheet = BottomEdge.isInSurface(view);
+    if (_scroll case final scroll? when scroll.hasContentDimensions) {
+      _length = scroll.viewportDimension + scroll.maxScrollExtent - (_isLow ? barHeight + _covered : 0);
     }
+    final isCrowded = _crowds(barHeight, math.max(0, BottomEdge.of(context) - math.max(0, below)));
+    final (sides, margins) = _readSides(view);
     if ((below - _below).abs() < 0.5 &&
         keyboard == _belowKeyboard &&
         (barHeight - _barHeight).abs() < 0.5 &&
-        side == _side) {
+        isCrowded == _isCrowded &&
+        sides == _sides &&
+        margins == _margins) {
       return;
     }
     setState(() {
-      _side = side;
+      _sides = sides;
+      _margins = margins;
       if (keyboard != _belowKeyboard) {
         _followsKeyboard = (below - _below - (keyboard - _belowKeyboard)).abs() < 1;
       }
@@ -169,6 +198,64 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
       _belowKeyboard = keyboard;
       _barHeight = barHeight;
     });
+  }
+
+  ScrollPosition? get _scroll {
+    ScrollPosition? scroll;
+    void visit(Element part) {
+      if (part case StatefulElement(state: final ScrollableState state)) {
+        scroll = state.position;
+      } else {
+        part.visitChildElements(visit);
+      }
+    }
+
+    _content.currentContext?.visitChildElements(visit);
+    return scroll;
+  }
+
+  /// True when a bar with the height [bar] leaves no space for a text field with one line of its label. The field has the
+  /// space around it with which it comes into view. Content that shows fully above the bar needs no more space.
+  bool _crowds(double bar, double covered) {
+    final space = _height - covered - bar;
+    // Before the first layout, the height is not known.
+    if (_height == 0 || _length <= space + 0.5) return false;
+    final mono = context.mono;
+    final field = TextFieldGeometry(mono);
+    final scaler = MediaQuery.textScalerOf(context);
+    double lineOf(MonoTextSize size) {
+      final style = textStyleOf(context, size);
+      return scaler.scale(style.fontSize!) * style.height!;
+    }
+
+    final entry = math.max(mono.size.controlMd, lineOf(MonoTextSize.body) + 2 * field.inputBorder);
+    final least = lineOf(MonoTextSize.small) + field.labelGap + entry + 2 * mono.space.x4;
+    // The bar does not jump when a height changes by some pixels.
+    return space < least + (_isCrowded ? mono.space.x4 : 0);
+  }
+
+  /// The space at the sides of [view], and the part of it that has the fill of the bar. A motion or a swipe moves the page, thus
+  /// the place in the page counts, and not the place in the window.
+  (EdgeInsets, EdgeInsets) _readSides(RenderBox view) {
+    final place = ModalRoute.of(context)?.subtreeContext;
+    final safe = (place ?? context).getInheritedWidgetOfExactType<MediaQuery>()?.data.viewPadding ?? EdgeInsets.zero;
+    final route = place?.findRenderObject() as RenderBox?;
+    var page = view;
+    for (RenderObject? part = view; page != route && part != null; part = part.parent) {
+      if (part is RenderViewportBase && part.axis == Axis.horizontal) break;
+      if (part is RenderBox) page = part;
+    }
+    final margin = MonoWindow.of(context).pageMargin;
+    final left = math.max<double>(0, view.localToGlobal(Offset.zero, ancestor: page).dx);
+    final right = math.max<double>(0, page.size.width - left - view.size.width);
+    // A column in the middle of a wide page has the fill up to the two edges. With something next to the column, the fill
+    // covers only the normal margin.
+    final isInMiddle = (left - safe.left - right + safe.right).abs() <= 1;
+    double fill(double space, double safe) => isInMiddle || space - safe <= margin + 1 ? space : margin;
+    return (
+      EdgeInsets.only(left: left, right: right), // ignore-rule: sides of the device
+      EdgeInsets.only(left: fill(left, safe.left), right: fill(right, safe.right)), // ignore-rule: sides of the device
+    );
   }
 
   bool get _hasFocus {
@@ -216,6 +303,8 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
 
   bool _onMetrics(ScrollMetricsNotification notification) {
     if (notification.depth > 0) return false;
+    // A part of the app below this view can come or go, or the content becomes longer, and nothing builds this view.
+    _measure();
     final viewport = notification.metrics.viewportDimension;
     // The bar or the keyboard became higher.
     if (_viewport != null && viewport < _viewport! - 0.5) _reveal(animate: false);
@@ -227,27 +316,35 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final below = _below + (_followsKeyboard ? keyboard - _belowKeyboard : 0);
+    final moved = _below + (_isInSheet || _followsKeyboard ? keyboard - _belowKeyboard : 0);
+    final below = _isInSheet ? math.max(moved, keyboard) : moved;
     final edge = BottomEdge.of(context);
     final covered = math.max<double>(0, edge - math.max(0, below));
+    // In the same frame in which the keyboard opens. Else the text field goes to a place for the small space.
+    _isCrowded = _crowds(_barHeight, covered);
     final free = MediaQuery.sizeOf(context).height - keyboard;
-    final isLow = free < ActionBarGeometry(mono).barMinWindowHeight;
-    // In a low window, the keyboard makes the view smaller, and the safe area is at the end of the content.
+    final isLow = _isLow = _isCrowded || free < ActionBarGeometry(mono).barMinWindowHeight;
+    // With the bar at the end of the content, the keyboard makes the view smaller, and the safe area is below the bar.
     _covered = isLow && keyboard > 0 ? 0 : covered;
     _measure();
+    final safe = MediaQuery.viewPaddingOf(context);
+    final padding = widget.flush ? 0.0 : mono.space.x4;
     final bar = _Bar(
       key: _bar,
-      flush: widget.flush,
-      margin: widget.flush ? _side ?? MonoWindow.of(context).pageMargin : 0,
-      covered: _covered,
+      // The space next to this view can be in the camera area.
+      padding: EdgeInsets.fromLTRB(
+        padding + math.max(0, safe.left - _sides.left),
+        mono.space.x4,
+        padding + math.max(0, safe.right - _sides.right),
+        mono.space.x4 + _covered,
+      ),
+      margins: widget.flush
+          ? _margins ?? EdgeInsets.symmetric(horizontal: MonoWindow.of(context).pageMargin)
+          : EdgeInsets.zero,
       child: _Limited(maxWidth: widget.maxWidth, child: widget.bar),
     );
-    // The distance from the bottom edge of the window to the top edge of the bar. A bar in the middle of the window, for example
-    // in a dialog, needs no space.
-    final isAtEdge = !isLow && _barHeight > 0 && below <= edge + 1;
-    final top = math.max<double>(0, below) + _covered + _barHeight;
     return ToastSpace(
-      bottom: isAtEdge ? math.max(0, top - MediaQuery.viewPaddingOf(context).bottom) : 0,
+      bottom: isLow ? 0 : _toastSpace(below, edge),
       child: Listener(
         onPointerDown: (_) => _pointers++,
         onPointerUp: _onPointerEnd,
@@ -257,10 +354,11 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
             _measure();
             return false;
           },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: CustomMultiChildLayout(
+            delegate: _ViewLayout(end: isLow && keyboard > 0 ? covered : 0),
             children: [
-              Expanded(
+              LayoutId(
+                id: _Part.content,
                 child: BottomEdge(
                   barsAboveKeyboard: isLow ? 0 : _barHeight,
                   child: NotificationListener<ScrollMetricsNotification>(
@@ -287,14 +385,48 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
                   ),
                 ),
               ),
-              if (!isLow) bar,
-              if (isLow && keyboard > 0) SizedBox(height: covered),
+              if (!isLow) LayoutId(id: _Part.bar, child: bar),
             ],
           ),
         ),
       ),
     );
   }
+
+  /// The space of the bar for the toasts: the distance from its top edge to the safe area of the window. A bar that has space
+  /// for a toast below it needs no space, for example in the middle of the window.
+  double _toastSpace(double below, double edge) {
+    final layer = ToastLayer.maybeOf(context)?.context;
+    final safe = layer?.getInheritedWidgetOfExactType<MediaQuery>()?.data.viewPadding.bottom ?? 0;
+    final mono = context.mono;
+    final toast = ToastGeometry(mono);
+    final toastHeight = toast.discSize + 2 * toast.containerPaddingBlock + 2 * mono.space.x4;
+    if (_barHeight == 0 || below - math.max(edge, safe) >= mono.size.tabBar + toastHeight) return 0;
+    return math.max(0, below + _covered + _barHeight - safe);
+  }
+}
+
+enum _Part { content, bar }
+
+/// Puts the bar at the bottom edge, and the content above it. A bar that is higher than the view goes out at its bottom edge for
+/// one frame, and it is not an error: then the bar goes to the end of the content.
+class _ViewLayout extends MultiChildLayoutDelegate {
+  _ViewLayout({required this.end});
+
+  /// The height at the bottom edge that stays free when there is no bar.
+  final double end;
+
+  @override
+  void performLayout(Size size) {
+    final hasBar = hasChild(_Part.bar);
+    final bar = hasBar ? layoutChild(_Part.bar, BoxConstraints.tightFor(width: size.width)).height : end;
+    final height = math.max<double>(0, size.height - bar);
+    layoutChild(_Part.content, BoxConstraints.tight(Size(size.width, height)));
+    if (hasBar) positionChild(_Part.bar, Offset(0, height));
+  }
+
+  @override
+  bool shouldRelayout(_ViewLayout oldDelegate) => end != oldDelegate.end;
 }
 
 /// A child at the start side with a largest width.
@@ -318,43 +450,42 @@ class _Limited extends StatelessWidget {
   };
 }
 
-/// The bar with its fill, its line, and the space for the safe area or for the keyboard. The fill and the line go over the
-/// [margin] at each side. In the middle of a wide page, they go to its edges, else the user sees a box there.
+/// The bar with its fill and its line, which also go over the [margins] of the page at the sides. In the middle of a wide page,
+/// they go to its edges, else the user sees a box there.
 class _Bar extends StatelessWidget {
-  const _Bar({super.key, required this.flush, required this.margin, required this.covered, required this.child});
+  const _Bar({super.key, required this.padding, required this.margins, required this.child});
 
-  final bool flush;
-  final double margin;
-  final double covered;
+  /// The space around the actions, with the safe area or the keyboard at the bottom.
+  final EdgeInsets padding;
+  final EdgeInsets margins;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
     final line = ActionBarGeometry(mono).barLineWidth;
-    final padding = mono.space.x4;
     return CustomPaint(
-      painter: _BarPainter(fill: mono.color.surface, line: mono.color.lineSubtle, lineWidth: line, margin: margin),
+      painter: _BarPainter(fill: mono.color.surface, line: mono.color.lineSubtle, lineWidth: line, margins: margins),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(flush ? 0 : padding, line + padding, flush ? 0 : padding, padding + covered),
+        padding: padding + EdgeInsets.only(top: line),
         child: SizeChangedLayoutNotifier(child: child),
       ),
     );
   }
 }
 
-/// Paints the fill and the line, also over the [margin] of the page. A larger box would make the page wider.
+/// Paints the fill and the line, also over the [margins] of the page. A larger box would make the page wider.
 class _BarPainter extends CustomPainter {
-  const _BarPainter({required this.fill, required this.line, required this.lineWidth, required this.margin});
+  const _BarPainter({required this.fill, required this.line, required this.lineWidth, required this.margins});
 
   final Color fill;
   final Color line;
   final double lineWidth;
-  final double margin;
+  final EdgeInsets margins;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final area = Rect.fromLTRB(-margin, 0, size.width + margin, size.height);
+    final area = margins.inflateRect(Offset.zero & size);
     canvas
       ..drawRect(area, Paint()..color = fill)
       ..drawRect(area.topLeft & Size(area.width, lineWidth), Paint()..color = line);
@@ -365,5 +496,5 @@ class _BarPainter extends CustomPainter {
       fill != oldDelegate.fill ||
       line != oldDelegate.line ||
       lineWidth != oldDelegate.lineWidth ||
-      margin != oldDelegate.margin;
+      margins != oldDelegate.margins;
 }

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -5,13 +8,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/bottom_edge.dart';
 import 'package:monorithm_ui/src/base/written_text.dart';
+import 'package:monorithm_ui/src/app/mono_page_route.dart';
+import 'package:monorithm_ui/src/base/destination.dart';
 import 'package:monorithm_ui/src/components/action_bar/action_bar.dart';
+import 'package:monorithm_ui/src/components/app_shell/app_shell.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/rich_text_editor.dart';
+import 'package:monorithm_ui/src/components/tab_bar/tab_bar.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/components/toast/toast.dart';
 import 'package:monorithm_ui/src/components/toast/toast_item.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
+import 'package:monorithm_ui/src/icons/icons.g.dart';
+import 'package:monorithm_ui/src/icons/mono_icon.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
@@ -121,6 +131,66 @@ void main() {
     await tester.pumpMono(actions(layout: MonoActionBarLayout.stack));
     expect(primaryFocus, focused);
     expect(focused!.context!.mounted, isTrue);
+  });
+
+  group('action-bar/order: when a different action comes or goes,', () {
+    bool hasFocus(String label) => find
+        .descendant(of: button(label), matching: find.byElementPredicate((it) => it == primaryFocus?.context))
+        .evaluate()
+        .isNotEmpty;
+    MonoButton named(String label) => MonoButton(key: ValueKey(label), onPressed: () {}, child: Text(label));
+
+    testWidgets('an action with a key keeps the focus', (tester) async {
+      for (final layout in [MonoActionBarLayout.row, MonoActionBarLayout.stack]) {
+        Widget build(List<String> labels) => MonoActionBar(
+          layout: layout,
+          secondary: [for (final label in labels) named(label)],
+          primary: action('Next', variant: MonoButtonVariant.primary),
+        );
+        await tester.pumpMono(build(['Help', 'Cancel']));
+        focusIn(tester, button('Help'));
+        await tester.pump();
+        for (final labels in [
+          ['Back', 'Help', 'Cancel'],
+          ['Help'],
+          ['Cancel', 'Help', 'Back'],
+        ]) {
+          await tester.pumpMono(build(labels));
+          expect(hasFocus('Help'), isTrue, reason: '$labels');
+        }
+      }
+    });
+
+    testWidgets('with no keys, the last ones keep the focus', (tester) async {
+      Widget build(List<String> labels) => MonoActionBar(
+        secondary: [for (final label in labels) action(label)],
+        primary: action('Next', variant: MonoButtonVariant.primary),
+      );
+      await tester.pumpMono(build(['Cancel']));
+      focusIn(tester, button('Cancel'));
+      await tester.pump();
+      for (final labels in [
+        ['Back', 'Cancel'],
+        ['Help', 'Back', 'Cancel'],
+        ['Cancel'],
+      ]) {
+        await tester.pumpMono(build(labels));
+        expect(hasFocus('Cancel'), isTrue, reason: '$labels');
+      }
+    });
+
+    testWidgets('the action at the start side keeps the focus when a status comes or goes', (tester) async {
+      for (final layout in [MonoActionBarLayout.row, MonoActionBarLayout.stack]) {
+        Widget build(String? status) => actions(layout: layout, status: status, startAction: action('Delete'));
+        await tester.pumpMono(build(null));
+        focusIn(tester, button('Delete'));
+        await tester.pump();
+        for (final status in ['Saved', null, 'Saved again']) {
+          await tester.pumpMono(build(status));
+          expect(hasFocus('Delete'), isTrue, reason: '$layout, $status');
+        }
+      }
+    });
   });
 
   testWidgets('action-bar/one-primary: a second primary action is an error', (tester) async {
@@ -286,6 +356,62 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
       });
 
+      testWidgets('above the tab bar of the app shell', (tester) async {
+        const phone = Around(padding: EdgeInsets.only(bottom: 34));
+        await tester.pumpMono(
+          MonoAppShell(
+            label: 'Main',
+            groups: const [
+              MonoDestinationGroup(
+                destinations: [
+                  MonoDestination(label: 'Orders', icon: MonoIcon(MonoIcons.box)),
+                  MonoDestination(label: 'Messages', icon: MonoIcon(MonoIcons.message)),
+                  MonoDestination(label: 'Payouts', icon: MonoIcon(MonoIcons.wallet)),
+                ],
+              ),
+            ],
+            currentIndex: 0,
+            onSelected: (_) {},
+            builder: (context, index) => page(),
+          ),
+          alignment: null,
+          around: phone,
+        );
+        expect(fill(tester).bottom, tester.getRect(find.byType(MonoTabBar)).top);
+        await show(tester);
+        expect(bottomOf(tester), top(tester) - 16);
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('above a part of the app below the page, but not for a bar that is out of the window', (
+        tester,
+      ) async {
+        await tester.pumpMono(
+          Column(
+            children: [
+              Expanded(child: page()),
+              const SizedBox(height: 64, child: Text('Player')),
+            ],
+          ),
+          alignment: null,
+        );
+        await show(tester);
+        expect(bottomOf(tester), top(tester) - 16);
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpMono(
+          ListView(
+            children: [
+              const SizedBox(height: 600),
+              SizedBox(height: 400, child: page()),
+            ],
+          ),
+          alignment: null,
+        );
+        await show(tester);
+        expect(bottomOf(tester), 844 - 16);
+        await tester.pump(const Duration(seconds: 6));
+      });
+
       testWidgets('a bar in the middle of the window, and a low window, take no space', (tester) async {
         await tester.pumpMono(Center(child: SizedBox(height: 300, child: page())), alignment: null);
         await show(tester);
@@ -318,6 +444,246 @@ void main() {
       );
       expect(top(tester), 100);
       expect(primaryFocus, focused);
+    });
+
+    group('action-bar/bottom: a bar that leaves no space for a field is at the end of the content:', () {
+      const label = 'Name';
+      Widget form({String? status = 'Saved 2 minutes ago'}) => MonoActionBarView(
+        bar: MonoActionBar(
+          status: status,
+          startAction: action('Delete the draft'),
+          secondary: [action('Cancel')],
+          primary: action('Save the changes', variant: MonoButtonVariant.primary),
+        ),
+        child: const Column(
+          children: [
+            SizedBox(height: 200),
+            MonoTextField(label: label),
+            SizedBox(height: 200),
+          ],
+        ),
+      );
+      bool isAtEnd(WidgetTester tester) => find
+          .ancestor(
+            of: find.byType(MonoActionBar, skipOffstage: false),
+            matching: find.byType(CustomScrollView, skipOffstage: false),
+          )
+          .evaluate()
+          .isNotEmpty;
+
+      testWidgets('the user sees the field with its label above the bar on each phone', (tester) async {
+        for (final (size, keyboard, textSize) in [
+          (const Size(320, 568), 216.0, 2.0),
+          (const Size(320, 568), 240.0, 2.0),
+          (const Size(320, 640), 280.0, 2.0),
+          (const Size(360, 640), 280.0, 2.0),
+          (const Size(375, 667), 260.0, 2.0),
+          (const Size(375, 667), 260.0, 1.3),
+          (const Size(375, 667), 260.0, 1.0),
+        ]) {
+          final around = Around(size: size, textSize: textSize, padding: const EdgeInsets.only(top: 20));
+          await tester.pumpMono(form(), alignment: null, around: around);
+          expect(isAtEnd(tester), isFalse, reason: '$around');
+          focusIn(tester, find.byType(EditableText));
+          await tester.pumpAndSettle();
+          await tester.pumpMono(form(), alignment: null, around: around.copyWith(keyboard: keyboard));
+          final reason = '$around, keyboard $keyboard';
+          final low = math.min(size.height - keyboard, isAtEnd(tester) ? double.infinity : top(tester));
+          expect(tester.getRect(find.text(label)).top, greaterThanOrEqualTo(0), reason: reason);
+          expect(tester.getRect(find.byType(EditableText)).bottom, lessThanOrEqualTo(low), reason: reason);
+          // The keyboard goes away.
+          await tester.pumpMono(form(), alignment: null, around: around);
+          expect(isAtEnd(tester), isFalse, reason: '$around');
+          expect(primaryFocus!.context!.findAncestorWidgetOfExactType<MonoTextField>(), isNotNull);
+        }
+      });
+
+      testWidgets('three long labels are not an error, also in the first frame', (tester) async {
+        await tester.pumpMono(
+          MonoActionBarView(
+            bar: MonoActionBar(
+              secondary: [action('Entwurf speichern und schliessen'), action('Zur vorherigen Seite')],
+              primary: action('Bestellung kostenpflichtig absenden', variant: MonoButtonVariant.primary),
+            ),
+            child: const MonoTextField(label: label),
+          ),
+          alignment: null,
+          around: const Around(size: Size(320, 568), textSize: 2, padding: EdgeInsets.only(top: 20), keyboard: 216),
+        );
+        expect(tester.takeException(), isNull);
+        expect(isAtEnd(tester), isTrue);
+        await tester.tab(times: 4);
+        await tester.pumpAndSettle();
+        expect(box(tester, 'Bestellung kostenpflichtig absenden').bottom, lessThanOrEqualTo(568 - 216));
+      });
+
+      testWidgets('it does not jump when its height changes by some pixels', (tester) async {
+        Widget view(double height) => Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(height: height, child: page()),
+        );
+        // The bar has 77 px, and a field with its label and its margins has 106 px.
+        Future<bool> isAtEndAt(double height) async {
+          await tester.pumpMono(view(height), alignment: null);
+          return isAtEnd(tester);
+        }
+
+        var low = 100.0, high = 300.0;
+        expect((await isAtEndAt(low), await isAtEndAt(high)), (true, false));
+        while (high - low > 1) {
+          final height = (low + high) / 2;
+          await isAtEndAt(300);
+          await isAtEndAt(height) ? low = height : high = height;
+        }
+        expect(high - 77, inInclusiveRange(90, 120));
+        expect(await isAtEndAt(low), isTrue);
+        expect(await isAtEndAt(low + 10), isTrue, reason: 'It stays at the end');
+        expect(await isAtEndAt(low + 20), isFalse);
+        expect(await isAtEndAt(high), isFalse, reason: 'It stays at the bottom edge');
+      });
+
+      testWidgets('it stays when all the content shows above it, also after the content becomes longer', (
+        tester,
+      ) async {
+        Widget view(String text) => Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(height: 140, child: page(child: Text(text))),
+        );
+        await tester.pumpMono(view('One line'), alignment: null);
+        expect((isAtEnd(tester), fill(tester).bottom), (false, 140));
+        await tester.pumpMono(view('Four\nlines\nof\ntext'), alignment: null);
+        expect(isAtEnd(tester), isTrue);
+        await tester.pumpMono(view('One line'), alignment: null);
+        expect((isAtEnd(tester), fill(tester).bottom), (false, 140));
+        // Nothing builds the view, for example when an error shows in the content.
+        final lines = ValueNotifier(1);
+        addTearDown(lines.dispose);
+        await tester.pumpMono(
+          Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              height: 140,
+              child: page(
+                child: ValueListenableBuilder(
+                  valueListenable: lines,
+                  builder: (context, lines, _) => Text('Line\n' * lines),
+                ),
+              ),
+            ),
+          ),
+          alignment: null,
+        );
+        expect(isAtEnd(tester), isFalse);
+        lines.value = 5;
+        await tester.pumpAndSettle();
+        expect(isAtEnd(tester), isTrue);
+      });
+
+      testWidgets('it is not there in the first frame of a page', (tester) async {
+        await tester.pumpMono(
+          page(),
+          alignment: null,
+          around: const Around(padding: EdgeInsets.only(bottom: 34)),
+          settle: false,
+        );
+        expect((isAtEnd(tester), bar(tester).bottom), (false, 844 - 34 - 16));
+      });
+
+      testWidgets('an action with the focus shows after the bar goes to the end', (tester) async {
+        Widget view(double height) => Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(height: height, child: page()),
+        );
+        await tester.pumpMono(view(500), alignment: null);
+        focusIn(tester, button('Save'));
+        await tester.pump();
+        await tester.pumpMono(view(150), alignment: null);
+        expect(isAtEnd(tester), isTrue);
+        expect(box(tester, 'Save').bottom, lessThanOrEqualTo(150));
+        expect(box(tester, 'Save').top, greaterThanOrEqualTo(0));
+      });
+    });
+
+    group('action-bar/bottom: on a phone in landscape, the actions are not below the camera:', () {
+      const around = Around(size: Windows.landscape, padding: EdgeInsets.only(left: 59, right: 59, bottom: 21));
+      const oneSide = Around(size: Windows.landscape, padding: EdgeInsets.only(left: 59));
+      RenderObject paint(WidgetTester tester) =>
+          tester.renderObject(find.ancestor(of: find.byType(MonoActionBar), matching: find.byType(CustomPaint)).first);
+
+      testWidgets('in the full width, and in a view with its own space at the side', (tester) async {
+        await tester.pumpMono(page(), alignment: null, around: around);
+        expect((bar(tester).left, bar(tester).right), (59 + 16, 844 - 59 - 16));
+        expect((fill(tester).left, fill(tester).right), (0, 844));
+        await tester.pumpMono(page(), alignment: null, around: oneSide);
+        expect((bar(tester).left, bar(tester).right), (59 + 16, 844 - 16));
+        await tester.pumpMono(
+          Padding(padding: const EdgeInsets.only(left: 40), child: page()),
+          alignment: null,
+          around: around,
+        );
+        expect((bar(tester).left, bar(tester).right), (59 + 16, 844 - 59 - 16));
+        await tester.pumpMono(SafeArea(child: page()), alignment: null, around: around);
+        expect((bar(tester).left, bar(tester).right), (59 + 16, 844 - 59 - 16));
+        await tester.pumpMono(
+          Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(width: 500, child: page()),
+          ),
+          alignment: null,
+          around: oneSide,
+        );
+        expect((bar(tester).left, bar(tester).right), (844 - 500 + 16, 844 - 16));
+      });
+
+      testWidgets('they do not move in their page during a swipe or a motion of the page', (tester) async {
+        final swipe = PageController();
+        addTearDown(swipe.dispose);
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpMono(
+          PageView(controller: swipe, children: [const SizedBox(), page()]),
+          alignment: null,
+          around: around,
+          navigatorKey: navigator,
+        );
+        double space(WidgetTester tester) => bar(tester).left - fill(tester).left;
+        for (final offset in [100.0, 500.0, 800.0, 844.0]) {
+          swipe.jumpTo(offset);
+          await tester.pump();
+          await tester.pump();
+          expect((fill(tester).left, space(tester)), (844 - offset, 59 + 16));
+        }
+        navigator.currentState!.push(MonoPageRoute<void>(builder: (_) => page()));
+        await tester.pump();
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+          final fills = find.ancestor(of: find.byType(MonoActionBar).last, matching: find.byType(CustomPaint));
+          expect(
+            tester.getRect(find.byType(MonoActionBar).last).left - tester.getRect(fills.first).left,
+            closeTo(59 + 16, 0.01),
+          );
+        }
+      });
+
+      testWidgets('with the margin of the page, the fill goes to the two edges', (tester) async {
+        for (final around in [around, oneSide]) {
+          final safe = around.padding;
+          await tester.pumpMono(
+            SafeArea(
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: page(flush: true)),
+            ),
+            alignment: null,
+            around: around,
+          );
+          expect((bar(tester).left, bar(tester).right), (safe.left + 24, 844 - safe.right - 24));
+          expect(
+            paint(tester),
+            paints..rect(
+              rect: Rect.fromLTRB(-safe.left - 24, 0, 844 - safe.left - 24, fill(tester).height),
+              color: tester.monoAt(find.byType(MonoActionBar)).color.surface,
+            ),
+          );
+        }
+      });
     });
 
     testWidgets('action-bar/flush: in a wide page, the fill and the line have the full width', (tester) async {
@@ -450,6 +816,77 @@ void main() {
       expect(bar(tester).bottom, 844 - 280 - 16, reason: 'Correct in the first frame');
     });
 
+    testWidgets('action-bar/keyboard-inset: above the safe area when a part below the view goes away', (tester) async {
+      final height = ValueNotifier<double>(80);
+      addTearDown(height.dispose);
+      await tester.pumpMono(
+        Column(
+          children: [
+            Expanded(child: page()),
+            ValueListenableBuilder(
+              valueListenable: height,
+              builder: (context, height, _) => SizedBox(height: height),
+            ),
+          ],
+        ),
+        alignment: null,
+        around: const Around(padding: EdgeInsets.only(bottom: 34)),
+      );
+      expect(bar(tester).bottom, 844 - 80 - 16);
+      height.value = 0;
+      await tester.pumpAndSettle();
+      expect((bar(tester).bottom, fill(tester).bottom), (844 - 34 - 16, 844));
+      height.value = 50;
+      await tester.pumpAndSettle();
+      expect((bar(tester).bottom, fill(tester).bottom), (844 - 50 - 16, 844 - 50));
+    });
+
+    testWidgets('action-bar/keyboard-inset: in a sheet, nothing jumps when the keyboard opens in one step', (
+      tester,
+    ) async {
+      const phone = Around(padding: EdgeInsets.only(top: 47, bottom: 34));
+      final navigator = GlobalKey<NavigatorState>();
+      final view = find.byType(MonoActionBarView);
+      final field = find.byType(EditableText, skipOffstage: false).at(1);
+      for (final fields in [2, 12]) {
+        await tester.pumpMono(const SizedBox(), alignment: null, around: phone, navigatorKey: navigator);
+        unawaited(
+          showMonoSheet<void>(
+            context: navigator.currentState!.overlay!.context,
+            title: 'Address',
+            scrolls: false,
+            builder: (context) => page(
+              child: Column(children: [for (var i = 0; i < fields; i++) MonoTextField(label: 'Field $i')]),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        focusIn(tester, field);
+        await tester.pumpAndSettle();
+        expect(bar(tester).bottom, 844 - 34 - 16);
+        final before = tester.getRect(field).top - tester.getRect(view).top;
+        for (final keyboard in [336.0, 0.0, 336.0]) {
+          tester.view
+            ..viewInsets = FakeViewPadding(bottom: keyboard)
+            ..padding = FakeViewPadding(top: 47, bottom: keyboard == 0 ? 34 : 0);
+          for (var i = 0; i < 30; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.takeException(), isNull);
+            final reason = '$fields fields, keyboard $keyboard, frame $i';
+            expect(tester.getRect(field).top - tester.getRect(view).top, before, reason: reason);
+            expect(
+              tester.getRect(view).bottom - bar(tester).bottom,
+              closeTo(16 + (keyboard == 0 ? 34 : 0), 0.01),
+              reason: reason,
+            );
+          }
+          expect(bar(tester).bottom, 844 - math.max(34, keyboard) - 16);
+        }
+        navigator.currentState!.pop();
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('action-bar/tab-bar: above the tab bar, also in a panel that moves with the page', (tester) async {
       const safe = EdgeInsets.only(bottom: 34);
       await tester.pumpMono(
@@ -500,6 +937,42 @@ void main() {
           await tester.tab();
           await tester.pumpAndSettle();
           expect(box(tester, 'Item $i').bottom, lessThanOrEqualTo(top(tester)));
+        }
+      });
+
+      testWidgets('a control and a field in a list of the page scroll above the bar', (tester) async {
+        for (final shrinks in [false, true]) {
+          final list = ListView(
+            shrinkWrap: shrinks,
+            physics: shrinks ? const NeverScrollableScrollPhysics() : null,
+            children: [
+              for (var i = 0; i < 4; i++) action('Item $i'),
+              const MonoTextField(label: 'Code'),
+              action('Last'),
+            ],
+          );
+          await tester.pumpMono(
+            page(
+              child: Column(
+                children: [
+                  const SizedBox(height: 600),
+                  if (shrinks) list else SizedBox(height: 250, child: list),
+                  const SizedBox(height: 600),
+                ],
+              ),
+            ),
+            alignment: null,
+          );
+          focusIn(tester, find.text('Item 3'));
+          await tester.pumpAndSettle();
+          expect(box(tester, 'Item 3').bottom, lessThanOrEqualTo(top(tester)));
+          focusIn(tester, find.byType(EditableText));
+          await tester.pumpAndSettle();
+          expect(tester.getRect(find.byType(EditableText)).bottom, lessThanOrEqualTo(top(tester)));
+          focusIn(tester, find.byType(MonoButton).at(4));
+          await tester.pumpAndSettle();
+          expect(box(tester, 'Last').bottom, lessThanOrEqualTo(top(tester)));
+          await tester.pumpMono(const SizedBox());
         }
       });
 

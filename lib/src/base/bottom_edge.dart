@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-/// A render object that moves its content up or down to a place that it knows, for example a sheet that goes to Full.
+/// A render object that moves its content up or down to a place that it knows, for example a sheet that goes to Full. The
+/// on-screen keyboard never covers its content: the surface goes up or becomes smaller.
 abstract interface class SurfaceOnItsWay {
   /// The distance that the surface goes up until it is at rest. It is negative when the surface goes down.
   double get wayUp;
@@ -28,12 +29,15 @@ class BottomEdge extends StatelessWidget {
   /// The height that is covered at the bottom edge of the window.
   static double of(BuildContext context) => _sum(
     context.dependOnInheritedWidgetOfExactType<_BottomEdgeScope>(),
-    MediaQuery.viewInsetsOf(context).bottom,
-    MediaQuery.viewPaddingOf(context).bottom,
+    MediaQuery.viewInsetsOf(context),
+    MediaQuery.viewPaddingOf(context),
+    MediaQuery.paddingOf(context),
   );
 
-  static double _sum(_BottomEdgeScope? edge, double keyboard, double safe) =>
-      math.max(keyboard, math.max(edge?.bars ?? 0, safe)) + (edge?.barsAboveKeyboard ?? 0);
+  // A sheet gives the safe area to its content only as padding.
+  static double _sum(_BottomEdgeScope? edge, EdgeInsets keyboard, EdgeInsets safe, EdgeInsets padding) =>
+      math.max(keyboard.bottom, math.max(edge?.bars ?? 0, math.max(safe.bottom, padding.bottom))) +
+      (edge?.barsAboveKeyboard ?? 0);
 
   /// The height at the bottom of [view] that the bars and the keyboard cover. It is not more than the height of [view].
   ///
@@ -42,12 +46,25 @@ class BottomEdge extends StatelessWidget {
   static double coveredOf(BuildContext context, RenderBox view) {
     final edge = context.getInheritedWidgetOfExactType<_BottomEdgeScope>();
     final media = MediaQuery.of(context);
-    final free = media.size.height - _sum(edge, media.viewInsets.bottom, media.viewPadding.bottom);
+    final free = media.size.height - _sum(edge, media.viewInsets, media.viewPadding, media.padding);
+    return (bottomOf(view) - free).clamp(0, view.size.height);
+  }
+
+  /// The bottom edge of [view] in the window. While a surface around [view] moves, this is the place after the movement.
+  static double bottomOf(RenderBox view) {
     var bottom = view.localToGlobal(Offset(0, view.size.height)).dy;
     for (RenderObject? part = view; part != null; part = part.parent) {
       if (part case final SurfaceOnItsWay surface) bottom -= surface.wayUp;
     }
-    return (bottom - free).clamp(0, view.size.height);
+    return bottom;
+  }
+
+  /// True in the content of a surface that ends above the keyboard, for example a sheet.
+  static bool isInSurface(RenderBox view) {
+    for (RenderObject? part = view; part != null; part = part.parent) {
+      if (part is SurfaceOnItsWay) return true;
+    }
+    return false;
   }
 
   @override

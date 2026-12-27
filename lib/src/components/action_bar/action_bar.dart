@@ -55,6 +55,9 @@ class MonoActionBar extends StatefulWidget {
   final Widget primary;
 
   /// The other actions, for example "Cancel". None of them is a primary button.
+  ///
+  /// When an action comes or goes while the bar shows, for example "Back" in the second step of a flow, give each action a key.
+  /// Then the focus stays on its action. With no keys, the last actions keep their focus.
   final List<Widget> secondary;
 
   /// A text at the start side, for example "Saved 2 minutes ago".
@@ -78,9 +81,13 @@ class _MonoActionBarState extends State<MonoActionBar> {
   // The actions keep their state and their focus when the window turns and the layout changes.
   final GlobalKey _primary = GlobalKey();
   final GlobalKey _start = GlobalKey();
-  final List<GlobalKey> _secondary = [];
+  Map<Object, GlobalKey> _secondary = const {};
 
   static bool _isPrimary(Widget? action) => action is MonoButton && action.variant == MonoButtonVariant.primary;
+
+  /// The state belongs to the action and not to its place: the key of the app, else the place from the end, because a new
+  /// action usually comes before "Cancel".
+  Object _idOf(int index) => widget.secondary[index].key ?? widget.secondary.length - index;
 
   @override
   Widget build(BuildContext context) {
@@ -88,9 +95,7 @@ class _MonoActionBarState extends State<MonoActionBar> {
       !widget.secondary.any(_isPrimary) && !_isPrimary(widget.startAction),
       'An action bar has only one primary action',
     );
-    while (_secondary.length < widget.secondary.length) {
-      _secondary.add(GlobalKey());
-    }
+    _secondary = {for (var i = 0; i < widget.secondary.length; i++) _idOf(i): _secondary[_idOf(i)] ?? GlobalKey()};
     final isStack = switch (widget.layout) {
       MonoActionBarLayout.auto => MonoWindow.of(context).opensSheets,
       MonoActionBarLayout.row => false,
@@ -105,7 +110,7 @@ class _MonoActionBarState extends State<MonoActionBar> {
   }
 
   /// Gives an action its place in the order. In the column, the place on the screen is different.
-  Widget _action(int place, GlobalKey key, Widget action, {required bool isStack}) => FocusTraversalOrder(
+  Widget _action(int place, GlobalKey? key, Widget action, {required bool isStack}) => FocusTraversalOrder(
     key: key,
     order: NumericFocusOrder(place.toDouble()),
     // The same widgets in the two layouts, else the action would lose its state.
@@ -118,7 +123,7 @@ class _MonoActionBarState extends State<MonoActionBar> {
 
   List<Widget> _actions({required bool isStack}) => [
     for (final (index, action) in widget.secondary.indexed)
-      _action(index + 1, _secondary[index], action, isStack: isStack),
+      _action(index + 1, _secondary[_idOf(index)], action, isStack: isStack),
     _action(widget.secondary.length + 1, _primary, widget.primary, isStack: isStack),
   ];
 
@@ -163,9 +168,12 @@ class _MonoActionBarState extends State<MonoActionBar> {
   Widget? _startPart(BuildContext context, {required bool isStack}) {
     final mono = context.mono;
     final status = widget.status;
-    final startAction = widget.startAction;
-    if (status == null && startAction == null) return null;
-    if (status == null) return _action(0, _start, startAction!, isStack: isStack);
+    // The key is directly around the action, thus the action keeps its focus when a status comes or goes.
+    final startAction = switch (widget.startAction) {
+      null => null,
+      final action => KeyedSubtree(key: _start, child: action),
+    };
+    if (status == null) return startAction == null ? null : _action(0, null, startAction, isStack: isStack);
     final Widget text = DirectedText(
       status,
       style: textStyleOf(context, MonoTextSize.small, color: mono.color.fgMuted),
@@ -174,10 +182,7 @@ class _MonoActionBarState extends State<MonoActionBar> {
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: mono.space.x2,
       runSpacing: mono.space.x2,
-      children: [
-        text,
-        if (startAction != null) KeyedSubtree(key: _start, child: startAction),
-      ],
+      children: [text, ?startAction],
     );
     final place = FocusTraversalOrder(order: const NumericFocusOrder(0), child: part);
     if (!isStack) return place;
