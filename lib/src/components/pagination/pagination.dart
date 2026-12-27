@@ -64,11 +64,14 @@ class MonoPagination extends StatefulWidget {
        countLabel = null;
 
   /// Shows only the count and Load more, in each window.
+  ///
+  /// A server that gives a list part by part often does not know the total. Then give null for [total], and null for
+  /// [onLoadMore] after the last part.
   const MonoPagination.loadMore({
     super.key,
     required int this.shown,
-    required int this.total,
-    required VoidCallback this.onLoadMore,
+    required this.total,
+    required this.onLoadMore,
     this.loading = false,
     this.loadingLabel,
     this.countLabel,
@@ -98,10 +101,12 @@ class MonoPagination extends StatefulWidget {
   /// The number of the items that show.
   final int? shown;
 
-  /// The number of all the items.
+  /// The number of all the items. Null in [MonoPagination.loadMore]: the app does not know it, and the count tells only how
+  /// many items show.
   final int? total;
 
-  /// Called for a press on Load more: add the items at the end of the list.
+  /// Called for a press on Load more: add the items at the end of the list. Null in [MonoPagination.loadMore]: there are no
+  /// more items, and the button goes away.
   final VoidCallback? onLoadMore;
 
   /// True while the items load. The button shows its activity, and it does not start again.
@@ -110,8 +115,9 @@ class MonoPagination extends StatefulWidget {
   /// The activity of the button for a screen reader, for example "Loading orders".
   final String? loadingLabel;
 
-  /// Makes the text of the count from the two numbers in the format of the locale. The default is "20 of 86".
-  final String Function(String shown, String total)? countLabel;
+  /// Makes the text of the count from the two numbers in the format of the locale. The default is "20 of 86", and "20 shown"
+  /// when the total is null.
+  final String Function(String shown, String? total)? countLabel;
 
   @override
   State<MonoPagination> createState() => _MonoPaginationState();
@@ -146,8 +152,11 @@ class _MonoPaginationState extends State<MonoPagination> {
 
   String get _count {
     final formats = MonoFormats.of(context);
-    final shown = formats.number(widget.shown!), total = formats.number(widget.total!);
-    return widget.countLabel?.call(shown, total) ?? MonoLocalizations.of(context).paginationCount(shown, total);
+    final words = MonoLocalizations.of(context);
+    final shown = formats.number(widget.shown!);
+    final total = widget.total == null ? null : formats.number(widget.total!);
+    return widget.countLabel?.call(shown, total) ??
+        (total == null ? words.paginationShown(shown) : words.paginationCount(shown, total));
   }
 
   /// A part with the focus can go away. The focus then goes to the current page or to the count.
@@ -184,10 +193,10 @@ class _MonoPaginationState extends State<MonoPagination> {
         child: showsMore
             ? PaginationMore(
                 count: _count,
-                isDone: widget.shown! >= widget.total!,
+                isDone: widget.onLoadMore == null || widget.total != null && widget.shown! >= widget.total!,
                 loading: widget.loading,
                 loadingLabel: widget.loadingLabel,
-                onLoadMore: widget.onLoadMore!,
+                onLoadMore: widget.onLoadMore,
                 nodeOf: _nodeOf,
               )
             : PaginationPages(

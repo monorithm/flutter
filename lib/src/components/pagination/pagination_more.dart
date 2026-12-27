@@ -36,7 +36,7 @@ class PaginationMore extends StatelessWidget {
   final String? loadingLabel;
 
   /// Adds items.
-  final VoidCallback onLoadMore;
+  final VoidCallback? onLoadMore;
 
   /// The node of a part.
   final FocusNode Function(PagePart part) nodeOf;

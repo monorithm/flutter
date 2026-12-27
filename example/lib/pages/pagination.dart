@@ -38,7 +38,7 @@ class _SamplesState extends State<_Samples> {
     });
   });
 
-  static String _count(String shown, String total) => '$shown of $total orders';
+  static String _count(String shown, String? total) => '$shown of $total orders';
 
   @override
   Widget build(BuildContext context) => Column(
