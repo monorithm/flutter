@@ -174,9 +174,18 @@ class MonoAppBar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: gap,
               children: [
-                ...end.take(end.length - 1),
-                // In a page, the icon of an icon button is in line with the content, and also the edge of a wider control.
-                BarEndAction(iconWidth: mono.size.controlMd, space: margin == null ? 0 : aroundIcon, child: end.last),
+                // In a page, the icon of an icon button is in line with the content, and also the edge of a wider control. Each
+                // action has the same widget around it, thus a field keeps its text when a different action comes after it.
+                for (final (index, action) in end.indexed)
+                  BarEndAction(
+                    key: switch (action.key) {
+                      null => null,
+                      final key => ValueKey(key),
+                    },
+                    iconWidth: mono.size.controlMd,
+                    space: margin == null || index < end.length - 1 ? 0 : aroundIcon,
+                    child: action,
+                  ),
               ],
             ),
           ),

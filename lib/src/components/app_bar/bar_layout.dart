@@ -70,7 +70,7 @@ class BarLayout extends MultiChildLayoutDelegate {
       gap != oldDelegate.gap || centers != oldDelegate.centers || direction != oldDelegate.direction;
 }
 
-/// The last action of a bar. The bar ends with the space for an icon button, whose icon has space around it. A wider control,
+/// An action at the end of a bar. The bar ends with the space for an icon button, whose icon has space around it. A wider control,
 /// for example a button with a text, gets this [space] after it. The width tells the difference, thus a menu that builds an icon
 /// button is also correct.
 class BarEndAction extends SingleChildRenderObjectWidget {
