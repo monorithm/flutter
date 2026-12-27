@@ -144,7 +144,8 @@ class NumberSigns {
   NumberStyle money(String currency) =>
       currency == 'EUR' &&
           locale.languageCode == 'en' &&
-          (_of(_regionSigns, 'en_${locale.countryCode}') != null && locale.countryCode != 'AT')
+          !const {'AT', 'ID'}.contains(locale.countryCode) &&
+          _of(_regionSigns, 'en_${locale.countryCode}') != null
       ? _englishMoney
       : _money;
 
@@ -256,7 +257,8 @@ const Map<String, String> _regionSigns = {
 const Map<String, String> _regionMoney = {
   'en_BE en_CZ en_DE en_DK en_EE en_ES en_FI en_FR en_GE en_HU en_IT': '#,##0.00\u00a0\u00a4',
   'en_LT en_LV en_NO en_PL en_PT en_RO en_SE en_SI en_SK en_UA': '#,##0.00\u00a0\u00a4',
-  'en_AT es_AR es_BO es_CO es_GQ es_UY': '\u00a4\u00a0#,##0.00',
+  'de_LI en_AT en_MV es_AR es_BO es_CO es_UY fa_AF ms_BN pa_PK uz_AF': '\u00a4\u00a0#,##0.00',
+  'es_GQ': '\u00a4#,##0.00',
   'en_CH': '\u00a4\u00a0#,##0.00;\u00a4-#,##0.00',
   'en_NL es_PY': '\u00a4\u00a0#,##0.00;\u00a4\u00a0-#,##0.00',
   'es_CL es_EC es_VE': '\u00a4#,##0.00;\u00a4-#,##0.00',

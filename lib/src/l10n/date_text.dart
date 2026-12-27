@@ -34,7 +34,11 @@ class DateText {
   final Map<String, String> _patterns;
 
   /// The text of [date] for [skeleton], for example `yMMMd`. The skeleton tells the parts, and the locale tells their sequence.
-  String write(DateTime date, String skeleton) => _write(date, _patterns[skeleton]!);
+  String write(DateTime date, String skeleton) {
+    // In the Portuguese of Portugal, the data has only numbers for the day and the short name of the month.
+    final pattern = skeleton == 'MMMd' && symbols.NAME == 'pt_PT' ? "d 'de' MMM" : _patterns[skeleton]!;
+    return _write(date, pattern);
+  }
 
   /// The time with 24 hours or with 12 hours.
   String time(DateTime date, {required bool is24Hour}) {
@@ -52,9 +56,15 @@ class DateText {
     _ => 'h:mm a',
   };
 
+  /// The region of the locale. For a language that `package:intl` does not have, and for one with a different first day in its data,
+  /// it is the region with the most readers.
+  String? get _region =>
+      locale.countryCode?.toUpperCase() ??
+      const {'ak': 'GH', 'chr': 'US', 'ee': 'GH', 'is': 'IS', 'tw': 'GH'}[locale.languageCode];
+
   /// The locale has 24 hours, when the user made no selection on the device.
   bool get is24Hour {
-    final region = locale.countryCode?.toUpperCase();
+    final region = _region;
     if (region == null) return !_patterns['jm']!.contains('h');
     // French is the one language of Canada that has 24 hours.
     if (region == 'CA') return locale.languageCode == 'fr';
@@ -63,7 +73,7 @@ class DateText {
 
   /// The first day of the week, from [DateTime.monday] to [DateTime.sunday].
   int get firstDayOfWeek {
-    final region = locale.countryCode?.toUpperCase();
+    final region = _region;
     if (region == null) return symbols.FIRSTDAYOFWEEK + 1;
     if (_sundayRegions.contains(region)) return DateTime.sunday;
     if (_saturdayRegions.contains(region)) return DateTime.saturday;
@@ -113,9 +123,17 @@ class DateText {
       'h' => _number((date.hour + 11) % 12 + 1),
       'hh' => _number((date.hour + 11) % 12 + 1, 2),
       'mm' => _number(date.minute, 2),
-      'a' => symbols.AMPMS[date.hour < 12 ? 0 : 1],
+      'a' => _halfOfDay(date.hour < 12 ? 0 : 1),
       _ => field,
     };
+  }
+
+  /// The word for a half of the day. In some languages the data has only the first letter, which is not clear: "3:05 p". In Arabic, one
+  /// letter is the usual word.
+  String _halfOfDay(int half) {
+    final word = symbols.AMPMS[half];
+    final isClear = word.replaceAll('.', '').length > 1 || word.codeUnitAt(0) >= 0x0600;
+    return isClear ? word : const ['AM', 'PM'][half];
   }
 
   String _number(int value, [int length = 1]) => toLocaleDigits('$value'.padLeft(length, '0'), locale);
@@ -123,7 +141,7 @@ class DateText {
 
 /// The regions where the week starts on Sunday. In each other region with no entry, it starts on Monday.
 final Set<String> _sundayRegions =
-    ('AG AS BD BR BS BT BW BZ CA CO DM DO ET GT GU HK HN ID IL IN JM JP KE KH KR '
+    ('AG AS BD BR BS BT BW BZ CA CO DM DO ET GT GU HK HN ID IL IN IS JM JP KE KH KR '
             'LA MH MM MO MT MX MZ NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US '
             'VE VI WS YE ZA ZW')
         .split(' ')

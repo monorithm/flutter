@@ -4,26 +4,22 @@ import 'package:intl/number_symbols_data.dart' show numberFormatSymbols;
 
 /// The regions where an English date has the day before the month. In the other regions with no data of their own, the English of
 /// the United States is the usual one.
-final Set<String> _dayFirst = {
-  ...'AE AG AI AT AU BB BE BM BS BW BZ CC CH CK CM CX CY CZ DE DG DK DM'.split(' '),
-  ...'EE ER ES FI FJ FK FM FR GB GD GE GG GH GI GM GS GY HK HU ID IE IL'.split(' '),
-  ...'IM IN IO IT JE JM KE KI KN KY LC LR LS LT LV MG MO MS MT MU MV MW'.split(' '),
-  ...'MY NA NF NG NL NO NR NU NZ PG PK PL PN PT PW RO RW SB SC SD SE SG'.split(' '),
-  ...'SH SI SK SL SS SX SZ TC TK TO TT TV TZ UA UG VC VG VU WS ZA ZM ZW'.split(' '),
-};
+final Set<String> _dayFirst =
+    ('AE AG AI AT AU BB BE BM BS BW BZ CC CH CK CM CX CY CZ DE DG DK DM EE ER ES FI FJ FK FM FR GB GD GE GG GH GI GM GS GY HK '
+            'HU ID IE IL IM IN IO IT JE JM KE KI KN KY LC LR LS LT LV MG MO MS MT MU MV MW MY NA NF NG NL NO NR NU NZ PG PK '
+            'PL PN PT PW RO RW SB SC SD SE SG SH SI SK SL SS SX SZ TC TK TO TT TV TZ UA UG VC VG VU WS ZA ZM ZW')
+        .split(' ')
+        .toSet();
 
 /// The regions where a date has the month before the day in each language that has no data.
 const Set<String> _monthFirst = {'AS', 'GU', 'MP', 'PH', 'PR', 'UM', 'US', 'VI'};
 
-/// The nearest language with data, for a language with no data.
+/// The nearest language with data, for a language with no data. `Locale` itself changes the old codes, for example iw to he.
 const Map<String, String> _nearest = {
   'fo': 'da',
   'fy': 'nl',
-  'in': 'id',
-  'iw': 'he',
   'kl': 'da',
   'lb': 'de',
-  'mo': 'ro',
   'nn': 'nb',
   'no': 'nb',
   'rm': 'de_CH',

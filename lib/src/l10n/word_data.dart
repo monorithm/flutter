@@ -83,7 +83,7 @@ const Map<String, String> listTexts = {
   'ha': ' da |, |, da | ko |, | ko ',
   'ig': ' na |, |, na | ma \u1ecd b\u1ee5 |, |, ma \u1ecd b\u1ee5 ',
   'yo': ' \u00e0ti|, |, | t\u00e0b\u00ed |, |, tabi ',
-  'en_001': ' and |, | and | or |, | or ',
+  'en_001 en_CA': ' and |, | and | or |, | or ',
   'zh_HK': '\u53ca|\u3001|\u53ca|\u6216|\u3001|\u6216',
 };
 
