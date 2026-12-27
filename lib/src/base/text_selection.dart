@@ -77,7 +77,9 @@ class _HandlePainter extends CustomPainter {
 
 /// The menu of a text selection. On iOS 16 or newer the system draws it. Else the package draws it.
 Widget entryContextMenu(BuildContext context, EditableTextState state) {
-  if (SystemContextMenu.isSupportedByField(state)) return SystemContextMenu.editableText(editableTextState: state);
+  if (SystemContextMenu.isSupportedByField(state)) {
+    return SystemContextMenu.editableText(editableTextState: state);
+  }
   return TextMenu(anchors: state.contextMenuAnchors, items: state.contextMenuButtonItems);
 }
 
@@ -97,6 +99,10 @@ class TextMenu extends StatelessWidget {
     ContextMenuButtonKind.copy => words.copyButtonLabel,
     ContextMenuButtonKind.paste => words.pasteButtonLabel,
     ContextMenuButtonKind.selectAll => words.selectAllButtonLabel,
+    ContextMenuButtonKind.lookUp => words.lookUpButtonLabel,
+    ContextMenuButtonKind.searchWeb => words.searchWebButtonLabel,
+    ContextMenuButtonKind.share => words.shareButtonLabel,
+    // Null for the scan of a text with the camera: the widgets layer has no name for it.
     _ => item.label,
   };
 
@@ -106,46 +112,101 @@ class TextMenu extends StatelessWidget {
     final words = WidgetsLocalizations.of(context);
     final safe = MediaQuery.paddingOf(context) + EdgeInsets.all(mono.space.x2);
     final below = anchors.secondaryAnchor ?? anchors.primaryAnchor;
+    final corner = Offset(safe.left, safe.top);
+    final isPhone = EntrySelectionControls._isPhone;
+    final buttons = [
+      for (final item in items)
+        if (_label(words, item) case final label?) _TextMenuButton(label: label, onPressed: item.onPressed),
+    ];
+    if (buttons.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: safe,
       child: CustomSingleChildLayout(
-        delegate: TextSelectionToolbarLayoutDelegate(
-          anchorAbove: anchors.primaryAnchor - Offset(safe.left, safe.top + mono.space.x2),
-          anchorBelow: below - Offset(safe.left, safe.top - mono.space.x6),
-        ),
+        // A phone has one row above the selection. A computer has a list at the pointer.
+        delegate: isPhone
+            ? TextSelectionToolbarLayoutDelegate(
+                anchorAbove: anchors.primaryAnchor - corner - Offset(0, mono.space.x2),
+                anchorBelow: below - corner + Offset(0, mono.space.x6),
+              )
+            : DesktopTextSelectionToolbarLayoutDelegate(anchor: anchors.primaryAnchor - corner),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: mono.color.raised,
             borderRadius: BorderRadius.circular(mono.radius.md),
-            border: Border.all(color: mono.color.line),
             boxShadow: mono.shadow.overlay,
           ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final item in items)
-                  if (_label(words, item) case final label?)
-                    Semantics(
-                      button: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: item.onPressed,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: mono.size.targetMin, minWidth: mono.size.targetMin),
-                          child: Center(
-                            widthFactor: 1,
-                            heightFactor: 1,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: mono.space.x3),
-                              child: Text(label, style: textStyleOf(context, MonoTextSize.small)),
-                            ),
-                          ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(mono.radius.md),
+              border: Border.all(color: mono.color.line),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(mono.radius.md),
+              child: SingleChildScrollView(
+                scrollDirection: isPhone ? Axis.horizontal : Axis.vertical,
+                child: isPhone
+                    ? Row(mainAxisSize: MainAxisSize.min, children: buttons)
+                    : IntrinsicWidth(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: buttons,
                         ),
                       ),
-                    ),
-              ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TextMenuButton extends StatefulWidget {
+  const _TextMenuButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_TextMenuButton> createState() => _TextMenuButtonState();
+}
+
+class _TextMenuButtonState extends State<_TextMenuButton> {
+  bool _isActive = false;
+
+  void _set(bool isActive) => setState(() => _isActive = isActive);
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = context.mono;
+    return Semantics(
+      container: true,
+      button: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => _set(true),
+        onExit: (_) => _set(false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _set(true),
+          onTapUp: (_) => _set(false),
+          onTapCancel: () => _set(false),
+          onTap: widget.onPressed,
+          child: ColoredBox(
+            color: _isActive ? mono.color.selected : mono.color.raised,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: mono.size.targetMin, minWidth: mono.size.targetMin),
+              child: Align(
+                alignment: EntrySelectionControls._isPhone ? Alignment.center : AlignmentDirectional.centerStart,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: mono.space.x3),
+                  child: Text(widget.label, style: textStyleOf(context, MonoTextSize.small)),
+                ),
+              ),
             ),
           ),
         ),
@@ -186,6 +247,7 @@ class EntryMagnifier extends StatelessWidget {
         height: _size.height,
       );
       final box = MagnifierController.shiftWithinBounds(bounds: Offset.zero & MediaQuery.sizeOf(context), rect: wanted);
+      // ignore-rule: The place of a finger on the screen.
       return Positioned(
         left: box.left,
         top: box.top,

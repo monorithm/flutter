@@ -42,6 +42,8 @@ class TextEntry extends StatefulWidget {
     this.onTapOutside,
     this.scrollController,
     this.scrollPadding = const EdgeInsets.all(20),
+    this.copyText,
+    this.frame,
   });
 
   /// The text and the selection.
@@ -89,7 +91,8 @@ class TextEntry extends StatefulWidget {
   /// True: the keyboard proposes words.
   final bool enableSuggestions;
 
-  /// The meaning of the text for the system, see [AutofillHints].
+  /// The meaning of the text for the system, see [AutofillHints]. Null: the system finds it by itself. The entry never
+  /// stops autofill.
   final Iterable<String>? autofillHints;
 
   /// The changes of the text during the input.
@@ -122,6 +125,13 @@ class TextEntry extends StatefulWidget {
   /// The space around the caret when the page scrolls to it.
   final EdgeInsets scrollPadding;
 
+  /// Changes the text that goes to the clipboard, for example an amount with a hyphen as its minus sign.
+  final String Function(String text)? copyText;
+
+  /// Puts the text in the box of the field. A press in the box operates as a press on the text. The box must keep its
+  /// place in the tree when it changes its look.
+  final Widget Function(BuildContext context, Widget entry)? frame;
+
   @override
   State<TextEntry> createState() => TextEntryState();
 }
@@ -152,11 +162,61 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
         _gestures.shouldShowSelectionToolbar &&
         _gestures.shouldShowSelectionHandles &&
         cause != SelectionChangedCause.keyboard &&
+        widget.enabled &&
         widget.controller.text.isNotEmpty &&
-        !(selection.isCollapsed && defaultTargetPlatform == TargetPlatform.iOS);
+        !(selection.isCollapsed && (widget.readOnly || defaultTargetPlatform == TargetPlatform.iOS));
     if (shows != _showsHandles) setState(() => _showsHandles = shows);
     if (cause == SelectionChangedCause.longPress) editableTextKey.currentState?.bringIntoView(selection.extent);
+    // On a computer, the menu of an old selection goes away when the user selects a different text.
+    if (cause == SelectionChangedCause.drag && !_isPhone) editableTextKey.currentState?.hideToolbar();
   }
+
+  static bool get _isPhone => switch (defaultTargetPlatform) {
+    TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => true,
+    _ => false,
+  };
+
+  /// The menu of the system copies the text itself. Thus the package draws the menu when the copy is a different text.
+  Widget _menu(BuildContext context, EditableTextState state) {
+    if (widget.copyText == null) return entryContextMenu(context, state);
+    return TextMenu(
+      anchors: state.contextMenuAnchors,
+      items: [
+        for (final item in state.contextMenuButtonItems)
+          switch (item.kind) {
+            ContextMenuButtonKind.copy => item.copyWith(
+              onPressed: () => _copy(SelectionChangedCause.toolbar, cuts: false),
+            ),
+            ContextMenuButtonKind.cut => item.copyWith(
+              onPressed: () => _copy(SelectionChangedCause.toolbar, cuts: true),
+            ),
+            _ => item,
+          },
+      ],
+    );
+  }
+
+  /// Copies the selection, then gives the text of [TextEntry.copyText] to the clipboard.
+  void _copy(SelectionChangedCause cause, {required bool cuts}) {
+    final state = editableTextKey.currentState;
+    if (state == null) return;
+    final TextEditingValue(:selection, :text) = state.textEditingValue;
+    cuts ? state.cutSelection(cause) : state.copySelection(cause);
+    final change = widget.copyText;
+    if (change == null || widget.obscureText || !selection.isValid || selection.isCollapsed) return;
+    final selected = selection.textInside(text);
+    final copied = change(selected);
+    if (copied != selected) Clipboard.setData(ClipboardData(text: copied));
+  }
+
+  late final Map<Type, Action<Intent>> _copyActions = {
+    CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+      onInvoke: (intent) {
+        _copy(intent.cause, cuts: intent.collapseSelection);
+        return null;
+      },
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -181,8 +241,10 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             textDirection: direction,
             textAlign: isStart
                 ? layout == TextDirection.ltr
-                      ? TextAlign.left
-                      : TextAlign.right
+                      ? TextAlign
+                            .left // ignore-rule: The start side of the layout, not of the text.
+                      : TextAlign
+                            .right // ignore-rule: As above.
                 : widget.textAlign,
             locale: widget.locale,
             cursorColor: mono.color.accent,
@@ -197,11 +259,14 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             textCapitalization: widget.textCapitalization,
             autocorrect: widget.autocorrect,
             enableSuggestions: widget.enableSuggestions,
-            autofillHints: widget.autofillHints,
+            autofillHints: widget.autofillHints ?? const [],
+            smartDashesType: widget.autocorrect ? null : SmartDashesType.disabled,
+            smartQuotesType: widget.autocorrect ? null : SmartQuotesType.disabled,
+            enableIMEPersonalizedLearning: !widget.obscureText,
             inputFormatters: widget.inputFormatters,
             showSelectionHandles: _showsHandles,
             selectionControls: EntrySelectionControls.instance,
-            contextMenuBuilder: entryContextMenu,
+            contextMenuBuilder: _menu,
             magnifierConfiguration: EntryMagnifier.configuration,
             onSelectionChanged: _onSelection,
             onSelectionHandleTapped: _onHandleTapped,
@@ -216,26 +281,32 @@ class TextEntryState extends State<TextEntry> implements TextSelectionGestureDet
             dragStartBehavior: DragStartBehavior.start,
             mouseCursor: SystemMouseCursors.text,
           );
-          return Stack(
+          final entry = Stack(
             children: [
               if (text.isEmpty && widget.placeholder != null)
                 Positioned.fill(
+                  key: const ValueKey('placeholder'),
                   child: IgnorePointer(
                     child: ExcludeSemantics(
                       child: DirectedText(
                         widget.placeholder!,
                         style: style.copyWith(color: mono.color.fgMuted),
+                        locale: widget.locale,
                         maxLines: widget.maxLines == 1 ? 1 : null,
                         overflow: widget.maxLines == 1 ? TextOverflow.ellipsis : null,
                       ),
                     ),
                   ),
                 ),
-              _gestures.buildGestureDetector(
-                behavior: HitTestBehavior.translucent,
-                child: RepaintBoundary(child: editable),
+              RepaintBoundary(
+                key: const ValueKey('text'),
+                child: Actions(actions: widget.copyText == null ? const {} : _copyActions, child: editable),
               ),
             ],
+          );
+          return _gestures.buildGestureDetector(
+            behavior: HitTestBehavior.translucent,
+            child: widget.frame?.call(context, entry) ?? entry,
           );
         },
       ),

@@ -83,6 +83,7 @@ final class FieldConfig<T> {
     this.onChanged,
     this.name,
     this.enabled = true,
+    this.readOnly = false,
     this.error,
     this.validator,
     this.form,
@@ -112,6 +113,9 @@ final class FieldConfig<T> {
 
   /// False disables the field.
   final bool enabled;
+
+  /// True: the user can read the value and not change it. The field then emits no moment.
+  final bool readOnly;
 
   /// The error of the app.
   final String? error;
@@ -179,7 +183,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _join();
-    _tellError();
+    tellError();
   }
 
   @override
@@ -192,7 +196,7 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
       _checkError = null;
     }
     _join();
-    _tellError();
+    tellError();
   }
 
   @override
@@ -208,10 +212,12 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     _form = form?..add(this);
   }
 
-  /// The moment of an error comes one time, when the error shows. A new text of the same error gives nothing.
-  void _tellError() {
+  /// Emits the moment of an error one time, when the error shows. A new text of the same error gives nothing. A field with
+  /// its own [shownError] calls it after each change of the error.
+  @protected
+  void tellError() {
     final has = shownError != null;
-    if (has && !_hadError) emitMoment(context, MonoMoment.error, source: _config.source);
+    if (has && !_hadError && !_config.readOnly) emitMoment(context, MonoMoment.error, source: _config.source);
     _hadError = has;
   }
 
@@ -230,7 +236,19 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   void showError(String? error) {
     if (_checkError == error) return;
     setState(() => _checkError = error);
-    _tellError();
+    tellError();
+  }
+
+  /// Takes a value that the app wrote at a different place, for example in its controller. The app knows it, thus there is
+  /// no call of `onChanged`.
+  @protected
+  void takeValue(T next) {
+    if (next == value) return;
+    setState(() {
+      _own = next;
+      _checkError = null;
+    });
+    _form?.changed(this);
   }
 
   /// The error of a value, from the validator of the app. A field can add its own check.
