@@ -261,6 +261,7 @@ class _NotificationContentState extends State<NotificationContent> {
         child: DirectedText(
           widget.title,
           style: textStyleOf(context, MonoTextSize.title3, color: mono.color.fgStrong, weight: mono.fontWeight.strong),
+          textScaler: titleScalerOf(context),
         ),
       ),
       end: mark == null && widget.close == null
