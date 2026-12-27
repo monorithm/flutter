@@ -3,10 +3,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../base/directed_text.dart';
 import '../../base/focus_ring.dart';
 import '../../base/last_input.dart';
 import '../../base/text_style.dart';
-import '../../base/directed_text.dart';
 import '../../l10n/direction.dart';
 import '../../l10n/true_minus.dart';
 import '../../theme/mono_theme.dart';

@@ -361,6 +361,35 @@ void main() {
       expect(tester.getBottomLeft(plots.first).dy, tester.getBottomLeft(plots.last).dy);
     });
 
+    testWidgets('a box that is too low tells it to the developer', (tester) async {
+      await tester.pumpMono(SizedBox(width: 358, height: 250, child: trips()));
+      expect(tester.takeException().toString(), contains('overflowed by'));
+      await tester.pumpMono(SizedBox(width: 358, height: 700, child: trips()));
+      expect(tester.takeException(), isNull);
+      expect(tester.plot.plot.height, greaterThan(400));
+    });
+
+    testWidgets('with no limit of its width, the chart has its usual width', (tester) async {
+      final summary = List.filled(40, 'A long summary.').join(' ');
+      for (final view in MonoChartView.values) {
+        final chart = trips(summary: summary, initialView: view, key: ValueKey(view));
+        for (final box in [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SingleChildScrollView(child: chart),
+          ),
+          SingleChildScrollView(child: Row(children: [chart, const SizedBox(width: 20)])),
+          SingleChildScrollView(
+            child: Center(child: IntrinsicWidth(child: chart)),
+          ),
+        ]) {
+          await tester.pumpMono(box, alignment: null, around: _desktop);
+          expect(tester.takeException(), isNull, reason: '$view ${box.runtimeType}');
+          expect(tester.getSize(find.byType(MonoChart)).width, 514, reason: '$view ${box.runtimeType}');
+        }
+      }
+    });
+
     testWidgets('next to its table, the plot has the height of 12 rows or less', (tester) async {
       await tester.pumpChart(trips(initialView: MonoChartView.both), around: _desktop);
       expect(tester.getSize(find.byType(ChartPlot)).height, closeTo(tester.getSize(find.byType(Table)).height, 24));

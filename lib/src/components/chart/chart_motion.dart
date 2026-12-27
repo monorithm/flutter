@@ -30,16 +30,13 @@ class ChartMotion {
   Positions get positions {
     if (_controller.value >= 1) return _goal;
     final part = _curve.transform(_controller.value);
-    return Positions(
-      base: _from.base + (_goal.base - _from.base) * part,
-      series: [
-        for (final (s, ys) in _goal.series.indexed)
-          [
-            for (final (i, y) in ys.indexed)
-              if (y == null) null else _from.series[s][i]! + (y - _from.series[s][i]!) * part,
-          ],
-      ],
-    );
+    return _goal.moved([
+      for (final (s, ys) in _goal.series.indexed)
+        [
+          for (final (i, y) in ys.indexed)
+            if (y == null) null else _from.series[s][i]! + (y - _from.series[s][i]!) * part,
+        ],
+    ], base: _from.base + (_goal.base - _from.base) * part);
   }
 
   /// Starts the entrance. [height] is the height of the plot.
@@ -59,7 +56,11 @@ class ChartMotion {
     required bool reduced,
   }) {
     final isOther = stacked != _isStacked;
-    if (!isOther && _isEqual(goal, _goal)) return;
+    if (!isOther && _isEqual(goal, _goal)) {
+      // The names can be different.
+      _goal = goal;
+      return;
+    }
     final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
     final isFrequent = _last != null && now - _last! < const Duration(seconds: 1);
     final from = _fit(positions, goal);
@@ -88,27 +89,35 @@ class ChartMotion {
   void dispose() => _controller.dispose();
 
   /// Each mark at the baseline: the start of the entrance.
-  static Positions _atBase(Positions goal) => Positions(
-    base: goal.base,
-    series: [
-      for (final ys in goal.series) [for (final y in ys) y == null ? null : goal.base],
-    ],
-  );
+  static Positions _atBase(Positions goal) => goal.moved([
+    for (final ys in goal.series) [for (final y in ys) y == null ? null : goal.base],
+  ]);
 
-  /// The positions with the shape of the goal: a mark that is new starts at the baseline.
-  static Positions _fit(Positions from, Positions goal) => Positions(
-    base: from.base,
-    series: [
+  /// The marks of the goal at their last positions. A mark is the same one when it has the same series and the same category.
+  /// A mark that is new starts at the baseline.
+  static Positions _fit(Positions from, Positions goal) {
+    final lines = _placesOf(goal.ids, from.ids), columns = _placesOf(goal.categories, from.categories);
+    double? last(int series, int index) => switch ((lines[series], columns[index])) {
+      (final s?, final i?) => from.series[s][i],
+      _ => null,
+    };
+    return goal.moved([
       for (final (s, ys) in goal.series.indexed)
-        [
-          for (final (i, y) in ys.indexed)
-            if (y == null)
-              null
-            else
-              (s < from.series.length && i < from.series[s].length ? from.series[s][i] : null) ?? from.base,
-        ],
-    ],
-  );
+        [for (final (i, y) in ys.indexed) y == null ? null : last(s, i) ?? from.base],
+    ], base: from.base);
+  }
+
+  /// The indexes in [before] of the names [now], or null for a new name. When all the names are new, for example the months
+  /// of the next year, each one takes the index of the name that it replaces.
+  static List<int?> _placesOf(List<Object?> now, List<Object?> before) {
+    final places = <Object?, int>{};
+    for (final (i, name) in before.indexed) {
+      places.putIfAbsent(name, () => i);
+    }
+    final found = [for (final (i, name) in now.indexed) i < before.length && before[i] == name ? i : places[name]];
+    final areNew = found.every((place) => place == null);
+    return areNew && now.length == before.length ? [for (var i = 0; i < now.length; i++) i] : found;
+  }
 
   /// The travel of the mark that moves the most, in percent of the plot.
   static double _travel(Positions a, Positions b) {
@@ -122,12 +131,9 @@ class ChartMotion {
   }
 
   /// The ends of the parts of stacked bars. A part also moves when a part before it changes.
-  static Positions _ends(Positions positions) => Positions(
-    base: positions.base,
-    series: [
-      for (final parts in stackOf(positions)) [for (final part in parts) part.to],
-    ],
-  );
+  static Positions _ends(Positions positions) => positions.moved([
+    for (final parts in stackOf(positions)) [for (final part in parts) part.to],
+  ]);
 
   static bool _isEqual(Positions a, Positions b) {
     if (a.base != b.base || a.series.length != b.series.length) return false;

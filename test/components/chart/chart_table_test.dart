@@ -247,6 +247,13 @@ void main() {
       }
     });
 
+    testWidgets('two parts with the same name stop with a clear text', (tester) async {
+      const part = MonoChartPart(label: 'Videos', value: 5);
+      await tester.pumpChart(const MonoChartShare(label: 'Storage', parts: [part, part]));
+      final error = tester.takeException() as AssertionError;
+      expect(error.message, contains('Two parts of the chart "Storage" have the name "Videos"'));
+    });
+
     testWidgets('it has a width and a height with no layout', (tester) async {
       await tester.pumpMono(const IntrinsicWidth(child: IntrinsicHeight(child: _amounts)));
       expect(tester.takeException(), isNull);

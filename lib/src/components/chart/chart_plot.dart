@@ -5,6 +5,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/open_surfaces.dart';
+import '../../app/page_shown.dart';
 import '../../base/drag.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
@@ -187,7 +189,12 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
         if (mounted && isFocused) _reveal(_stop);
       });
     }
-    return _layout = _measure(width, minHeight);
+    final layout = _layout = _measure(width, minHeight);
+    if (layout.scrolls && _isTouch && _hovered != null) {
+      // A plot that starts to scroll has no scrub. The end of the drag does not come.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _endScrub());
+    }
+    return layout;
   }
 
   PlotLayout _measure(double width, double minHeight) => PlotLayout(
@@ -229,10 +236,17 @@ class _ChartPlotState extends State<ChartPlot> with TickerProviderStateMixin, Fo
     listens ? manager.addEarlyKeyEventHandler(_onEscape) : manager.removeEarlyKeyEventHandler(_onEscape);
   }
 
+  /// True below a dialog, a menu, or a different page. A chart in a dialog is not below it.
+  bool get _isCovered {
+    if (!isPageShown(context)) return true;
+    final scope = FocusManager.instance.primaryFocus?.nearestScope;
+    return OpenSurfaces.any && scope != null && !widget.focusNode.ancestors.contains(scope);
+  }
+
   /// Escape hides the value label, also when the focus is out of the chart. The key does not go to a dialog around the
-  /// chart.
+  /// chart. A surface above the chart gets the key first.
   KeyEventResult _onEscape(KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.escape || event is! KeyDownEvent || !mounted) {
+    if (event.logicalKey != LogicalKeyboardKey.escape || event is! KeyDownEvent || !mounted || _isCovered) {
       return KeyEventResult.ignored;
     }
     _change(() => _hidden = true);

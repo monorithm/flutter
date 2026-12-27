@@ -2,6 +2,7 @@
 // whose height is known before its layout, and a box that scrolls a wide table.
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -25,6 +26,7 @@ class TwoParts extends MultiChildRenderObjectWidget {
   /// Makes the layout.
   TwoParts({
     super.key,
+    this.usualWidth,
     this.firstWidth = double.infinity,
     this.gap = 0,
     this.runGap = 0,
@@ -35,6 +37,9 @@ class TwoParts extends MultiChildRenderObjectWidget {
     required Widget first,
     required Widget second,
   }) : super(children: [first, second]);
+
+  /// The width of the box when its parent gives no limit. Null: the texts on one line give it.
+  final double? usualWidth;
 
   /// The smallest width of the first part for a place side by side. Infinity: the second part is always below.
   final double firstWidth;
@@ -73,7 +78,8 @@ class TwoParts extends MultiChildRenderObjectWidget {
 class RenderTwoParts extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData>,
+        DebugOverflowIndicatorMixin {
   late TwoParts _widget;
   late TextDirection _direction;
 
@@ -95,8 +101,9 @@ class RenderTwoParts extends RenderBox
   BoxConstraints _below(double width) =>
       _widget.secondFills ? BoxConstraints.tightFor(width: width) : BoxConstraints(maxWidth: width);
 
+  /// The size of the content, also when it is higher than the box.
   Size _sizeFor(BoxConstraints constraints, Size Function(RenderBox child, BoxConstraints constraints) sizeOf) {
-    final width = constraints.maxWidth;
+    final width = constraints.hasBoundedWidth ? constraints.maxWidth : computeMaxIntrinsicWidth(double.infinity);
     final least = constraints.minHeight;
     final (first, second) = (firstChild!, lastChild!);
     final fills = _widget.freeHeight;
@@ -130,7 +137,7 @@ class RenderTwoParts extends RenderBox
       _place(first, Offset.zero);
       _place(second, Offset(_direction == TextDirection.ltr ? 0 : width - b.width, a.height + gap));
     }
-    return constraints.constrain(Size(width, height));
+    return Size(width, height);
   }
 
   void _place(RenderBox child, Offset offset) {
@@ -138,20 +145,22 @@ class RenderTwoParts extends RenderBox
   }
 
   bool _places = false;
+  Size _content = Size.zero;
 
   @override
   void performLayout() {
     _places = true;
-    size = _sizeFor(constraints, (child, constraints) {
+    _content = _sizeFor(constraints, (child, constraints) {
       child.layout(constraints, parentUsesSize: true);
       return child.size;
     });
     _places = false;
+    size = constraints.constrain(_content);
   }
 
   @override
   Size computeDryLayout(BoxConstraints constraints) =>
-      _sizeFor(constraints, (child, constraints) => child.getDryLayout(constraints));
+      constraints.constrain(_sizeFor(constraints, (child, constraints) => child.getDryLayout(constraints)));
 
   double _heightFor(double width) => _sizeFor(
     BoxConstraints(maxWidth: width),
@@ -177,6 +186,7 @@ class RenderTwoParts extends RenderBox
 
   @override
   double computeMaxIntrinsicWidth(double height) {
+    if (_widget.usualWidth case final width?) return width;
     final (first, second) = (firstChild!.getMaxIntrinsicWidth(height), lastChild!.getMaxIntrinsicWidth(height));
     return _widget.firstWidth.isInfinite
         ? math.max(first, second)
@@ -188,7 +198,24 @@ class RenderTwoParts extends RenderBox
       defaultHitTestChildren(result, position: position);
 
   @override
-  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+    assert(() {
+      if (_content.height > size.height + precisionErrorTolerance) {
+        paintOverflowIndicator(
+          context,
+          offset,
+          Offset.zero & size,
+          Offset.zero & _content,
+          overflowHints: [
+            ErrorDescription('The box is lower than the content of the chart.'),
+            ErrorHint('Put the chart in a page that scrolls, or give it no limit of its height.'),
+          ],
+        );
+      }
+      return true;
+    }(), 'It shows the overflow.');
+  }
 }
 
 /// Tells the height of [child] for a width with no layout. Thus a `LayoutBuilder` below it can be in an `IntrinsicHeight`,

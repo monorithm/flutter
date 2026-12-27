@@ -64,13 +64,15 @@ class MonoChartSeries {
   /// Makes a series with one value for each category, in the same order.
   const MonoChartSeries({required this.label, this.id, required this.values});
 
-  /// The name, for example "Bus". Each series has a different name.
+  /// The name, for example "Bus". Each series of a chart has a different name, or a different [id].
   final String label;
 
-  /// The id for the selection, when the name can change, for example with the language. The default is the name.
+  /// The id for the selection and for the motion, when the name can change, for example with the language. The default is
+  /// the name.
   final String? id;
 
-  /// The values. Null is a missing value: the line has a gap.
+  /// The values. Null is a missing value: the line has a gap. The values that are not there at the end are missing values
+  /// too. There are never more values than categories.
   final List<double?> values;
 }
 
@@ -208,13 +210,23 @@ double sumOf(Iterable<double> values) {
 @immutable
 class Positions {
   /// Makes the positions.
-  const Positions({required this.base, required this.series});
+  const Positions({required this.base, required this.series, required this.ids, required this.categories});
 
   /// The baseline: the start of the bars and of the entrance.
   final double base;
 
   /// One list for each series, one position for each category.
   final List<List<double?>> series;
+
+  /// The ids of the series. They find the last position of a mark after a change of the data.
+  final List<String?> ids;
+
+  /// The names or the dates of the categories, also for the last position of a mark.
+  final List<Object> categories;
+
+  /// The same marks at different places.
+  Positions moved(List<List<double?>> series, {double? base}) =>
+      Positions(base: base ?? this.base, series: series, ids: ids, categories: categories);
 }
 
 /// The place of a part of a stacked bar: from the end of the part before it to its own end.
