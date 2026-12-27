@@ -408,6 +408,8 @@ void main() {
       ('wide', const Size(1280, 800), 1.0, TextDirection.ltr, Brightness.dark),
       ('small', const Size(320, 568), 1.3, TextDirection.ltr, Brightness.dark),
       ('side', const Size(844, 390), 1.0, TextDirection.ltr, Brightness.dark),
+      ('tablet', const Size(834, 1194), 1.0, TextDirection.ltr, Brightness.dark),
+      ('tablet-side', const Size(1194, 834), 1.0, TextDirection.ltr, Brightness.dark),
     ]) {
       testWidgets('$name has room: $look', (tester) async {
         await start(tester, screen(), size: size, text: text, direction: direction, brightness: brightness);

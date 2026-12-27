@@ -11,10 +11,6 @@ class ScreenColumn extends StatelessWidget {
 
   static const double _maxWidth = 560;
 
-  /// The margin at each side in [width].
-  static double marginOf(BuildContext context, double width) =>
-      math.max(MonoWindow.of(context).pageMargin, (width - _maxWidth) / 2);
-
   @override
   Widget build(BuildContext context) {
     final safe = MediaQuery.paddingOf(context);
@@ -26,7 +22,9 @@ class ScreenColumn extends StatelessWidget {
         removeRight: true,
         child: LayoutBuilder(
           builder: (context, constraints) => Padding(
-            padding: EdgeInsets.symmetric(horizontal: marginOf(context, constraints.maxWidth)),
+            padding: EdgeInsets.symmetric(
+              horizontal: math.max(MonoWindow.of(context).pageMargin, (constraints.maxWidth - _maxWidth) / 2),
+            ),
             child: child,
           ),
         ),
@@ -47,31 +45,19 @@ class ScreenBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mono = context.mono;
-    final content = LayoutBuilder(
-      builder: (context, constraints) {
-        final side = ScreenColumn.marginOf(context, constraints.maxWidth);
-        return Padding(
-          padding: EdgeInsets.symmetric(vertical: mono.space.x4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: gap ?? mono.space.x5,
-            children: [
-              for (final child in children)
-                Padding(
-                  // A row has a margin of its own, thus its content aligns with the other content.
-                  padding: EdgeInsets.symmetric(horizontal: child is MonoList ? side - mono.space.x4 : side),
-                  child: child,
-                ),
-            ],
-          ),
-        );
-      },
+    final content = Padding(
+      padding: EdgeInsets.symmetric(vertical: mono.space.x4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap ?? mono.space.x5, children: children),
     );
-    if (bar case final bar?) return MonoActionBarView(bar: bar, child: content);
-    return SingleChildScrollView(
-      primary: true,
-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      child: content,
+    return ScreenColumn(
+      child: switch (bar) {
+        final bar? => MonoActionBarView(flush: true, bar: bar, child: content),
+        null => SingleChildScrollView(
+          primary: true,
+          padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          child: content,
+        ),
+      },
     );
   }
 }
