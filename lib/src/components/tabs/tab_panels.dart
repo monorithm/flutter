@@ -56,6 +56,9 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
 
   /// The panel that goes out, with its opacity at the start.
   ({Object? id, double opacity})? _leaving;
+
+  /// The opacity of the panel that comes in, at the start.
+  double _from = 0;
   bool _slides = false;
   int _way = 1;
   double _swiped = 0;
@@ -68,13 +71,21 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
     _seen.retainAll(ids);
     if (widget.selected != null) _seen.add(next);
     if (old == next && (oldWidget.selected == null) == (widget.selected == null)) return;
-    if (_nodes[old]?.hasFocus ?? false) {
+    final scope = FocusScope.of(context);
+    final panel = _nodes[old], focused = scope.focusedChild;
+    if (panel != null && focused != null && (focused == panel || focused.ancestors.contains(panel))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onFocusLost();
+        if (!mounted) return;
+        // A surface above the page, for example a dialog, keeps the focus. The tab gets it when this surface closes.
+        final above = scope.hasFocus ? null : FocusManager.instance.primaryFocus;
+        widget.onFocusLost();
+        above?.requestFocus();
       });
     }
     final mono = context.mono;
     final opacity = _opacity(entering: true);
+    // A quick change back continues from what the user sees.
+    _from = _leaving != null && _leaving!.id == next ? _opacity(entering: false) : 0;
     // Only a touch device can swipe. With no swipe, the panel does not slide.
     _slides = widget.onSwipe != null && mono.density == MonoDensity.touch && !reducedMotionOf(context);
     final from = widget.panels.indexWhere((panel) => panel.id == old);
@@ -100,7 +111,7 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
 
   double _opacity({required bool entering}) {
     final progress = _progress(entering: entering);
-    return entering ? progress : (1 - progress) * (_leaving?.opacity ?? 1);
+    return entering ? _from + (1 - _from) * progress : (1 - progress) * (_leaving?.opacity ?? 1);
   }
 
   /// The distance of a panel to its place. The next panel comes from the end side.
@@ -134,25 +145,28 @@ class _TabPanelsState extends State<TabPanels> with SingleTickerProviderStateMix
           if (_seen.contains(widget.panels[index].id)) _panel(widget.panels[index], selected: index == widget.selected),
       ],
     );
-    if (widget.onSwipe == null) return panels;
     final media = MediaQuery.of(context);
     return RawGestureDetector(
       behavior: HitTestBehavior.translucent,
       excludeFromSemantics: true,
+      // The same widget with and with no swipe, thus the panels keep their state.
       gestures: {
-        _PanelDragRecognizer: GestureRecognizerFactoryWithHandlers<_PanelDragRecognizer>(
-          _PanelDragRecognizer.new,
-          (recognizer) => recognizer
-            ..window = media.size.width
-            ..gestureInsets = media.systemGestureInsets
-            // A part of the panel that scrolls to the side, or a slider, starts first.
-            ..gestureSettings = DeviceGestureSettings(
-              touchSlop: math.max(kTouchSlop, media.gestureSettings.touchSlop ?? 0),
-            )
-            ..onStart = ((_) => _swiped = 0)
-            ..onUpdate = ((details) => _swiped += details.primaryDelta ?? 0)
-            ..onEnd = _endSwipe,
-        ),
+        if (widget.onSwipe != null)
+          _PanelDragRecognizer: GestureRecognizerFactoryWithHandlers<_PanelDragRecognizer>(
+            _PanelDragRecognizer.new,
+            (recognizer) => recognizer
+              ..window = media.size.width
+              ..gestureInsets = media.systemGestureInsets
+              // A part of the panel that scrolls to the side, or a slider, starts first.
+              ..gestureSettings = DeviceGestureSettings(
+                touchSlop: math.max(kTouchSlop, media.gestureSettings.touchSlop ?? 0),
+              )
+              ..onStart = ((_) => _swiped = 0)
+              ..onUpdate = ((details) => _swiped += details.primaryDelta ?? 0)
+              ..onEnd = ((details) {
+                if (!recognizer.hasTwoFingers) _endSwipe(details);
+              }),
+          ),
       },
       child: panels,
     );
@@ -245,6 +259,21 @@ class _PanelDragRecognizer extends SidewaysDragRecognizer {
 
   /// The edge that belongs to the gesture Back of the system.
   static const double _edge = 24;
+
+  /// True after a second finger came down: a different gesture, for example a zoom.
+  bool hasTwoFingers = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    hasTwoFingers = false;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleNonAllowedPointer(PointerDownEvent event) {
+    hasTwoFingers = hasTwoFingers || isBusy;
+    super.handleNonAllowedPointer(event);
+  }
 
   @override
   bool isPointerAllowed(PointerEvent event) {
