@@ -14,6 +14,7 @@ import '../../base/pressable.dart';
 import '../../base/scrubber.dart';
 import '../../base/spinner.dart';
 import '../../base/text_style.dart';
+import '../../base/touch_target.dart';
 import '../../feedback/feedback.g.dart';
 import '../../icons/icons.g.dart';
 import '../../icons/mono_icon.dart';
@@ -104,6 +105,9 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
   // The spinner shows. It has a delay, thus a short wait changes nothing.
   bool _spins = false;
 
+  // The longest time that showed. The time keeps its width.
+  Duration _longest = Duration.zero;
+
   /// An item that plays in a list continues when the user scrolls it away.
   @override
   bool get wantKeepAlive => _session.isOn;
@@ -120,6 +124,7 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
     if (!identical(oldWidget.peaks, widget.peaks)) _bars = barsOf(widget.peaks ?? const []);
     if (!identical(oldWidget.playback, widget.playback)) {
       _scrub = null;
+      _longest = Duration.zero;
       _session.playback = widget.playback;
       updateKeepAlive();
     }
@@ -209,7 +214,7 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
                 onSpin: () => setState(() => _spins = true),
                 onPressed: isFailed ? _session.retry : _session.toggle,
               ),
-              Expanded(child: isFailed ? _failure(context, words) : _timeline(context, words)),
+              Expanded(child: _content(context, words)),
             ],
           ),
         ),
@@ -217,21 +222,28 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
     );
   }
 
-  /// The problem, in a box of the same size as the other parts.
-  Widget _failure(BuildContext context, MonoLocalizations words) => HeldSize(
-    alignment: AlignmentDirectional.centerStart,
-    others: [
-      _row(
-        context,
-        wave: SizedBox(height: context.mono.size.targetMin, width: double.infinity),
-        speed: _SpeedLook(speed: _speedText(context), state: null),
-      ),
-    ],
-    child: DirectedText(
+  /// The timeline, or the problem. The box has space for the two, thus a failure moves nothing.
+  Widget _content(BuildContext context, MonoLocalizations words) {
+    final problem = DirectedText(
       words.audioPlayerFailed,
       style: textStyleOf(context, MonoTextSize.small, color: context.mono.color.dangerText),
-    ),
-  );
+    );
+    final isFailed = _session.isFailed;
+    return HeldSize(
+      alignment: AlignmentDirectional.centerStart,
+      others: [
+        if (isFailed)
+          _row(
+            context,
+            wave: SizedBox(height: context.mono.size.targetMin, width: double.infinity),
+            speed: TouchTarget(child: _SpeedLook(speed: _speedText(context), state: null)),
+          )
+        else
+          problem,
+      ],
+      child: isFailed ? problem : _timeline(context, words),
+    );
+  }
 
   Widget _timeline(BuildContext context, MonoLocalizations words) {
     final mono = context.mono;
@@ -267,7 +279,8 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
 
   String _speedText(BuildContext context) => '${MonoFormats.of(context).number(_session.speed)}\u00d7';
 
-  /// The waveform, the time, and the speed. In a very small player with a large text, the time and the speed go to a second line.
+  /// The waveform, the time, and the speed. In a small player with a large text, the time and the speed go to a second line, and
+  /// then the speed goes below the time.
   Widget _row(BuildContext context, {required Widget wave, required Widget speed}) {
     final mono = context.mono;
     final geometry = AudioPlayerGeometry(mono);
@@ -276,23 +289,29 @@ class _MonoAudioPlayerState extends State<MonoAudioPlayer> with AutomaticKeepAli
     Widget text(String text) => Text(text, style: style, textDirection: TextDirection.ltr, softWrap: false);
     final duration = _session.duration;
     final shown = _scrub ?? _session.position;
+    final hasStarted = _scrub != null || _session.isOn || _session.hasStarted || shown > Duration.zero;
+    if (shown > _longest) _longest = shown;
+    // The width of the longest time, thus a change of the time does not move the other parts. With no length, it is the width of
+    // 10 minutes.
+    final length = duration ?? const Duration(minutes: 10);
+    final widest = _longest > length ? _longest : length;
     return FitRow(
       gap: geometry.containerGap,
       minTextWidth: mono.size.targetMin,
       endAlignment: AlignmentDirectional.centerEnd,
       text: wave,
-      end: Row(
-        mainAxisSize: MainAxisSize.min,
+      end: Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
         spacing: geometry.containerGap,
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(minWidth: MediaQuery.textScalerOf(context).scale(geometry.timeMinWidth)),
-            // The width of the longest time, thus a change of the time does not move the other parts.
             child: HeldSize(
               alignment: AlignmentDirectional.centerStart,
-              others: [text(duration == null ? '' : formats.clock(duration))],
+              others: [text(formats.clock(widest))],
               child: text(
-                _session.isOn || shown > Duration.zero
+                hasStarted
                     ? formats.clock(shown)
                     : duration == null
                     ? ''

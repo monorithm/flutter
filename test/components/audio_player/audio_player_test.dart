@@ -396,6 +396,49 @@ void main() {
       expect(find.text('0:03').hitTestable(), findsOneWidget);
     });
 
+    testWidgets('audio-player/time: the start shows the current time after the first play, and in a drag', (
+      tester,
+    ) async {
+      final player = AudioItem();
+      await tester.pumpMono(player());
+      final start = tester.getRect(wave).centerLeft;
+      final drag = await tester.startGesture(tester.getCenter(wave));
+      await drag.moveTo(start + const Offset(40, 0));
+      await drag.moveTo(start - const Offset(10, 0));
+      await tester.next();
+      expect(find.text('0:00').hitTestable(), findsOneWidget);
+      await drag.cancel();
+      await tester.next();
+      expect(find.text('0:42').hitTestable(), findsOneWidget);
+      await tester.touch(play);
+      await tester.touch(pause);
+      expect(find.text('0:00').hitTestable(), findsOneWidget);
+      await tester.pumpMono(player(playback: AudioItem(FakeSound(30)).sound));
+      expect(find.text('0:30').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('audio-player/time: with no length, a longer time does not move the other parts', (tester) async {
+      final player = AudioItem(FakeSound(null)..send(const MonoPlaybackState()));
+      await tester.pumpMono(player());
+      final place = tester.getRect(wave);
+      await tester.touch(play);
+      for (final time in [5, 599, 600, 3599]) {
+        player.sound.playTo(time);
+        await tester.next();
+        expect(tester.getRect(wave), place, reason: '$time');
+      }
+      player.sound.playTo(3600);
+      await tester.next();
+      final hour = tester.getRect(wave);
+      expect(hour.width, lessThan(place.width));
+      await tester.touch(pause);
+      player.sound.playTo(0);
+      await tester.next();
+      expect(tester.getRect(wave), hour, reason: 'The time keeps the width of the longest one');
+      await tester.pumpMono(player(playback: AudioItem(FakeSound(null)..send(const MonoPlaybackState())).sound));
+      expect(tester.getRect(wave), place);
+    });
+
     testWidgets('audio-player/time: a change of the time does not move the other parts', (tester) async {
       final player = AudioItem(FakeSound(3700));
       await tester.pumpMono(player());
@@ -424,6 +467,7 @@ void main() {
       expect(player.sound.calls, ['play', 'pause', 'seek 0:00:00.000000']);
       expect(play, findsOneWidget);
       expect(valueOf(tester), '0:00 of 0:42');
+      expect(find.text('0:00').hitTestable(), findsOneWidget);
     });
 
     testWidgets('audio-player/end: a library that sends a pause before the end, and one that continues at the end', (
@@ -704,6 +748,39 @@ void main() {
       await tester.next();
       expect(tester.getSize(find.byType(MonoAudioPlayer)), size);
       await tester.pumpMono(const SizedBox());
+    }
+  });
+
+  testWidgets('audio-player/size: a failure changes no size with a large text and in a small place', (tester) async {
+    for (final density in MonoDensity.values) {
+      for (final (size, text) in [(Windows.phone, 2.0), (Windows.narrow, 1.3), (Windows.narrow, 2.0)]) {
+        final player = AudioItem();
+        await tester.pumpMono(
+          player(),
+          around: Around(size: size, textSize: text, density: density),
+        );
+        final box = tester.getSize(find.byType(MonoAudioPlayer));
+        player.sound.fail();
+        await tester.pumpAndSettle();
+        expect(tester.getSize(find.byType(MonoAudioPlayer)), box, reason: '$density $size $text');
+        await tester.pumpMono(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('in a very small place, the speed goes below the time', (tester) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpMono(
+        SizedBox(width: 250, child: AudioItem(FakeSound(3723))()),
+        around: Around(size: Windows.narrow, textSize: 2, direction: direction),
+      );
+      expect(tester.takeException(), isNull);
+      final time = tester.getRect(find.text('1:02:03').hitTestable()), control = tester.getRect(speed());
+      expect(control.top, greaterThanOrEqualTo(time.bottom));
+      final box = tester.getRect(find.byType(MonoAudioPlayer));
+      for (final part in [time, control]) {
+        expect(box.contains(part.topLeft) && box.contains(part.bottomRight), isTrue, reason: '$box $part');
+      }
     }
   });
 
