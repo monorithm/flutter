@@ -235,6 +235,10 @@ The names of the parameters are the same in all components:
 
 Import each library with the name of the package, for example `import 'package:monorithm_ui/charts.dart';`. The package does not play a media file and does not record a sound. For these components, the app connects a package of its choice.
 
+## The size in an app
+
+An app gets only the components, the icons, and the data that it uses. In a release build for the web, compressed with gzip, `MonoApp` with one button adds 73 KB to a Flutter app, and a page that also has a form, a text field, a select, a sheet, and a toast adds 268 KB. A component with much data or many parts adds more to that page: the date picker 60 KB, the chart 71 KB, the rich text editor 73 KB, the locale picker 85 KB, the phone field 100 KB, and the address field, which contains a phone field, 123 KB.
+
 ## Translate the texts
 
 The package has some texts of its own, for example the name of a close button for a screen reader. They are in English until the app gives a translation. To translate them, extend `MonoLocalizations` and give your class to the app with a delegate:
