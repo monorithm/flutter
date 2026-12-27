@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+// An app of Material uses the parts of the package too, see the README.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show Dialog, MaterialApp, showDialog;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart' show MonoRoot;
+import 'package:monorithm_ui/src/components/address_field/address_field.dart';
 import 'package:monorithm_ui/src/components/app_shell/page_body.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
@@ -11,6 +16,7 @@ import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
 
 import '../../common/common_tests.dart';
+import '../address_field/address_samples.dart' show ghana;
 import 'form_tester.dart';
 
 const _windows = [
@@ -429,6 +435,63 @@ void main() {
         await show(tester, inScrollView ? SingleChildScrollView(child: child) : child, around: const Around());
         expect(tester.getRect(find.byType(MonoTextField).first).topLeft, const Offset(8, 20));
       }
+    });
+  });
+
+  group('form/column: in a dialog of Flutter,', () {
+    Future<void> open(WidgetTester tester, WidgetBuilder dialog) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.reset);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          builder: (context, child) => MonoRoot(child: child!),
+          home: const SizedBox(),
+        ),
+      );
+      unawaited(showDialog<void>(context: navigator.currentContext!, builder: dialog));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    MonoForm form({EdgeInsetsGeometry? padding}) => MonoForm(
+      padding: padding,
+      onSubmit: (_) => null,
+      children: const [MonoTextField(label: 'Name', name: 'name')],
+    );
+
+    double fieldWidth(WidgetTester tester) => tester.getSize(find.byType(MonoTextField)).width;
+
+    testWidgets('the fields are 560 px wide, and the dialog has the width of the form', (tester) async {
+      await open(tester, (_) => Dialog(child: form()));
+      expect(fieldWidth(tester), 560);
+      expect(tester.getRect(find.byType(MonoForm)).center.dx, 640);
+      expect(tester.getSize(find.byType(MonoForm)).width, 560);
+    });
+
+    testWidgets('the space of the form comes around the 560 px', (tester) async {
+      await open(tester, (_) => Dialog(child: form(padding: const EdgeInsets.all(24))));
+      expect((fieldWidth(tester), tester.getSize(find.byType(MonoForm)).width), (560, 608));
+    });
+
+    testWidgets('a fixed width wins', (tester) async {
+      await open(tester, (_) => Dialog(child: SizedBox(width: 700, child: form())));
+      expect(fieldWidth(tester), 700);
+    });
+
+    testWidgets('an address has the same limit', (tester) async {
+      await open(
+        tester,
+        (_) => Dialog(
+          child: SingleChildScrollView(
+            child: MonoAddressField(label: 'Address', formats: [ghana]),
+          ),
+        ),
+      );
+      expect(tester.getSize(find.byType(MonoAddressField)).width, 560);
     });
   });
 }
