@@ -34,12 +34,13 @@ class MonoProgressBar extends StatefulWidget {
     required this.label,
     this.value,
     this.min = 0,
-    this.max = 1,
+    double? max,
     this.valueText,
     this.resultLabel,
-  }) : assert(
-         // The sum of small parts can be a little more than the maximum.
-         value == null || value == double.infinity || !(value > max + 1e-6),
+  }) : max = max ?? 1,
+       assert(
+         // The sum of small parts can be a little more than 1.
+         max != null || value == null || value == double.infinity || !(value > 1 + 1e-6),
          'value is more than max. Give max, for example max: 100',
        );
 
@@ -56,6 +57,9 @@ class MonoProgressBar extends StatefulWidget {
 
   /// The maximum. The default is 1, as in the indicators of Flutter. Give it for a value with a different maximum, for example 100
   /// for a percentage, or the size of a file.
+  ///
+  /// A value can be larger than the maximum that the app gives, for example when a file becomes smaller. The bar is then at the
+  /// maximum. With no maximum, a value above 1 is an error of the app.
   final double max;
 
   /// The value in words for a screen reader, when it is not a percentage, for example "96 of 240 KB".
