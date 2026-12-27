@@ -82,8 +82,8 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
   /// True in a sheet, which moves up together with the keyboard.
   bool _followsKeyboard = false;
 
-  /// True when the page is wider than this view and its margins, for example for a column in the middle of a wide window.
-  bool _isColumn = false;
+  /// The space at each side of a column in the middle of a wide page. Null: this view has the width of the page.
+  double? _side;
 
   double _covered = 0;
   double? _viewport;
@@ -145,16 +145,21 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     final barHeight = bar == null ? 0.0 : math.max<double>(0, bar.size.height - _covered);
     final page = Navigator.maybeOf(context)?.context.findRenderObject();
     final margin = MonoWindow.of(context).pageMargin;
-    final isColumn =
-        widget.flush && page is RenderBox && page.hasSize && page.size.width > view.size.width + 2 * margin + 1;
+    double? side;
+    if (widget.flush && page is RenderBox && page.hasSize) {
+      final left = view.localToGlobal(Offset.zero, ancestor: page).dx;
+      final right = page.size.width - left - view.size.width;
+      // A column with something next to it is not in the middle, and its bar keeps the normal margin.
+      if (left > margin + 1 && (left - right).abs() <= 1) side = left;
+    }
     if ((below - _below).abs() < 0.5 &&
         keyboard == _belowKeyboard &&
         (barHeight - _barHeight).abs() < 0.5 &&
-        isColumn == _isColumn) {
+        side == _side) {
       return;
     }
     setState(() {
-      _isColumn = isColumn;
+      _side = side;
       if (keyboard != _belowKeyboard) {
         _followsKeyboard = (below - _below - (keyboard - _belowKeyboard)).abs() < 1;
       }
@@ -228,7 +233,7 @@ class _MonoActionBarViewState extends State<MonoActionBarView> {
     final bar = _Bar(
       key: _bar,
       flush: widget.flush,
-      fills: !_isColumn,
+      margin: widget.flush ? _side ?? MonoWindow.of(context).pageMargin : 0,
       covered: _covered,
       child: _Limited(maxWidth: widget.maxWidth, child: widget.bar),
     );
@@ -301,13 +306,13 @@ class _Limited extends StatelessWidget {
   };
 }
 
-/// The bar with its fill, its line, and the space for the safe area or for the keyboard. A column in a wide page has no
-/// fill, because the user would see a box in the middle of the page.
+/// The bar with its fill, its line, and the space for the safe area or for the keyboard. The fill and the line go over the
+/// [margin] at each side. In the middle of a wide page, they go to its edges, else the user sees a box there.
 class _Bar extends StatelessWidget {
-  const _Bar({super.key, required this.flush, required this.fills, required this.covered, required this.child});
+  const _Bar({super.key, required this.flush, required this.margin, required this.covered, required this.child});
 
   final bool flush;
-  final bool fills;
+  final double margin;
   final double covered;
   final Widget child;
 
@@ -317,12 +322,7 @@ class _Bar extends StatelessWidget {
     final line = ActionBarGeometry(mono).barLineWidth;
     final padding = mono.space.x4;
     return CustomPaint(
-      painter: _BarPainter(
-        fill: fills ? mono.color.surface : null,
-        line: mono.color.lineSubtle,
-        lineWidth: line,
-        margin: flush && fills ? MonoWindow.of(context).pageMargin : 0,
-      ),
+      painter: _BarPainter(fill: mono.color.surface, line: mono.color.lineSubtle, lineWidth: line, margin: margin),
       child: Padding(
         padding: EdgeInsets.fromLTRB(flush ? 0 : padding, line + padding, flush ? 0 : padding, padding + covered),
         child: SizeChangedLayoutNotifier(child: child),
@@ -335,7 +335,7 @@ class _Bar extends StatelessWidget {
 class _BarPainter extends CustomPainter {
   const _BarPainter({required this.fill, required this.line, required this.lineWidth, required this.margin});
 
-  final Color? fill;
+  final Color fill;
   final Color line;
   final double lineWidth;
   final double margin;
@@ -343,8 +343,9 @@ class _BarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final area = Rect.fromLTRB(-margin, 0, size.width + margin, size.height);
-    if (fill case final fill?) canvas.drawRect(area, Paint()..color = fill);
-    canvas.drawRect(area.topLeft & Size(area.width, lineWidth), Paint()..color = line);
+    canvas
+      ..drawRect(area, Paint()..color = fill)
+      ..drawRect(area.topLeft & Size(area.width, lineWidth), Paint()..color = line);
   }
 
   @override
