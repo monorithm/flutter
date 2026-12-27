@@ -19,6 +19,7 @@ import 'package:monorithm_ui/src/components/data_table/table_grid.dart';
 import 'package:monorithm_ui/src/components/data_table/table_list.dart';
 import 'package:monorithm_ui/src/components/data_table/table_rows.dart';
 import 'package:monorithm_ui/src/components/data_table/table_toolbar.dart';
+import 'package:monorithm_ui/src/components/empty_state/empty_state.dart';
 import 'package:monorithm_ui/src/components/icon_button/icon_button.dart';
 import 'package:monorithm_ui/src/components/menu/menu.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
@@ -1232,8 +1233,7 @@ void main() {
               empty: MonoDataTableMessage(
                 title: 'Your orders show here',
                 text: 'Make one.',
-                actionLabel: 'Make an order',
-                onAction: () => made++,
+                action: MonoEmptyStateAction(label: 'Make an order', onPressed: () => made++),
               ),
             ),
           ),

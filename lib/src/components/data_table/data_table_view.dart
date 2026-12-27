@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../empty_state/empty_state.dart';
 import '../menu/menu.dart';
 
 /// The layout of a `MonoDataTable`.
@@ -158,7 +159,7 @@ class MonoDataTableRowActions {
 @immutable
 class MonoDataTableMessage {
   /// Makes a message.
-  const MonoDataTableMessage({required this.title, this.text, this.icon, this.actionLabel, this.onAction});
+  const MonoDataTableMessage({required this.title, this.text, this.icon, this.action});
 
   /// The title: "Your orders show here".
   final String title;
@@ -169,9 +170,6 @@ class MonoDataTableMessage {
   /// An icon above the title.
   final Widget? icon;
 
-  /// The next step, as a verb: "Add an order".
-  final String? actionLabel;
-
-  /// Called for a press on the action.
-  final VoidCallback? onAction;
+  /// The next step. Its label is a verb: "Add an order".
+  final MonoEmptyStateAction? action;
 }
