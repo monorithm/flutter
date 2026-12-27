@@ -329,6 +329,8 @@ class TouchSelection {
     startHandleLayerLink: startLink,
     endHandleLayerLink: endLink,
     toolbarLayerLink: boxLink,
+    // The place at the start of the press: the text under the handle then stays at the same distance from the finger.
+    dragStartBehavior: DragStartBehavior.down,
     onSelectionHandleTapped: () => _hasMenu ? _hideMenuOnly() : showMenu(),
     magnifierConfiguration: EntryMagnifier.configuration,
   );

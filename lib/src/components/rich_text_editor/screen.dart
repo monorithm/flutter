@@ -396,57 +396,63 @@ Future<bool> _askDiscard(BuildContext context, EditorTexts texts) async {
     ),
     builder: (context, animation) {
       final mono = context.mono;
-      return FadeTransition(
-        opacity: animation,
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(mono.space.x4) + MediaQuery.viewInsetsOf(context),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: MenuGeometry(mono).menuMinWidth * 1.5),
-              child: Semantics(
-                container: true,
-                explicitChildNodes: true,
-                scopesRoute: true,
-                namesRoute: true,
-                label: texts.discardTitle,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: mono.color.raised,
-                    borderRadius: BorderRadius.circular(mono.radius.lg),
-                    boxShadow: mono.shadow.overlay,
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.all(mono.space.x5),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: mono.space.x3,
-                        children: [
-                          ExcludeSemantics(
-                            child: DirectedText(
-                              texts.discardTitle,
-                              style: textStyleOf(
-                                context,
-                                MonoTextSize.title3,
-                                color: mono.color.fgStrong,
-                                weight: mono.fontWeight.strong,
+      return _NodeOwner(
+        node: keep,
+        child: FadeTransition(
+          opacity: animation,
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(mono.space.x4) + MediaQuery.viewInsetsOf(context),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: DialogGeometry(mono).containerWidth),
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  scopesRoute: true,
+                  namesRoute: true,
+                  label: texts.discardTitle,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: mono.color.raised,
+                      borderRadius: BorderRadius.circular(mono.radius.lg),
+                      boxShadow: mono.shadow.overlay,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(mono.space.x5),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: DialogGeometry(mono).phoneFooterGap,
+                          children: [
+                            ExcludeSemantics(
+                              child: Padding(
+                                padding: EdgeInsets.only(bottom: mono.space.x2),
+                                child: DirectedText(
+                                  texts.discardTitle,
+                                  style: textStyleOf(
+                                    context,
+                                    MonoTextSize.title3,
+                                    color: mono.color.fgStrong,
+                                    weight: mono.fontWeight.strong,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                          MonoButton(
-                            block: true,
-                            variant: MonoButtonVariant.destructive,
-                            onPressed: () => Navigator.of(context).pop(true),
-                            child: Text(texts.discard),
-                          ),
-                          MonoButton(
-                            block: true,
-                            focusNode: keep,
-                            onPressed: () => Navigator.of(context).pop(false),
-                            child: Text(texts.keep),
-                          ),
-                        ],
+                            MonoButton(
+                              block: true,
+                              variant: MonoButtonVariant.destructive,
+                              onPressed: () => Navigator.of(context).pop(true),
+                              child: Text(texts.discard),
+                            ),
+                            MonoButton(
+                              block: true,
+                              focusNode: keep,
+                              onPressed: () => Navigator.of(context).pop(false),
+                              child: Text(texts.keep),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -458,6 +464,27 @@ Future<bool> _askDiscard(BuildContext context, EditorTexts texts) async {
       );
     },
   );
-  WidgetsBinding.instance.addPostFrameCallback((_) => keep.dispose());
   return result ?? false;
+}
+
+/// Disposes of [node] when the question is out of the tree, after its exit motion.
+class _NodeOwner extends StatefulWidget {
+  const _NodeOwner({required this.node, required this.child});
+
+  final FocusNode node;
+  final Widget child;
+
+  @override
+  State<_NodeOwner> createState() => _NodeOwnerState();
+}
+
+class _NodeOwnerState extends State<_NodeOwner> {
+  @override
+  void dispose() {
+    widget.node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

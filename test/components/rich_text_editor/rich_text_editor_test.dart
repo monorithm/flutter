@@ -11,6 +11,7 @@ import 'package:monorithm_ui/src/base/anchored_surface.dart';
 import 'package:monorithm_ui/src/base/field_frame.dart';
 import 'package:monorithm_ui/src/base/field_value.dart';
 import 'package:monorithm_ui/src/base/name_tip.dart';
+import 'package:monorithm_ui/src/base/roving.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/prose_text.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/toolbar.dart';
@@ -171,6 +172,19 @@ void main() {
       expect(tester.editor.touch.selectedArea, isNotNull, reason: 'the caret at the end shows');
       expect(tester.getRect(find.byType(EditorToolbar)), toolbar);
       expect(await height(many, tablet), 1112 / 2);
+    });
+
+    testWidgets('the marker of a list item stays in the box with a larger text of the user', (tester) async {
+      for (final (scale, from, to) in [(1.0, 24.0, 24.0), (2.0, 35.0, 60.0)]) {
+        await tester.pumpMono(
+          const MonoRichTextEditor(label: 'Text', initialValue: '- one\n- two\n\ntext\n\n1. three'),
+          around: Around(size: tablet.size, textSize: scale),
+        );
+        final prose = tester.prose;
+        for (final at in [0, 13]) {
+          expect(prose.caretAt(TextPosition(offset: at)).left, inInclusiveRange(from, to), reason: '$scale $at');
+        }
+      }
     });
 
     testWidgets('rich-text-editor/direction: each block has the direction of its text', (tester) async {
@@ -339,6 +353,9 @@ void main() {
       await tester.click(button('More'));
       await tester.pumpAndSettle();
       expect(find.text('Undo'), findsOneWidget);
+      await tester.pictureOfWindow('rich-text-editor-more');
+      final item = find.ancestor(of: find.text('Undo'), matching: find.byType(RovingGroup)).first;
+      expect(tester.getSize(item).width, inInclusiveRange(100, 300));
       moments.clear();
       await tester.click(find.text('Undo'));
       await tester.pumpAndSettle();
@@ -380,6 +397,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getRect(find.byType(EditorToolbar)).bottom, 1112 - 400);
       expect(tester.getSize(find.byType(EditorToolbar)).height, 52);
+      await tester.pictureOfWindow('rich-text-editor-keyboard');
       // rich-text-editor/caret: the line with the caret is above the toolbar.
       final caret = tester.prose.localToGlobal(tester.editor.caretLine.bottomLeft).dy;
       expect(caret, lessThanOrEqualTo(1112 - 400 - 52));
@@ -705,6 +723,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.editor.model.markdown, 'one **two** three');
       expect(menu(), findsNWidgets(4), reason: 'the menu stays at the same text');
+      await tester.pictureOfWindow('rich-text-editor-selection');
       expect(textNode(tester).hasFocus, isTrue);
     }, variant: computers);
 
