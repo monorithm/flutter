@@ -160,6 +160,8 @@ extension MonoTester on WidgetTester {
         locale: around.locale,
         supportedLocales: [around.locale],
         debugShowCheckedModeBanner: false,
+        // Many tests read the calls to the system. The output of the haptics has its own tests.
+        haptics: false,
         onMoment: log.add,
         home: _Page(alignment: alignment, child: child),
         // As in an app, the direction comes from the language, above the theme.

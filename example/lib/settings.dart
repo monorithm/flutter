@@ -10,6 +10,7 @@ final class GallerySettings extends ChangeNotifier {
   double? _textSize;
   bool? _moreContrast;
   bool? _reducedMotion;
+  bool _haptics = true;
   bool _isOpen = false;
 
   Brightness? get brightness => _brightness;
@@ -20,6 +21,7 @@ final class GallerySettings extends ChangeNotifier {
   double? get textSize => _textSize;
   bool? get moreContrast => _moreContrast;
   bool? get reducedMotion => _reducedMotion;
+  bool get haptics => _haptics;
 
   /// True while the panel shows.
   bool get isOpen => _isOpen;
@@ -195,6 +197,11 @@ class _Panel extends StatelessWidget {
                       label: 'Reduced motion',
                       value: settings._reducedMotion ?? device.disableAnimations,
                       onChanged: (value) => settings.change(() => settings._reducedMotion = value),
+                    ),
+                    MonoSwitch(
+                      label: 'Haptics',
+                      value: settings._haptics,
+                      onChanged: (value) => settings.change(() => settings._haptics = value),
                     ),
                   ],
                 ),

@@ -31,6 +31,7 @@ class _GalleryAppState extends State<GalleryApp> {
       title: 'Monorithm gallery',
       debugShowCheckedModeBanner: false,
       brightness: _settings.brightness,
+      haptics: _settings.haptics,
       builder: (context, _) => SettingsFrame(settings: _settings, child: _app()),
     ),
   );
@@ -41,6 +42,7 @@ class _GalleryAppState extends State<GalleryApp> {
     density: _settings.density,
     moreContrast: _settings.moreContrast,
     reducedMotion: _settings.reducedMotion,
+    haptics: _settings.haptics,
     locale: _settings.direction == TextDirection.ltr ? const Locale('en') : const Locale('ar'),
     supportedLocales: const [Locale('en'), Locale('ar')],
     onGenerateRoute: (settings) => MonoPageRoute<void>(
