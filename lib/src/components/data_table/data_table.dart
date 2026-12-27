@@ -893,9 +893,12 @@ class _MonoDataTableState<T> extends State<MonoDataTable<T>> {
         if (!didPop && isList && isChoosing) selected.isEmpty ? setState(() => _choosing = false) : _clear();
       },
       child: scrolls
-          ? SingleChildScrollView(
-              padding: EdgeInsets.only(bottom: BottomEdge.of(context)),
-              child: place,
+          ? LayoutBuilder(
+              // In a place with no limit of the height, the list has its full height, and a part of the app can come below it.
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: EdgeInsets.only(bottom: constraints.hasBoundedHeight ? BottomEdge.of(context) : 0),
+                child: place,
+              ),
             )
           : place,
     );
