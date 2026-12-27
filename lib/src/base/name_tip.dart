@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/tip_layer.dart';
 import '../theme/mono_theme.dart';
+import 'bar_text.dart';
 import 'dismiss.dart';
 import 'follow_opener.dart';
 import 'tip_view.dart';
@@ -264,7 +265,8 @@ class _NameTipState extends State<NameTip> implements TipOwner {
     keys: widget.keys,
     above: widget.above,
     link: _link!,
-    textScaler: MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
+    // A control in a bar has a limit of the text size, and its tip does not.
+    textScaler: BarText.fullScalerOf(context),
     groups: _groups,
   );
 
