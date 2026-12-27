@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../base/count.dart';
 import '../../base/directed_text.dart';
 import '../../base/text_style.dart';
+import '../../base/tinted_area.dart';
 import '../../base/tone.dart';
 import '../../l10n/formats.dart';
 import '../../l10n/localizations.dart';
@@ -19,7 +20,10 @@ enum MonoBadgeCountVariant {
   quiet,
 }
 
-/// The status of an item in one or two words. It is a text, not a control.
+/// The status of an item in one or two words, for example Paid. It is a text, not a control.
+///
+/// Each state of a record has one badge, with the same label and the same tone on all screens. A label that is too long goes
+/// to a second line.
 class MonoBadge extends StatelessWidget {
   /// Makes a badge with a soft fill in the color of [tone].
   const MonoBadge(this.label, {super.key, this.tone = MonoTone.neutral, this.dot = false}) : _isOutline = false;
@@ -55,7 +59,7 @@ class MonoBadge extends StatelessWidget {
           };
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: fill,
+        color: fill != null && TintedArea.of(context) ? Color.alphaBlend(fill, color.surface) : fill,
         borderRadius: BorderRadius.circular(mono.radius.sm),
         border: _isOutline ? Border.all(color: color.line, width: geometry.border) : null,
       ),
@@ -96,7 +100,7 @@ class MonoBadgeCount extends StatelessWidget {
     this.variant = MonoBadgeCountVariant.accent,
     this.semanticLabel,
     this.decorative = false,
-  });
+  }) : assert(max > 0, 'A count has a maximum of 1 or more');
 
   /// The number.
   final int value;
