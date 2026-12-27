@@ -134,6 +134,13 @@ final class FieldConfig<T> {
 mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
   late T _own;
   late T _first;
+
+  /// The value that the app gave in the last reset. It is the first value from then on.
+  (T,)? _resetTo;
+  bool _isResetting = false;
+
+  /// The value that the app got in this frame. A widget that the app controls has it only after the next build.
+  (T,)? _given;
   String? _checkError;
   String? _appError;
   bool _errorWaits = false;
@@ -148,8 +155,8 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
 
   FieldConfig<T> get _config => configOf(widget);
 
-  /// The value now.
-  T get value => _config.value ?? _own;
+  /// The value now. After a change, it is the new value until the next frame, also when the app controls the value.
+  T get value => _given != null ? _given!.$1 : _config.value ?? _own;
 
   @override
   String? get name => _config.name;
@@ -204,9 +211,12 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     super.didUpdateWidget(oldWidget);
     final old = configOf(oldWidget);
     final config = _config;
+    _given = null;
+    if (old.initialValue != config.initialValue) _resetTo = null;
     if (old.value != config.value) {
       _own = config.value ?? config.empty;
       _checkError = null;
+      if (_isResetting && _own != _start) _resetTo = (_own,);
     }
     _join();
     _followError();
@@ -255,9 +265,15 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
     _hadError = has;
   }
 
+  /// The value after a reset.
+  T get _start => _resetTo != null ? _resetTo!.$1 : _config.initialValue ?? _first;
+
   /// Changes the value and tells the app. The error of the last check goes away.
   void change(T next) {
     if (!isEnabled || next == value) return;
+    _given = (next,);
+    // Before the next build, thus a value that the app does not take never shows.
+    WidgetsBinding.instance.scheduleFrameCallback((_) => _given = null);
     setState(() {
       _own = next;
       _checkError = null;
@@ -300,14 +316,16 @@ mixin FieldValue<T, W extends StatefulWidget> on State<W> implements FormEntry {
 
   @override
   void reset() {
-    final config = _config;
-    final start = config.initialValue ?? _first;
+    final start = _start;
     final changed = start != value;
+    _given = null;
+    _isResetting = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _isResetting = false);
     setState(() {
       _own = start;
       _checkError = null;
     });
-    if (changed) config.onChanged?.call(start);
+    if (changed) _config.onChanged?.call(start);
     _hadError = shownError != null;
   }
 
