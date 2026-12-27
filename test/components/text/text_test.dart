@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -224,6 +226,36 @@ void main() {
     await tester.tab(times: 2);
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(MonoText)).height, closed);
+  });
+
+  testWidgets('text/lines: the link after the ellipsis scrolls into the window when it gets the focus', (tester) async {
+    await tester.pumpMono(
+      SingleChildScrollView(
+        child: Column(
+          children: [
+            const SizedBox(height: 780),
+            MonoText.rich(sentence(before: '${'This text has a limit of one line. ' * 6}Read the '), maxLines: 1),
+          ],
+        ),
+      ),
+      alignment: null,
+    );
+    await tester.tab();
+    await tester.pumpAndSettle();
+    expect(boxOf(tester, 'rules').bottom, lessThanOrEqualTo(844));
+  });
+
+  testWidgets('text/focus: a screen reader knows the link that has the focus of a keyboard', (tester) async {
+    await tester.pumpMono(MonoText.rich(sentence(before: 'Read the ')));
+    final spoken = tester.spoken();
+    await tester.tab();
+    await tester.pumpAndSettle();
+    final link = find.semantics.byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue);
+    expect(link.evaluate().single.label, 'rules');
+    expect(link.evaluate().single.getSemanticsData().flagsCollection.isLink, isTrue);
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(tester.spoken(), spoken);
   });
 
   testWidgets('text/lines: a press on a control below does not move it before the release', (tester) async {

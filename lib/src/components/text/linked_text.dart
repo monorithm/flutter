@@ -10,6 +10,7 @@ import '../../base/field_value.dart';
 import '../../base/last_input.dart';
 import '../../base/motion.dart';
 import '../../base/pressable.dart';
+import '../../base/tab_order.dart';
 import '../../feedback/feedback.g.dart';
 import '../../feedback/moments.dart';
 import '../../theme/mono_theme.dart';
@@ -101,9 +102,16 @@ class _LinkedTextState extends State<LinkedText> {
   final List<_LinkMark> _marks = [];
   int? _focused;
   bool _showsAll = false;
+
+  /// A link got the focus from a key.
+  bool _hasKeyFocus = false;
   bool _holdsWatch = false;
 
   bool get _hasLimit => widget.maxLines != null && widget.links.isNotEmpty;
+
+  /// The paragraph gives its links to a screen reader, but it cannot tell which one has the focus, and it gives no link after the
+  /// ellipsis. Then a screen reader gets the full text, and then the links as controls.
+  bool get _givesControls => widget.links.isNotEmpty && (_hasLimit || _hasKeyFocus);
 
   @override
   void initState() {
@@ -124,6 +132,7 @@ class _LinkedTextState extends State<LinkedText> {
     if (_focused case final index? when index >= widget.links.length) {
       _focused = null;
       _showsAll = false;
+      _hasKeyFocus = false;
     }
     for (var i = _marks.length; i < widget.links.length; i++) {
       _marks.add(_LinkMark(onPressed: () => _press(i)));
@@ -154,9 +163,18 @@ class _LinkedTextState extends State<LinkedText> {
   void _focusChanged(int index, bool focused) {
     if (focused) {
       _focused = index;
-      if (_hasLimit && LastInput.isKey && !_showsAll) setState(() => _showsAll = true);
+      if (LastInput.isKey && !_hasKeyFocus) setState(() => _hasKeyFocus = true);
+      if (_hasLimit && LastInput.isKey && !_showsAll) {
+        setState(() => _showsAll = true);
+        // The link has its place only after the lines open. The scroll of Tab came before that.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final node = FocusManager.instance.primaryFocus;
+          if (mounted && _focused == index && node != null) showFocused(node);
+        });
+      }
     } else if (_focused == index) {
       _focused = null;
+      if (_hasKeyFocus && mounted) setState(() => _hasKeyFocus = false);
       // The lines close after the press, or the control below moves away from the pointer.
       if (_showsAll) {
         afterPress(() {
@@ -169,9 +187,9 @@ class _LinkedTextState extends State<LinkedText> {
   @override
   Widget build(BuildContext context) {
     final links = widget.links;
-    final hasLimit = _hasLimit;
+    final givesControls = _givesControls;
     var text = widget.text;
-    if (links.isNotEmpty && !hasLimit) text = _withActions(text);
+    if (links.isNotEmpty && !givesControls) text = _withActions(text);
     final paragraph = Text.rich(
       // The style is on the text widget, which adds the option for bold text of the user.
       TextSpan(text: text.text, children: text.children),
@@ -186,12 +204,10 @@ class _LinkedTextState extends State<LinkedText> {
     );
     if (links.isEmpty) return paragraph;
     final mono = context.mono;
-    // A paragraph gives no part to a screen reader for a link after the ellipsis. Thus a text with a limit gives its full
-    // text, and then its links.
     return Semantics(
-      container: hasLimit,
-      explicitChildNodes: hasLimit,
-      label: hasLimit ? widget.text.toPlainText(includePlaceholders: false) : null,
+      container: givesControls,
+      explicitChildNodes: givesControls,
+      label: givesControls ? widget.text.toPlainText(includePlaceholders: false) : null,
       textDirection: widget.direction,
       child: FocusTraversalGroup(
         policy: OrderedTraversalPolicy(),
@@ -201,11 +217,11 @@ class _LinkedTextState extends State<LinkedText> {
           ring: (color: mono.color.ring, width: mono.focus.ringWidth, offset: mono.focus.ringOffset),
           radius: mono.radius.xs,
           children: [
-            ExcludeSemantics(excluding: hasLimit, child: paragraph),
+            ExcludeSemantics(excluding: givesControls, child: paragraph),
             for (final (index, link) in links.indexed)
               ExcludeSemantics(
                 key: ValueKey(index),
-                excluding: !hasLimit,
+                excluding: !givesControls,
                 child: FocusTraversalOrder(
                   order: NumericFocusOrder(index.toDouble()),
                   child: Pressable(
