@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
@@ -634,4 +636,20 @@ String plainText(List<ProseBlock> blocks) {
     out.write(blocks[i].text);
   }
   return out.toString();
+}
+
+/// The place of the letter at [offset] of [before] in the text [after], which has one change.
+int movedOffset(int offset, String before, String after) {
+  final least = math.min(before.length, after.length);
+  var start = 0;
+  while (start < least && before.codeUnitAt(start) == after.codeUnitAt(start)) {
+    start++;
+  }
+  var end = 0;
+  while (end < least - start &&
+      before.codeUnitAt(before.length - 1 - end) == after.codeUnitAt(after.length - 1 - end)) {
+    end++;
+  }
+  if (offset >= before.length - end) return offset + after.length - before.length;
+  return math.min(offset, after.length - end);
 }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/clipboard.dart';
+import 'package:monorithm_ui/src/components/rich_text_editor/document.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_model.dart';
 import 'package:monorithm_ui/src/components/rich_text_editor/editor_text.dart';
 
@@ -526,6 +527,32 @@ void main() {
   });
 
   group('the mouse', () {
+    testWidgets('a press before the next frame puts the caret at the letter that the user sees', (tester) async {
+      await open(tester, 'One two\n\nThree four');
+      await tester.tapAt(place(tester, 3), kind: PointerDeviceKind.mouse);
+      await tester.pump(kDoubleTapTimeout);
+      for (final (from, to, text, press, caret) in [
+        // A word comes before the place of the press, thus the place moves.
+        (3, 3, ' and a half', 12, 23),
+        // The place is before the change.
+        (3, 14, '', 1, 1),
+      ]) {
+        final at = place(tester, press);
+        await tester.send(from, to, text, pumps: false);
+        await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+        await tester.pump(kDoubleTapTimeout);
+        expect(model.value.selection, TextSelection.collapsed(offset: caret), reason: text);
+      }
+    });
+
+    test('the place of a letter after a change of the text', () {
+      expect(movedOffset(5, 'one two', 'one and two'), 9);
+      expect(movedOffset(2, 'one two', 'one and two'), 2);
+      expect(movedOffset(6, 'one two', 'two'), 2);
+      expect(movedOffset(1, 'one two', 'two'), 0);
+      expect(movedOffset(3, 'one', 'one'), 3);
+    });
+
     testWidgets('puts the caret, selects with a drag, a word, and a block', (tester) async {
       await open(tester, 'one two three\n\nfour five');
       await tester.tapAt(place(tester, 5), kind: PointerDeviceKind.mouse);
