@@ -142,6 +142,28 @@ void main() {
     expect(lines, contains('switch toggle on'));
   });
 
+  test('the list of the components has each component one time, with a link to its file', () {
+    final readme = File('README.md').readAsStringSync();
+    final links = [
+      for (final link in RegExp(r'\[`(\w+)`\]\(lib/src/components/([a-z_]+)/([a-z_]+)\.dart\)').allMatches(readme))
+        (name: link[1]!, folder: link[2]!, file: link[3]!),
+    ];
+    final folders = [
+      for (final folder in Directory('lib/src/components').listSync().whereType<Directory>())
+        folder.uri.pathSegments.lastWhere((part) => part.isNotEmpty),
+    ];
+    expect(links.map((link) => link.folder), unorderedEquals(folders));
+    expect(readme, contains('The package has all ${folders.length} components of the design.'));
+    for (final (:name, :folder, :file) in links) {
+      expect(file, folder);
+      final code = [
+        for (final file in Directory('lib/src/components/$folder').listSync().whereType<File>())
+          file.readAsStringSync(),
+      ].join();
+      expect(code, matches(RegExp('(class|Future<[\\w?]+>) $name\\b')), reason: name);
+    }
+  });
+
   testWidgets('a part of an app has its own theme', (tester) async {
     late MonoTokens mono;
     await tester.pumpWidget(
