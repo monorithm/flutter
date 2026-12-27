@@ -357,6 +357,7 @@ class MonoTextLink extends StatelessWidget {
           opacity: linkOpacity(mono, state),
           child: DirectedText(
             data,
+            align: alignOf(context),
             locale: locale,
             style: state.hovered ? linkStyle(mono, style, color: style.color) : style,
           ),

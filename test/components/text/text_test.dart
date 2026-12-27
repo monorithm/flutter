@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/base/fit_row.dart';
 import 'package:monorithm_ui/src/base/focus_ring.dart';
 import 'package:monorithm_ui/src/components/button/button.dart';
+import 'package:monorithm_ui/src/base/directed_text.dart';
 import 'package:monorithm_ui/src/components/text/text.dart';
 import 'package:monorithm_ui/src/feedback/feedback.g.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
@@ -267,6 +268,29 @@ void main() {
       );
       expect(paragraph(tester, 'Sample').textAlign, TextAlign.center);
     }
+  });
+
+  testWidgets('text/direction: a text of the app takes the place of its column, and a text of a component does not', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      DefaultTextStyle.merge(
+        textAlign: TextAlign.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const MonoText('Text'),
+            const MonoHeading('Heading', level: 2),
+            MonoTextLink('Link', onPressed: () {}),
+            const DirectedText('Part of a component'),
+          ],
+        ),
+      ),
+    );
+    for (final text in ['Text', 'Heading', 'Link']) {
+      expect(paragraph(tester, text).textAlign, TextAlign.center, reason: text);
+    }
+    expect(paragraph(tester, 'Part of a component').textAlign, TextAlign.left);
   });
 
   testWidgets('text/link-sign: a link in a text has the accent color and an underline', (tester) async {
