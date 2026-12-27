@@ -24,6 +24,7 @@ void main() {
         initialValue: props.initialValue,
         onChanged: (amount) => props.onChanged?.call(amount!),
         name: props.name,
+        form: props.form,
         enabled: props.enabled,
         error: props.error,
         validator: (amount) => props.validator?.call(amount!),
