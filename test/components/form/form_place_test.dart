@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monorithm_ui/src/components/app_shell/page_body.dart';
 import 'package:monorithm_ui/src/components/bottom_sheet/bottom_sheet.dart';
+import 'package:monorithm_ui/src/components/bottom_sheet/sheet_header.dart';
 import 'package:monorithm_ui/src/components/form/form.dart';
 import 'package:monorithm_ui/src/components/text_field/text_field.dart';
 import 'package:monorithm_ui/src/tokens/tokens.g.dart';
@@ -13,13 +15,14 @@ import 'form_tester.dart';
 
 const _windows = [
   Around(padding: EdgeInsets.only(top: 47, bottom: 34)),
+  Around(size: Size(740, 800)),
   Around(size: Size(768, 1024), padding: EdgeInsets.only(top: 24, bottom: 20)),
   Around(size: Windows.desktop, density: MonoDensity.pointer),
 ];
 
 /// The place of a form tells if the form scrolls by itself, with no parameter.
 void main() {
-  Widget form({int fields = 3, bool? scrolls, Key? key, EdgeInsetsGeometry padding = EdgeInsets.zero}) => MonoForm(
+  Widget form({int fields = 3, bool? scrolls, Key? key, EdgeInsetsGeometry? padding}) => MonoForm(
     key: key,
     scrolls: scrolls,
     padding: padding,
@@ -68,7 +71,8 @@ void main() {
   for (final around in _windows) {
     final Size(:width, :height) = around.size;
     final isTouch = around.density == MonoDensity.touch;
-    final isPhone = width < 600;
+    final isPhone = width < 768;
+    final end = height - around.padding.bottom;
 
     group('${width.round()} x ${height.round()}:', () {
       testWidgets('form/actions-phone form/actions: in a sheet, the sheet scrolls the fields and the actions', (
@@ -88,9 +92,8 @@ void main() {
         expect(scrollOf(tester), isNull, reason: 'Correct in the first frame');
         await tester.pumpAndSettle();
         expect(gap(tester), inInclusiveRange(20, 60));
-        final end = height - around.padding.bottom - 16;
         if (isTouch) {
-          expect(tester.getRect(save()).bottom, closeTo(end, 1), reason: 'There is no empty space at the end');
+          expect(tester.getRect(save()).bottom, closeTo(end - 16, 1), reason: 'There is no empty space at the end');
         }
         await tester.tap(save());
         await tester.pumpAndSettle();
@@ -117,19 +120,108 @@ void main() {
         expect(tester.takeException(), isNull);
         final scroll = scrollOf(tester)!;
         expect(scroll.maxScrollExtent, greaterThan(400));
-        final end = height - around.padding.bottom;
         if (isPhone) {
           expect(tester.getRect(save()).bottom, end - 16, reason: 'At the bottom edge of the sheet');
         } else {
           scroll.jumpTo(scroll.maxScrollExtent);
           await tester.pumpAndSettle();
-          expect(tester.getRect(save()).bottom, closeTo(end, 1), reason: 'At the end of the fields');
+          expect(tester.getRect(save()).bottom, closeTo(end - 16, 1), reason: 'At the end of the fields');
         }
         if (!isTouch) return;
         await openKeyboard(tester, 19);
         scroll.jumpTo(scroll.maxScrollExtent);
         await tester.pumpAndSettle();
-        expect(tester.getRect(save()).bottom, closeTo(height - 336 - (isPhone ? 16 : 0), 1));
+        expect(tester.getRect(save()).bottom, closeTo(height - 336 - 16, 1));
+      });
+
+      testWidgets('form/column: in a sheet and in a dialog, the form has the full width', (tester) async {
+        final place = await page(tester, around);
+        Widget dialog(Widget form) => Center(
+          child: SizedBox(key: const ValueKey('dialog'), width: math.min(700, width - 32), height: 600, child: form),
+        );
+        final places = <(double, Finder, VoidCallback)>[
+          (
+            16,
+            find.byType(SheetHeader),
+            () => showMonoSheet<void>(
+              context: place,
+              title: 'Address',
+              initialSnap: MonoSheetSnap.full,
+              builder: (_) => form(),
+            ),
+          ),
+          (
+            16,
+            find.byType(SheetHeader),
+            () => showMonoSheet<void>(
+              context: place,
+              initialSnap: MonoSheetSnap.full,
+              builder: (_) => MonoSheet(title: 'Address', scrolls: false, child: form(fields: 20)),
+            ),
+          ),
+          (
+            0,
+            find.byKey(const ValueKey('dialog')),
+            () => showGeneralDialog<void>(context: place, pageBuilder: (_, _, _) => dialog(form(fields: 20))),
+          ),
+        ];
+        for (final (margin, surface, open) in places) {
+          open();
+          await tester.pumpAndSettle();
+          final Rect(:left, :right) = tester.getRect(surface);
+          final field = tester.getRect(find.byType(MonoTextField).first);
+          expect([field.left - left, right - field.right], [margin, margin]);
+          final action = tester.getRect(save());
+          expect(right - action.right, margin);
+          if (isPhone) expect(action.left - left, margin);
+          Navigator.pop(place);
+          await tester.pumpAndSettle();
+        }
+      });
+
+      testWidgets('form/column: a sheet that does not scroll gives no margin, thus the form has the one of a sheet', (
+        tester,
+      ) async {
+        final place = await page(tester, around);
+        for (final direction in TextDirection.values) {
+          for (final (padding, expected) in const [
+            (null, EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16)),
+            (EdgeInsetsDirectional.fromSTEB(4, 0, 30, 0), EdgeInsetsDirectional.fromSTEB(4, 0, 30, 0)),
+          ]) {
+            unawaited(
+              showMonoSheet<void>(
+                context: place,
+                initialSnap: MonoSheetSnap.full,
+                builder: (_) => Directionality(
+                  textDirection: direction,
+                  child: MonoSheet(
+                    title: 'Address',
+                    scrolls: false,
+                    child: form(fields: 20, padding: padding),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            final margin = expected.resolve(direction);
+            final header = tester.getRect(find.byType(SheetHeader));
+            final field = tester.getRect(find.byType(MonoTextField).first);
+            expect(field.topLeft - header.bottomLeft, margin.topLeft);
+            expect(header.right - field.right, margin.right);
+            final scroll = scrollOf(tester)!;
+            scroll.jumpTo(scroll.maxScrollExtent);
+            await tester.pumpAndSettle();
+            final action = tester.getRect(save());
+            expect(
+              direction == TextDirection.ltr ? header.right - action.right : action.left - header.left,
+              direction == TextDirection.ltr ? margin.right : margin.left,
+            );
+            // On a phone, the bar at the bottom edge has its own space.
+            expect(action.bottom, end - (isPhone ? 16 : margin.bottom));
+            Navigator.pop(place);
+            await tester.pumpAndSettle();
+          }
+        }
       });
 
       testWidgets('form/column: in a MonoPageBody, the page scrolls the fields and the actions', (tester) async {
@@ -167,7 +259,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(scroll.maxScrollExtent, greaterThan(400));
         final bottom = tester.getRect(save()).bottom;
-        isPhone ? expect(bottom, height - 34 - 16) : expect(bottom, greaterThan(height));
+        isPhone ? expect(bottom, end - 16) : expect(bottom, greaterThan(height));
         await tester.enterText(entry('Field 0'), 'Sam');
         await tester.pumpAndSettle();
         scroll.jumpTo(scroll.maxScrollExtent);
@@ -196,14 +288,11 @@ void main() {
                 field.topLeft,
                 Offset(direction == TextDirection.ltr ? space.left : width - space.right - field.width, space.top),
               );
+              expect(field.width, math.min(560, width - space.horizontal));
               final action = tester.getRect(save());
-              if (isPhone) {
-                expect([field.left, field.right], [space.left, width - space.right]);
-                expect([action.left, action.right], [field.left, field.right]);
-              } else {
-                expect(direction == TextDirection.ltr ? action.right - field.right : action.left - field.left, 0);
-              }
-              if (isPhone && !inScrollView) expect(action.bottom, height - 34 - 16);
+              expect(direction == TextDirection.ltr ? action.right - field.right : action.left - field.left, 0);
+              if (isPhone) expect(action.width, field.width);
+              if (isPhone && !inScrollView) expect(action.bottom, end - 16);
             }
           }
         });

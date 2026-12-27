@@ -69,6 +69,15 @@ class BottomEdge extends StatelessWidget {
     return false;
   }
 
+  /// The same as [isInSurface] for a widget that has no render object yet: its build can ask for it.
+  static bool isBuiltInSurface(BuildContext context) {
+    var isIn = false;
+    context.visitAncestorElements(
+      (element) => !(isIn = element is RenderObjectElement && element.renderObject is SurfaceOnItsWay),
+    );
+    return isIn;
+  }
+
   @override
   Widget build(BuildContext context) {
     final around = context.dependOnInheritedWidgetOfExactType<_BottomEdgeScope>();
