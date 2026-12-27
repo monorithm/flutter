@@ -1,0 +1,277 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monorithm_ui/monorithm_ui.dart';
+
+import '../common/common_tests.dart';
+
+/// A tablet in landscape and a computer: a popover is next to its trigger.
+const Around _tablet = Around(size: Size(1194, 834));
+const Around _desktop = Around(size: Windows.desktop, density: MonoDensity.pointer);
+
+Widget _button(String name, VoidCallback onPressed) => MonoButton(onPressed: onPressed, child: Text(name));
+
+final Finder _inside = find.text('Inside');
+
+/// Shows the page "First" and opens the page "Second" above it. The second page has a popover and the button "Done" that calls
+/// [act]. The result is the list of the results of the second page.
+Future<List<Object?>> _openPages(
+  WidgetTester tester,
+  void Function(BuildContext context) act, {
+  Around around = _tablet,
+  Widget Function(Widget page)? wrap,
+}) async {
+  final results = <Object?>[];
+  late BuildContext first;
+  await tester.pumpMono(
+    Builder(
+      builder: (context) {
+        first = context;
+        return const Text('First');
+      },
+    ),
+    around: around,
+  );
+  final page = Builder(
+    builder: (context) => Column(
+      children: [
+        const Text('Second'),
+        _button('Done', () => act(context)),
+        MonoPopover(
+          title: 'Share the list',
+          content: (context, close) => const Text('Inside'),
+          builder: (context, controller) => _button('More', controller.toggle),
+        ),
+      ],
+    ),
+  );
+  unawaited(
+    Navigator.of(first)
+        .push(
+          MonoPageRoute<Object?>(
+            settings: const RouteSettings(name: 'second'),
+            builder: (_) => wrap == null ? page : wrap(page),
+          ),
+        )
+        .then(results.add),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('More'));
+  await tester.pumpAndSettle();
+  expect(_inside, findsOneWidget);
+  return results;
+}
+
+void main() {
+  group('one press on a control of the page closes the popover of the page, and', () {
+    fingerAndMouse('a pop gives the result to the page', (tester, press) async {
+      final results = await _openPages(tester, (context) => Navigator.pop(context, 'done'));
+      await press(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(_inside, findsNothing);
+      expect(results, ['done']);
+      expect(find.text('First'), findsOneWidget);
+    });
+
+    fingerAndMouse('maybePop gives the result to the page', (tester, press) async {
+      final results = await _openPages(tester, (context) => Navigator.maybePop(context, 'done'));
+      await press(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(results, ['done']);
+    });
+
+    fingerAndMouse('a PopScope of the page gets the question one time', (tester, press) async {
+      final asks = <bool>[];
+      final results = await _openPages(
+        tester,
+        Navigator.maybePop,
+        wrap: (page) => PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) => asks.add(didPop), child: page),
+      );
+      await press(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(_inside, findsNothing);
+      expect((asks.length, asks.first), (1, false));
+      expect(results, isEmpty);
+      expect(find.text('Second'), findsOneWidget);
+    });
+
+    fingerAndMouse('popUntil stops at the correct page', (tester, press) async {
+      var name = 'second';
+      final results = await _openPages(
+        tester,
+        (context) => Navigator.popUntil(context, (route) => route.settings.name == name || route.isFirst),
+      );
+      await press(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(_inside, findsNothing);
+      expect(results, isEmpty);
+      expect(find.text('Second'), findsOneWidget, reason: 'The page itself');
+      name = '';
+      await press(find.text('More'));
+      await tester.pumpAndSettle();
+      await press(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second'), findsNothing);
+      expect(find.text('First'), findsOneWidget);
+    });
+
+    fingerAndMouse('pushReplacement takes the place of the page', (tester, press) async {
+      await _openPages(
+        tester,
+        (context) => Navigator.pushReplacement(context, MonoPageRoute<void>(builder: (_) => const Text('Third'))),
+      );
+      await press(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Third'), findsOneWidget);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsNothing);
+    });
+
+    fingerAndMouse('Back closes the next page, and then this one', (tester, press) async {
+      final results = await _openPages(
+        tester,
+        (context) => Navigator.push(context, MonoPageRoute<void>(builder: (_) => const Text('Third'))),
+      );
+      await press(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Third'), findsOneWidget);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Second'), findsOneWidget);
+      expect(_inside, findsNothing);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(results, hasLength(1));
+    });
+  });
+
+  testWidgets('a long press on a control of the page closes the popover, and then the page with a result', (
+    tester,
+  ) async {
+    final results = await _openPages(tester, (context) => Navigator.pop(context, 'done'), around: _desktop);
+    final mouse = await tester.startGesture(tester.getCenter(find.text('Done')), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(_inside, findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    expect(results, isEmpty);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(results, ['done']);
+  });
+
+  testWidgets('a press that leaves its control closes only the popover, and Back then closes the page', (tester) async {
+    final results = await _openPages(tester, (context) => Navigator.pop(context, 'done'));
+    final finger = await tester.startGesture(tester.getCenter(find.text('Done')));
+    await finger.moveBy(const Offset(0, 300));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(_inside, findsNothing);
+    expect(results, isEmpty);
+    await tester.systemBack();
+    await tester.pumpAndSettle();
+    expect(results, hasLength(1));
+  });
+
+  for (final (name, Future<Object?> Function(WidgetTester tester) close) in [
+    ('Back', (WidgetTester tester) => tester.systemBack()),
+    ('Escape', (WidgetTester tester) => tester.sendKeyEvent(LogicalKeyboardKey.escape)),
+    (
+      'a press on the page',
+      (WidgetTester tester) => tester.tapAt(const Offset(1000, 600), kind: PointerDeviceKind.mouse),
+    ),
+  ]) {
+    testWidgets('$name closes only the popover, and Back then closes the page', (tester) async {
+      final results = await _openPages(tester, (context) {}, around: _desktop);
+      await close(tester);
+      await tester.pumpAndSettle();
+      expect(_inside, findsNothing);
+      expect(results, isEmpty);
+      expect(find.text('Second'), findsOneWidget);
+      await tester.systemBack();
+      await tester.pumpAndSettle();
+      expect(results, hasLength(1));
+    });
+  }
+
+  testWidgets('an action in a side sheet closes the popover of the page next to it, and the sheet with a result', (
+    tester,
+  ) async {
+    final results = <String?>[];
+    late BuildContext page;
+    await tester.pumpMono(
+      Builder(
+        builder: (context) {
+          page = context;
+          return MonoPopover(
+            title: 'Share the list',
+            content: (context, close) => const Text('Inside'),
+            builder: (context, controller) => _button('More', controller.toggle),
+          );
+        },
+      ),
+      around: _desktop,
+    );
+    unawaited(
+      showMonoSheet<String>(
+        context: page,
+        title: 'Filters',
+        builder: (context) => _button('Apply', () => Navigator.pop(context, 'applied')),
+      ).then(results.add),
+    );
+    await tester.pumpAndSettle();
+    await tester.click(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(_inside, findsOneWidget);
+    // Back and Escape close only the popover.
+    await tester.systemBack();
+    await tester.pumpAndSettle();
+    expect(_inside, findsNothing);
+    expect(find.text('Apply'), findsOneWidget);
+    await tester.click(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_inside, findsNothing);
+    expect(find.text('Apply'), findsOneWidget);
+    await tester.click(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.click(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(_inside, findsNothing);
+    expect(results, ['applied']);
+  });
+
+  testWidgets('one finger that goes up does not stop the scroll of a different finger', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await _openPages(
+      tester,
+      (context) {},
+      wrap: (page) => Column(
+        children: [
+          page,
+          Expanded(
+            child: ListView(controller: scroll, children: const [SizedBox(height: 3000)]),
+          ),
+        ],
+      ),
+    );
+    final first = await tester.startGesture(const Offset(300, 700));
+    await first.moveBy(const Offset(0, -40));
+    await tester.pump();
+    final second = await tester.startGesture(tester.getCenter(find.text('Done')));
+    await second.up();
+    await tester.pump();
+    final before = scroll.offset;
+    await first.moveBy(const Offset(0, -100));
+    await tester.pump();
+    expect(scroll.offset - before, 100);
+    await first.up();
+    await tester.pumpAndSettle();
+  });
+}
