@@ -334,6 +334,22 @@ void main() {
     expect(at(tester, 0).dx, lessThan(tester.getCenter(find.byType(TextEntry)).dx));
   });
 
+  testWidgets('the text and the placeholder start at the same edge, also in right-to-left', (tester) async {
+    for (final direction in TextDirection.values) {
+      text.text = '';
+      await tester.pumpMono(
+        entry(placeholder: 'Sam'),
+        around: Around(direction: direction),
+      );
+      final sample = tester.getRect(find.text('Sam'));
+      text.text = 'Sam';
+      await tester.pump();
+      final isLtr = direction == TextDirection.ltr;
+      final edge = at(tester, isLtr ? 0 : 3).dx;
+      expect(edge, moreOrLessEquals(isLtr ? sample.left : sample.right, epsilon: 1.1), reason: '$direction');
+    }
+  });
+
   testWidgets('the placeholder shows only for an empty text, and is not a name', (tester) async {
     await tester.pumpMono(entry(placeholder: 'Your full name'));
     expect(find.text('Your full name'), findsOneWidget);

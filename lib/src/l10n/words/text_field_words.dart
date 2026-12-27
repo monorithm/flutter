@@ -11,4 +11,10 @@ mixin TextFieldWords on CommonWords {
   /// The error of a text that is not an amount. The sample is an amount in the format of the
   /// locale.
   String textFieldNotAmount(String sample) => 'Type an amount, for example $sample.';
+
+  /// The button that shows the characters of a password.
+  String get textFieldShowPassword => 'Show the password';
+
+  /// The button that hides the characters of a password.
+  String get textFieldHidePassword => 'Hide the password';
 }
