@@ -59,7 +59,7 @@ class _IconGrid extends StatelessWidget {
                       icon.name,
                       size: MonoTextSize.caption,
                       color: MonoTextColor.muted,
-                      align: TextAlign.center,
+                      textAlign: TextAlign.center,
                     ),
                   ],
                 ),

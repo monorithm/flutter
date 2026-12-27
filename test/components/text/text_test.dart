@@ -290,12 +290,12 @@ void main() {
         expect(paragraph(tester, words).textAlign, isLtr ? TextAlign.left : TextAlign.right);
       }
       await tester.pumpMono(
-        const MonoText('Sample', align: TextAlign.end),
+        const MonoText('Sample', textAlign: TextAlign.end),
         around: Around(direction: direction),
       );
       expect(paragraph(tester, 'Sample').textAlign, isLtr ? TextAlign.right : TextAlign.left);
       await tester.pumpMono(
-        const MonoText('Sample', align: TextAlign.center),
+        const MonoText('Sample', textAlign: TextAlign.center),
         around: Around(direction: direction),
       );
       expect(paragraph(tester, 'Sample').textAlign, TextAlign.center);
