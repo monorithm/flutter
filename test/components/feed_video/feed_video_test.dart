@@ -695,6 +695,31 @@ void main() {
     expect(posts.playing, isEmpty);
   });
 
+  testWidgets('feed-video/layout: a screen reader knows the name of a long information with the focus', (tester) async {
+    final posts = _Posts();
+    Future<void> show(String text) async {
+      await tester.pumpMono(feed(posts, build: (i) => posts('Post $i', information: [Text(text)])), alignment: null);
+      await tester.look();
+    }
+
+    final focusable = find.semantics.byPredicate(
+      (node) => node.flagsCollection.isFocused != ui.Tristate.none && node.label == 'Information',
+    );
+    final focused = find.semantics.byPredicate((node) => node.flagsCollection.isFocused == ui.Tristate.isTrue);
+    await show(long);
+    expect(focusable, findsWidgets);
+    expect(focused, findsNothing);
+    focusIn(tester, find.text(long).first);
+    // The first frame moves the focus, and the second one shows it.
+    await tester.pump();
+    await tester.pump();
+    expect(focused, findsOne);
+    expect(focused.evaluate().single.label, 'Information');
+    // A short one needs no focus, because all of it shows.
+    await show('Alex Kim');
+    expect(focusable, findsNothing);
+  });
+
   testWidgets('feed-video/layout: a drag past the end of a long information goes to the next post', (tester) async {
     final posts = _Posts();
     final positions = <int>[];
