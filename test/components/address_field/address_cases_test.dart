@@ -594,4 +594,77 @@ void main() {
     );
     expect(tester.takeException(), isAssertionError);
   });
+
+  testWidgets('address-field/keep: the form still has the change after a different country and back', (tester) async {
+    final form = MonoFormController();
+    addTearDown(form.dispose);
+    await tester.pumpMono(
+      MonoForm(
+        controller: form,
+        onSubmit: (_) => null,
+        children: [
+          MonoAddressField(
+            label: 'Delivery',
+            name: 'delivery',
+            formats: [germany(), ghana],
+            initialValue: const MonoAddressFieldValue(country: 'DE'),
+          ),
+        ],
+      ),
+      around: tall,
+    );
+    await tester.typeIn('City', 'Berlin');
+    await tester.pumpAndSettle();
+    expect(form.isChanged, isTrue);
+    for (final country in ['Ghana', 'Germany']) {
+      await tester.select('Country or region', country);
+      expect(form.isChanged, isTrue);
+    }
+    expect(form.values['delivery.city'], 'Berlin');
+    await tester.typeIn('City', '');
+    await tester.pumpAndSettle();
+    expect(form.isChanged, isFalse);
+  });
+
+  testWidgets('address-field/form: in a lazy list with no form, an address with no change goes away after a scroll', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      ListView.builder(
+        itemCount: 40,
+        itemBuilder: (context, index) => MonoAddressField(label: 'Address $index', formats: [ghana]),
+      ),
+      alignment: null,
+    );
+    final all = find.byType(MonoAddressField, skipOffstage: false);
+    final atStart = all.evaluate().length;
+    for (var i = 0; i < 6; i++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+    }
+    expect(all.evaluate().length, lessThanOrEqualTo(atStart + 2));
+  });
+
+  testWidgets('address-field/form: in a lazy list with no form, an address with a change stays after a scroll', (
+    tester,
+  ) async {
+    await tester.pumpMono(
+      ListView.builder(
+        itemCount: 40,
+        itemBuilder: (context, index) => index == 0
+            ? MonoAddressField(label: 'Delivery', formats: [germany()])
+            : SizedBox(height: 400, child: Text('$index')),
+      ),
+      around: tall,
+      alignment: null,
+    );
+    await tester.typeIn('City', 'Berlin');
+    primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    for (final distance in [-6000.0, 6000.0]) {
+      await tester.drag(find.byType(ListView), Offset(0, distance));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Berlin'), findsOneWidget);
+  });
 }
