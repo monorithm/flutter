@@ -156,12 +156,22 @@ class _CalendarState extends State<Calendar> with FocusRingState {
     } else if (day > _last) {
       widget.onViewChanged(Calendar.viewOf(widget.texts, day, months: widget.months));
     }
-    if (day != _activeDay) announce(context, _nameOf(day));
+    if (day != _activeDay) _tell(day);
     setState(() => _active = day);
   }
 
+  /// A key moves the look of the focus, and not the focus itself. Thus a screen reader does not read the day and its state.
+  void _tell(MonoDate day) {
+    final words = MonoLocalizations.of(context);
+    var name = _nameOf(day);
+    if (_isSelected(day)) name = words.datePickerDaySelected(name);
+    if (!widget.limits.permits(day)) name = words.datePickerDayNotAvailable(name);
+    announce(context, name);
+  }
+
   void _select(MonoDate day) {
-    if (!widget.limits.permits(day)) return;
+    // The key does nothing, and the user hears the cause.
+    if (!widget.limits.permits(day)) return _tell(day);
     setState(() => _active = day);
     widget.onSelected(day);
   }
@@ -200,6 +210,12 @@ class _CalendarState extends State<Calendar> with FocusRingState {
     final isAhead = _swipe < 0 == (Directionality.of(context) == TextDirection.ltr);
     if (_swipe.abs() >= DatePickerGeometry(context.mono).swipeDistance) _turn(isAhead ? 1 : -1);
     _swipe = 0;
+  }
+
+  /// True for a day between two ends, thus also for the days of a range.
+  bool _isSelected(MonoDate day) {
+    final Calendar(:start, :end) = widget;
+    return day == start || day == end || (start != null && end != null && day >= start && day <= end);
   }
 
   String _nameOf(MonoDate day) {
@@ -305,6 +321,8 @@ class _CalendarState extends State<Calendar> with FocusRingState {
               HorizontalDragGestureRecognizer: GestureRecognizerFactoryWithHandlers<HorizontalDragGestureRecognizer>(
                 () => HorizontalDragGestureRecognizer(supportedDevices: {PointerDeviceKind.touch}),
                 (recognizer) => recognizer
+                  // The distance counts from the touch.
+                  ..dragStartBehavior = DragStartBehavior.down
                   ..onStart = ((_) => _swipe = 0)
                   ..onUpdate = ((details) => _swipe += details.delta.dx)
                   ..onEnd = ((_) => _onSwipeEnd())
@@ -469,7 +487,7 @@ class _CalendarState extends State<Calendar> with FocusRingState {
       container: true,
       button: true,
       enabled: isPermitted,
-      selected: isSelected || isInRange,
+      selected: _isSelected(day),
       focused: day == active ? isFocused : null,
       label: _nameOf(day),
       onTap: isPermitted ? () => _select(day) : null,

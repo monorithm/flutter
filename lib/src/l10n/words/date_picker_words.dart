@@ -14,6 +14,12 @@ mixin DatePickerWords on CommonWords {
   /// The name of the current day. The default gives "27 October 2026, today".
   String datePickerToday(String date) => '$date, today';
 
+  /// The name of a selected day, after a key moves to it. The default gives "27 October 2026, selected".
+  String datePickerDaySelected(String date) => '$date, selected';
+
+  /// The name of a day that is not permitted, after a key moves to it. The default gives "27 October 2026, not available".
+  String datePickerDayNotAvailable(String date) => '$date, not available';
+
   /// The letters of the day in the sequence of a date.
   String get datePickerDayLetters => 'DD';
 
