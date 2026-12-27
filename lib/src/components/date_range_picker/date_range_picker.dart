@@ -707,6 +707,8 @@ class _MonoDateRangePickerState extends State<MonoDateRangePicker>
       context,
       label: widget.label,
       isRequired: widget.isRequired,
+      optional: widget.optional,
+      optionalLabel: widget.optionalLabel,
       enabled: isEnabled,
       error: shownError,
       help: widget.help,

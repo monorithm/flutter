@@ -104,6 +104,7 @@ void main() {
 
     testWidgets('text-field/optional: the word is after the label, in the regular weight and in muted', (tester) async {
       await tester.pumpMono(const MonoTextField(label: 'Instructions', optional: true));
+      expect(find.bySemanticsLabel('Instructions (optional)'), findsOneWidget);
       final mark = tester.widget<Text>(find.text('(optional)')).style!;
       final mono = tester.monoAt(box());
       expect(mark.color, mono.color.fgMuted);

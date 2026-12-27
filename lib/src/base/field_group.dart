@@ -9,13 +9,16 @@ typedef FieldPartFocus = void Function(Object part, bool focused);
 ///
 /// - The app gets one message when the focus comes into the group, and one message when it goes out. A move between two parts gives no
 ///   message.
-/// - The form knows only the group. Its parts are not fields of the form.
+/// - The form of the page does not know the parts. The group is a field of the form, or it gives its parts to the form.
 class FieldGroup extends StatefulWidget {
   /// Makes the group around the parts of [builder].
-  const FieldGroup({super.key, this.onFocusChange, required this.builder});
+  const FieldGroup({super.key, this.onFocusChange, this.form, required this.builder});
 
   /// Called when the focus comes into the group and when it goes out.
   final ValueChanged<bool>? onFocusChange;
+
+  /// The form of the parts, for a group that examines each part by itself. Null: the parts have no form.
+  final FormRegistry? form;
 
   /// Builds the parts. Each part tells its focus with the function that it gets: a part can have its focus on a sheet, thus at a
   /// different place of the tree.
@@ -46,11 +49,15 @@ class _FieldGroupState extends State<FieldGroup> {
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _node,
-    includeSemantics: false,
-    child: FormScope.none(child: Builder(builder: (context) => widget.builder(context, _tell))),
-  );
+  Widget build(BuildContext context) {
+    final form = widget.form;
+    final parts = Builder(builder: (context) => widget.builder(context, _tell));
+    return Focus(
+      focusNode: _node,
+      includeSemantics: false,
+      child: form == null ? FormScope.none(child: parts) : FormScope(registry: form, child: parts),
+    );
+  }
 }
 
 /// A part of a [FieldGroup] that is not a field itself, for example a search.

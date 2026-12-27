@@ -64,6 +64,7 @@ class MonoLocalePicker extends StatefulWidget {
     this.name,
     this.form,
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
   });
 
@@ -121,6 +122,9 @@ class MonoLocalePicker extends StatefulWidget {
 
   /// The focus of the search.
   final FocusNode? focusNode;
+
+  /// True: the search gets the focus when the picker shows for the first time. On a phone, this opens the keyboard.
+  final bool autofocus;
 
   /// Called when the focus comes into the picker and when it goes out. A move between the languages and the region is no change.
   final ValueChanged<bool>? onFocusChange;
@@ -430,6 +434,7 @@ class _MonoLocalePickerState extends State<MonoLocalePicker>
                   entryKey: _entry,
                   controller: _text,
                   focusNode: fieldFocusNode,
+                  autofocus: widget.autofocus,
                   placeholder: words.localePickerSearch,
                   enabled: isEnabled,
                   onChanged: _search.type,
