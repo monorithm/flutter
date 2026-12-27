@@ -535,6 +535,8 @@ void main() {
         around: computer,
       );
       await toText(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
       expect(tester.semanticsOf(find.byType(ProseText)).hint, contains('Escape'));
       await press(tester, LogicalKeyboardKey.escape);
       expect(textNode(tester).hasFocus, isFalse);

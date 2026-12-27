@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
+import '../../base/last_input.dart';
 import '../../base/modal_surface.dart';
 import '../../base/spoken.dart';
 import '../../theme/mono_theme.dart';
@@ -236,33 +237,38 @@ class _ScreenState extends State<_Screen> {
                   text: _text,
                   model: _draft,
                   texts: texts,
-                  child: EditorText(
-                    key: _text,
-                    model: _draft,
-                    focusNode: widget.focusNode,
-                    label: spoken.label,
-                    hint: joinSpoken(context, [
-                      spoken.hint,
-                      if (widget.limit != null) texts.count(context, _draft.count, widget.limit),
-                      texts.leaveScreen,
-                    ])!,
-                    placeholder: widget.placeholder,
-                    fills: true,
-                    invalid: error != null,
-                    required: widget.isRequired,
-                    clipboard: widget.clipboard,
-                    keepsSelection: true,
-                    // The user stays in the text until the editor closes.
-                    onTapOutside: (_) {},
-                    onEscape: _onEscape,
-                    onPointer: (kind) => _menu.currentState?.pressedBy(kind),
-                    onSelectionChanged: () => _menu.currentState?.update(),
-                    padding: sides.add(EdgeInsets.only(top: geometry.screenTextPaddingTop)),
-                    footer: Padding(
-                      padding: sides.add(
-                        EdgeInsets.only(top: geometry.screenFooterGap, bottom: geometry.screenTextPaddingBottom),
+                  child: ListenableBuilder(
+                    listenable: LastInput.instance,
+                    builder: (context, _) => EditorText(
+                      key: _text,
+                      model: _draft,
+                      focusNode: widget.focusNode,
+                      label: spoken.label,
+                      hint:
+                          joinSpoken(context, [
+                            spoken.hint,
+                            if (widget.limit != null) texts.count(context, _draft.count, widget.limit),
+                            if (LastInput.hasKeyboard) texts.leaveScreen,
+                          ]) ??
+                          '',
+                      placeholder: widget.placeholder,
+                      fills: true,
+                      invalid: error != null,
+                      required: widget.isRequired,
+                      clipboard: widget.clipboard,
+                      keepsSelection: true,
+                      // The user stays in the text until the editor closes.
+                      onTapOutside: (_) {},
+                      onEscape: _onEscape,
+                      onPointer: (kind) => _menu.currentState?.pressedBy(kind),
+                      onSelectionChanged: () => _menu.currentState?.update(),
+                      padding: sides.add(EdgeInsets.only(top: geometry.screenTextPaddingTop)),
+                      footer: Padding(
+                        padding: sides.add(
+                          EdgeInsets.only(top: geometry.screenFooterGap, bottom: geometry.screenTextPaddingBottom),
+                        ),
+                        child: EditorFooter(model: _draft, texts: texts, limit: widget.limit),
                       ),
-                      child: EditorFooter(model: _draft, texts: texts, limit: widget.limit),
                     ),
                   ),
                 ),

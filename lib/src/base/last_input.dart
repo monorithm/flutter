@@ -36,6 +36,12 @@ final class LastInput extends ChangeNotifier implements ValueListenable<InputKin
   /// True when the last input is a key.
   static bool get isKey => instance._value == InputKind.key;
 
+  /// True on a computer, and on a phone or a tablet when the last input is a key. Then a text about the keys helps the user.
+  static bool get hasKeyboard => switch (defaultTargetPlatform) {
+    TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => isKey,
+    _ => true,
+  };
+
   /// Starts to listen. Call it in initState, and call [release] in dispose.
   void hold() {
     if (_holds++ > 0) return;
