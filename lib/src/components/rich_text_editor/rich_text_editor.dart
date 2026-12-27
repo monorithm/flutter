@@ -165,6 +165,7 @@ class MonoRichTextEditor extends StatefulWidget {
     this.form,
     this.focusNode,
     this.autofocus = false,
+    this.onFocusChange,
     this.semanticLabel,
     this.clipboard,
     this.messages,
@@ -233,6 +234,9 @@ class MonoRichTextEditor extends StatefulWidget {
   /// True takes the focus at the start.
   final bool autofocus;
 
+  /// Called when the focus comes into the field or its full-screen editor, and when it goes out of the two.
+  final ValueChanged<bool>? onFocusChange;
+
   /// A different name for a screen reader.
   final String? semanticLabel;
 
@@ -261,6 +265,8 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
   bool _isOpen = false;
   // The focus is in the field, and the focus is in its text.
   bool _isInside = false, _isInText = false;
+  // The last focus that the app got.
+  bool _toldFocus = false;
   // The user left the field with a press. The error and the layout change after its end.
   bool _isHeld = false;
   bool _hovered = false;
@@ -384,6 +390,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
       _isInside = isInside;
       _isInText = isInText;
     });
+    _tellFocus();
     if (leaves) {
       _isHeld = true;
       _model.endAnswers();
@@ -396,6 +403,14 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
         setState(() {});
       });
     }
+  }
+
+  /// Tells the app about the focus. The full-screen editor is a part of the field.
+  void _tellFocus() {
+    final hasFocus = _isInside || _isOpen;
+    if (hasFocus == _toldFocus) return;
+    _toldFocus = hasFocus;
+    widget.onFocusChange?.call(hasFocus);
   }
 
   void _onFormat(EditorFormat format, {required bool on}) => announce(context, _texts.changed(format, on: on));
@@ -435,6 +450,7 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
   Future<void> _openScreen() async {
     final isOfApp = widget.error != null;
     setState(() => _isOpen = true);
+    _tellFocus();
     final text = await showEditorScreen(
       context: context,
       text: value,
@@ -459,6 +475,9 @@ class _MonoRichTextEditorState extends State<MonoRichTextEditor> with FieldValue
     tellError();
     setState(() {});
     _node.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tellFocus();
+    });
   }
 
   ({String label, String? hint}) _spoken() => spokenField(

@@ -533,6 +533,24 @@ void main() {
       expect(tester.widget<MonoButton>(select).focusNode!.hasFocus, isTrue);
     });
 
+    testWidgets('with autofocus, a full field gives the focus to its first file at the start', (tester) async {
+      final focus = <bool>[];
+      await tester.pumpMono(
+        MonoFileUpload(
+          label: 'Photos',
+          onPick: app.pick,
+          onUpload: app.upload,
+          initialValue: _items(2),
+          limits: const MonoUploadLimits(count: 2),
+          autofocus: true,
+          onFocusChange: focus.add,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(focused(), 'a.jpg');
+      expect(focus, [true]);
+    });
+
     testWidgets('the focus stays in the field when its control goes away', (tester) async {
       await tester.pumpMono(app.field(limits: const MonoUploadLimits(count: 1)));
       app.next = [_file('front.jpg')];

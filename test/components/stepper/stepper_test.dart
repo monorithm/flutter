@@ -708,6 +708,27 @@ void main() {
       }
     });
 
+    testWidgets('stepper/focus: the node of the app gives the focus to the first button that operates', (tester) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final focus = <bool>[];
+      await tester.pumpMono(
+        MonoStepper(label: 'Quantity', max: 1, focusNode: node, autofocus: true, onFocusChange: focus.add),
+      );
+      bool hasFocus(Finder button) => tester.widget<Pressable>(button).focusNode!.hasPrimaryFocus;
+      expect((hasFocus(minus), hasFocus(plus)), (false, true));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      // At the maximum, only the first button operates.
+      node.requestFocus();
+      await tester.pump();
+      expect((hasFocus(minus), hasFocus(plus)), (true, false));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect((hasFocus(minus), hasFocus(plus)), (false, true));
+      expect(focus, [true], reason: 'the focus did not go out of the stepper');
+    });
+
     testWidgets('the form moves the focus to the first button that operates', (tester) async {
       final form = TestForm();
       await tester.pumpMono(

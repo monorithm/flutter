@@ -91,6 +91,7 @@ class MonoFileUpload extends StatefulWidget {
     this.name,
     this.form,
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
   });
 
@@ -181,6 +182,9 @@ class MonoFileUpload extends StatefulWidget {
 
   /// The focus of the action that adds files.
   final FocusNode? focusNode;
+
+  /// True gives the focus to the action that adds files at the start, or to the first file of a full field.
+  final bool autofocus;
 
   /// Tells when the focus comes into the field or goes out of it.
   final ValueChanged<bool>? onFocusChange;
@@ -388,6 +392,12 @@ class _MonoFileUploadState extends State<MonoFileUpload>
     _fields.add(this);
     if (_fields.length == 1) FocusManager.instance.addEarlyKeyEventHandler(_onPasteKey);
     _followLater();
+    if (!widget.autofocus) return;
+    // The first build makes the tiles of the files.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (fieldFocusNode case final node?) FocusScope.of(context).autofocus(node);
+    });
   }
 
   @override

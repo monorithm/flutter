@@ -75,6 +75,7 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
     this.name,
     this.form,
     this.focusNode,
+    this.autofocus = false,
     this.onFocusChange,
   }) : assert(label != '', 'The label is not empty: it is the name of the group for a screen reader');
 
@@ -126,6 +127,9 @@ class MonoOptionGroup<T extends Object> extends StatefulWidget {
 
   /// The focus of the group. `requestFocus()` goes to the selected option, else to the first one.
   final FocusNode? focusNode;
+
+  /// True gives the focus to the selected option at the start, else to the first one.
+  final bool autofocus;
 
   /// Tells when the focus goes into the group and out of it.
   final ValueChanged<bool>? onFocusChange;
@@ -198,6 +202,7 @@ class _MonoOptionGroupState<T extends Object> extends State<MonoOptionGroup<T>>
       labelGap: geometry.labelGap,
       messageGap: geometry.labelGap,
       focusNode: fieldFocusNode,
+      autofocus: widget.autofocus,
       onFocusChange: widget.onFocusChange,
       child: Opacity(
         opacity: enabled ? 1 : mono.opacity.disabled,
