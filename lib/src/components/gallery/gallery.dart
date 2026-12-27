@@ -233,7 +233,10 @@ class _MonoGalleryState extends State<MonoGallery> with FocusRingState {
         container: true,
         explicitChildNodes: true,
         role: SemanticsRole.list,
-        value: hasMore && model.photos[index].alt != null ? model.positionOf(context, index) : null,
+        focusable: hasMore,
+        focused: hasMore ? isFocused : null,
+        // A photo with no text of its own has its position in its name. The list with the focus also tells it.
+        value: hasMore && (isFocused || model.photos[index].alt != null) ? model.positionOf(context, index) : null,
         onScrollLeft: hasMore ? () => swipe(index + (isRtl ? -1 : 1)) : null,
         onScrollRight: hasMore ? () => swipe(index + (isRtl ? 1 : -1)) : null,
         child: MouseRegion(
