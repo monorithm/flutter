@@ -614,6 +614,8 @@ class _ViewerPhotoState extends State<_ViewerPhoto> {
   }
 
   void _onState(ImageProvider source, ImageState state) {
+    // While a larger size loads, the last size shows, with no sign of the load.
+    if (state == ImageState.loading && _good != null) return;
     setState(() {
       if (state == ImageState.loaded) {
         _good = source;
