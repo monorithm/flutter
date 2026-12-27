@@ -20,10 +20,12 @@ void resetFeedbackClock() => feedbackClock = _elapsed;
 
 /// Starts the haptic and the sound of each moment of the components below it.
 ///
-/// An app has one, around all its pages. Below a different one, only the inner one starts them. Each option can only remove
-/// an output: the options of the device always win.
+/// `MonoApp` and `MonoRoot` have one, around all their pages. Below a different one, only the inner one starts them, with the
+/// options of the two: each option can only remove an output. With no [player], the inner one has the player of the outer one.
+/// The options of the device always win.
 ///
-/// - The haptics are for a phone and a tablet. They stop while the app is not in front.
+/// - The haptics are for the app of a phone or of a tablet. A page in a browser has none. They stop while the app is not in
+///   front.
 /// - The sounds need the [player] of the app. They stop on a phone while the app is not in front, because the notifications
 ///   of the system then have their own sound. On a desktop, they also play while a different window is in front.
 class MonoFeedbackOutput extends StatefulWidget {
@@ -43,7 +45,7 @@ class MonoFeedbackOutput extends StatefulWidget {
   /// The option of the user for the sounds.
   final MonoSoundLevel sound;
 
-  /// Plays the sounds. With null, the app has no sounds.
+  /// Plays the sounds. With null, the app has no sounds. Keep one object: a new player loads all the sounds again.
   final MonoSoundPlayer? player;
 
   /// True while the microphone or the camera of the app records, and in a call: no haptic and no sound starts. The recorder of
@@ -64,11 +66,27 @@ class _MonoFeedbackOutputState extends State<MonoFeedbackOutput> with WidgetsBin
   final HapticOutput _haptics = HapticOutput(() => feedbackClock());
   final SoundOutput _sounds = SoundOutput(() => feedbackClock());
 
+  _OutputScope? _outer;
+
+  bool get _hasHaptics => widget.haptics && (_outer?.haptics ?? true);
+  bool get _isRecording => widget.isRecording || (_outer?.isRecording ?? false);
+  MonoSoundPlayer? get _player => widget.player ?? _outer?.player;
+  MonoSoundLevel get _level {
+    final outer = _outer?.sound ?? widget.sound;
+    return outer.index < widget.sound.index ? outer : widget.sound;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     FeedbackQuiet.instance.addListener(_update);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _outer = context.dependOnInheritedWidgetOfExactType<_OutputScope>();
     _update();
   }
 
@@ -98,11 +116,13 @@ class _MonoFeedbackOutputState extends State<MonoFeedbackOutput> with WidgetsBin
     };
     final isVisible = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
     final quiet = FeedbackQuiet.instance;
-    _haptics.isOn = widget.haptics && !widget.isRecording && !quiet.stopsHaptics && state == AppLifecycleState.resumed;
+    _haptics
+      ..isOn = _hasHaptics && !_isRecording && !quiet.stopsHaptics
+      ..isInFront = state == AppLifecycleState.resumed;
     _sounds.update(
-      player: widget.player,
-      level: widget.sound,
-      isQuiet: widget.isRecording || quiet.stopsSounds || (isPhone && !isVisible),
+      player: _player,
+      level: _level,
+      isQuiet: _isRecording || quiet.stopsSounds || (isPhone && !isVisible),
     );
   }
 
@@ -120,7 +140,36 @@ class _MonoFeedbackOutputState extends State<MonoFeedbackOutput> with WidgetsBin
   }
 
   @override
-  Widget build(BuildContext context) => MonoFeedback(onMoment: _play, child: widget.child);
+  Widget build(BuildContext context) => _OutputScope(
+    haptics: _hasHaptics,
+    sound: _level,
+    player: _player,
+    isRecording: _isRecording,
+    child: MonoFeedback(onMoment: _play, child: widget.child),
+  );
+}
+
+/// The options of an output, for the outputs below it.
+class _OutputScope extends InheritedWidget {
+  const _OutputScope({
+    required this.haptics,
+    required this.sound,
+    required this.player,
+    required this.isRecording,
+    required super.child,
+  });
+
+  final bool haptics;
+  final MonoSoundLevel sound;
+  final MonoSoundPlayer? player;
+  final bool isRecording;
+
+  @override
+  bool updateShouldNotify(_OutputScope oldWidget) =>
+      haptics != oldWidget.haptics ||
+      sound != oldWidget.sound ||
+      player != oldWidget.player ||
+      isRecording != oldWidget.isRecording;
 }
 
 /// The parts of the package that need silence, for example the recorder and a video that plays with its sound.

@@ -39,6 +39,11 @@ class _PageState extends State<_Page> {
             GallerySection(
               title: 'The options of the user',
               children: [
+                const MonoText(
+                  'This example app has no sound player, thus you hear no sound. The log shows the moments. An app gives '
+                  'its player with MonoApp.soundPlayer.',
+                  color: MonoTextColor.secondary,
+                ),
                 MonoSwitch(label: 'Haptics', value: _haptics, onChanged: (value) => setState(() => _haptics = value)),
                 MonoSegmentedControl<MonoSoundLevel>(
                   label: 'Sound',

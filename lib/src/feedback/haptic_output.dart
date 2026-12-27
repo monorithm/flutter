@@ -10,7 +10,8 @@ typedef FeedbackClock = Duration Function();
 
 /// Starts the haptics of the moments. A haptic that a rule stops does not start later.
 ///
-/// Only a phone or a tablet has haptics. The option of the device always wins: the system then drops each call.
+/// Only the app of a phone or of a tablet has haptics. A page in a browser has none. The option of the device always wins: the
+/// system then drops each call.
 class HapticOutput {
   /// Uses [now] for the times between two haptics.
   HapticOutput(this.now);
@@ -24,6 +25,10 @@ class HapticOutput {
   Timer? _ring;
   bool _rings = false;
 
+  /// False while the app is not in front, for example below a question of the system. No haptic starts, and a ring goes on when
+  /// the app is in front again.
+  bool isInFront = true;
+
   /// False stops the ring, and each haptic after it.
   bool get isOn => _isOn;
   set isOn(bool value) {
@@ -34,7 +39,7 @@ class HapticOutput {
   /// Starts [pattern], or drops it: after a time that is too short, or while the ring plays.
   void play(HapticPattern pattern) {
     final call = _callOf(pattern);
-    if (!_isOn || call == null) return;
+    if (!_isOn || call == null || (!isInFront && pattern != HapticPattern.ring)) return;
     final time = now();
     if (_rings && pattern.priority <= HapticPattern.ring.priority) return;
     if (_last case (final at, final last)) {
@@ -42,8 +47,8 @@ class HapticOutput {
     }
     if (_lastOf[pattern] case final at? when time - at < pattern.gap) return;
     _last = (time, pattern);
-    _lastOf[pattern] = time;
     if (pattern == HapticPattern.ring) return _startRing(call, time);
+    _lastOf[pattern] = time;
     _start(call);
   }
 
@@ -67,7 +72,7 @@ class HapticOutput {
         return;
       }
       _ring = Timer(_atLeastZero(start + at - now()), () {
-        _start(call);
+        if (isInFront) _start(call);
         next(index + 1);
       });
     }

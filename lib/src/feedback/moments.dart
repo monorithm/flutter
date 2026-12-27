@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'feedback.g.dart';
@@ -36,13 +37,14 @@ typedef MonoMomentHandler = void Function(MonoMomentEvent event);
 
 /// Gives the moments of the components below it to the app.
 ///
-/// A component emits a moment, and it never starts a haptic or a sound. [MonoFeedbackOutput] does it for the app. Two feedback widgets, one in the other, each get
-/// the moment, the inner one first.
+/// A component emits a moment, and it never starts a haptic or a sound. [MonoFeedbackOutput] does it for the app. Two feedback
+/// widgets, one in the other, each get the moment, the inner one first.
 class MonoFeedback extends StatelessWidget {
   /// Calls [onMoment] for each moment of the components in [child].
   const MonoFeedback({super.key, this.onMoment, this.silent = false, required this.child});
 
-  /// Gets each moment.
+  /// Gets each moment. It can call `setState`: a moment of a build comes after the frame. An error in it does not stop the
+  /// component.
   final MonoMomentHandler? onMoment;
 
   /// True stops the moments: no handler above gets them.
@@ -53,8 +55,16 @@ class MonoFeedback extends StatelessWidget {
 
   /// Emits a moment of the app itself, for example [MonoMoment.launch] at its start, or [MonoMoment.ring] for a call. The
   /// variant `off` stops the ring. A component emits its own moments.
-  static void emit(BuildContext context, MonoMoment moment, {String? variant, String source = 'app'}) =>
-      emitMoment(context, moment, variant: variant, source: source);
+  ///
+  /// [context] must be below `MonoApp`, `MonoRoot`, or a [MonoFeedback], for example the context of the first page.
+  static void emit(BuildContext context, MonoMoment moment, {String? variant, String source = 'app'}) {
+    assert(
+      context.getInheritedWidgetOfExactType<_FeedbackScope>() != null,
+      'MonoFeedback.emit has a context above MonoApp, thus nothing gets the moment ${moment.name}. Use a context below '
+      'MonoApp, for example the context of the first page.',
+    );
+    emitMoment(context, moment, variant: variant, source: source);
+  }
 
   @override
   Widget build(BuildContext context) => _FeedbackScope(
@@ -73,7 +83,19 @@ class _FeedbackScope extends InheritedTheme {
   final _FeedbackScope? above;
 
   void emit(MonoMomentEvent event) {
-    onMoment?.call(event);
+    try {
+      onMoment?.call(event);
+    } on Object catch (error, stack) {
+      // A defect in the statistics of an app must not stop the action of its button.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'monorithm_ui',
+          context: ErrorDescription('while onMoment got $event'),
+        ),
+      );
+    }
     if (!silent) above?.emit(event);
   }
 
@@ -90,7 +112,12 @@ class _FeedbackScope extends InheritedTheme {
 ///
 /// Call it one time, at the time that the contract names, for example at the release of a press.
 void emitMoment(BuildContext context, MonoMoment moment, {String? variant, required String source}) {
-  context.getInheritedWidgetOfExactType<_FeedbackScope>()?.emit(
-    MonoMomentEvent(moment, variant: variant, source: source),
-  );
+  final scope = context.getInheritedWidgetOfExactType<_FeedbackScope>();
+  if (scope == null) return;
+  final event = MonoMomentEvent(moment, variant: variant, source: source);
+  // A field can get its error during a build, and no handler can call setState then.
+  final scheduler = SchedulerBinding.instance;
+  scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks
+      ? scheduler.addPostFrameCallback((_) => scope.emit(event))
+      : scope.emit(event);
 }
