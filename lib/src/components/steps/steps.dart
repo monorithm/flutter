@@ -133,7 +133,10 @@ class _Step extends StatelessWidget {
               ),
               child: SizedBox.square(
                 dimension: geometry.markSize,
-                child: Center(
+                // The line of the number can be higher than the mark, with the line height of the user.
+                child: OverflowBox(
+                  maxWidth: double.infinity,
+                  maxHeight: double.infinity,
                   child: state == _StepState.completed
                       ? CustomPaint(size: Size.square(geometry.checkSize), painter: _CheckPainter(mono.color.accentFg))
                       : Smooth<Color>(
