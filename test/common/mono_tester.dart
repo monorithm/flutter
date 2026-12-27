@@ -207,7 +207,22 @@ extension MonoTester on WidgetTester {
   }
 
   /// The semantics of [finder].
-  SemanticsData semanticsOf(Finder finder) => getSemantics(finder).getSemanticsData();
+  SemanticsData semanticsOf(Finder finder) => nodeOf(finder).getSemanticsData();
+
+  /// The semantics node of the widget of [finder]: its own node, the first node in it, or the node that it is a part of.
+  ///
+  /// `getSemantics` looks only up. For a widget with a `Listener` around its semantics, it gives the node of the page.
+  SemanticsNode nodeOf(Finder finder) {
+    SemanticsNode? find(RenderObject object) {
+      final own = object.debugSemantics;
+      if (own != null && !own.isMergedIntoParent) return own;
+      SemanticsNode? first;
+      object.visitChildrenForSemantics((child) => first ??= find(child));
+      return first;
+    }
+
+    return find(element(finder).findRenderObject()!) ?? getSemantics(finder);
+  }
 
   /// All names, values, and hints on the screen in the reading order, one text for each node.
   List<String> spoken() => [
