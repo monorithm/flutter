@@ -301,6 +301,105 @@ void main() {
       await tester.enterText(entry('City'), '');
       expect(controller.isChanged, isFalse);
     });
+
+    // The app keeps the text, and it can put the field in a row, or in the place of a different one with an animation.
+    late StateSetter set;
+    late String name;
+    late bool isWide;
+    Widget page({required bool moves, MonoFormSubmit? onSubmit}) => StatefulBuilder(
+      key: ValueKey(moves),
+      builder: (context, setState) {
+        set = setState;
+        final field = MonoTextField(
+          key: ValueKey(isWide),
+          label: 'Name',
+          name: 'name',
+          value: name,
+          onChanged: (text) => setState(() => name = text),
+        );
+        return MonoForm(
+          controller: controller,
+          onSubmit: onSubmit ?? (_) => null,
+          children: [
+            if (moves)
+              AnimatedSwitcher(duration: const Duration(seconds: 1), child: field)
+            else if (isWide)
+              Row(children: [Expanded(child: field)])
+            else
+              field,
+          ],
+        );
+      },
+    );
+
+    for (final moves in [false, true]) {
+      testWidgets('a change stays when the field goes to a different layout, with an animation: $moves', (
+        tester,
+      ) async {
+        name = 'Sam';
+        isWide = true;
+        await show(tester, page(moves: moves));
+        await tester.enterText(entry('Name'), 'Sam Rivera');
+        await tester.pumpAndSettle();
+        final log = <bool>[];
+        void listen() => log.add(controller.isChanged);
+        controller.addListener(listen);
+        for (final value in [false, true]) {
+          set(() => isWide = value);
+          await tester.pumpAndSettle();
+          expect((controller.values['name'], controller.isChanged), ('Sam Rivera', true));
+        }
+        expect(log, everyElement(isTrue), reason: 'The change does not go away for a moment');
+        controller.removeListener(listen);
+        // The form still knows the value from before the first change.
+        await tester.enterText(entry('Name'), 'Sam');
+        await tester.pumpAndSettle();
+        expect(controller.isChanged, isFalse);
+        for (final (end, text) in [(controller.submit, 'Alex'), (controller.reset, 'Alex Kim')]) {
+          await tester.enterText(entry('Name'), text);
+          await tester.pumpAndSettle();
+          expect(controller.isChanged, isTrue);
+          end();
+          await tester.pumpAndSettle();
+          set(() => isWide = !isWide);
+          await tester.pumpAndSettle();
+          expect(controller.isChanged, isFalse, reason: 'A send and a reset end the change');
+        }
+      });
+    }
+
+    testWidgets('a change during the send stays when the field goes to a different layout', (tester) async {
+      name = 'Sam';
+      isWide = true;
+      await show(tester, page(moves: false, onSubmit: later));
+      await tester.enterText(entry('Name'), 'Sam Rivera');
+      controller.submit();
+      await tester.pump();
+      await tester.pump();
+      expect(controller.isSending, isTrue);
+      await tester.enterText(entry('Name'), 'Alex Kim');
+      await tester.pump();
+      set(() => isWide = false);
+      await tester.pump();
+      await tester.pump();
+      answers.last.complete(null);
+      await tester.pumpAndSettle();
+      expect(controller.isChanged, isTrue, reason: 'The app does not have the new name');
+      await tester.enterText(entry('Name'), 'Sam Rivera');
+      await tester.pumpAndSettle();
+      expect(controller.isChanged, isFalse);
+    });
+
+    testWidgets('a change does not go to the next form of the controller', (tester) async {
+      name = 'Sam';
+      isWide = true;
+      await show(tester, page(moves: false));
+      await tester.enterText(entry('Name'), 'Sam Rivera');
+      await tester.pumpAndSettle();
+      expect(controller.isChanged, isTrue);
+      await show(tester, page(moves: true));
+      expect(controller.isChanged, isFalse);
+    });
   });
 
   for (final label in ['Name', 'City']) {
