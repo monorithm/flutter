@@ -361,7 +361,7 @@ class _BulkBarState extends State<BulkBar> {
     final geometry = DataTableGeometry(mono);
     final words = MonoLocalizations.of(context);
     final rest = actions.skip(_fit).toList();
-    final removes = rest.length > 1 ? rest.where((action) => action.destructive).lastOrNull : null;
+    final removes = rest.where((action) => action.destructive).lastOrNull;
     MonoMenuItem item(MonoDataTableBulkAction action) =>
         MonoMenuItem(label: action.label, icon: action.icon, onSelected: () => action.onSelected(selected));
     return Semantics(
