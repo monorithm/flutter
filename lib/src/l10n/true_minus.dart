@@ -39,6 +39,23 @@ String withTrueMinus(String text) {
   return first.contains('\u2212') ? first.replaceAll(_signLater, '\u2212') : first;
 }
 
+/// The sign of a negative number with the signs next to it, for example a currency: "\u2212$5", "$\u22125".
+final RegExp _signs = RegExp(r'\p{Sc}?\u2212(?=[^\p{Nd}\u2212]{0,10}\p{Nd})\p{Sc}?', unicode: true);
+
+/// The same text with no line break in the sign of a negative number. Without it, a line can end after the minus sign, and the
+/// next line then shows a positive number.
+String keptTogether(String text) =>
+    text.contains('\u2212') ? text.replaceAllMapped(_signs, (match) => match[0]!.split('').join('\u2060')) : text;
+
+/// The marks for the direction and for the line break, which a copy does not have.
+final RegExp _marks = RegExp(
+  r'[\u2060\u2066-\u2069]|[\u200e\u200f\u061c](?=[^\p{L}\p{Nd}]*\p{Nd})|(?<=\p{Nd}[^\p{L}\p{Nd}]*)[\u200e\u200f\u061c]',
+  unicode: true,
+);
+
 /// The text for a copy: the hyphen for the true minus sign of each number. A spreadsheet and most programs read only the hyphen as the
-/// sign of a number.
-String withPlainMinus(String text) => text.contains('\u2212') ? text.replaceAll(_trueMinus, '-') : text;
+/// sign of a number. The invisible marks go away, because a spreadsheet then reads a word.
+String withPlainMinus(String text) {
+  final plain = text.replaceAll(_marks, '');
+  return plain.contains('\u2212') ? plain.replaceAll(_trueMinus, '-') : plain;
+}

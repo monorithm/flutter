@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
 import '../../base/announcer.dart';
@@ -10,6 +8,7 @@ import '../../base/press_scale.dart';
 import '../../base/pressable.dart';
 import '../../base/skeleton.dart';
 import '../../base/spoken.dart';
+import '../../base/tab_order.dart';
 import '../../base/text_style.dart';
 import '../../l10n/localizations.dart';
 import '../../theme/mono_theme.dart';
@@ -59,7 +58,8 @@ class MonoCard extends StatefulWidget {
        onPressed = null,
        disabledReason = null,
        semanticLabel = null,
-       focusNode = null;
+       focusNode = null,
+       autofocus = false;
 
   /// A card that opens a page. The full card is one link, and its name is its title. A null [onPressed] disables it.
   const MonoCard.link({
@@ -71,6 +71,7 @@ class MonoCard extends StatefulWidget {
     this.loadingLabel,
     this.semanticLabel,
     this.focusNode,
+    this.autofocus = false,
     required this.children,
   }) : _action = _CardAction.link;
 
@@ -85,6 +86,7 @@ class MonoCard extends StatefulWidget {
     this.loadingLabel,
     this.semanticLabel,
     this.focusNode,
+    this.autofocus = false,
     required this.children,
   }) : _action = _CardAction.button;
 
@@ -113,6 +115,9 @@ class MonoCard extends StatefulWidget {
   /// The focus of the card.
   final FocusNode? focusNode;
 
+  /// True gives the focus to the card when it comes on the page.
+  final bool autofocus;
+
   /// The parts, from the top to the bottom. Put a [MonoCardMedia] first.
   final List<Widget> children;
 
@@ -120,11 +125,17 @@ class MonoCard extends StatefulWidget {
   State<MonoCard> createState() => _MonoCardState();
 }
 
-class _MonoCardState extends State<MonoCard> {
+class _MonoCardState extends State<MonoCard> with SingleTickerProviderStateMixin {
   final GlobalKey _content = GlobalKey();
-  Timer? _limit;
-  bool _isLong = false;
+
+  /// Tab goes through the controls of this card, and then to the next card on the same line.
+  final PageTabOrder _tabOrder = PageTabOrder();
+
+  /// The time of a load. It stops on a page that does not show, thus the user does not hear about it on a different page.
+  AnimationController? _clock;
   bool _isInGroup = false;
+
+  bool get _isLong => _clock?.isCompleted ?? false;
 
   String get _status => widget.loadingLabel ?? MonoLocalizations.of(context).cardLoading;
 
@@ -144,20 +155,26 @@ class _MonoCardState extends State<MonoCard> {
   /// Starts the limit with a load, and stops it at the end of the load.
   void _watch() {
     if (!widget.loading || _isInGroup) {
-      _limit?.cancel();
-      _limit = null;
-      _isLong = false;
-    } else {
-      _limit ??= Timer(context.mono.duration.shimmerLimit, () {
-        setState(() => _isLong = true);
-        announce(context, _status);
-      });
+      _clock?.reset();
+      return;
     }
+    final clock = _clock ??= AnimationController(
+      vsync: this,
+      duration: context.mono.duration.shimmerLimit,
+      animationBehavior: AnimationBehavior.preserve,
+    )..addStatusListener(_onLimit);
+    if (clock.isDismissed) clock.forward();
+  }
+
+  void _onLimit(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    setState(() {});
+    announce(context, _status);
   }
 
   @override
   void dispose() {
-    _limit?.cancel();
+    _clock?.dispose();
     super.dispose();
   }
 
@@ -169,11 +186,14 @@ class _MonoCardState extends State<MonoCard> {
       !isInteractive || name != null,
       'A card with an action needs a MonoCardHeader or a MonoCardStat as a direct child, or a semanticLabel',
     );
-    final content = CardScope(
+    final content = FocusTraversalGroup(
       key: _content,
-      interactive: isInteractive,
-      loading: widget.loading,
-      child: _Sections(size: widget.size, children: widget.children),
+      policy: _tabOrder,
+      child: CardScope(
+        interactive: isInteractive,
+        loading: widget.loading,
+        child: _Sections(size: widget.size, children: widget.children),
+      ),
     );
     final card = isInteractive ? _pressable(content, name!) : _surface(content);
     return ExcludeSemantics(excluding: widget.loading, child: card);
@@ -186,6 +206,7 @@ class _MonoCardState extends State<MonoCard> {
     busy: widget.loading,
     target: false,
     focusNode: widget.focusNode,
+    autofocus: widget.autofocus,
     hint: widget.onPressed == null ? joinSpoken(context, [widget.disabledReason]) : null,
     builder: (context, state) {
       final mono = context.mono;
