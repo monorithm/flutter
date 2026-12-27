@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:monorithm_ui/icons.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
@@ -40,26 +39,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final mono = context.mono;
     final margin = MonoWindow.of(context).pageMargin;
-    final padding = MediaQuery.paddingOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const MonoAppBar.primary(title: 'Gallery', end: [_SettingsButton()]),
         Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: margin + padding.left,
-            end: margin + padding.right - mono.space.x2,
-            top: padding.top + mono.space.x3,
-          ),
-          child: const Row(
-            children: [
-              Expanded(child: MonoHeading('Gallery', level: 1)),
-              _SettingsButton(),
-            ],
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: margin, vertical: mono.space.x3),
-          child: _SearchField(controller: _query),
+          padding: EdgeInsets.fromLTRB(margin, mono.space.x3, margin, mono.space.x2),
+          child: MonoTextField(label: 'Search the pages', type: MonoTextFieldType.search, controller: _query),
         ),
         Expanded(
           child: ListenableBuilder(
@@ -129,29 +115,7 @@ class PageScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: mono.color.lineSubtle)),
-          ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(mono.space.x2 + padding.left, padding.top, mono.space.x2 + padding.right, 0),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: mono.size.header),
-              child: Row(
-                spacing: mono.space.x1,
-                children: [
-                  MonoIconButton(
-                    label: 'Back',
-                    icon: const MonoIcon(MonoIcons.back),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-                  Expanded(child: MonoHeading(page.title, level: 1, size: MonoTextSize.bodyStrong)),
-                  const _SettingsButton(),
-                ],
-              ),
-            ),
-          ),
-        ),
+        MonoAppBar.detail(title: page.title, backTo: 'Gallery', end: const [_SettingsButton()]),
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
@@ -225,85 +189,6 @@ class _PageRowState extends State<_PageRow> {
                   ],
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The search of the list. The text field of the package takes its place when it is there.
-class _SearchField extends StatefulWidget {
-  const _SearchField({required this.controller});
-
-  final TextEditingController controller;
-
-  @override
-  State<_SearchField> createState() => _SearchFieldState();
-}
-
-class _SearchFieldState extends State<_SearchField> {
-  final FocusNode _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mono = context.mono;
-    final style = galleryStyle(context, MonoTextSize.body);
-    return ListenableBuilder(
-      listenable: Listenable.merge([widget.controller, _focus]),
-      builder: (context, _) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _focus.requestFocus,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: mono.color.surface,
-            border: Border.all(color: _focus.hasFocus ? mono.color.ring : mono.color.fieldLine),
-            borderRadius: BorderRadius.circular(mono.radius.md),
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: mono.space.x3, vertical: mono.space.x2),
-            child: Row(
-              spacing: mono.space.x2,
-              children: [
-                MonoIcon(MonoIcons.search, color: mono.color.fgMuted),
-                Expanded(
-                  child: Stack(
-                    children: [
-                      if (widget.controller.text.isEmpty)
-                        ExcludeSemantics(
-                          child: Text('Search', style: style.copyWith(color: mono.color.fgMuted)),
-                        ),
-                      Semantics(
-                        label: 'Search the pages',
-                        child: EditableText(
-                          controller: widget.controller,
-                          focusNode: _focus,
-                          style: style,
-                          cursorColor: mono.color.accent,
-                          backgroundCursorColor: mono.color.fgMuted,
-                          keyboardAppearance: mono.brightness,
-                          textInputAction: TextInputAction.search,
-                          autocorrect: false,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (widget.controller.text.isNotEmpty)
-                  MonoIconButton(
-                    label: 'Clear the search',
-                    size: MonoButtonSize.sm,
-                    icon: const MonoIcon(MonoIcons.close),
-                    onPressed: widget.controller.clear,
-                  ),
-              ],
             ),
           ),
         ),

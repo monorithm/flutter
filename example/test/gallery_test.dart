@@ -11,7 +11,7 @@ import 'package:monorithm_gallery/pages.g.dart';
 import 'package:monorithm_ui/monorithm_ui.dart';
 
 const _phone = Size(390, 844);
-const _all = ValueKey('all');
+final _all = GlobalKey();
 
 void main() {
   setUpAll(() async {
@@ -39,7 +39,7 @@ void main() {
       tester.platformDispatcher.defaultRouteNameTestValue = page.route;
       addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     }
-    await tester.pumpWidget(const RepaintBoundary(key: _all, child: GalleryApp()));
+    await tester.pumpWidget(RepaintBoundary(key: _all, child: const GalleryApp()));
     // A page can have a motion with no end, thus the test of all pages does not wait for the end.
     settle ? await tester.pumpAndSettle() : await tester.pump(const Duration(seconds: 1));
   }
@@ -74,13 +74,13 @@ void main() {
     expect(find.text('Backgrounds'), findsOneWidget);
     await picture(tester, 'page');
 
-    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.bySemanticsLabel('Back to Gallery'));
     await tester.pumpAndSettle();
     expect(find.text('Backgrounds'), findsNothing);
     await tester.enterText(find.byType(EditableText), 'nothing has this name');
     await tester.pumpAndSettle();
     expect(find.text('No page has this name.'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Clear the search'));
+    await tester.enterText(find.byType(EditableText), '');
     await tester.pumpAndSettle();
     expect(find.text('No page has this name.'), findsNothing);
     await tester.scrollUntilVisible(find.text('Colors'), 200, scrollable: find.byType(Scrollable).last);
@@ -135,7 +135,14 @@ void main() {
   for (final page in pages) {
     testWidgets('the page ${page.title} opens', (tester) async {
       await start(tester, page: page, settle: false);
-      expect(find.bySemanticsLabel('Back'), findsWidgets);
+      expect(find.bySemanticsLabel('Back to Gallery'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the page ${page.title} has room for a text of 200 %', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await start(tester, page: page, settle: false);
       expect(tester.takeException(), isNull);
     });
   }
