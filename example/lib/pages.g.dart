@@ -24,6 +24,7 @@ import 'pages/document_row.dart' as document_row_page;
 import 'pages/edit_product.dart' as edit_product_page;
 import 'pages/empty_state.dart' as empty_state_page;
 import 'pages/gallery.dart' as gallery_page;
+import 'pages/haptics_and_sound.dart' as haptics_and_sound_page;
 import 'pages/icon_button.dart' as icon_button_page;
 import 'pages/icons.dart' as icons_page;
 import 'pages/identity_line.dart' as identity_line_page;
@@ -38,6 +39,7 @@ import 'pages/pagination.dart' as pagination_page;
 import 'pages/phone_dashboard.dart' as phone_dashboard_page;
 import 'pages/product_options.dart' as product_options_page;
 import 'pages/progress.dart' as progress_page;
+import 'pages/prose.dart' as prose_page;
 import 'pages/radio_group.dart' as radio_group_page;
 import 'pages/rich_text_editor.dart' as rich_text_editor_page;
 import 'pages/segmented_control.dart' as segmented_control_page;
@@ -84,6 +86,7 @@ final List<GalleryPage> pages = [
   edit_product_page.page,
   empty_state_page.page,
   gallery_page.page,
+  haptics_and_sound_page.page,
   icon_button_page.page,
   icons_page.page,
   identity_line_page.page,
@@ -98,6 +101,7 @@ final List<GalleryPage> pages = [
   phone_dashboard_page.page,
   product_options_page.page,
   progress_page.page,
+  prose_page.page,
   radio_group_page.page,
   rich_text_editor_page.page,
   segmented_control_page.page,
